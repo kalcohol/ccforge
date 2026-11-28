@@ -1,0 +1,12 @@
+#pragma once
+
+// The fixture's view of the feature macros of <execution>. The host's
+// <version> is kept for everything else; whatever it says about the sender
+// core and the two pilot macros is replaced by what this simulated library
+// publishes.
+#include_next <version>
+
+#undef __cpp_lib_senders
+#undef __cpp_lib_task
+#undef __cpp_lib_parallel_scheduler
+#define __cpp_lib_task 202506L

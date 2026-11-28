@@ -1,0 +1,10 @@
+#pragma once
+
+// A forward declaration of parallel_scheduler alone.
+#include <version>
+
+namespace std::execution {
+
+class parallel_scheduler;
+
+} // namespace std::execution

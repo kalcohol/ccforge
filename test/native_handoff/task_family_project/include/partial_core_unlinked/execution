@@ -1,0 +1,14 @@
+#pragma once
+
+// Fixture 2, link control: the same core declaration, in a header that also
+// needs a runtime which only the final application supplies.
+#include <version>
+
+namespace std::execution {
+
+struct connect_t {};
+
+int forge_test_vendor_core_runtime() noexcept;
+[[maybe_unused]] static const int forge_test_vendor_core_anchor = forge_test_vendor_core_runtime();
+
+} // namespace std::execution

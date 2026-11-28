@@ -1,0 +1,16 @@
+#pragma once
+
+// Fixture 5, link control: the same forward declaration, in a header that
+// also needs a runtime which only the final application supplies. A program
+// made from this header alone does not link. The declaration is there all the
+// same.
+#include <version>
+
+namespace std::execution::parallel_scheduler_replacement {
+
+struct receiver_proxy;
+
+int forge_test_vendor_runtime() noexcept;
+[[maybe_unused]] static const int forge_test_vendor_anchor = forge_test_vendor_runtime();
+
+} // namespace std::execution::parallel_scheduler_replacement

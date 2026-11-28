@@ -1,0 +1,246 @@
+#pragma once
+
+// Fixture 7: a synthetic native task on the synthetic complete core of the
+// senders fixture. FORGE_TEST_TASK_OLD_LADDER selects the earlier start, which
+// makes the start scheduler from the receiver's scheduler or by default
+// construction only. Without it start also makes one from the scheduler
+// allocator ([task.state]/4). FORGE_TEST_TASK_NO_SIGNATURES removes the
+// completion signatures, and FORGE_TEST_TASK_UNDEFINED_RUNTIME leaves the
+// erased scheduler's constructor declared and undefined, as a library whose
+// runtime is missing would. FORGE_TEST_TASK_NEEDS_THREADS makes that
+// constructor need the thread library's usage requirements. Like the core
+// beneath it, this is a shape for
+// the probes and not an implementation: a started task only resumes its body
+// and completes with stopped.
+#include "../../../senders_complete_project/complete_include/execution"
+
+#include <coroutine>
+#include <cstddef>
+#include <exception>
+#include <memory>
+#include <stop_token>
+#include <type_traits>
+#include <utility>
+
+#include <version>
+
+// A private header of this simulated library. When one is on the include
+// path it selects the start ladder, so that the library can be changed in
+// place, at the same paths, between two configures.
+#if defined(__has_include)
+#if __has_include(<forge_test_task_ladder.h>)
+#include <forge_test_task_ladder.h>
+#endif
+#endif
+
+namespace std::execution {
+
+struct inline_scheduler {
+    using scheduler_concept = scheduler_tag;
+
+    constexpr forward_progress_guarantee query(get_forward_progress_guarantee_t) const noexcept {
+        return forward_progress_guarantee::weakly_parallel;
+    }
+    friend bool operator==(const inline_scheduler&, const inline_scheduler&) noexcept = default;
+};
+
+struct get_start_scheduler_t {
+    template<class Env>
+        requires requires(const Env& env, const get_start_scheduler_t& self) { env.query(self); }
+    constexpr decltype(auto) operator()(const Env& env) const noexcept { return env.query(*this); }
+};
+inline constexpr get_start_scheduler_t get_start_scheduler{};
+
+template<class Error>
+struct with_error {
+    using type = remove_cvref_t<Error>;
+
+    type error;
+};
+template<class Error>
+with_error(Error) -> with_error<Error>;
+
+namespace synthetic_task {
+#ifdef FORGE_TEST_THREAD_USAGE
+template<class>
+inline constexpr bool threads_enabled = true;
+#else
+template<class>
+inline constexpr bool threads_enabled = false;
+#endif
+} // namespace synthetic_task
+
+class task_scheduler {
+public:
+    using scheduler_concept = scheduler_tag;
+
+    template<class Scheduler, class Allocator = allocator<void>>
+        requires (!same_as<task_scheduler, remove_cvref_t<Scheduler>>) && scheduler<Scheduler>
+#ifdef FORGE_TEST_TASK_UNDEFINED_RUNTIME
+    explicit task_scheduler(Scheduler&&, Allocator = {});
+#else
+    explicit task_scheduler(Scheduler&&, Allocator = {}) {
+#ifdef FORGE_TEST_TASK_NEEDS_THREADS
+        // Usable only with the thread support that forge::std gives its
+        // consumers.
+        static_assert(synthetic_task::threads_enabled<Scheduler>,
+                      "this simulated library needs the thread library's usage requirements");
+#endif
+    }
+#endif
+
+    forward_progress_guarantee query(get_forward_progress_guarantee_t) const noexcept {
+        return forward_progress_guarantee::weakly_parallel;
+    }
+    friend bool operator==(const task_scheduler&, const task_scheduler&) noexcept { return true; }
+    template<class Scheduler>
+        requires (!same_as<task_scheduler, Scheduler>) && scheduler<Scheduler>
+    friend bool operator==(const task_scheduler&, const Scheduler&) noexcept {
+        return true;
+    }
+};
+
+namespace synthetic_task {
+
+template<class Environment>
+struct start_scheduler_of {
+    using type = task_scheduler;
+};
+template<class Environment>
+    requires requires { typename Environment::start_scheduler_type; }
+struct start_scheduler_of<Environment> {
+    using type = typename Environment::start_scheduler_type;
+};
+
+template<class Environment>
+struct error_types_of {
+    using type = completion_signatures<set_error_t(exception_ptr)>;
+};
+template<class Environment>
+    requires requires { typename Environment::error_types; }
+struct error_types_of<Environment> {
+    using type = typename Environment::error_types;
+};
+
+// The start ladder under test.
+template<class Scheduler, class Env>
+Scheduler select_start_scheduler(const Env& env) {
+    if constexpr (requires { Scheduler(get_start_scheduler(env)); }) {
+        return Scheduler(get_start_scheduler(env));
+#ifndef FORGE_TEST_TASK_OLD_LADDER
+    } else if constexpr (requires { env.query(std::get_scheduler_allocator); } &&
+                         requires { Scheduler(std::get_scheduler_allocator(env)); }) {
+        return Scheduler(std::get_scheduler_allocator(env));
+#endif
+    } else {
+        return Scheduler();
+    }
+}
+
+// The value signature, each configured error and stopped.
+template<class Result>
+struct value_signature {
+    using type = set_value_t(Result);
+};
+template<>
+struct value_signature<void> {
+    using type = set_value_t();
+};
+
+template<class Result, class Errors>
+struct task_signatures;
+template<class Result, class... Errors>
+struct task_signatures<Result, completion_signatures<Errors...>> {
+    using type = completion_signatures<typename value_signature<Result>::type, Errors..., set_stopped_t()>;
+};
+
+template<class Result>
+struct promise_result {
+    template<class Value>
+    void return_value(Value&&) noexcept {}
+};
+template<>
+struct promise_result<void> {
+    void return_void() noexcept {}
+};
+
+} // namespace synthetic_task
+
+template<class Result = void, class Environment = env<>>
+class task {
+public:
+    using sender_concept = sender_tag;
+    using allocator_type = allocator<byte>;
+    using start_scheduler_type = typename synthetic_task::start_scheduler_of<Environment>::type;
+    using stop_source_type = inplace_stop_source;
+    using stop_token_type = inplace_stop_token;
+    using error_types = typename synthetic_task::error_types_of<Environment>::type;
+
+    class promise_type : public synthetic_task::promise_result<Result> {
+    public:
+        task get_return_object() noexcept {
+            return task(coroutine_handle<promise_type>::from_promise(*this));
+        }
+        suspend_always initial_suspend() const noexcept { return {}; }
+        suspend_always final_suspend() const noexcept { return {}; }
+        void unhandled_exception() noexcept {}
+        template<class Error>
+        suspend_always yield_value(with_error<Error>) noexcept {
+            return {};
+        }
+    };
+
+    template<class Receiver>
+    class operation {
+    public:
+        using operation_state_concept = operation_state_tag;
+
+        operation(coroutine_handle<promise_type> handle, Receiver receiver)
+            : handle_(handle), receiver_(std::move(receiver)) {}
+        operation(operation&&) = delete;
+        ~operation() {
+            if (handle_) {
+                handle_.destroy();
+            }
+        }
+
+        void start() & noexcept {
+            [[maybe_unused]] start_scheduler_type selected =
+                synthetic_task::select_start_scheduler<start_scheduler_type>(
+                    execution::get_env(receiver_));
+            handle_.resume();
+            execution::set_stopped(std::move(receiver_));
+        }
+
+    private:
+        coroutine_handle<promise_type> handle_;
+        Receiver receiver_;
+    };
+
+#ifndef FORGE_TEST_TASK_NO_SIGNATURES
+    template<class Self, class... Envs>
+    static consteval typename synthetic_task::task_signatures<Result, error_types>::type
+    get_completion_signatures() noexcept {
+        return {};
+    }
+#endif
+
+    task(task&& other) noexcept : handle_(std::exchange(other.handle_, {})) {}
+    ~task() {
+        if (handle_) {
+            handle_.destroy();
+        }
+    }
+
+    template<receiver Receiver>
+    operation<remove_cvref_t<Receiver>> connect(Receiver&& receiver) && {
+        return {std::exchange(handle_, {}), std::forward<Receiver>(receiver)};
+    }
+
+private:
+    explicit task(coroutine_handle<promise_type> handle) noexcept : handle_(handle) {}
+
+    coroutine_handle<promise_type> handle_;
+};
+
+} // namespace std::execution

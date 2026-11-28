@@ -1,0 +1,10 @@
+#pragma once
+
+// The simulated library with a task: the complete core beneath publishes the
+// sender macro, and this layer replaces whatever precedes it for the two
+// pilot macros.
+#include_next <version>
+
+#undef __cpp_lib_task
+#undef __cpp_lib_parallel_scheduler
+#define __cpp_lib_task 202506L

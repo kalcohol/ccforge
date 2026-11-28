@@ -169,6 +169,72 @@ if(NOT MSVC)
     endif()
 endif()
 
+# The task cohort of <execution>: simulated native headers through the public
+# wrapper, at C++23 and at C++26 where the compiler has it, whatever standard
+# this build uses. Each case configures its own project in its own language
+# mode. A sequence reconfigures one build tree from fixture to fixture, so a
+# stale probe result would show. Fixture 1 is the toolchain itself: a case
+# that starts with it decides in its own mode whether the toolchain is free of
+# native execution declarations, and reports itself skipped if not. The
+# forge_as_native control starts with it for that reason, because it puts
+# Forge's own headers over the toolchain's. Every other case supplies all of
+# its native evidence.
+if(NOT MSVC)
+    set(_task_family_standards 23)
+    if("cxx_std_26" IN_LIST CMAKE_CXX_COMPILE_FEATURES)
+        list(APPEND _task_family_standards 26)
+    endif()
+    foreach(_task_family_standard IN LISTS _task_family_standards)
+        foreach(_task_family_case IN ITEMS
+                "toolchain_sequence|include|none,partial_core,none,task_macro,spi_name,none"
+                "synthetic_sequence|include|partial_core,task_macro,spi_name,spi_name_unlinked,partial_core,partial_core_unlinked"
+                "task_sequence|include|updated_task,old_task,updated_task,unsigned_task,unlinked_task,unlinked_core"
+                "control_sequence|include|inplace_updated_task,inplace_old_task,inplace_updated_task,spi_name_link_option,spi_name_imported_target,threaded_task"
+                "parallel_markers|include|parallel_macro,parallel_type,parallel_getter"
+                "name_markers|include|name_task,name_task_scheduler,name_with_error,name_bulk_item_receiver_proxy,name_parallel_scheduler_backend,name_query_parallel_scheduler_backend"
+                "complete_core|include|complete_core"
+                "host_macros|include|partial_core_host_macros,task_macro_host_macros,spi_name_host_macros"
+                "forge_as_native|include|none,forge_as_native"
+                "subdirectory|subdirectory|updated_task,complete_core")
+            string(REPLACE "|" ";" _task_family_parts "${_task_family_case}")
+            list(GET _task_family_parts 0 _task_family_name)
+            list(GET _task_family_parts 1 _task_family_entry)
+            list(GET _task_family_parts 2 _task_family_fixtures)
+            set(_task_family_test native_handoff_task_family_${_task_family_name}_cxx${_task_family_standard})
+            add_test(NAME ${_task_family_test}
+                COMMAND ${CMAKE_COMMAND}
+                    -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/task_family_project
+                    -DBINARY_DIR=${CMAKE_CURRENT_BINARY_DIR}/task_family_${_task_family_name}_cxx${_task_family_standard}
+                    -DFORGE_ROOT_DIR=${CMAKE_SOURCE_DIR}
+                    -DFIXTURES=${_task_family_fixtures}
+                    -DENTRY=${_task_family_entry}
+                    -DCXX_STANDARD=${_task_family_standard}
+                    -DCROSSCOMPILING=${CMAKE_CROSSCOMPILING}
+                    "-DPARENT_CACHE=${CMAKE_CURRENT_BINARY_DIR}/hive_parent_$<CONFIG>.cmake"
+                    "-DTEST_CONFIG=$<CONFIG>"
+                    "-DGENERATOR=${CMAKE_GENERATOR}"
+                    "-DGENERATOR_PLATFORM=${CMAKE_GENERATOR_PLATFORM}"
+                    "-DGENERATOR_TOOLSET=${CMAKE_GENERATOR_TOOLSET}"
+                    "-DCXX_COMPILER=${CMAKE_CXX_COMPILER}"
+                    "-DMAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}"
+                    -P ${CMAKE_CURRENT_SOURCE_DIR}/verify_task_family.cmake)
+            # Each case is several configures and builds. The time is generous so
+            # that a slower or busier host does not time out.
+            set_tests_properties(${_task_family_test} PROPERTIES
+                TIMEOUT 900
+                SKIP_REGULAR_EXPRESSION "task-family: skipped")
+        endforeach()
+    endforeach()
+    unset(_task_family_standards)
+    unset(_task_family_standard)
+    unset(_task_family_case)
+    unset(_task_family_parts)
+    unset(_task_family_name)
+    unset(_task_family_entry)
+    unset(_task_family_fixtures)
+    unset(_task_family_test)
+endif()
+
 # Configuration contracts run with the native-handoff group in existing lanes.
 function(_forge_add_configuration_test name case mode standard)
     add_test(NAME native_handoff_configuration_${name}

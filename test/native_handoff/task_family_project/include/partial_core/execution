@@ -1,0 +1,10 @@
+#pragma once
+
+// Fixture 2: one core declaration and nothing else.
+#include <version>
+
+namespace std::execution {
+
+struct connect_t {};
+
+} // namespace std::execution

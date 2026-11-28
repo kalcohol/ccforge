@@ -1,0 +1,4 @@
+#pragma once
+
+// The parallel scheduler feature macro alone, published in <version>.
+#include <version>

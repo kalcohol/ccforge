@@ -1,0 +1,10 @@
+#pragma once
+
+// One declaration of the task cohort and nothing else: bulk_item_receiver_proxy.
+#include <version>
+
+namespace std::execution::parallel_scheduler_replacement {
+
+struct bulk_item_receiver_proxy;
+
+} // namespace std::execution::parallel_scheduler_replacement

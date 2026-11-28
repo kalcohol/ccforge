@@ -1,0 +1,11 @@
+#pragma once
+
+// Fixture 5: a forward declaration of the shared replacement interface and
+// nothing else. The class is never completed.
+#include <version>
+
+namespace std::execution::parallel_scheduler_replacement {
+
+struct receiver_proxy;
+
+} // namespace std::execution::parallel_scheduler_replacement

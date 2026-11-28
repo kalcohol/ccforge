@@ -1,0 +1,9 @@
+#pragma once
+
+// A stand-in for a host library whose <version> already publishes the sender
+// and task feature macros. It sits behind a fixture root, where the host's
+// own header is.
+#include_next <version>
+
+#define __cpp_lib_senders 202506L
+#define __cpp_lib_task 202506L

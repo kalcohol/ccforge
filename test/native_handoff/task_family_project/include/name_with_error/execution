@@ -1,0 +1,11 @@
+#pragma once
+
+// One declaration of the task cohort and nothing else: with_error.
+#include <version>
+
+namespace std::execution {
+
+template<class Error>
+struct with_error;
+
+} // namespace std::execution

@@ -1,0 +1,10 @@
+#pragma once
+
+// One declaration of the task cohort and nothing else: parallel_scheduler_backend.
+#include <version>
+
+namespace std::execution::parallel_scheduler_replacement {
+
+struct parallel_scheduler_backend;
+
+} // namespace std::execution::parallel_scheduler_replacement

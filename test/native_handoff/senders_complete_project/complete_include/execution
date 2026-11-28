@@ -189,10 +189,31 @@ constexpr decltype(auto) apply_sender(
     }
 }
 
+// The synthetic senders name their signatures with an alias. A sender layered
+// on this core answers through the static member the draft specifies.
+template<class Sender, class... Envs>
+struct synthetic_signatures_of {};
+
+template<class Sender, class... Envs>
+    requires requires { typename remove_cvref_t<Sender>::completion_signatures; }
+struct synthetic_signatures_of<Sender, Envs...> {
+    using type = typename remove_cvref_t<Sender>::completion_signatures;
+};
+
+template<class Sender, class... Envs>
+    requires (!requires { typename remove_cvref_t<Sender>::completion_signatures; }) &&
+             requires {
+                 remove_cvref_t<Sender>::template get_completion_signatures<Sender, Envs...>();
+             }
+struct synthetic_signatures_of<Sender, Envs...> {
+    using type = decltype(
+        remove_cvref_t<Sender>::template get_completion_signatures<Sender, Envs...>());
+};
+
 template<class Sender, class... Envs>
     requires sender_in<Sender, Envs...>
 using completion_signatures_of_t =
-    typename remove_cvref_t<Sender>::completion_signatures;
+    typename synthetic_signatures_of<Sender, Envs...>::type;
 
 template<class Receiver>
 concept receiver = requires {
@@ -230,6 +251,15 @@ struct connect_t {
         Receiver&& receiver) const {
         return {std::forward<Receiver>(receiver), sender.value};
     }
+
+    // A sender with a member connect, for fixtures layered on this core.
+    template<sender Sender, receiver Receiver>
+        requires requires(Sender&& sender, Receiver&& receiver) {
+            std::forward<Sender>(sender).connect(std::forward<Receiver>(receiver));
+        }
+    [[nodiscard]] decltype(auto) operator()(Sender&& sender, Receiver&& receiver) const {
+        return std::forward<Sender>(sender).connect(std::forward<Receiver>(receiver));
+    }
 };
 
 struct start_t {
@@ -260,7 +290,46 @@ struct schedule_t {
     [[nodiscard]] synthetic_sender<0> operator()(Scheduler&&) const {
         return {};
     }
+
+    // A scheduler with a member schedule, for fixtures layered on this core.
+    template<class Scheduler>
+        requires requires(Scheduler&& scheduler_value) {
+            std::forward<Scheduler>(scheduler_value).schedule();
+        }
+    [[nodiscard]] decltype(auto) operator()(Scheduler&& scheduler_value) const {
+        return std::forward<Scheduler>(scheduler_value).schedule();
+    }
 };
+
+template<class Tag>
+struct get_completion_scheduler_t {
+    template<class Queryable, class... Envs>
+        requires requires(const Queryable& queryable, const get_completion_scheduler_t& self,
+                          const Envs&... envs) {
+            queryable.query(self, envs...);
+        }
+    constexpr decltype(auto) operator()(const Queryable& queryable, const Envs&... envs) const noexcept {
+        return queryable.query(*this, envs...);
+    }
+};
+
+template<class Tag>
+inline constexpr get_completion_scheduler_t<Tag> get_completion_scheduler{};
+
+template<class Tag = void>
+struct get_completion_domain_t {
+    template<class Queryable, class... Envs>
+        requires requires(const Queryable& queryable, const get_completion_domain_t& self,
+                          const Envs&... envs) {
+            queryable.query(self, envs...);
+        }
+    constexpr decltype(auto) operator()(const Queryable& queryable, const Envs&... envs) const noexcept {
+        return queryable.query(*this, envs...);
+    }
+};
+
+template<class Tag = void>
+inline constexpr get_completion_domain_t<Tag> get_completion_domain{};
 
 struct get_forward_progress_guarantee_t {
     template<class Scheduler>
@@ -302,9 +371,14 @@ public:
             const scheduler&) noexcept = default;
     };
 
+#ifdef FORGE_TEST_CORE_UNDEFINED_RUNTIME
+    // Declared and never defined, as in a library whose runtime is missing.
+    [[nodiscard]] scheduler get_scheduler() const noexcept;
+#else
     [[nodiscard]] scheduler get_scheduler() const noexcept {
         return {};
     }
+#endif
 };
 
 struct just_t {

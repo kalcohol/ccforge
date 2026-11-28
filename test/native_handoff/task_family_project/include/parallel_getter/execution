@@ -1,0 +1,12 @@
+#pragma once
+
+// A declaration of the getter alone. Its result type is not the standard
+// name, so that the getter is the only marker.
+#include <version>
+
+namespace std::execution {
+
+struct forge_test_vendor_scheduler;
+forge_test_vendor_scheduler get_parallel_scheduler();
+
+} // namespace std::execution

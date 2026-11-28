@@ -1,0 +1,10 @@
+#pragma once
+
+// One declaration of the task cohort and nothing else: task_scheduler.
+#include <version>
+
+namespace std::execution {
+
+class task_scheduler;
+
+} // namespace std::execution

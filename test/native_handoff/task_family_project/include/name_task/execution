@@ -1,0 +1,11 @@
+#pragma once
+
+// One declaration of the task cohort and nothing else: task.
+#include <version>
+
+namespace std::execution {
+
+template<class Result, class Environment>
+class task;
+
+} // namespace std::execution

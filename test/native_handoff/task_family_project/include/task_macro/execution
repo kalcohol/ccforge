@@ -1,0 +1,5 @@
+#pragma once
+
+// Fixture 4: the task feature macro alone, with no name and no core. The
+// macro is published in <version>, as a library does.
+#include <version>
