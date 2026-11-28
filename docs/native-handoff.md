@@ -120,6 +120,91 @@ partial-native 工具链上，Forge 仍严格让位。依赖该标准 surface �
 会跳过注册，而不是强行混入 backport；完整原生和无原生声明的 inject path 仍构建这些
 examples。
 
+## `<execution>` 的 task cohort
+
+`task` 一族（`task`、`task_scheduler`、`with_error`、`__cpp_lib_task`）、`parallel_scheduler`
+一族（`parallel_scheduler`、`get_parallel_scheduler`、`__cpp_lib_parallel_scheduler`）以及二者共用的
+`parallel_scheduler_replacement` 接口（`receiver_proxy`、`bulk_item_receiver_proxy`、
+`parallel_scheduler_backend`、`query_parallel_scheduler_backend`）与 sender core 一起构成一个注入
+单元。探针分别观察 core、task、parallel 和共享接口，然后只做一次归属决定。名字探针使用
+using-declaration，不要求完整类型、默认模板实参或定义，所以前向声明也会被看到。名字和特性宏的
+探针以及 sender core 的各个痕迹探针只编译、不链接可执行文件：声明存在而其运行时要到最终程序才提供时，声明仍然会被看到，Forge
+不会因为一次链接失败就在工具链的名字上注入。和其他探针一样，它们在 shadow include root 加入之前
+运行，只看到原生头。
+
+每次 configure 报告四行：`SENDERS`、`TASK`、`PARALLEL_SCHEDULER` 和 `PARALLEL_SPI`。
+
+| 原生证据 | 选择 | 报告 |
+|---|---|---|
+| 没有 core、task、parallel 或接口的任何痕迹 | 注入一次：core 加第一阶段的 task 与接口子集。Forge 不定义两个特性宏，也没有默认 parallel scheduler 后端 | `SENDERS=BACKPORT`、`TASK=BACKPORT`、`PARALLEL_SCHEDULER=UNAVAILABLE`、`PARALLEL_SPI=BACKPORT` |
+| 只有不完整的 core | 警告并让位，`namespace std` 归工具链所有，不注入 | `SENDERS=PARTIAL`、`TASK=UNAVAILABLE` |
+| 只有完整的 core | 使用原生 core，说明缺少 `task`、`task_scheduler`、`with_error`；Forge 不在原生 core 上补 task | `SENDERS=COMPLETE`、`TASK=UNAVAILABLE` |
+| 只有 task 的名字或特性宏，没有 core | 警告 task cohort 不完整并让位，不注入；工具链的宏保持原值 | `SENDERS=PARTIAL`、`TASK=PARTIAL` |
+| 只有共享接口的名字（例如前向声明的 `receiver_proxy`） | 警告接口名归工具链所有并让位，不声明第二套接口 | `SENDERS=PARTIAL`、`PARALLEL_SPI=PARTIAL` |
+| 只有 `parallel_scheduler` 一族的名字或特性宏 | 警告并让位，不注入，不提供后端 | `SENDERS=PARTIAL`、`PARALLEL_SCHEDULER=PARTIAL` |
+| 完整 core 加不完整的 task | 警告并指出缺失的部分；`std::execution::task` 在这里不可通过 Forge 使用 | `SENDERS=COMPLETE`、`TASK=PARTIAL` |
+| 完整 core 加完整的 task | 两者都用原生 | `SENDERS=COMPLETE`、`TASK=COMPLETE` |
+
+上表中 `SENDERS=PARTIAL` 的各行都定义 `FORGE_HAS_NATIVE_SENDERS=1` 和
+`FORGE_NATIVE_SENDERS_COMPLETE=0`。`FORGE_HAS_NATIVE_SENDERS` 的含义是“wrapper 整体让位”，不是
+“有可用的原生 senders”：在只有 task 宏、只有接口名或只有 parallel 痕迹的几行里，工具链可能一个
+sender 声明都没有，`std::execution::just` 之类的名字并不存在。需要判断原生 senders 是否可用时，
+看 `FORGE_NATIVE_SENDERS_COMPLETE == 1`。
+
+core 的完整探针同样必须链接成可执行文件：“完整”指可用并且可链接。完整 task 的探针只在 core
+完整时运行，分两步，两步都必须链接成可执行文件（即使工具链文件把
+try-compile 设成静态库），声明了却链接不上的 task 按不完整处理。第一步编译一个实际的 coroutine
+（`co_return`、带类型的 `co_yield`、默认别名、右值 `connect` 与 `start`），经公开查询取得
+completion signatures 并按集合比较 value、所配置的 error 和 stopped，再用非 `std::allocator` 的
+allocator 构造 `task_scheduler` 并做两种相等比较。第二步用一个只能由 scheduler allocator 构造的
+start scheduler 实例化 `start`（[task.state]/4）；该 scheduler 与它的 schedule sender 对 value
+completion scheduler 的回答一致。只有 scheduler 与默认构造两级的旧 task 在第二步失败，诊断会指出
+这一点。探针是抽样：`task_scheduler` 的 schedule sender 在可 stop 与不可 stop 环境下的 completion
+signatures 没有被抽查，`TASK=COMPLETE` 不包含对这一点的结论。`parallel_scheduler` 一族的完整性
+（包括对原生运行时的链接探针）属于第三阶段；第一阶段见到它的任何痕迹都按不完整处理。
+
+这组决定作为 `forge::std` 的 target property 发布，在任何能看到该 target 的目录里读取：
+
+```cmake
+get_target_property(has_std_task forge::std FORGE_HAS_STD_TASK)
+get_target_property(has_native_task forge::std FORGE_HAS_NATIVE_TASK)
+```
+
+`FORGE_HAS_STD_TASK` 表示 `std::execution::task` 在当前配置可用（Forge 注入或原生完整），
+`FORGE_HAS_NATIVE_TASK` 表示用的是原生 task。直接 `include(forge.cmake)` 或 `find_package` 时同名的
+普通变量也可用；经 `add_subdirectory` 或 FetchContent 引入时普通变量留在 Forge 自己的目录作用域里，
+父项目必须读 property。Forge 不为这组决定增加新的编译宏。
+
+探针指纹跟踪的输入是：编译器与其标志、语言模式、各 include 根的路径，以及探针源码里直接
+`#include` 的那些头文件（在每个 include 根下的同名文件）的内容。这些输入变化时，所有缓存的探针
+结果（包括上述各项）都会重新求值。指纹不跟踪间接包含的头文件和链接到的库：标准库在原路径上被
+就地替换或升级，而 `<execution>` 这个文件本身的内容没变时，指纹不变。这是所有 Forge 探针共有的
+既有限制，不是 task cohort 特有的。在这个限制之下：
+
+- 否定的探针结果每次 configure 都会重新求值，所以新出现的原生声明总会被看到，Forge 不会因为缓存
+  而在工具链的名字上注入；
+- “完整”类的结论（sender core 的完整探针和完整 task 的两个探针）每次 configure 都重新编译并链接，
+  不使用缓存，所以就地更新后不会留下过期的 `SENDERS=COMPLETE` 或 `TASK=COMPLETE`；
+- 各个痕迹探针的肯定结果仍然会被缓存。就地更新去掉了某个原生声明之后，Forge 可能继续按“不完整”
+  让位并给出警告，直到缓存被清除。这个方向是保守的：不会注入，但也不会恢复注入。
+
+因此，就地更新或替换标准库之后，应使用新的 build tree，或删除 `CMakeCache.txt` 中的
+`FORGE_BACKPORT_PROBE_FINGERPRINT` 一项后重新 configure，使全部探针重新求值。
+
+**同一链接映像内的归属必须一致。** 这组设施包含带虚函数的 replacement 接口和类型擦除的
+scheduler。原生实现与 Forge backport 的同名类型布局和 vtable 不保证相同，内联函数的符号也可能
+重名。把一部分 translation unit 用原生 `<execution>` 编译、另一部分用 Forge backport 编译，再链接
+进同一个映像，可能产生符号冲突或者 proxy/vtable 布局不一致，属于 ODR 违规。Forge 只保证一个链接
+映像内所有 translation unit 归属一致时的行为；跨映像混用、混合标准模式的归属不在保证之内。
+
+回归由 `native_handoff_task_family_*` 覆盖：合成的原生头经公开的 `forge.cmake` 入口，在 C++23 和
+C++26 下各配置一次，语言模式由各 fixture 自己决定，与外层构建的模式无关；四个名字以 `_sequence` 结尾的用例
+各自在同一个 build tree 内依次切换多个 fixture：`toolchain_sequence`、`synthetic_sequence` 和
+`task_sequence` 每一步都改变探针输入，检查指纹随之变化、回到同一 fixture 时指纹复原；
+`control_sequence` 另含一组在相同路径上就地修改模拟库的步骤，检查指纹不变而“完整”结论仍然跟着
+改变。`subdirectory` 经 `add_subdirectory` 引入并从父项目读取 property。
+这些 fixture 不在 MSVC 上注册。
+
 ## Force flags（诊断开关）
 
 以下开关仅用于诊断 backport 本身：

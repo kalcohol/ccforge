@@ -66,10 +66,17 @@ closure 的隐式转换参与 pipe。按 [`[exec.adapt.obj]/2`](https://eel.is/c
 ## 特性宏
 
 包含 `<execution>` 后 backport 不定义 `__cpp_lib_senders`，不能据此宣称完整标准实现。
+`__cpp_lib_task` 与 `__cpp_lib_parallel_scheduler` 同样不由 Forge 定义：`task` 一族处于分阶段
+试点，第二阶段完成之前不发布 task 特性宏。工具链自己定义的这些宏保持原值，Forge 不改写也不
+取消定义。
 
 ## Native 让位
 
 统一策略见 [native handoff](../native-handoff.md)。`FORGE_FORCE_SENDERS_BACKPORT` 只用于诊断，具有 ODR 风险。
+`task`、`task_scheduler`、`with_error`、`parallel_scheduler` 及其 replacement 接口与 sender core
+属于同一个注入单元，按保守策略一起让位：工具链只要暴露其中任何一个名字或特性宏，Forge 就不
+注入 `<execution>`；原生 core 完整而缺少 task 时，Forge 不在原生 core 上补 task。各种情形的
+选择见 [task cohort 的让位](../native-handoff.md#execution-的-task-cohort)。
 
 ## 覆盖范围
 
@@ -463,6 +470,100 @@ completion tags 只由 destination 提供，不参与 child attribute 转发。
 holder 删除拷贝与移动赋值，即使 tag 自身支持 const 赋值也保持不可赋值，空 tag 不增加大小。
 新代码建议优先使用成员式定制。原生 P2300 senders 被检测到时让位，详见 [native handoff](../native-handoff.md)。
 
+
+### 标准 task 的第一阶段说明
+
+本节汇总使用 `std::execution::task` 前需要知道的约束、偏差和范围。逐行依据见
+[conformance ledger](../roadmap/execution-conformance-ledger.md#f-task-frame-and-terminal-notes)，
+实现细节见上文“当前限制”中的对应条目。
+
+**来自草案的四条设计约束**（[P4007R3](https://wg21.link/P4007R3) §3，不是 Forge 偏差）：
+
+1. coroutine 调用在 receiver 连接之前就选定 frame allocator，因此 frame 不使用 receiver 环境的
+   allocator；需要指定时在参数表开头传 `allocator_arg, alloc`。
+2. receiver 环境的 allocator 可以传到子任务的环境，但每次嵌套的 coroutine 调用各自选定 frame
+   allocator，不会自动沿用父任务的。
+3. 成功用 `co_return`，带类型的错误用 `co_yield with_error{e}`；该 yield 之后的代码不执行。
+4. `start` 与完成函数返回 `void`，一般的 sender 组合没有栈深度上界。
+
+**带类型错误的三项 Forge 偏差**（W1）：
+
+1. `co_yield with_error{e}` 的 payload 在 frame 销毁前比草案多移动一次；
+2. 因此 payload 必须可移动构造，不可移动的 payload 被拒绝，即使它的右值恰好能隐式转换到某个
+   已列出的错误类型；
+3. 到目标错误类型的转换在 frame 销毁之后进行。转换抛出异常时，`error_types` 列有
+   `set_error_t(exception_ptr)` 就走该通道，否则调用 `terminate`。
+
+**Stop token**（W2）：
+
+- 默认配置符合草案：receiver 的 token 类型与 task 的 token 类型完全相同时直接返回它；默认 task
+  在没有 stop 查询的环境（例如普通 `sync_wait`）里得到未关联的 `inplace_stop_token`，两个
+  observer 都为 false。
+- 类型不匹配且上游可能 stop 时，第一次查询惰性创建一个 operation 持有的 source 并转发请求；并发
+  的首次查询是安全的。
+- 有界偏差（ST-07.2）：自定义 source/token 组合没有任何可达的“不可能 stop”表示时，上游不可能
+  stop 的 task 使用 operation 自己构造的第一个合格的、possible 且未 requested 的 source，其
+  token 报告 `stop_possible() == true`；已签发的转换 token 在上游失去最后一个 source 之后也保持
+  possible。两种情形都不会伪造 stop 请求。没有任何候选合格时（例如每个候选 source 一构造出来就
+  已经是 requested），查询不返回 token，而是调用 `terminate`；各种失败结果见上文“当前限制”里
+  stop token 的条目和 conformance ledger 的 ST-07 各行。
+- 五项收窄（Q1–Q5，标准 source/token 组合不受影响）。它们只在类型不匹配的路径上起作用，
+  receiver 的 token 表达式类型与 task 的完全相同时不经过其中任何一项：不匹配时，source 的左值与
+  右值 `get_token()` 去掉 cv 和引用后须是同一 token 类型（ST-07.3）；需要应用自定义实参才能构造的 disengaged 表示不计入“可表示”
+  （ST-07.4）；类型派生自或可转换为 task token 类型的上游 token 不做转换（ST-07.4）；作为
+  ST-07.2 答案的 engaged source 必须在可观察生命周期内独立于其他 owner（ST-07.5）；token
+  类型的默认值仅在其默认构造函数为 `noexcept` 时才是候选（ST-07.6）。
+
+**引用结果**（W3）：
+
+- `task<U&>` 的 `co_return` 操作数须满足 `optional<U&>::emplace` 的约束：能构造 `U&`，且不会把
+  引用绑定到临时对象。`task<const int&>` 里 `co_return 42;` 不合法，返回外部的 `int` 左值合法。
+- `task<U&&>` 只要求 `is_constructible_v<U&&, V>`。草案允许这种结果类型，却没有可以约束它的
+  `optional<U&&>::emplace`，这是已记录的措辞不一致（PR-11-RREF）；调用方须保证被引用对象存活
+  到交付完成。
+- 引用身份：`co_return` 的操作数先绑定为所声明的结果引用，两种引用结果都不拷贝被引用对象，
+  receiver 收到的是同一个对象。cv 限定和值类别由声明的结果类型决定，而不是由操作数决定：例如在
+  `task<const int&>` 里返回一个外部的可变 `int`，交付的是同一个对象，类型为 `const int&`。
+  被引用对象不能位于 coroutine frame 内，因为交付时 frame 已销毁。
+
+**比草案更严格的两项拒绝**（G2）：引用类型的 `start_scheduler_type` 和非对象类型的
+`stop_token_type`（右值 `get_token()` 返回引用或 `void` 的 source）都以 `static_assert` 拒绝。
+
+**第一阶段的范围**（H1）：
+
+- `co_await` 路径只对十种单层操作数完成了资格验证：`just()`、`just(v)`、`then(just(v), f)`、
+  `just_error(ep)`、`just_stopped()`、`read_env(get_start_scheduler)`、子 task、带成员
+  `affine()` 的 sender（以上在 inline 和非 inline 的 start scheduler 下）、
+  `continues_on(just(v), w)`（非 inline start scheduler）以及具名的可拷贝左值 sender（inline
+  start scheduler）。其他组合不在验证范围内。
+- [task.class]/4 对 scheduler、allocator 和 stop source 的完整要求在 `connect` 时检查；类实例化时
+  只检查前两者是类类型。Environment 可以是类或 union。
+- cv 限定的 `start_scheduler_type` 可用，但 `volatile` 别名下不支持
+  `co_await read_env(get_start_scheduler)`。
+- 栈深度只有一项观测，对象是 H1-04 的 fixture：一个 inline task 连续 64 次 `co_await just()`。
+  GCC 16 在 `-O0` 以及 `-O1` 加 TSan 下测得 64 层（每次 await 加深一层），`-O2` 下为 1；Clang 19
+  在 `-O0`、`-O2` 和 TSan 下均为 1；ASan 下两种编译器都无法测量。这是对该 fixture 的观测，不是
+  保证；它表明未优化的 GCC 构建里，同步完成的 await 序列可能按长度消耗栈。
+- `task_scheduler` 只实现普通调度。在它上面的 `bulk` 走串行 fallback，并且只在原生
+  `<execution>` 提供 policy 对象的工具链上可用；并行 bulk 属于第二阶段。
+- 不提供 `parallel_scheduler`、`get_parallel_scheduler` 和默认后端。`parallel_scheduler_replacement`
+  下的 `receiver_proxy`、`bulk_item_receiver_proxy` 和 `parallel_scheduler_backend` 仅作为
+  `task_scheduler` 的内部 SPI 存在。
+
+**默认 task 的 start scheduler**：默认 `task<T>` 的 `start_scheduler_type` 是 `task_scheduler`，
+它要求被擦除的 scheduler 在 `env<>` 下只以 value 完成。`forge::static_thread_pool` 和
+`forge::strand` 的 schedule sender 在 `env<>` 下还声明 stopped，因此不能用作默认 task 的 start
+scheduler：用它们构造 `task_scheduler` 不能通过编译。
+
+**`parallel_scheduler` 的 schedule signatures**（W4，为第二阶段记录）：`schedule(parallel_scheduler)`
+在可 stop 和不可 stop 的环境里都声明同一组三个通道：`set_value_t()`、
+`set_error_t(exception_ptr)` 和 `set_stopped_t()`，因为 replacement 后端可以独立于 receiver 的
+token 失败或取消。`schedule(task_scheduler)` 则是另一组：不可 stop 的环境里只有 value，可 stop
+的环境里是 value 和 stopped。由此 `parallel_scheduler` 不满足 `task_scheduler` 构造函数的
+infallible 要求，不能被默认 task 擦除，即使某个 replacement 实际上从不失败。这是对签名的推断
+（依据 [P3941R4](https://wg21.link/p3941r4) §3.3：replaceable `parallel_scheduler` 接口允许
+exception_ptr 与 stopped 两种完成，因此两种环境都声明它们），不是措辞偏差，也不表示第一阶段已实现
+`parallel_scheduler`。
 
 ### 分配与可移植性边界
 
