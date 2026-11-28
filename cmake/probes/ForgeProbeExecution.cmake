@@ -1,6 +1,11 @@
 # P2300 senders/receivers under <execution>. <execution> always exists for
 # C++17 parallel policies, so it is not a discriminator; probe for P2300 API.
-check_cxx_source_compiles("
+# The complete sample is a program check: complete means usable, so it links
+# an executable on every toolchain. Each marker after it is a declaration
+# check, which does not link: a declared name whose runtime is missing is
+# still the vendor's, and Forge stands aside for it.
+include("${CMAKE_CURRENT_LIST_DIR}/ForgeNativeChecks.cmake")
+_forge_check_native_program("
     #include <execution>
     #include <concepts>
     #include <exception>
@@ -121,7 +126,7 @@ check_cxx_source_compiles("
                 [](int value) { return value + 1; }),
             std::execution::continues_on(
                 std::execution::just(2), scheduler));
-        using signatures = std::execution::completion_signatures_of_t<
+        using signatures [[maybe_unused]] = std::execution::completion_signatures_of_t<
             decltype(pipeline), std::execution::env<>>;
         static_assert(std::execution::sender_in<
             decltype(pipeline), std::execution::env<>>);
@@ -137,14 +142,14 @@ check_cxx_source_compiles("
         return 0;
     }
 " FORGE_SENDERS_FULL)
-check_cxx_source_compiles("
+_forge_check_native_declaration("
     #include <execution>
     #if !defined(__cpp_lib_senders)
     #error no senders feature macro
     #endif
     int main() { return 0; }
 " FORGE_SENDERS_PARTIAL_MACRO)
-check_cxx_source_compiles("
+_forge_check_native_declaration("
     #include <execution>
     int main() {
         auto s = std::execution::just(1);
@@ -152,7 +157,7 @@ check_cxx_source_compiles("
         return 0;
     }
 " FORGE_SENDERS_PARTIAL_FACTORY)
-check_cxx_source_compiles("
+_forge_check_native_declaration("
     #include <execution>
     using probe = std::execution::set_value_t;
     int main() {
@@ -161,7 +166,7 @@ check_cxx_source_compiles("
         return 0;
     }
 " FORGE_SENDERS_PARTIAL_SET_VALUE)
-check_cxx_source_compiles("
+_forge_check_native_declaration("
     #include <execution>
     using probe = std::execution::set_error_t;
     int main() {
@@ -170,7 +175,7 @@ check_cxx_source_compiles("
         return 0;
     }
 " FORGE_SENDERS_PARTIAL_SET_ERROR)
-check_cxx_source_compiles("
+_forge_check_native_declaration("
     #include <execution>
     using probe = std::execution::set_stopped_t;
     int main() {
@@ -179,7 +184,7 @@ check_cxx_source_compiles("
         return 0;
     }
 " FORGE_SENDERS_PARTIAL_SET_STOPPED)
-check_cxx_source_compiles("
+_forge_check_native_declaration("
     #include <execution>
     using probe = std::execution::connect_t;
     int main() {
@@ -188,7 +193,7 @@ check_cxx_source_compiles("
         return 0;
     }
 " FORGE_SENDERS_PARTIAL_CONNECT)
-check_cxx_source_compiles("
+_forge_check_native_declaration("
     #include <execution>
     using probe = std::execution::start_t;
     int main() {
@@ -197,7 +202,7 @@ check_cxx_source_compiles("
         return 0;
     }
 " FORGE_SENDERS_PARTIAL_START)
-check_cxx_source_compiles("
+_forge_check_native_declaration("
     #include <execution>
     using probe = std::execution::get_env_t;
     int main() {
@@ -207,17 +212,17 @@ check_cxx_source_compiles("
     }
 " FORGE_SENDERS_PARTIAL_GET_ENV)
 # Either public name alone conflicts with the backport.
-check_cxx_source_compiles("
+_forge_check_native_declaration("
     #include <execution>
     using probe = decltype(std::get_scheduler_allocator);
     int main() { return 0; }
 " FORGE_SENDERS_PARTIAL_GET_SCHEDULER_ALLOCATOR)
-check_cxx_source_compiles("
+_forge_check_native_declaration("
     #include <execution>
     using probe = std::get_scheduler_allocator_t;
     int main() { return 0; }
 " FORGE_SENDERS_PARTIAL_GET_SCHEDULER_ALLOCATOR_TYPE)
-check_cxx_source_compiles("
+_forge_check_native_declaration("
     #include <execution>
     using probe = std::execution::get_await_completion_adaptor_t;
     int main() {
@@ -226,7 +231,7 @@ check_cxx_source_compiles("
         return 0;
     }
 " FORGE_SENDERS_PARTIAL_AWAIT_ADAPTOR)
-check_cxx_source_compiles("
+_forge_check_native_declaration("
     #include <execution>
     using probe = std::execution::as_awaitable_t;
     int main() {
@@ -235,7 +240,7 @@ check_cxx_source_compiles("
         return 0;
     }
 " FORGE_SENDERS_PARTIAL_AS_AWAITABLE)
-check_cxx_source_compiles("
+_forge_check_native_declaration("
     #include <execution>
     using probe = std::execution::schedule_from_t;
     int main() {
@@ -244,7 +249,7 @@ check_cxx_source_compiles("
         return 0;
     }
 " FORGE_SENDERS_PARTIAL_SCHEDULE_FROM)
-check_cxx_source_compiles("
+_forge_check_native_declaration("
     #include <execution>
     int main() {
         auto sender = std::execution::just(1);
@@ -254,7 +259,7 @@ check_cxx_source_compiles("
         return 0;
     }
 " FORGE_SENDERS_PARTIAL_TRANSFORM_SENDER)
-check_cxx_source_compiles("
+_forge_check_native_declaration("
     #include <execution>
     struct probe_tag {};
     struct probe_domain {
@@ -267,7 +272,7 @@ check_cxx_source_compiles("
             probe_domain{}, probe_tag{}, sender);
     }
 " FORGE_SENDERS_PARTIAL_APPLY_SENDER)
-check_cxx_source_compiles("
+_forge_check_native_declaration("
     #include <execution>
     using probe = std::execution::sender_tag;
     int main() {
@@ -276,7 +281,7 @@ check_cxx_source_compiles("
         return 0;
     }
 " FORGE_SENDERS_PARTIAL_SENDER_MARKER)
-check_cxx_source_compiles("
+_forge_check_native_declaration("
     #include <execution>
     using probe = std::execution::scheduler_tag;
     int main() {
@@ -285,7 +290,7 @@ check_cxx_source_compiles("
         return 0;
     }
 " FORGE_SENDERS_PARTIAL_SCHEDULER_MARKER)
-check_cxx_source_compiles("
+_forge_check_native_declaration("
     #include <execution>
     using probe = std::execution::receiver_tag;
     int main() {
@@ -294,7 +299,7 @@ check_cxx_source_compiles("
         return 0;
     }
 " FORGE_SENDERS_PARTIAL_RECEIVER_MARKER)
-check_cxx_source_compiles("
+_forge_check_native_declaration("
     #include <execution>
     using probe = std::execution::operation_state_tag;
     int main() {
@@ -325,6 +330,314 @@ if(FORGE_SENDERS_PARTIAL_MACRO
         OR FORGE_SENDERS_PARTIAL_OPERATION_MARKER)
     set(FORGE_SENDERS_PARTIAL TRUE)
 endif()
+# The task cohort of <execution>: the task family, the parallel scheduler
+# family and the replacement SPI they share. Each is observed on its own, by
+# name. A using-declaration names an entity without asking for a complete
+# class, a default template argument or a definition, so a forward
+# declaration is seen and nothing is instantiated. It sits in a namespace of
+# its own, where no global name can conflict with it. These are declaration
+# checks: they do not link.
+macro(_forge_probe_execution_name _result _qualified_name)
+    _forge_check_native_declaration("
+    #include <execution>
+    namespace forge_probe_scope {
+    using ${_qualified_name};
+    }
+    int main() { return 0; }
+" ${_result})
+endmacro()
+macro(_forge_probe_execution_macro _result _macro_name)
+    _forge_check_native_declaration("
+    #include <execution>
+    #if defined(__has_include)
+    #if __has_include(<version>)
+    #include <version>
+    #endif
+    #endif
+    #if !defined(${_macro_name})
+    #error no ${_macro_name}
+    #endif
+    int main() { return 0; }
+" ${_result})
+endmacro()
+
+_forge_probe_execution_macro(FORGE_TASK_PARTIAL_MACRO __cpp_lib_task)
+_forge_probe_execution_name(FORGE_TASK_PARTIAL_TASK std::execution::task)
+_forge_probe_execution_name(FORGE_TASK_PARTIAL_TASK_SCHEDULER std::execution::task_scheduler)
+_forge_probe_execution_name(FORGE_TASK_PARTIAL_WITH_ERROR std::execution::with_error)
+_forge_probe_execution_macro(FORGE_PARALLEL_SCHEDULER_PARTIAL_MACRO __cpp_lib_parallel_scheduler)
+_forge_probe_execution_name(FORGE_PARALLEL_SCHEDULER_PARTIAL_TYPE std::execution::parallel_scheduler)
+_forge_probe_execution_name(FORGE_PARALLEL_SCHEDULER_PARTIAL_GETTER std::execution::get_parallel_scheduler)
+_forge_probe_execution_name(FORGE_PARALLEL_SPI_PARTIAL_RECEIVER_PROXY
+    std::execution::parallel_scheduler_replacement::receiver_proxy)
+_forge_probe_execution_name(FORGE_PARALLEL_SPI_PARTIAL_BULK_ITEM_RECEIVER_PROXY
+    std::execution::parallel_scheduler_replacement::bulk_item_receiver_proxy)
+_forge_probe_execution_name(FORGE_PARALLEL_SPI_PARTIAL_BACKEND
+    std::execution::parallel_scheduler_replacement::parallel_scheduler_backend)
+_forge_probe_execution_name(FORGE_PARALLEL_SPI_PARTIAL_QUERY
+    std::execution::parallel_scheduler_replacement::query_parallel_scheduler_backend)
+
+# Which markers were seen, as text for the diagnostics.
+set(_forge_task_markers "")
+set(_forge_parallel_scheduler_markers "")
+set(_forge_parallel_spi_markers "")
+foreach(_forge_marker IN ITEMS
+        "TASK|MACRO|__cpp_lib_task"
+        "TASK|TASK|task"
+        "TASK|TASK_SCHEDULER|task_scheduler"
+        "TASK|WITH_ERROR|with_error"
+        "PARALLEL_SCHEDULER|MACRO|__cpp_lib_parallel_scheduler"
+        "PARALLEL_SCHEDULER|TYPE|parallel_scheduler"
+        "PARALLEL_SCHEDULER|GETTER|get_parallel_scheduler"
+        "PARALLEL_SPI|RECEIVER_PROXY|receiver_proxy"
+        "PARALLEL_SPI|BULK_ITEM_RECEIVER_PROXY|bulk_item_receiver_proxy"
+        "PARALLEL_SPI|BACKEND|parallel_scheduler_backend"
+        "PARALLEL_SPI|QUERY|query_parallel_scheduler_backend")
+    string(REPLACE "|" ";" _forge_marker "${_forge_marker}")
+    list(GET _forge_marker 0 _forge_marker_family)
+    list(GET _forge_marker 1 _forge_marker_key)
+    list(GET _forge_marker 2 _forge_marker_text)
+    if(FORGE_${_forge_marker_family}_PARTIAL_${_forge_marker_key})
+        string(TOLOWER "${_forge_marker_family}" _forge_marker_family)
+        list(APPEND _forge_${_forge_marker_family}_markers "${_forge_marker_text}")
+    endif()
+endforeach()
+unset(_forge_marker)
+unset(_forge_marker_family)
+unset(_forge_marker_key)
+unset(_forge_marker_text)
+foreach(_forge_family IN ITEMS TASK PARALLEL_SCHEDULER PARALLEL_SPI)
+    string(TOLOWER "${_forge_family}" _forge_family_lower)
+    if(_forge_${_forge_family_lower}_markers)
+        set(FORGE_${_forge_family}_PARTIAL TRUE)
+        list(JOIN _forge_${_forge_family_lower}_markers ", " _forge_${_forge_family_lower}_markers)
+    else()
+        set(FORGE_${_forge_family}_PARTIAL FALSE)
+    endif()
+endforeach()
+unset(_forge_family)
+unset(_forge_family_lower)
+
+# A complete native task is looked for only on a complete native core, which
+# it needs. Both parts are program checks: a task that is declared and cannot
+# be linked is not complete. The probe is in two parts so that the diagnostic
+# can name the start-scheduler arm that separates the current task from an
+# older one. The schedule signatures of task_scheduler in stoppable and
+# unstoppable environments are not sampled.
+set(_forge_task_full FALSE)
+set(_forge_task_missing "")
+if(FORGE_SENDERS_FULL AND FORGE_TASK_PARTIAL)
+    _forge_check_native_program("
+    #include <execution>
+    #include <concepts>
+    #include <coroutine>
+    #include <cstddef>
+    #include <exception>
+    #include <memory>
+    #include <stop_token>
+    #include <utility>
+
+    #if !defined(__cpp_lib_task) || __cpp_lib_task < 202506L
+    #error no task feature macro
+    #endif
+
+    namespace ex = std::execution;
+
+    static_assert(std::same_as<ex::task<>, ex::task<void, ex::env<>>>);
+    static_assert(std::same_as<ex::task<int>::allocator_type, std::allocator<std::byte>>);
+    static_assert(std::same_as<ex::task<int>::start_scheduler_type, ex::task_scheduler>);
+    static_assert(std::same_as<ex::task<int>::stop_source_type, std::inplace_stop_source>);
+    static_assert(std::same_as<ex::task<int>::stop_token_type, std::inplace_stop_token>);
+    static_assert(std::same_as<
+        ex::task<int>::error_types,
+        ex::completion_signatures<ex::set_error_t(std::exception_ptr)>>);
+    static_assert(ex::sender<ex::task<int>>);
+    static_assert(ex::scheduler<ex::inline_scheduler>);
+    static_assert(ex::scheduler<ex::task_scheduler>);
+    static_assert(std::same_as<decltype(ex::with_error{1}), ex::with_error<int>>);
+
+    struct probe_environment {
+        using start_scheduler_type = ex::inline_scheduler;
+        using error_types = ex::completion_signatures<ex::set_error_t(int)>;
+    };
+
+    // The completion signatures through the public query, as a set: the
+    // value, each configured error and stopped, in any order.
+    template<class Signatures, class Signature>
+    inline constexpr bool probe_has = false;
+    template<class... All, class Signature>
+    inline constexpr bool probe_has<ex::completion_signatures<All...>, Signature> =
+        (std::same_as<All, Signature> || ...);
+    template<class Signatures>
+    inline constexpr std::size_t probe_count = 0;
+    template<class... All>
+    inline constexpr std::size_t probe_count<ex::completion_signatures<All...>> = sizeof...(All);
+
+    using typed_signatures =
+        ex::completion_signatures_of_t<ex::task<int, probe_environment>, ex::env<>>;
+    static_assert(probe_count<typed_signatures> == 3);
+    static_assert(probe_has<typed_signatures, ex::set_value_t(int)>);
+    static_assert(probe_has<typed_signatures, ex::set_error_t(int)>);
+    static_assert(probe_has<typed_signatures, ex::set_stopped_t()>);
+    using default_signatures = ex::completion_signatures_of_t<ex::task<>, ex::env<>>;
+    static_assert(probe_count<default_signatures> == 3);
+    static_assert(probe_has<default_signatures, ex::set_value_t()>);
+    static_assert(probe_has<default_signatures, ex::set_error_t(std::exception_ptr)>);
+    static_assert(probe_has<default_signatures, ex::set_stopped_t()>);
+
+    ex::task<int, probe_environment> probe_task(bool fails) {
+        if (fails) {
+            co_yield ex::with_error{1};
+        }
+        co_return 2;
+    }
+
+    struct probe_receiver {
+        using receiver_concept = ex::receiver_tag;
+
+        struct environment {
+            ex::inline_scheduler query(const ex::get_start_scheduler_t&) const noexcept {
+                return {};
+            }
+        };
+
+        environment get_env() const noexcept { return {}; }
+        void set_value(int) && noexcept {}
+        void set_error(int) && noexcept {}
+        void set_stopped() && noexcept {}
+    };
+
+    // An allocator that is not std::allocator, for the erased scheduler.
+    template<class Type>
+    struct probe_allocator {
+        using value_type = Type;
+
+        explicit probe_allocator(int* counter) noexcept : allocations(counter) {}
+        template<class Other>
+        probe_allocator(const probe_allocator<Other>& other) noexcept
+            : allocations(other.allocations) {}
+
+        Type* allocate(std::size_t units) {
+            ++*allocations;
+            return std::allocator<Type>{}.allocate(units);
+        }
+        void deallocate(Type* pointer, std::size_t units) noexcept {
+            std::allocator<Type>{}.deallocate(pointer, units);
+        }
+        template<class Other>
+        bool operator==(const probe_allocator<Other>& other) const noexcept {
+            return allocations == other.allocations;
+        }
+
+        int* allocations;
+    };
+
+    int main(int argc, char**) {
+        int allocation_count = 0;
+        ex::task_scheduler erased(ex::inline_scheduler{}, probe_allocator<std::byte>{&allocation_count});
+        ex::task_scheduler copy(erased);
+        const bool equal = erased == copy && erased == ex::inline_scheduler{};
+        auto operation = ex::connect(probe_task(argc == 0), probe_receiver{});
+        ex::start(operation);
+        return equal ? 0 : 1;
+    }
+" FORGE_TASK_FULL_SURFACE)
+    # [task.state]/4: a start scheduler that can be made only from the
+    # scheduler allocator of the receiver's environment. A task with the
+    # earlier ladder (scheduler, then default construction) cannot start it.
+    # The scheduler, kept in a file of its own so that a test can hold it to
+    # the repository's scheduler parity check, meets [exec.sched]: it and its
+    # schedule sender give the same value completion scheduler and the same
+    # value completion domain, with and without an environment.
+    file(READ "${CMAKE_CURRENT_LIST_DIR}/ForgeProbeAllocatorOnlyScheduler.hpp"
+        _forge_allocator_only_scheduler)
+    _forge_check_native_program("
+    #include <execution>
+    #include <concepts>
+    #include <coroutine>
+    #include <cstddef>
+    #include <exception>
+    #include <memory>
+    #include <utility>
+
+    namespace ex = std::execution;
+
+${_forge_allocator_only_scheduler}
+
+    static_assert(ex::scheduler<allocator_only_scheduler>);
+    template<class Source>
+    concept names_the_scheduler = requires(const Source& source) {
+        { ex::get_completion_scheduler<ex::set_value_t>(source) }
+            -> std::same_as<allocator_only_scheduler>;
+        { ex::get_completion_scheduler<ex::set_value_t>(source, ex::env<>{}) }
+            -> std::same_as<allocator_only_scheduler>;
+    };
+    static_assert(names_the_scheduler<allocator_only_scheduler>);
+    static_assert(names_the_scheduler<
+        decltype(ex::get_env(ex::schedule(std::declval<allocator_only_scheduler&>())))>);
+    template<class Source>
+    concept names_the_domain = requires(const Source& source) {
+        { ex::get_completion_domain<ex::set_value_t>(source) } -> std::same_as<ex::default_domain>;
+        { ex::get_completion_domain<ex::set_value_t>(source, ex::env<>{}) }
+            -> std::same_as<ex::default_domain>;
+    };
+    static_assert(names_the_domain<allocator_only_scheduler>);
+    static_assert(names_the_domain<
+        decltype(ex::get_env(ex::schedule(std::declval<allocator_only_scheduler&>())))>);
+
+    struct probe_environment {
+        using start_scheduler_type = allocator_only_scheduler;
+    };
+
+    ex::task<void, probe_environment> probe_task() { co_return; }
+
+    struct probe_receiver {
+        using receiver_concept = ex::receiver_tag;
+
+        struct environment {
+            std::allocator<std::byte> query(const std::get_scheduler_allocator_t&) const noexcept {
+                return {};
+            }
+        };
+
+        environment get_env() const noexcept { return {}; }
+        void set_value() && noexcept {}
+        void set_error(std::exception_ptr) && noexcept {}
+        void set_stopped() && noexcept {}
+    };
+
+    int main() {
+        const allocator_only_scheduler made(std::allocator<std::byte>{});
+        const bool agree =
+            ex::get_completion_scheduler<ex::set_value_t>(made, ex::env<>{}) ==
+            ex::get_completion_scheduler<ex::set_value_t>(
+                ex::get_env(ex::schedule(made)), ex::env<>{});
+        auto operation = ex::connect(probe_task(), probe_receiver{});
+        ex::start(operation);
+        return agree ? 0 : 1;
+    }
+" FORGE_TASK_FULL_ALLOCATOR_START)
+    if(FORGE_TASK_FULL_SURFACE AND FORGE_TASK_FULL_ALLOCATOR_START)
+        set(_forge_task_full TRUE)
+    elseif(FORGE_TASK_FULL_SURFACE)
+        set(_forge_task_missing
+            "its start cannot make a start scheduler from the scheduler allocator alone ([task.state]/4)")
+    else()
+        set(_forge_task_missing "the task surface sample does not compile and link")
+    endif()
+elseif(FORGE_TASK_PARTIAL)
+    set(_forge_task_missing "there is no complete native sender core for it")
+endif()
+
+# One ownership decision for the whole cohort. Forge's <execution> is a
+# single injection: the sender core with the stage-1 task subset and the
+# replacement SPI. A cohort marker without a native core therefore makes the
+# cohort partial, exactly as a core declaration does, so that the injection
+# cannot land on top of a vendor's macro or name.
+set(_forge_senders_core_partial ${FORGE_SENDERS_PARTIAL})
+if(FORGE_TASK_PARTIAL OR FORGE_PARALLEL_SCHEDULER_PARTIAL OR FORGE_PARALLEL_SPI_PARTIAL)
+    set(FORGE_SENDERS_PARTIAL TRUE)
+endif()
 _forge_decide("std::execution (P2300 senders/receivers)" SENDERS FORGE_SENDERS_FULL FORGE_SENDERS_PARTIAL)
 # The stand-aside macro covers partial natives too. Forge bulk needs the complete result.
 if(FORGE_SENDERS_FULL)
@@ -332,3 +645,52 @@ if(FORGE_SENDERS_FULL)
 elseif(FORGE_SENDERS_PARTIAL)
     target_compile_definitions(${FORGE_BACKPORT_TARGET} INTERFACE FORGE_NATIVE_SENDERS_COMPLETE=0)
 endif()
+
+# The task cohort report. Forge supplies no task or parallel scheduler feature
+# macro in any state, and no default parallel scheduler provider.
+set(FORGE_HAS_NATIVE_TASK FALSE)
+set(FORGE_HAS_STD_TASK FALSE)
+if(FORGE_FORCE_SENDERS_BACKPORT
+        OR (NOT FORGE_SENDERS_FULL AND NOT FORGE_SENDERS_PARTIAL))
+    set(FORGE_HAS_STD_TASK TRUE)
+    message(STATUS "CC Forge probe: TASK=BACKPORT")
+    message(STATUS "CC Forge probe: PARALLEL_SCHEDULER=UNAVAILABLE")
+    message(STATUS "CC Forge probe: PARALLEL_SPI=BACKPORT")
+    message(STATUS "CC Forge: std::execution::task backport enabled (stage 1 subset; no task or parallel scheduler feature macro, no default parallel scheduler)")
+else()
+    if(_forge_task_full)
+        set(FORGE_HAS_NATIVE_TASK TRUE)
+        set(FORGE_HAS_STD_TASK TRUE)
+        message(STATUS "CC Forge probe: TASK=COMPLETE")
+        message(STATUS "CC Forge: std::execution::task native support detected")
+    elseif(FORGE_TASK_PARTIAL)
+        message(STATUS "CC Forge probe: TASK=PARTIAL")
+        message(WARNING "CC Forge: a PARTIAL native std::execution::task cohort is present in C++${_forge_std} mode (${_forge_task_markers}): ${_forge_task_missing}. Forge stands aside and leaves the vendor's declarations and feature macro as they are; std::execution::task is not usable through Forge here.")
+    else()
+        message(STATUS "CC Forge probe: TASK=UNAVAILABLE")
+        if(FORGE_SENDERS_FULL)
+            message(STATUS "CC Forge: the native std::execution core is complete, and std::execution::task, task_scheduler and with_error are missing from it. Under the conservative handoff Forge does not add its task to a native core, so they are unavailable.")
+        endif()
+    endif()
+    if(FORGE_PARALLEL_SCHEDULER_PARTIAL)
+        message(STATUS "CC Forge probe: PARALLEL_SCHEDULER=PARTIAL")
+        message(WARNING "CC Forge: native std::execution::parallel_scheduler markers are present in C++${_forge_std} mode (${_forge_parallel_scheduler_markers}). Their completeness is not qualified in this stage; Forge stands aside and supplies no provider.")
+    else()
+        message(STATUS "CC Forge probe: PARALLEL_SCHEDULER=UNAVAILABLE")
+    endif()
+    if(FORGE_PARALLEL_SPI_PARTIAL)
+        message(STATUS "CC Forge probe: PARALLEL_SPI=PARTIAL")
+        message(WARNING "CC Forge: the vendor owns names of std::execution::parallel_scheduler_replacement in C++${_forge_std} mode (${_forge_parallel_spi_markers}). Forge stands aside and declares no second replacement interface.")
+    else()
+        message(STATUS "CC Forge probe: PARALLEL_SPI=UNAVAILABLE")
+    endif()
+    if(NOT FORGE_SENDERS_FULL AND NOT _forge_senders_core_partial)
+        message(WARNING "CC Forge: task cohort markers are present without any native std::execution core declaration. Forge does not inject <execution> over them.")
+    endif()
+endif()
+unset(_forge_task_full)
+unset(_forge_task_missing)
+unset(_forge_task_markers)
+unset(_forge_parallel_scheduler_markers)
+unset(_forge_parallel_spi_markers)
+unset(_forge_senders_core_partial)

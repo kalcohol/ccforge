@@ -150,6 +150,12 @@ if(FORGE_NEEDS_BACKPORT)
     endif()
 endif()
 
+# The task decisions, readable from any directory that can see the target:
+#   get_target_property(<var> forge::std FORGE_HAS_STD_TASK)
+# add_subdirectory and FetchContent keep ordinary variables in Forge's scope.
+set_property(TARGET forge::std PROPERTY FORGE_HAS_STD_TASK "${FORGE_HAS_STD_TASK}")
+set_property(TARGET forge::std PROPERTY FORGE_HAS_NATIVE_TASK "${FORGE_HAS_NATIVE_TASK}")
+
 message(STATUS "CC Forge standard-header target configured")
 
 _forge_add_language_guard(${_FORGE_STD_TARGET})

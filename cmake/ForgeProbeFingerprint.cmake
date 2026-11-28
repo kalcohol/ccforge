@@ -290,6 +290,8 @@ function(_forge_collect_backport_probe_sources out_var)
     set(_forge_sources
         "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/probes/ForgeProbeSimd.cmake"
         "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/probes/ForgeProbeExecution.cmake"
+        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/probes/ForgeNativeChecks.cmake"
+        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/probes/ForgeProbeAllocatorOnlyScheduler.hpp"
         "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/probes/ForgeProbeConstantWrapper.cmake"
         "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/probes/ForgeProbeMdspanPadded.cmake"
         "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/probes/ForgeProbeSubmdspan.cmake"
