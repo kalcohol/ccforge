@@ -965,7 +965,12 @@ struct contextual_bulk_scheduler : query_endpoint {
     indirect_state* state;
     auto schedule() const noexcept { return attributed_schedule_sender{*this, query_endpoint::schedule()}; }
     contextual_bulk_domain query(ex::get_completion_domain_t<ex::set_value_t>) const noexcept { return {}; }
-    using query_endpoint::query;
+    // MSVC mishandles hiding through chained using-declarations of query, so the
+    // one inherited query this fixture needs is forwarded explicitly.
+    constexpr auto query(ex::get_forward_progress_guarantee_t) const noexcept
+        -> ex::forward_progress_guarantee {
+        return ex::forward_progress_guarantee::weakly_parallel;
+    }
     bool operator==(const contextual_bulk_scheduler&) const noexcept = default;
 };
 
@@ -979,7 +984,12 @@ struct competing_domain_scheduler : lvalue_only_scheduler {
                                            const ex::env_of_t<ts::__bulk_receiver>&) const noexcept {
         return endpoint;
     }
-    using lvalue_only_scheduler::query;
+    // MSVC mishandles hiding through chained using-declarations of query, so the
+    // one inherited query this fixture needs is forwarded explicitly.
+    constexpr auto query(ex::get_forward_progress_guarantee_t) const noexcept
+        -> ex::forward_progress_guarantee {
+        return ex::forward_progress_guarantee::weakly_parallel;
+    }
 };
 
 template<class Domain, class Answer, class Scheduler>
