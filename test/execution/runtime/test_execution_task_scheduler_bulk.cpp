@@ -4,6 +4,7 @@
 
 #include "adversarial_schedulers.hpp"
 #include "native_policy_config.hpp"
+#include "terminal_only_token.hpp"
 
 #include <algorithm>
 #include <array>
@@ -2031,6 +2032,55 @@ auto one_item_bulk(S&& source, Shape shape, Fn work) {
     return ex::__forge_bulk::__make_bulk<Tag>(std::forward<S>(source),
         ex::__forge_bulk::__serial_policy{}, shape, work);
 #endif
+}
+
+struct stopped_only_source {
+    using sender_concept = ex::sender_tag;
+    ex::task_scheduler scheduler;
+
+    struct attrs {
+        ex::task_scheduler scheduler;
+        task_domain query(ex::get_completion_domain_t<ex::set_value_t>) const noexcept { return {}; }
+        ex::task_scheduler query(ex::get_completion_scheduler_t<ex::set_value_t>) const noexcept {
+            return scheduler;
+        }
+    };
+
+    attrs get_env() const noexcept { return {scheduler}; }
+
+    template<class Self, class Env>
+    static auto get_completion_signatures() noexcept -> ex::completion_signatures<ex::set_stopped_t()> {
+        return {};
+    }
+
+    template<class R>
+    auto connect(R rcvr) const { return ex::connect(ex::just_stopped(), std::move(rcvr)); }
+};
+
+struct unused_work {
+    template<class... Args>
+    void operator()(Args&&...) const noexcept { std::terminate(); }
+};
+
+TEST(ExecutionTaskSchedulerBulk, StoppedOnlyChildDoesNotInstantiateStopTranslation) {
+    indirect_state script;
+    record observations;
+    script.out = &observations;
+    script.observe_frontend = true;
+    const ex::task_scheduler scheduler{recording_scheduler<true>{&script}};
+    auto run = [&](auto tag) {
+        using token = scheduler_bulk_test::terminal_only_token;
+        auto sender = one_item_bulk<decltype(tag)>(stopped_only_source{scheduler}, 5, unused_work{});
+        using sigs = ex::completion_signatures<ex::set_stopped_t()>;
+        static_assert(std::same_as<ex::completion_signatures_of_t<decltype(sender), frontend_env<token>>, sigs>);
+        frontend_result result;
+        result.start_and_release(std::move(sender), frontend_receiver<token>{&result});
+        EXPECT_EQ(result.terminals, 1u);
+        EXPECT_EQ(result.result, channel::stopped);
+        check_no_routing(script);
+    };
+    run(ex::bulk_chunked);
+    run(ex::bulk_unchunked);
 }
 
 struct translated_token {

@@ -937,3 +937,23 @@ if(MSVC)
 endif()
 set(CMAKE_REQUIRED_DEFINITIONS "${_forge_awaitable_saved_defs}")
 unset(_forge_awaitable_saved_defs)
+
+function(forge_check_parallel_scheduler mode)
+    forge_prepare_policy_probe(${mode})
+    set(_definitions "${CMAKE_REQUIRED_DEFINITIONS}")
+    forge_expect_execution_cxx_source_compiles(FORGE_PARALLEL_SCHEDULER_${mode}_CONTROL
+        test_execution_parallel_scheduler.cpp TRUE "Parallel scheduler controls must compile" OWNER STD)
+    foreach(_case IN ITEMS TAG ENV ABSENT WRONG DATUM ERASURE)
+        set(CMAKE_REQUIRED_DEFINITIONS ${_definitions} -DFORGE_I2A_REJECT_${_case}=1)
+        forge_expect_execution_cxx_source_compiles(FORGE_PARALLEL_SCHEDULER_${mode}_REJECT_${_case}
+            test_execution_parallel_scheduler.cpp FALSE "Parallel scheduler must reject ${_case}" OWNER STD)
+    endforeach()
+endfunction()
+
+forge_check_parallel_scheduler(DEFAULT)
+add_subdirectory(parallel_scheduler_provider)
+if(FORGE_TEST_EXPERIMENTAL_POLICIES)
+    forge_check_parallel_scheduler(EXPERIMENTAL)
+    forge_require_experimental_policy_tests("${CMAKE_CURRENT_SOURCE_DIR}/parallel_scheduler_provider"
+        execution_parallel_scheduler_experimental execution_parallel_scheduler_bulk_experimental)
+endif()
