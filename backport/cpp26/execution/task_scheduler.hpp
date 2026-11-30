@@ -352,11 +352,33 @@ template<class Sch>
 concept __known_scheduler =
     std::same_as<Sch, __forge_affine::__unstoppable_scheduler<task_scheduler>>;
 
+struct __bulk_test_access;
+
 } // namespace __forge_task_scheduler
 
 class task_scheduler {
+    friend struct __forge_task_scheduler::__bulk_test_access;
+
     using __backend = __forge_task_scheduler::__backend;
-    struct __ts_domain : default_domain {};
+    struct __ts_domain : default_domain {
+        template<class Bulk, class Env>
+            requires __forge_task_scheduler::__task_bulk_transformable<Bulk, Env>
+        static constexpr decltype(auto) transform_sender(set_value_t, Bulk&& __product, const Env& __env)
+            noexcept(std::is_nothrow_constructible_v<std::decay_t<Bulk>, Bulk>) {
+            using namespace __forge_task_scheduler;
+            if constexpr (__task_bulk_probing<std::remove_cvref_t<Bulk>, Env>) {
+                return static_cast<Bulk&&>(__product);
+            } else {
+                auto __scheduler = __task_bulk_scheduler(__product.template get<2>(), __task_bulk_env(__env));
+                if constexpr (std::same_as<decltype(__scheduler), task_scheduler>) {
+                    return __task_bulk_sender<std::decay_t<Bulk>, __backend>{
+                        static_cast<Bulk&&>(__product), __scheduler.__backend_};
+                } else {
+                    return __not_a_bulk_sender{};
+                }
+            }
+        }
+    };
     struct __sender;
 
     std::shared_ptr<__backend> __backend_;

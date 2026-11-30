@@ -7,17 +7,30 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdint>
 #include <functional>
+#include <initializer_list>
 #include <limits>
 #include <memory>
 #include <mutex>
 #include <exception>
 #include <stdexcept>
-#include <string>
 #include <thread>
 #include <tuple>
-#include <typeinfo>
 #include <utility>
+#include <vector>
+
+namespace std::execution::__forge_task_scheduler {
+
+struct __bulk_test_access {
+    static task_scheduler __erase(std::shared_ptr<__backend> backend) noexcept {
+        task_scheduler scheduler{inline_scheduler{}};
+        scheduler.__backend_ = std::move(backend);
+        return scheduler;
+    }
+};
+
+} // namespace std::execution::__forge_task_scheduler
 
 namespace {
 
@@ -28,6 +41,8 @@ struct receiver {
     using receiver_concept = ex::receiver_tag;
     unsigned* values;
     void set_value() && noexcept { ++*values; }
+    void set_error(std::exception_ptr&&) && noexcept { ADD_FAILURE() << "unexpected error"; }
+    void set_stopped() && noexcept { ADD_FAILURE() << "unexpected stop"; }
 };
 
 TEST(ExecutionTaskScheduler, E06_NativeParUsesDefaultSerialBulk) {
@@ -63,6 +78,27 @@ namespace spi = ex::parallel_scheduler_replacement;
 namespace ts = ex::__forge_task_scheduler;
 using interval = std::pair<std::size_t, std::size_t>;
 enum class channel { none, value, error, stopped };
+
+struct request_formation_error { int id; };
+struct sender_copy_error { int id; };
+struct child_connect_error { int id; };
+struct datum_capture_error { int id; };
+struct stop_cell_error { int id; };
+struct callable_error { std::size_t id; };
+struct backend_error { int id; };
+struct child_error { int id; };
+
+template<class Error, class Id>
+void expect_error(const std::exception_ptr& ptr, Id id) {
+    ASSERT_TRUE(ptr);
+    try {
+        std::rethrow_exception(ptr);
+    } catch (const Error& error) {
+        EXPECT_EQ(error.id, id);
+    } catch (...) {
+        ADD_FAILURE() << "unexpected exception type";
+    }
+}
 
 struct allocation_log {
     unsigned attempts = 0;
@@ -328,6 +364,13 @@ struct indirect_state {
     void* pending = nullptr;
     void (*run_pending)(void*) noexcept = nullptr;
     record* out = nullptr;
+    // Separate slot count, execute intervals and user calls in E2.2.
+    using slot_record = std::pair<bool, std::size_t>;
+    std::vector<slot_record> task_slots;
+    std::vector<interval> task_intervals;
+    bool observe_frontend = false;
+    bool concurrent = false;
+    unsigned expected_schedules = 0;
 
     explicit indirect_state(test_execution::schedule_kind kind = test_execution::schedule_kind::inline_immediate)
         : resource({kind}) {}
@@ -439,9 +482,16 @@ struct recording_sender {
             const auto before = state.inner_value;
             ex::start(child_op);
             EXPECT_EQ(state.inner_value, before + 1);
-            EXPECT_EQ(state.scheduled, 0u);
+            EXPECT_EQ(state.scheduled, state.expected_schedules);
             const auto count = state.partial ? std::min(state.count, std::size_t{1}) : state.count;
-            for (std::size_t i = 0; i < count; ++i) op.fn(i);
+            if (state.concurrent && count == 2) {
+                std::thread first([&op] { op.fn(0); });
+                std::thread second([&op] { op.fn(1); });
+                first.join();
+                second.join();
+            } else {
+                for (std::size_t i = 0; i < count; ++i) op.fn(i);
+            }
             if (state.completion == channel::value) {
                 ex::set_value(std::move(op.receiver));
             } else if (state.completion == channel::stopped) {
@@ -480,12 +530,61 @@ struct is_default_lowering : std::false_type {};
 template<class Shape, class Fn>
 struct is_default_lowering<ex::__forge_bulk::__bulk_index_loop<Shape, Fn>> : std::true_type {};
 
+struct execute_recorder : spi::bulk_item_receiver_proxy {
+    spi::bulk_item_receiver_proxy& target;
+    std::vector<interval>& intervals;
+
+    execute_recorder(spi::bulk_item_receiver_proxy& proxy, std::vector<interval>& observed) noexcept
+        : target(proxy), intervals(observed) {}
+
+    bool __query_env(std::inplace_stop_token& token) const noexcept override {
+        const auto value = target.try_query<std::inplace_stop_token>(std::get_stop_token);
+        if (!value) return false;
+        token = *value;
+        return true;
+    }
+    void execute(std::size_t begin, std::size_t end) noexcept override {
+        intervals.emplace_back(begin, end);
+        target.execute(begin, end);
+    }
+    void set_value() noexcept override { target.set_value(); }
+    void set_error(std::exception_ptr error) noexcept override { target.set_error(std::move(error)); }
+    void set_stopped() noexcept override { target.set_stopped(); }
+};
+
 template<bool Lowered, class Fn>
 struct replay_item {
     Fn fn;
+    indirect_state* script;
+
     void operator()(std::size_t i) {
-        if constexpr (Lowered) fn(i, i + 1);
-        else fn(i);
+        if constexpr (Lowered) {
+            auto replay = fn;
+            execute(replay, replay.func, i);
+        } else {
+            auto replay = fn;
+            execute(replay, replay, i);
+        }
+    }
+
+    template<class Item>
+    void execute(Fn& replay, Item& item, std::size_t i) {
+        if constexpr (std::same_as<Item, ts::__chunk_item> || std::same_as<Item, ts::__unchunk_item>) {
+            // Give each replay its own item so concurrent calls never rewrite
+            // a shared target. The matrix uses ordered, single-agent replay.
+            if (script->observe_frontend && !script->concurrent) {
+                execute_recorder boundary{*item.__target, script->task_intervals};
+                item.__target = &boundary;
+                invoke(replay, i);
+                return;
+            }
+        }
+        invoke(replay, i);
+    }
+
+    static void invoke(Fn& replay, std::size_t i) {
+        if constexpr (Lowered) replay(i, i + 1);
+        else replay(i);
     }
 };
 
@@ -533,7 +632,18 @@ struct recording_domain {
             ++state->bulk;
         }
         state->count = count;
-        return recording_sender{state, std::move(child), replay_item<lowered, std::decay_t<decltype(fn)>>{std::move(fn)}};
+        if (state->observe_frontend) {
+            if constexpr (lowered) observe_slot(*state, fn.func, count);
+            else observe_slot(*state, fn, count);
+        }
+        return recording_sender{state, std::move(child),
+            replay_item<lowered, std::decay_t<decltype(fn)>>{std::move(fn), state}};
+    }
+
+    template<class Item>
+    static void observe_slot(indirect_state& state, const Item& item, std::size_t count) {
+        if constexpr (std::same_as<Item, ts::__chunk_item>) state.task_slots.emplace_back(true, item.__shape);
+        else if constexpr (std::same_as<Item, ts::__unchunk_item>) state.task_slots.emplace_back(false, count);
     }
 };
 
@@ -1066,22 +1176,6 @@ struct throw_at_request : fixed_grain<2> {
 
 enum class span_case { suitable, short_span, misaligned_short, misaligned_large, empty };
 
-// [propagation] lets rethrow_exception and current_exception copy the exception
-// object (MSVC does), so a rethrown error is compared by payload, not by pointer.
-inline bool same_payload(const std::exception_ptr& a, const std::exception_ptr& b) {
-    if (!a || !b) return !a && !b;
-    const auto describe = [](const std::exception_ptr& p) -> std::pair<std::string, std::string> {
-        try {
-            std::rethrow_exception(p);
-        } catch (const std::exception& e) {
-            return {typeid(e).name(), e.what()};
-        } catch (...) {
-            return {"unknown", ""};
-        }
-    };
-    return describe(a) == describe(b);
-}
-
 template<class Config = fixed_grain<2>>
 void check_storage(bool chunked, span_case chosen, unsigned spills,
                    std::exception_ptr expected = {}, std::exception_ptr allocation_failure = {},
@@ -1114,7 +1208,14 @@ void check_storage(bool chunked, span_case chosen, unsigned spills,
     ts::__backend_for<storage_sched, storage_alloc, Config> backend{storage_sched{&script}, storage_alloc{allocations}};
     submit(backend, chunked, 5, proxy, span);
     check_completion(out, expected ? channel::error : channel::value, expected ? 0u : chunked ? 3u : 5u);
-    EXPECT_TRUE(same_payload(out.error, expected));
+    if (!expected) {
+        EXPECT_FALSE(out.error);
+    } else if (allocation_failure) {
+        ASSERT_TRUE(out.error);
+        EXPECT_THROW(std::rethrow_exception(out.error), std::bad_alloc);
+    } else {
+        expect_error<request_formation_error>(out.error, 17);
+    }
     EXPECT_EQ(out.terminal_agent, std::this_thread::get_id());
     EXPECT_EQ(script.starts, expected ? 0u : 1u);
     const bool failed_allocation = expected && expected == allocation_failure;
@@ -1139,7 +1240,7 @@ TEST(ExecutionTaskSchedulerBulk, SpansAndRetainedAllocatorBalance) {
 }
 
 TEST(ExecutionTaskSchedulerBulk, FormationFailuresReachErrorBeforeAnyStart) {
-    const auto unlisted = std::make_exception_ptr(std::logic_error("wrapped formation"));
+    const auto unlisted = std::make_exception_ptr(request_formation_error{17});
     const auto listed = std::make_exception_ptr(std::bad_alloc{});
     for (bool chunked : {false, true}) {
         check_storage<throw_at_request>(chunked, span_case::empty, 0, unlisted, {}, true);
@@ -1250,5 +1351,962 @@ TEST(ExecutionTaskSchedulerBulk, WrappedReceiverHasOnlyTheFixedStopQuery) {
     }
 }
 #endif
+
+using task_domain = decltype(ex::get_completion_domain<ex::set_value_t>(
+    std::declval<const ex::task_scheduler&>()));
+
+struct frontend_result {
+    unsigned terminals = 0;
+    channel result = channel::none;
+    std::exception_ptr error;
+    const void* child_error_address = nullptr;
+    bool rvalue_error = false;
+    std::array<int, 5> values{};
+    const unsigned* destroyed_datums = nullptr;
+    unsigned destroyed_at_terminal = 0;
+    void* owner = nullptr;
+    void (*release)(void*) noexcept = nullptr;
+
+    void finish(channel selected) noexcept {
+        ++terminals;
+        result = selected;
+        if (destroyed_datums) destroyed_at_terminal = *destroyed_datums;
+        if (release) release(owner);
+    }
+
+    template<class S, class R>
+    void start_and_release(S&& sender, R receiver) {
+        using operation = ex::connect_result_t<S, R>;
+        std::unique_ptr<operation> op(new operation(ex::connect(std::forward<S>(sender), std::move(receiver))));
+        owner = &op;
+        release = &reset<operation>;
+        ex::start(*op);
+        EXPECT_FALSE(op);
+        release = nullptr;
+    }
+
+    template<class Op>
+    static void reset(void* ptr) noexcept { static_cast<std::unique_ptr<Op>*>(ptr)->reset(); }
+};
+
+struct forwarded_marker {
+    constexpr bool query(std::forwarding_query_t) const noexcept { return true; }
+};
+struct hidden_marker {};
+
+struct contextual_input {
+    ex::task_scheduler* actual = nullptr;
+    ex::task_scheduler* decoy = nullptr;
+    unsigned contextual = 0;
+    unsigned raw = 0;
+    unsigned child_env = 0;
+    channel completes = channel::value;
+    std::exception_ptr child_error;
+    std::exception_ptr connect_error;
+    std::exception_ptr copy_error;
+    std::exception_ptr datum_error;
+    bool child_returned = false;
+    bool borrowed_destroyed = false;
+    bool second_alternative = false;
+    unsigned copies = 0;
+    unsigned moves = 0;
+    unsigned const_moves = 0;
+    unsigned captured_destroyed = 0;
+    unsigned throw_on_copy = 1;
+    const void* borrowed_address = nullptr;
+};
+
+template<class Token>
+struct frontend_env {
+    contextual_input* context;
+    Token token;
+    frontend_env(contextual_input* input, Token stop) noexcept : context(input), token(stop) {}
+    frontend_env(const frontend_env&) = delete;
+    frontend_env(frontend_env&&) = delete;
+
+    contextual_input* query(forwarded_marker) const noexcept { return context; }
+    int query(hidden_marker) const noexcept { return 7; }
+    Token query(std::get_stop_token_t) const noexcept { return token; }
+};
+
+struct tracked_datum {
+    contextual_input* context;
+    int value;
+    bool borrowed = false;
+    bool captured = false;
+
+    tracked_datum(contextual_input* input, int n, bool is_borrowed = false) noexcept
+        : context(input), value(n), borrowed(is_borrowed) {}
+    tracked_datum(const tracked_datum& other) : context(other.context), value(other.value), captured(true) {
+        ++context->copies;
+        if (context->datum_error && context->copies == context->throw_on_copy)
+            std::rethrow_exception(context->datum_error);
+    }
+    tracked_datum(tracked_datum&& other) noexcept : context(other.context), value(other.value), captured(true) {
+        ++context->moves;
+    }
+    tracked_datum(const tracked_datum&& other) noexcept : context(other.context), value(other.value), captured(true) {
+        ++context->const_moves;
+    }
+    ~tracked_datum() {
+        if (borrowed) context->borrowed_destroyed = true;
+        if (captured) ++context->captured_destroyed;
+    }
+};
+
+template<class Token = std::never_stop_token>
+struct frontend_receiver {
+    using receiver_concept = ex::receiver_tag;
+    frontend_result* out;
+    contextual_input* context = nullptr;
+    Token stop{};
+
+    auto get_env() const noexcept -> frontend_env<Token> { return {context, stop}; }
+    void set_value() && noexcept { out->finish(channel::value); }
+    void set_value(int&& n) && noexcept {
+        out->values[0] = n;
+        out->finish(channel::value);
+    }
+    void set_value(tracked_datum&& a, tracked_datum&& b, tracked_datum&& c, tracked_datum&& d,
+                   std::unique_ptr<int>&& ptr) && noexcept {
+        auto owned = std::move(ptr);
+        out->values = {a.value, b.value, c.value, d.value, *owned};
+        out->finish(channel::value);
+    }
+    void set_error(std::exception_ptr&& error) && noexcept {
+        out->rvalue_error = true;
+        out->error = std::move(error);
+        out->finish(channel::error);
+    }
+    void set_error(std::exception_ptr& error) && noexcept {
+        out->child_error_address = &error;
+        out->error = error;
+        out->finish(channel::error);
+    }
+    void set_stopped() && noexcept { out->finish(channel::stopped); }
+};
+
+template<class Env>
+concept sees_hidden_marker = requires(const Env& env) { env.query(hidden_marker{}); };
+
+template<bool Datums = false, bool ExtraChannels = true>
+struct contextual_source {
+    using sender_concept = ex::sender_tag;
+    contextual_input* input;
+
+    explicit contextual_source(contextual_input& state) noexcept : input(&state) {}
+    contextual_source(contextual_source&&) noexcept = default;
+    contextual_source(const contextual_source& other) : input(other.input) {
+        if (input->copy_error) std::rethrow_exception(input->copy_error);
+    }
+
+    struct attrs {
+        contextual_input* input;
+        task_domain query(ex::get_completion_domain_t<ex::set_value_t>) const noexcept { return {}; }
+
+        template<class Env>
+        ex::task_scheduler query(ex::get_completion_scheduler_t<ex::set_value_t>, const Env& env) const noexcept {
+            if constexpr (requires { env.query(forwarded_marker{}); } && !sees_hidden_marker<Env>) {
+                ++input->contextual;
+                if (auto* context = env.query(forwarded_marker{})) return *context->actual;
+            }
+            ++input->raw;
+            return *input->decoy;
+        }
+    };
+    attrs get_env() const noexcept { return {input}; }
+
+    template<class Self, class Env>
+    static auto get_completion_signatures() noexcept {
+        if constexpr (Datums) return ex::completion_signatures<
+            ex::set_value_t(tracked_datum&, const tracked_datum&, const tracked_datum&&,
+                tracked_datum&&, std::unique_ptr<int>),
+            ex::set_value_t(int), ex::set_error_t(std::exception_ptr&), ex::set_stopped_t()>{};
+        else if constexpr (ExtraChannels) return ex::completion_signatures<ex::set_value_t(),
+            ex::set_error_t(std::exception_ptr&), ex::set_stopped_t()>{};
+        else return ex::completion_signatures<ex::set_value_t()>{};
+    }
+
+    template<class R>
+    struct operation {
+        using operation_state_concept = ex::operation_state_tag;
+        contextual_input* input;
+        R receiver;
+        void start() & noexcept {
+            // The receiver may delete the operation in any of these calls.
+            auto* state = input;
+            const auto env = ex::get_env(receiver);
+            static_assert(!sees_hidden_marker<decltype(env)>);
+            EXPECT_EQ(env.query(forwarded_marker{}), state);
+            ++state->child_env;
+            if constexpr (ExtraChannels) {
+                if (state->completes == channel::error) {
+                    ex::set_error(std::move(receiver), state->child_error);
+                    state->child_returned = true;
+                    return;
+                }
+                if (state->completes == channel::stopped) {
+                    ex::set_stopped(std::move(receiver));
+                    state->child_returned = true;
+                    return;
+                }
+            }
+            if constexpr (Datums) {
+                if (state->second_alternative) {
+                    ex::set_value(std::move(receiver), 70);
+                } else {
+                    tracked_datum a{state, 5, true};
+                    const tracked_datum b{state, 6}, c{state, 7};
+                    tracked_datum d{state, 8};
+                    state->borrowed_address = &a;
+                    ex::set_value(std::move(receiver), a, b, std::move(c), std::move(d),
+                        std::make_unique<int>(9));
+                }
+            } else {
+                ex::set_value(std::move(receiver));
+            }
+            state->child_returned = true;
+        }
+    };
+
+    template<ex::receiver R>
+    auto connect(R receiver) && -> operation<R> {
+        if (input->connect_error) std::rethrow_exception(input->connect_error);
+        return {input, std::move(receiver)};
+    }
+};
+
+#if FORGE_NATIVE_EXECUTION_POLICY_OBJECTS
+
+struct frontend_backend {
+    record observations;
+    indirect_state script;
+    ex::task_scheduler scheduler;
+
+    static ex::task_scheduler make_scheduler(indirect_state& script, bool fixed_chunks) {
+        using sched = recording_scheduler<true>;
+        using backend = ts::__backend_for<sched, std::allocator<void>, fixed_grain<2>>;
+        if (fixed_chunks) return ts::__bulk_test_access::__erase(std::make_shared<backend>(sched{&script},
+            std::allocator<void>{}));
+        return ex::task_scheduler{sched{&script}};
+    }
+
+    explicit frontend_backend(bool fixed_chunks = false)
+        : scheduler(make_scheduler(script, fixed_chunks)) {
+        script.out = &observations;
+        script.observe_frontend = true;
+    }
+
+    auto schedule() noexcept {
+        ++script.expected_schedules;
+        return ex::schedule(scheduler);
+    }
+
+    void resume() {
+        ASSERT_NE(script.pending, nullptr);
+        script.run_pending(std::exchange(script.pending, nullptr));
+    }
+};
+
+enum class task_bulk_form { plain, chunked, unchunked };
+enum class index_kind { shape_rvalue, narrow_lvalue, size_lvalue };
+using index_call = std::pair<index_kind, std::size_t>;
+
+struct task_calls {
+    std::vector<index_call> indices;
+    std::vector<interval> chunks;
+    std::vector<interval> one_item_chunks;
+};
+
+template<class Shape>
+struct record_index {
+    task_calls* calls;
+    void operator()(Shape&& index) const noexcept { record(index_kind::shape_rvalue, index); }
+    void operator()(short& index) const noexcept { record(index_kind::narrow_lvalue, index); }
+    void operator()(std::size_t& index) const noexcept { record(index_kind::size_lvalue, index); }
+
+    void record(index_kind kind, std::size_t index) const noexcept { calls->indices.emplace_back(kind, index); }
+};
+
+template<class Shape>
+struct record_chunk {
+    task_calls* calls;
+    void operator()(Shape&&, Shape&&) const noexcept { ADD_FAILURE() << "unexpected prvalue endpoints"; }
+    void operator()(int&& b, Shape& e) const noexcept { calls->one_item_chunks.emplace_back(b, e); }
+    void operator()(std::size_t& b, std::size_t& e) const noexcept { calls->chunks.emplace_back(b, e); }
+};
+
+template<class Shape, class Policy>
+void check_task_matrix(const Policy& policy, bool parallel, std::initializer_list<Shape> shapes) {
+    for (Shape shape : shapes) {
+        SCOPED_TRACE(shape);
+        for (auto form : {task_bulk_form::plain, task_bulk_form::chunked, task_bulk_form::unchunked}) {
+            SCOPED_TRACE(static_cast<int>(form));
+            frontend_backend backend(true);
+            frontend_result result;
+            task_calls calls;
+            const auto child = backend.schedule();
+            if (form == task_bulk_form::chunked) {
+                auto sender = ex::bulk_chunked(child, policy, shape, record_chunk<Shape>{&calls});
+                result.start_and_release(std::move(sender), frontend_receiver<>{&result});
+            } else if (form == task_bulk_form::unchunked) {
+                auto sender = ex::bulk_unchunked(child, policy, shape, record_index<Shape>{&calls});
+                result.start_and_release(std::move(sender), frontend_receiver<>{&result});
+            } else {
+                auto sender = ex::bulk(child, policy, shape, record_index<Shape>{&calls});
+                result.start_and_release(std::move(sender), frontend_receiver<>{&result});
+            }
+            const auto n = static_cast<std::size_t>((std::max)(Shape{0}, shape));
+            const bool chunked = form != task_bulk_form::unchunked;
+            const auto count = parallel ? n : 1;
+            EXPECT_EQ(backend.script.task_slots, (std::vector<indirect_state::slot_record>{{chunked, count}}));
+            std::vector<interval> intervals;
+            const auto grain = chunked ? (std::min)(std::size_t{2}, count) : 1;
+            for (std::size_t i = 0; i < count; i += grain) {
+                intervals.emplace_back(i, (std::min)(i + grain, count));
+            }
+            EXPECT_EQ(backend.script.task_intervals, intervals);
+            EXPECT_EQ(backend.script.starts, 1u);
+            EXPECT_EQ(result.terminals, 1u);
+            EXPECT_EQ(result.result, channel::value);
+            if (form == task_bulk_form::chunked) {
+                EXPECT_EQ(calls.chunks, parallel ? intervals : std::vector<interval>{});
+                EXPECT_EQ(calls.one_item_chunks,
+                    parallel ? std::vector<interval>{} : (std::vector<interval>{{0, n}}));
+            } else {
+                const auto kind = form == task_bulk_form::plain ? index_kind::shape_rvalue :
+                    parallel || std::same_as<Shape, std::size_t> ? index_kind::size_lvalue : index_kind::narrow_lvalue;
+                std::vector<index_call> expected;
+                for (std::size_t i = 0; i < n; ++i) expected.emplace_back(kind, i);
+                EXPECT_EQ(calls.indices, expected);
+            }
+        }
+    }
+}
+
+template<class Policy>
+void check_task_matrix(const Policy& policy, bool parallel) {
+    check_task_matrix<short>(policy, parallel, {-3, 0, 1, 5, 33});
+    check_task_matrix<std::size_t>(policy, parallel, {0, 1, 5, 33});
+}
+
+TEST(ExecutionTaskSchedulerBulk, FrontendPolicyShapeAndLiteralIndices) {
+    check_task_matrix(ex::seq, false);
+    check_task_matrix(ex::par, true);
+    check_task_matrix(ex::par_unseq, true);
+#if FORGE_NATIVE_EXECUTION_POLICY_UNSEQ
+    check_task_matrix(ex::unseq, false);
+#endif
+}
+
+struct mutate_datums {
+    contextual_input* state;
+    void operator()(int, tracked_datum&, const tracked_datum&, const tracked_datum&, tracked_datum&,
+                    std::unique_ptr<int>&) const noexcept { ADD_FAILURE() << "source datums escaped"; }
+    void operator()(int, tracked_datum& a, tracked_datum& b, tracked_datum& c, tracked_datum& d,
+                    std::unique_ptr<int>& ptr) const noexcept {
+        EXPECT_TRUE(state->borrowed_destroyed);
+        EXPECT_NE(static_cast<const void*>(&a), state->borrowed_address);
+        ++a.value;
+        ++b.value;
+        ++c.value;
+        ++d.value;
+        ++*ptr;
+    }
+    void operator()(int, int& value) const noexcept { ++value; }
+};
+
+TEST(ExecutionTaskSchedulerBulk, FrontendContextAndDelayedOwnedAlternative) {
+    for (bool alternative : {false, true}) {
+        frontend_backend actual, decoy;
+        actual.script.delay = true;
+        contextual_input input{&actual.scheduler, &decoy.scheduler};
+        input.second_alternative = alternative;
+        frontend_result result;
+        auto sender = ex::bulk_unchunked(contextual_source<true>{input}, ex::par, 3, mutate_datums{&input});
+        using sender_t = decltype(sender);
+        using expected = ex::__forge_meta::__concat_unique_cs_t<ex::completion_signatures<
+            ex::set_value_t(tracked_datum, tracked_datum, tracked_datum, tracked_datum,
+                std::unique_ptr<int>),
+            ex::set_error_t(std::exception_ptr), ex::set_stopped_t(), ex::set_value_t(int),
+            ex::set_error_t(std::exception_ptr&)>>;
+        static_assert(std::same_as<ex::completion_signatures_of_t<sender_t,
+            frontend_env<std::never_stop_token>>, expected>);
+        using receiver_t = frontend_receiver<>;
+        using operation = ex::connect_result_t<sender_t, receiver_t>;
+        std::unique_ptr<operation> op(new operation(ex::connect(std::move(sender), receiver_t{&result, &input})));
+        result.owner = &op;
+        result.release = &frontend_result::reset<operation>;
+        ex::start(*op);
+        EXPECT_TRUE(input.child_returned);
+        EXPECT_EQ(input.child_env, 1u);
+        EXPECT_EQ(input.contextual, 1u);
+        EXPECT_EQ(input.raw, 0u);
+        EXPECT_EQ(input.copies, alternative ? 0u : 2u);
+        EXPECT_EQ(input.moves, alternative ? 0u : 1u);
+        EXPECT_EQ(input.const_moves, alternative ? 0u : 1u);
+        EXPECT_EQ(result.terminals, 0u);
+        check_no_routing(decoy.script);
+        actual.resume();
+        EXPECT_FALSE(op);
+        EXPECT_EQ(result.terminals, 1u);
+        EXPECT_EQ(result.result, channel::value);
+        EXPECT_EQ(result.values, (alternative ? std::array{73, 0, 0, 0, 0} : std::array{8, 9, 10, 11, 12}));
+    }
+}
+TEST(ExecutionTaskSchedulerBulk, FrontendChildTerminalsBypassSubmission) {
+    for (auto terminal : {channel::error, channel::stopped}) {
+        frontend_backend backend;
+        contextual_input input{&backend.scheduler, &backend.scheduler};
+        input.completes = terminal;
+        input.child_error = std::make_exception_ptr(child_error{18});
+        for (bool chunked : {false, true}) {
+            frontend_result result;
+            if (chunked) {
+                auto sender = ex::bulk_chunked(contextual_source{input}, ex::par, 5,
+                    [](std::size_t, std::size_t) noexcept { ADD_FAILURE() << "unexpected execution"; });
+                result.start_and_release(std::move(sender), frontend_receiver<>{&result, &input});
+            } else {
+                auto sender = ex::bulk_unchunked(contextual_source{input}, ex::par, 5,
+                    [](std::size_t) noexcept { ADD_FAILURE() << "unexpected execution"; });
+                result.start_and_release(std::move(sender), frontend_receiver<>{&result, &input});
+            }
+            EXPECT_EQ(result.terminals, 1u);
+            EXPECT_EQ(result.result, terminal);
+            if (terminal == channel::error) {
+                expect_error<child_error>(result.error, 18);
+                EXPECT_EQ(result.child_error_address, &input.child_error);
+                EXPECT_FALSE(result.rvalue_error);
+            }
+            check_no_routing(backend.script);
+        }
+    }
+}
+
+struct never_called {
+    template<class... Ts>
+    void operator()(Ts&&...) const noexcept { ADD_FAILURE() << "unexpected work"; }
+};
+
+TEST(ExecutionTaskSchedulerBulk, FrontendConnectFailuresEscapeAndCaptureFailureCompletes) {
+    frontend_backend backend;
+    contextual_input input{&backend.scheduler, &backend.scheduler};
+    frontend_result result;
+    auto sender = ex::bulk_chunked(contextual_source<true>{input}, ex::par, 5, never_called{});
+    input.copy_error = std::make_exception_ptr(sender_copy_error{21});
+    try {
+        (void)ex::connect(sender, frontend_receiver<>{&result, &input});
+        ADD_FAILURE() << "sender copy should throw";
+    } catch (...) {
+        expect_error<sender_copy_error>(std::current_exception(), 21);
+    }
+    input.copy_error = {};
+    input.connect_error = std::make_exception_ptr(child_connect_error{22});
+    try {
+        (void)ex::connect(sender, frontend_receiver<>{&result, &input});
+        ADD_FAILURE() << "child connect should throw";
+    } catch (...) {
+        expect_error<child_connect_error>(std::current_exception(), 22);
+    }
+    input.connect_error = {};
+    EXPECT_EQ(result.terminals, 0u);
+    EXPECT_EQ(input.child_env, 0u);
+    input.datum_error = std::make_exception_ptr(datum_capture_error{23});
+    input.throw_on_copy = 2;
+    result.destroyed_datums = &input.captured_destroyed;
+    result.start_and_release(std::move(sender), frontend_receiver<>{&result, &input});
+    EXPECT_TRUE(input.borrowed_destroyed);
+    EXPECT_EQ(input.copies, 2u);
+    EXPECT_GE(result.destroyed_at_terminal, 1u);
+    EXPECT_EQ(input.captured_destroyed, result.destroyed_at_terminal);
+    EXPECT_EQ(result.terminals, 1u);
+    EXPECT_EQ(result.result, channel::error);
+    expect_error<datum_capture_error>(result.error, 23);
+    EXPECT_TRUE(result.rvalue_error);
+    check_no_routing(backend.script);
+}
+
+struct possibly_throwing_chunk {
+    std::vector<interval>* called;
+    bool should_throw;
+    void operator()(int&&, int&&) const noexcept { ADD_FAILURE() << "default bulk route"; }
+    void operator()(std::size_t& begin, std::size_t& end) const {
+        called->emplace_back(begin, end);
+        if (should_throw) throw callable_error{begin};
+    }
+};
+
+TEST(ExecutionTaskSchedulerBulk, FrontendSplitPrecedenceAndSignatures) {
+    for (const bool callable_throws : {false, true}) {
+        for (const bool stoppable : {false, true}) {
+            for (const auto terminal : {channel::value, channel::error, channel::stopped}) {
+                frontend_backend backend;
+                contextual_input input{&backend.scheduler, &backend.scheduler};
+                backend.script.completion = terminal;
+                backend.script.backend_error = std::make_exception_ptr(backend_error{31});
+                frontend_result result;
+                std::vector<interval> called;
+                auto sender = ex::bulk_chunked(contextual_source<false, false>{input}, ex::par, 2,
+                    possibly_throwing_chunk{&called, callable_throws});
+                // A standalone fixture with a value-only child proves that
+                // bulk adds both channels rather than inheriting stopped.
+                using cs = ex::completion_signatures<ex::set_value_t(),
+                    ex::set_error_t(std::exception_ptr), ex::set_stopped_t()>;
+                using fixed_capable = frontend_env<std::inplace_stop_token>;
+                static_assert(std::same_as<ex::completion_signatures_of_t<decltype(sender), ex::env<>>, cs>);
+                static_assert(std::same_as<ex::completion_signatures_of_t<decltype(sender), fixed_capable>, cs>);
+                if (stoppable) {
+                    std::inplace_stop_source source;
+                    result.start_and_release(std::move(sender),
+                        frontend_receiver<std::inplace_stop_token>{&result, &input, source.get_token()});
+                } else {
+                    result.start_and_release(std::move(sender), frontend_receiver<>{&result, &input});
+                }
+                EXPECT_EQ(result.terminals, 1u);
+                EXPECT_EQ(result.result, callable_throws ? channel::error : terminal);
+                EXPECT_EQ(result.rvalue_error, terminal == channel::error || callable_throws);
+                if (terminal == channel::error) {
+                    EXPECT_EQ(result.error, backend.script.backend_error);
+                } else if (callable_throws) {
+                    // Both items failed with different IDs, in execute order.
+                    expect_error<callable_error>(result.error, 0u);
+                } else {
+                    EXPECT_FALSE(result.error);
+                }
+                EXPECT_EQ(called, (std::vector<interval>{{0, 1}, {1, 2}}));
+            }
+        }
+    }
+}
+
+TEST(ExecutionTaskSchedulerBulk, FrontendIndexLoopsEndOnlyTheirOwnItem) {
+    for (const auto form : {task_bulk_form::plain, task_bulk_form::unchunked, task_bulk_form::chunked}) {
+        frontend_backend backend;
+        frontend_result result;
+        std::vector<int> called;
+        auto work = [&](int i) {
+            called.push_back(i);
+            if (i == 0) throw callable_error{0};
+        };
+        auto slot = backend.schedule();
+        if (form == task_bulk_form::plain) {
+            auto sender = ex::bulk(slot, ex::par, 33, work);
+            result.start_and_release(std::move(sender), frontend_receiver<>{&result});
+            std::vector<int> expected{0};
+            for (int i = 2; i < 33; ++i) expected.push_back(i);
+            EXPECT_EQ(called, expected);
+        } else if (form == task_bulk_form::unchunked) {
+            auto sender = ex::bulk_unchunked(slot, ex::seq, 5, work);
+            result.start_and_release(std::move(sender), frontend_receiver<>{&result});
+            EXPECT_EQ(called, (std::vector{0}));
+        } else {
+            auto sender = ex::bulk_chunked(slot, ex::seq, -1, [&](int begin, int end) {
+                EXPECT_EQ(end, 0);
+                work(begin);
+            });
+            result.start_and_release(std::move(sender), frontend_receiver<>{&result});
+            EXPECT_EQ(called, (std::vector{0}));
+        }
+        EXPECT_EQ(result.terminals, 1u);
+        EXPECT_EQ(result.result, channel::error);
+        expect_error<callable_error>(result.error, 0u);
+        EXPECT_TRUE(result.rvalue_error);
+    }
+}
+
+TEST(ExecutionTaskSchedulerBulk, FrontendConcurrentCallableFailuresKeepOne) {
+    frontend_backend backend;
+    backend.script.concurrent = true;
+    frontend_result result;
+    std::array<bool, 2> entered{};
+    auto sender = ex::bulk_unchunked(backend.schedule(), ex::par, 2, [&](std::size_t i) {
+        entered[i] = true;
+        throw callable_error{i};
+    });
+    result.start_and_release(std::move(sender), frontend_receiver<>{&result});
+    EXPECT_EQ(entered, (std::array{true, true}));
+    EXPECT_EQ(result.terminals, 1u);
+    EXPECT_EQ(result.result, channel::error);
+    EXPECT_TRUE(result.rvalue_error);
+    ASSERT_TRUE(result.error);
+    try {
+        std::rethrow_exception(result.error);
+    } catch (const callable_error& error) {
+        EXPECT_LT(error.id, entered.size());
+    } catch (...) {
+        ADD_FAILURE() << "unexpected exception type";
+    }
+}
+
+template<class Wide>
+void check_task_wide_shape() {
+    if constexpr (std::integral<Wide> && std::numeric_limits<Wide>::digits >
+                  std::numeric_limits<std::size_t>::digits) {
+        const auto wide = static_cast<Wide>((std::numeric_limits<std::size_t>::max)()) + 1;
+        {
+            frontend_backend backend;
+            frontend_result representable;
+            std::vector<std::size_t> calls;
+            auto sender = ex::bulk_unchunked(backend.schedule(), ex::par, Wide{5}, [&](auto&& i) -> void {
+                EXPECT_TRUE((std::same_as<decltype(i), std::size_t&>));
+                calls.push_back(static_cast<std::size_t>(i));
+            });
+            representable.start_and_release(std::move(sender), frontend_receiver<>{&representable});
+            EXPECT_EQ(representable.terminals, 1u);
+            EXPECT_EQ(representable.result, channel::value);
+            EXPECT_EQ(backend.script.task_slots, (std::vector<indirect_state::slot_record>{{false, 5}}));
+            EXPECT_EQ(calls, (std::vector<std::size_t>{0, 1, 2, 3, 4}));
+        }
+        frontend_backend backend;
+        contextual_input input{&backend.scheduler, &backend.scheduler};
+        input.datum_error = std::make_exception_ptr(datum_capture_error{24});
+        frontend_result parallel;
+        auto oversized = ex::bulk_unchunked(contextual_source<true>{input}, ex::par, wide, never_called{});
+        parallel.start_and_release(std::move(oversized), frontend_receiver<>{&parallel, &input});
+        EXPECT_EQ(parallel.terminals, 1u);
+        EXPECT_EQ(parallel.result, channel::error);
+        EXPECT_TRUE(parallel.rvalue_error);
+        ASSERT_TRUE(parallel.error);
+        EXPECT_THROW(std::rethrow_exception(parallel.error), std::range_error);
+        check_no_routing(backend.script);
+
+        input.child_error = std::make_exception_ptr(child_error{19});
+        for (auto terminal : {channel::error, channel::stopped}) {
+            input.completes = terminal;
+            frontend_result bypass;
+            auto sender = ex::bulk_unchunked(contextual_source<true>{input}, ex::par, wide, never_called{});
+            bypass.start_and_release(std::move(sender), frontend_receiver<>{&bypass, &input});
+            EXPECT_EQ(bypass.terminals, 1u);
+            EXPECT_EQ(bypass.result, terminal);
+            EXPECT_FALSE(bypass.rvalue_error);
+            if (terminal == channel::error) {
+                expect_error<child_error>(bypass.error, 19);
+                EXPECT_EQ(bypass.child_error_address, &input.child_error);
+            } else {
+                EXPECT_FALSE(bypass.error);
+            }
+            check_no_routing(backend.script);
+        }
+        EXPECT_EQ(input.copies, 0u);
+        EXPECT_EQ(input.moves, 0u);
+        EXPECT_EQ(input.const_moves, 0u);
+
+        frontend_result one_item;
+        unsigned called = 0;
+        auto sender = ex::bulk_unchunked(backend.schedule(), ex::seq, wide, [&](auto&& i) -> void {
+            EXPECT_TRUE((std::same_as<decltype(i), Wide&>));
+            EXPECT_TRUE(i == 0);
+            ++called;
+            throw callable_error{41};
+        });
+        one_item.start_and_release(std::move(sender), frontend_receiver<>{&one_item});
+        EXPECT_EQ(called, 1u);
+        EXPECT_EQ(backend.script.task_slots, (std::vector<indirect_state::slot_record>{{false, 1}}));
+        EXPECT_EQ(one_item.terminals, 1u);
+        EXPECT_EQ(one_item.result, channel::error);
+        EXPECT_TRUE(one_item.rvalue_error);
+        expect_error<callable_error>(one_item.error, 41u);
+    } else {
+        GTEST_SKIP() << "No integral Shape wider than size_t in this mode";
+    }
+}
+
+TEST(ExecutionTaskSchedulerBulk, FrontendRangeCheckPrecedesCaptureAndOnlyAppliesToRealCount) {
+#if defined(__SIZEOF_INT128__)
+    using wide_shape = std::conditional_t<
+        (std::numeric_limits<std::uint64_t>::digits > std::numeric_limits<std::size_t>::digits),
+        std::uint64_t, __uint128_t>;
+#else
+    using wide_shape = std::uint64_t;
+#endif
+    check_task_wide_shape<wide_shape>();
+}
+#endif
+
+template<class Tag, class S, class Shape, class Fn>
+auto one_item_bulk(S&& source, Shape shape, Fn work) {
+#if FORGE_NATIVE_EXECUTION_POLICY_OBJECTS
+    return Tag{}(std::forward<S>(source), ex::seq, shape, work);
+#else
+    return ex::__forge_bulk::__make_bulk<Tag>(std::forward<S>(source),
+        ex::__forge_bulk::__serial_policy{}, shape, work);
+#endif
+}
+
+struct translated_token {
+    std::inplace_stop_token token;
+    template<class F> using callback_type = std::inplace_stop_callback<F>;
+
+    operator std::inplace_stop_token() const noexcept { return token; }
+    bool stop_requested() const noexcept { return token.stop_requested(); }
+    bool stop_possible() const noexcept { return token.stop_possible(); }
+    bool operator==(const translated_token&) const noexcept = default;
+};
+
+// Observe the translated token at the SPI entry, including when the real
+// backend uses its policy-free loop rather than a wrapped sender.
+struct stop_observing_backend : ts::__backend {
+    std::shared_ptr<ts::__backend> wrapped;
+    std::size_t count = 0;
+    unsigned submissions = 0;
+    bool requested = false;
+
+    explicit stop_observing_backend(std::shared_ptr<ts::__backend> backend) noexcept
+        : wrapped(std::move(backend)) {}
+
+    const void* __type() const noexcept override { return wrapped->__type(); }
+    const void* __scheduler_address() const noexcept override { return wrapped->__scheduler_address(); }
+    bool __equals(const void* rhs) const noexcept override { return wrapped->__equals(rhs); }
+    ex::forward_progress_guarantee __progress() noexcept override { return wrapped->__progress(); }
+    auto __make_stop_cell() const -> std::shared_ptr<ts::__stop::__proxy_stop_cell> override {
+        return wrapped->__make_stop_cell();
+    }
+
+    void schedule(spi::receiver_proxy& receiver, std::span<std::byte> storage) noexcept override {
+        wrapped->schedule(receiver, storage);
+    }
+    void schedule_bulk_chunked(std::size_t, spi::bulk_item_receiver_proxy& receiver,
+                               std::span<std::byte>) noexcept override {
+        ADD_FAILURE() << "unexpected chunked slot";
+        receiver.set_stopped();
+    }
+    void schedule_bulk_unchunked(std::size_t n, spi::bulk_item_receiver_proxy& receiver,
+                                 std::span<std::byte> storage) noexcept override {
+        count = n;
+        ++submissions;
+        const auto token = receiver.try_query<std::inplace_stop_token>(std::get_stop_token);
+        requested = token && token->stop_requested();
+        wrapped->schedule_bulk_unchunked(n, receiver, storage);
+    }
+};
+
+TEST(ExecutionTaskSchedulerBulk, FrontendTranslationCellUsesRetainedAllocatorAtConnect) {
+    allocation_log allocations;
+    using alloc = retained_allocator<std::byte>;
+    {
+        auto backend = std::make_shared<stop_observing_backend>(
+            ts::__make_backend(ex::inline_scheduler{}, alloc{allocations}));
+        auto scheduler = ts::__bulk_test_access::__erase(backend);
+        contextual_input input{&scheduler, &scheduler};
+        std::inplace_stop_source stop;
+        stop.request_stop();
+        frontend_result result;
+        auto sender = one_item_bulk<ex::bulk_unchunked_t>(contextual_source{input}, 0,
+            [](int) noexcept { ADD_FAILURE() << "unexpected work"; });
+        using receiver_t = frontend_receiver<translated_token>;
+        static_assert(std::stoppable_token<translated_token>);
+        const receiver_t receiver{&result, &input, {stop.get_token()}};
+        allocations.failure = std::make_exception_ptr(stop_cell_error{25});
+        try {
+            (void)ex::connect(sender, receiver);
+            ADD_FAILURE() << "stop-cell allocation should throw";
+        } catch (...) {
+            expect_error<stop_cell_error>(std::current_exception(), 25);
+        }
+        EXPECT_EQ(result.terminals, 0u);
+        EXPECT_EQ(input.child_env, 0u);
+        EXPECT_EQ(backend->submissions, 0u);
+        EXPECT_EQ(allocations.attempts, 2u);
+        EXPECT_EQ(allocations.allocations, 1u);
+        allocations.failure = {};
+        using operation = ex::connect_result_t<decltype(sender), receiver_t>;
+        std::unique_ptr<operation> op(new operation(ex::connect(std::move(sender), receiver)));
+        EXPECT_EQ(allocations.allocations, 2u);
+        result.owner = &op;
+        result.release = &frontend_result::reset<operation>;
+        ex::start(*op);
+        EXPECT_FALSE(op);
+        EXPECT_EQ(backend->submissions, 1u);
+        EXPECT_EQ(backend->count, 1u);
+        EXPECT_TRUE(backend->requested);
+        EXPECT_EQ(result.terminals, 1u);
+        EXPECT_EQ(result.result, channel::value);
+        EXPECT_EQ(allocations.releases + 1, allocations.allocations);
+    }
+    EXPECT_EQ(allocations.allocations, allocations.releases);
+}
+
+struct cv_forwarding {
+    constexpr bool query(std::forwarding_query_t) const noexcept { return true; }
+};
+
+struct cv_env {
+    int query(cv_forwarding) const& noexcept { return 7; }
+    double query(cv_forwarding) const volatile& noexcept { return 2.5; }
+};
+
+struct cv_source {
+    using sender_concept = ex::sender_tag;
+    ex::task_scheduler scheduler;
+
+    ex::task_scheduler get_env() const noexcept { return scheduler; }
+
+    template<class Self, class Env>
+    static auto get_completion_signatures() noexcept
+        -> ex::completion_signatures<ex::set_value_t(decltype(std::declval<const Env&>().query(cv_forwarding{})))> {
+        return {};
+    }
+
+    template<class R>
+    struct operation {
+        using operation_state_concept = ex::operation_state_tag;
+        R receiver;
+        void start() & noexcept {
+            ex::set_value(std::move(receiver), ex::get_env(receiver).query(cv_forwarding{}));
+        }
+    };
+
+    template<ex::receiver R>
+    auto connect(R receiver) && noexcept -> operation<R> { return {std::move(receiver)}; }
+};
+
+template<class Env, class Value, class Wrong>
+struct cv_receiver {
+    using receiver_concept = ex::receiver_tag;
+    Env* environment;
+    Value* observed;
+
+    Env& get_env() const noexcept { return *environment; }
+    void set_value(Value&& value) && noexcept { *observed = value; }
+    void set_value(Wrong&&) && = delete;
+    void set_error(std::exception_ptr&&) && noexcept { ADD_FAILURE() << "unexpected error"; }
+    void set_stopped() && noexcept { ADD_FAILURE() << "unexpected stop"; }
+};
+
+template<class Value>
+struct cv_work {
+    void operator()(int, Value& value) const noexcept { ++value; }
+};
+
+template<class Value, class Wrong, class Env>
+void check_cv_source(Env& environment, Value expected) {
+    ex::task_scheduler scheduler{ex::inline_scheduler{}};
+    auto sender = one_item_bulk<ex::bulk_unchunked_t>(cv_source{scheduler}, 1, cv_work<Value>{});
+    using signatures = ex::completion_signatures<ex::set_value_t(Value),
+        ex::set_error_t(std::exception_ptr), ex::set_stopped_t()>;
+    static_assert(std::same_as<ex::completion_signatures_of_t<decltype(sender), Env&>, signatures>);
+    Value observed{};
+    auto op = ex::connect(std::move(sender), cv_receiver<Env, Value, Wrong>{&environment, &observed});
+    ex::start(op);
+    EXPECT_EQ(observed, expected);
+}
+
+TEST(ExecutionTaskSchedulerBulk, FrontendSignaturesAndConnectionPreserveVolatileEnvironment) {
+    const cv_env ordinary;
+    volatile cv_env qualified;
+    check_cv_source<int, double>(ordinary, 8);
+    check_cv_source<double, int>(qualified, 3.5);
+}
+
+template<class Tag>
+struct tagged_datum_source {
+    using sender_concept = ex::sender_tag;
+    ex::task_scheduler scheduler;
+
+    ex::task_scheduler get_env() const noexcept { return scheduler; }
+
+    template<class Self, class Env>
+    static auto get_completion_signatures() noexcept
+        -> ex::completion_signatures<ex::set_value_t(Tag&, const int&)> { return {}; }
+
+    template<class R>
+    struct operation {
+        using operation_state_concept = ex::operation_state_tag;
+        R receiver;
+        void start() & noexcept {
+            Tag tag{};
+            const int value = 42;
+            ex::set_value(std::move(receiver), tag, value);
+        }
+    };
+
+    template<ex::receiver R>
+    auto connect(R receiver) && noexcept -> operation<R> { return {std::move(receiver)}; }
+};
+
+template<class Tag>
+struct tagged_datum_receiver {
+    using receiver_concept = ex::receiver_tag;
+    int* observed;
+    void set_value(Tag&&, int&& value) && noexcept { *observed = value; }
+    void set_error(std::exception_ptr&&) && noexcept { ADD_FAILURE() << "unexpected error"; }
+    void set_stopped() && noexcept { ADD_FAILURE() << "unexpected stop"; }
+};
+
+template<class Tag>
+struct tagged_datum_work {
+    unsigned* calls;
+    void operator()(int, Tag&, const int&) const noexcept { ADD_FAILURE() << "datum was not captured"; }
+    void operator()(int i, Tag&, int& value) const noexcept {
+        EXPECT_EQ(i, 0);
+        EXPECT_EQ(value, 42);
+        ++*calls;
+    }
+};
+
+template<class Tag>
+void check_tagged_datum() {
+    ex::task_scheduler scheduler{ex::inline_scheduler{}};
+    unsigned calls = 0;
+    int observed = 0;
+    auto sender = one_item_bulk<ex::bulk_unchunked_t>(tagged_datum_source<Tag>{scheduler}, 1,
+        tagged_datum_work<Tag>{&calls});
+    auto op = ex::connect(std::move(sender), tagged_datum_receiver<Tag>{&observed});
+    ex::start(op);
+    EXPECT_EQ(calls, 1u);
+    EXPECT_EQ(observed, 42);
+}
+
+TEST(ExecutionTaskSchedulerBulk, FrontendCapturesAllocatorArgAsAnOrdinaryDatum) {
+    struct ordinary_tag {};
+    check_tagged_datum<ordinary_tag>();
+    check_tagged_datum<std::allocator_arg_t>();
+}
+
+struct pointer_chunk {
+    unsigned* calls;
+    void operator()(short&&, short&&) const noexcept { ADD_FAILURE() << "unexpected serial route"; }
+    void operator()(int* begin, short& end) const noexcept {
+        EXPECT_EQ(begin, nullptr);
+        EXPECT_EQ(end, 5);
+        ++*calls;
+    }
+};
+
+TEST(ExecutionTaskSchedulerBulk, FrontendChunkAcceptsLiteralNullPointerConstant) {
+    ex::task_scheduler scheduler{ex::inline_scheduler{}};
+    unsigned calls = 0;
+    frontend_result result;
+    static_assert(!std::is_invocable_v<pointer_chunk&, int, short&>);
+    auto sender = one_item_bulk<ex::bulk_chunked_t>(ex::schedule(scheduler), short{5}, pointer_chunk{&calls});
+    static_assert(ex::sender_in<decltype(sender), ex::env<>>);
+    result.start_and_release(std::move(sender), frontend_receiver<>{&result});
+    EXPECT_EQ(calls, 1u);
+    EXPECT_EQ(result.terminals, 1u);
+    EXPECT_EQ(result.result, channel::value);
+}
+
+struct private_path_receiver {
+    using receiver_concept = ex::receiver_tag;
+    int* result;
+    void set_value(int&& value) && noexcept { *result = value; }
+    void set_error(std::exception_ptr&&) && noexcept { ADD_FAILURE() << "unexpected bulk error"; }
+    void set_stopped() && noexcept { ADD_FAILURE() << "unexpected stop"; }
+};
+
+TEST(ExecutionTaskSchedulerBulk, FrontendPolicyFreeOneItemReplay) {
+    ex::task_scheduler scheduler{ex::inline_scheduler{}};
+    int result = 0;
+    auto source = ex::then(ex::schedule(scheduler), []() noexcept { return 5; });
+    auto work = [](auto&& index, int& value) noexcept {
+        EXPECT_TRUE((std::same_as<decltype(index), int&>));
+        value += index + 1;
+    };
+    auto sender = ex::__forge_bulk::__make_bulk<ex::bulk_unchunked_t>(
+        std::move(source), ex::__forge_bulk::__serial_policy{}, 3, work);
+    auto op = ex::connect(std::move(sender), private_path_receiver{&result});
+    ex::start(op);
+    EXPECT_EQ(result, 11);
+}
 
 } // namespace
