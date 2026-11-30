@@ -66,9 +66,10 @@ closure 的隐式转换参与 pipe。按 [`[exec.adapt.obj]/2`](https://eel.is/c
 ## 特性宏
 
 包含 `<execution>` 后 backport 不定义 `__cpp_lib_senders`，不能据此宣称完整标准实现。
-`__cpp_lib_task` 与 `__cpp_lib_parallel_scheduler` 同样不由 Forge 定义：`task` 一族处于分阶段
-试点，第二阶段完成之前不发布 task 特性宏。工具链自己定义的这些宏保持原值，Forge 不改写也不
-取消定义。
+`__cpp_lib_task` 与 `__cpp_lib_parallel_scheduler` 同样不由 Forge 定义。特性宏须保持单调：
+`task` 的一切用法都要组合 sender，所以 `__cpp_lib_task` 将来只会与 `__cpp_lib_senders` 一同发布，
+不会单独发布；`__cpp_lib_parallel_scheduler` 要等默认后端完成后再议。工具链自己定义的这些宏
+保持原值，Forge 不改写也不取消定义。这些宏只在包含相应头文件后可见，Forge 不遮蔽 `<version>`。
 
 ## Native 让位
 
