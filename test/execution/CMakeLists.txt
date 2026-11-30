@@ -596,18 +596,51 @@ if(MSVC)
     target_compile_options(test_execution_task_heldout PRIVATE /bigobj)
 endif()
 
-function(forge_detect_execution_task_scheduler_policy)
+function(forge_check_task_scheduler_bulk_min mode)
+    forge_prepare_policy_probe(${mode})
     set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
-    forge_detect_cxx_source_compiles(FORGE_TEST_TASK_SCHEDULER_NATIVE_POLICY
-        "${FORGE_EXECUTION_TEST_ROOT}/compile/test_execution_task_scheduler_policy.cpp" OWNER STD)
-    set(FORGE_TEST_TASK_SCHEDULER_NATIVE_POLICY "${FORGE_TEST_TASK_SCHEDULER_NATIVE_POLICY}" PARENT_SCOPE)
+    set(_source "${FORGE_EXECUTION_TEST_ROOT}/compile/test_execution_task_scheduler_bulk_min.cpp")
+    forge_detect_cxx_source_compiles(FORGE_TASK_BULK_${mode}_MIN_CONTROL "${_source}" OWNER STD)
+    if(NOT FORGE_TASK_BULK_${mode}_MIN_CONTROL)
+        message(FATAL_ERROR "Including task_scheduler must compile (${mode})")
+    endif()
+    list(APPEND CMAKE_REQUIRED_DEFINITIONS -DFORGE_TASK_BULK_WITH_MIN_MACRO=1)
+    forge_detect_cxx_source_compiles(FORGE_TASK_BULK_${mode}_MIN_ACTIVE "${_source}" OWNER STD)
+    if(NOT FORGE_TASK_BULK_${mode}_MIN_ACTIVE)
+        message(FATAL_ERROR "Including task_scheduler must tolerate a min macro (${mode})")
+    endif()
 endfunction()
-forge_detect_execution_task_scheduler_policy()
-if(FORGE_TEST_TASK_SCHEDULER_NATIVE_POLICY)
-    forge_add_execution_runtime_test(
-        test_execution_task_scheduler_bulk
-        test_execution_task_scheduler_bulk.cpp
-        execution_task_scheduler_bulk OWNER STD)
+
+function(forge_check_task_scheduler_bulk_errors mode)
+    forge_prepare_policy_probe(${mode})
+    set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+    set(_definitions "${CMAKE_REQUIRED_DEFINITIONS}")
+    forge_expect_execution_cxx_source_compiles(FORGE_TASK_BULK_${mode}_ERROR_CONTROL
+        test_execution_task_scheduler_bulk_error.cpp TRUE "Wrapped bulk must accept exception_ptr" OWNER STD)
+    list(APPEND CMAKE_REQUIRED_DEFINITIONS -DFORGE_TASK_BULK_ERROR_CONVERT=1)
+    forge_expect_execution_cxx_source_compiles(FORGE_TASK_BULK_${mode}_ERROR_CONVERT
+        test_execution_task_scheduler_bulk_error.cpp TRUE "Wrapped bulk must accept an implicitly convertible error" OWNER STD)
+    set(CMAKE_REQUIRED_DEFINITIONS ${_definitions} -DFORGE_TASK_BULK_ERROR_REJECT=1)
+    forge_expect_execution_cxx_source_compiles(FORGE_TASK_BULK_${mode}_ERROR_REJECT
+        test_execution_task_scheduler_bulk_error.cpp FALSE "Wrapped bulk must reject an incompatible error" OWNER STD)
+endfunction()
+
+forge_add_execution_runtime_test(test_execution_task_scheduler_bulk
+    test_execution_task_scheduler_bulk.cpp execution_task_scheduler_bulk OWNER STD)
+forge_policy_test_target(test_execution_task_scheduler_bulk DEFAULT)
+forge_check_task_scheduler_bulk_min(DEFAULT)
+if(FORGE_TEST_DEFAULT_POLICY_OBJECTS)
+    forge_check_task_scheduler_bulk_errors(DEFAULT)
+endif()
+if(FORGE_TEST_EXPERIMENTAL_POLICIES)
+    forge_add_execution_runtime_test(test_execution_task_scheduler_bulk_experimental
+        test_execution_task_scheduler_bulk.cpp execution_task_scheduler_bulk_experimental OWNER STD)
+    forge_policy_test_target(test_execution_task_scheduler_bulk_experimental EXPERIMENTAL)
+    forge_check_task_scheduler_bulk_min(EXPERIMENTAL)
+    forge_check_task_scheduler_bulk_errors(EXPERIMENTAL)
+endif()
+if(MSVC)
+    target_compile_options(test_execution_task_scheduler_bulk PRIVATE /bigobj)
 endif()
 forge_add_execution_runtime_test(test_execution_stop_token test_execution_stop_token.cpp execution_stop_token)
 forge_add_execution_runtime_test(test_stop_intrusive

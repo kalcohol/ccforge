@@ -317,7 +317,8 @@ if(FORGE_TEST_EXPERIMENTAL_POLICIES)
         forge_require_experimental_policy_tests("${CMAKE_CURRENT_SOURCE_DIR}/execution"
             execution_bulk_native_policy_experimental
             execution_bulk_routing_experimental
-            execution_bulk_policy_constraints_experimental_compile)
+            execution_bulk_policy_constraints_experimental_compile
+            execution_task_scheduler_bulk_experimental)
     endif()
     if(FORGE_TEST_ENABLE_ANY_FORGE AND FORGE_TEST_ENABLE_FORGE_RUNTIME AND _execution_injected)
         forge_require_experimental_policy_tests("${CMAKE_CURRENT_SOURCE_DIR}/forge"

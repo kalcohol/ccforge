@@ -32,6 +32,7 @@
 #include <utility>
 
 #include "affine.hpp"
+#include "detail/task_scheduler_bulk.hpp"
 #include "inline_scheduler.hpp"
 #include "parallel_scheduler_replacement.hpp"
 
@@ -141,7 +142,7 @@ struct __child {
               std::execution::schedule(__scheduler), __receiver{&__proxy})) {}
 };
 
-template<class Sch, class Allocator>
+template<class Sch, class Allocator, class BulkConfig = __bulk_config>
 class __backend_for final : public __backend {
     [[no_unique_address]] Sch __scheduler_;
     [[no_unique_address]] Allocator __allocator_;
@@ -161,6 +162,17 @@ class __backend_for final : public __backend {
             __proxy.__keep_overflow(std::move(__allocated));
         }
         std::execution::start(__node_ptr->__operation);
+    }
+
+    template<class Item>
+    void __start_bulk(std::size_t __count, Item __item, std::span<std::byte> __storage) noexcept {
+#if FORGE_NATIVE_EXECUTION_POLICY_OBJECTS
+        __start_wrapped_bulk<BulkConfig>(__scheduler_, __allocator_, __count, __item, __storage);
+#else
+        (void)__storage;
+        for (std::size_t __i = 0; __i < __count; ++__i) __item(__i);
+        __item.__target->set_value();
+#endif
     }
 
 public:
@@ -195,11 +207,19 @@ public:
         __start_child<false>(__proxy, __storage);
     }
 
-    // The stage-1 task domain leaves bulk on the default serial path.
-    void schedule_bulk_chunked(std::size_t, __spi::bulk_item_receiver_proxy&,
-                               std::span<std::byte>) noexcept override { std::terminate(); }
-    void schedule_bulk_unchunked(std::size_t, __spi::bulk_item_receiver_proxy&,
-                                 std::span<std::byte>) noexcept override { std::terminate(); }
+    // Both slots are entered on the wrapped resource. Their child starts
+    // inline; only a wrapped customization may arrange further work.
+    void schedule_bulk_chunked(std::size_t __n, __spi::bulk_item_receiver_proxy& __receiver,
+                               std::span<std::byte> __storage) noexcept override {
+        const auto __grain = __n == 0 ? 0 : BulkConfig::__chunk_size(__n);
+        const auto __count = __n == 0 ? 0 : __n / __grain + (__n % __grain != 0);
+        __start_bulk(__count, __chunk_item{&__receiver, __n, __grain}, __storage);
+    }
+
+    void schedule_bulk_unchunked(std::size_t __n, __spi::bulk_item_receiver_proxy& __receiver,
+                                 std::span<std::byte> __storage) noexcept override {
+        __start_bulk(__n, __unchunk_item{&__receiver}, __storage);
+    }
 };
 
 template<class Sch, class Allocator>
