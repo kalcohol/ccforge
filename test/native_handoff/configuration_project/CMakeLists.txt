@@ -58,6 +58,8 @@ if(MODE STREQUAL "subdirectory")
     add_subdirectory("${FORGE_SOURCE}" forge-source)
 elseif(MODE STREQUAL "fetchcontent")
     include(FetchContent)
+    # Keep population and build output private even with a forwarded toolchain.
+    set(FETCHCONTENT_BASE_DIR "${CMAKE_CURRENT_BINARY_DIR}/_deps")
     FetchContent_Declare(Forge SOURCE_DIR "${FORGE_SOURCE}")
     FetchContent_MakeAvailable(Forge)
 elseif(MODE STREQUAL "package")

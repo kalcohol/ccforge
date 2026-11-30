@@ -208,6 +208,10 @@ scripts/verify-native.sh [gcc16|gcc16-slim|llvm|zig|local|gcc-exec|tsan|asan|all
   memory/operator/math/special-math/bit tests；脚本精确校验选中数量，零匹配不能通过
 - `all`（无参数时的默认值）：`gcc16-slim + llvm + zig + local + gcc-exec + tsan + asan`
 
+`llvm`、`zig`、`local` 以及 `gcc16` 的 C++26 测试流程先串行运行其余测试，
+再并行运行带 `forge_fixture_parallel` 标签的独立 native-handoff 嵌套项目测试。
+并发数由 `FORGE_FIXTURE_JOBS` 控制，默认 4。
+
 SIMD special-math fallback 的结果证据必须来自 fallback 真正生效的 lane。当前
 LLVM/libc++ lane 不定义 `__cpp_lib_math_special_functions`，因此 public
 `std::simd` 调用会进入 Forge fallback；libstdc++ 通常定义该宏并把调用委托给

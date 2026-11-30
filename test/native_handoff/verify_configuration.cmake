@@ -16,19 +16,19 @@ foreach(_pair "CXX_COMPILER|CMAKE_CXX_COMPILER" "MAKE_PROGRAM|CMAKE_MAKE_PROGRAM
 endforeach()
 file(REMOVE_RECURSE "${BINARY_DIR}")
 if(MODE STREQUAL "package")
-    set(_publisher "${BINARY_DIR}-publisher")
-    set(_prefix "${BINARY_DIR}-prefix")
-    file(REMOVE_RECURSE "${_publisher}" "${_prefix}")
+    set(_publisher "${BINARY_DIR}/publisher")
+    set(_prefix "${BINARY_DIR}/prefix")
     execute_process(COMMAND "${CMAKE_COMMAND}" ${_toolchain_args}
         -S "${FORGE_SOURCE}" -B "${_publisher}"
         -DFORGE_ENABLE_INSTALL=ON -DCMAKE_INSTALL_LIBDIR=lib
-        "-DCMAKE_INSTALL_PREFIX=${_prefix}"
+        "-DCMAKE_INSTALL_PREFIX=${_prefix}" -DCMAKE_STAGING_PREFIX=
         RESULT_VARIABLE _result OUTPUT_VARIABLE _out ERROR_VARIABLE _err)
     if(NOT _result EQUAL 0)
         message(FATAL_ERROR "Package configure failed:\n${_out}\n${_err}")
     endif()
-    execute_process(COMMAND "${CMAKE_COMMAND}" --install "${_publisher}"
-        --config "${TEST_CONFIG}"
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E env --unset=DESTDIR
+        "${CMAKE_COMMAND}" --install "${_publisher}"
+        --prefix "${_prefix}" --config "${TEST_CONFIG}"
         RESULT_VARIABLE _result OUTPUT_VARIABLE _out ERROR_VARIABLE _err)
     if(NOT _result EQUAL 0)
         message(FATAL_ERROR "Package install failed:\n${_out}\n${_err}")

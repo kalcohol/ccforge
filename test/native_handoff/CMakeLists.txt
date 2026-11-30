@@ -3,6 +3,9 @@
 # and Forge is expected to stand aside.
 forge_add_runtime_test(native_handoff_test native_handoff_test.cpp NativeHandoff OWNER STD)
 
+# Only independent nested projects with private build and install paths get
+# forge_fixture_parallel. The NativeHandoff executable stays in the serial suite.
+
 # Synthetic policy/mechanics controls, not claims about native Hive quality.
 # Preserve the parent's standard library, sanitizer and platform selection in
 # nested configures. An initial cache avoids shell/list splitting of flags.
@@ -46,6 +49,7 @@ foreach(hive_case none macro_old macro_current limits template pmr complete brok
             "-DMAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}"
             -P ${CMAKE_CURRENT_SOURCE_DIR}/hive_verify.cmake)
     set_tests_properties(native_handoff_hive_${hive_case} PROPERTIES
+        LABELS forge_fixture_parallel
         TIMEOUT ${FORGE_TEST_TIMEOUT_SECONDS})
 endforeach()
 
@@ -61,6 +65,7 @@ add_test(
         "-DMAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}"
         -P ${CMAKE_CURRENT_SOURCE_DIR}/verify_partial_simd.cmake)
 set_tests_properties(native_handoff_partial_simd_configure PROPERTIES
+    LABELS forge_fixture_parallel
     TIMEOUT ${FORGE_TEST_TIMEOUT_SECONDS})
 
 if(NOT MSVC)
@@ -78,6 +83,7 @@ if(NOT MSVC)
                 "-DMAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}"
                 -P ${CMAKE_CURRENT_SOURCE_DIR}/verify_senders_complete.cmake)
         set_tests_properties(native_handoff_senders_${senders_case}_configure PROPERTIES
+            LABELS forge_fixture_parallel
             TIMEOUT ${FORGE_TEST_TIMEOUT_SECONDS})
     endforeach()
 
@@ -122,6 +128,7 @@ if(NOT MSVC)
         set_tests_properties(
             native_handoff_probe_surface_${surface_case}_${execution_case}
             PROPERTIES
+            LABELS forge_fixture_parallel
             TIMEOUT ${FORGE_TEST_TIMEOUT_SECONDS})
     endforeach()
 
@@ -144,6 +151,7 @@ if(NOT MSVC)
                 "-DMAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}"
                 -P ${CMAKE_CURRENT_SOURCE_DIR}/verify_probe_surface.cmake)
         set_tests_properties(native_handoff_probe_surface_${surface_case} PROPERTIES
+            LABELS forge_fixture_parallel
             TIMEOUT ${FORGE_TEST_TIMEOUT_SECONDS})
     endforeach()
 
@@ -165,6 +173,7 @@ if(NOT MSVC)
                 "-DMAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}"
                 -P ${CMAKE_CURRENT_SOURCE_DIR}/verify_probe_surface.cmake)
         set_tests_properties(native_handoff_probe_surface_linalg_empty_namespace PROPERTIES
+            LABELS forge_fixture_parallel
             TIMEOUT ${FORGE_TEST_TIMEOUT_SECONDS})
     endif()
 endif()
@@ -221,6 +230,7 @@ if(NOT MSVC)
             # Each case is several configures and builds. The time is generous so
             # that a slower or busier host does not time out.
             set_tests_properties(${_task_family_test} PROPERTIES
+                LABELS forge_fixture_parallel
                 TIMEOUT 900
                 SKIP_REGULAR_EXPRESSION "task-family: skipped")
         endforeach()
@@ -252,6 +262,7 @@ function(_forge_add_configuration_test name case mode standard)
             "-DMAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}"
             -P ${CMAKE_CURRENT_SOURCE_DIR}/verify_configuration.cmake)
     set_tests_properties(native_handoff_configuration_${name} PROPERTIES
+        LABELS forge_fixture_parallel
         TIMEOUT ${FORGE_TEST_TIMEOUT_SECONDS})
 endfunction()
 foreach(_case consistent private same same_empty same_undefined

@@ -31,6 +31,9 @@
 #           memory/operator/math/bit tests under ASan+UBSan.
 #   all     gcc16-slim + llvm + zig + local + gcc-exec + tsan + asan (default).
 #
+# FORGE_FIXTURE_JOBS sets the parallelism for independent nested CMake tests
+# in full suites (default: 4).
+#
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -62,20 +65,30 @@ build_image() {
     "${PODMAN}" build -t "${tag}" -f "${containerfile}" "${REPO_ROOT}"
 }
 
+run_ctest_suite() {
+    local builddir="$1" fixture_jobs="$2"
+    local fixture_label='^forge_fixture_parallel$'
+    ctest --test-dir "${builddir}" --output-on-failure -LE "${fixture_label}" -j1
+    ctest --test-dir "${builddir}" --output-on-failure -L "${fixture_label}" \
+        -j "${fixture_jobs}" --no-tests=ignore
+}
+
 # Configure + build + test inside a container.
 container_run() {
     local tag="$1" builddir="$2" std="$3"
     shift 3
+    # Reuse the host suite runner inside the container and pass its job limit.
     "${PODMAN}" run --rm \
         --userns=keep-id \
         -v "${REPO_ROOT}:/src:Z" \
         -w /src \
         "${tag}" \
-        bash -lc '
+        bash -lc "$(declare -f run_ctest_suite)"'
             set -euo pipefail
             builddir="$1"
             std="$2"
-            shift 2
+            fixture_jobs="$3"
+            shift 3
             rm -rf "${builddir}"
             cmake -S . -B "${builddir}" -G Ninja \
                   -DCMAKE_BUILD_TYPE=Debug \
@@ -83,8 +96,8 @@ container_run() {
                   -DFORGE_BUILD_TESTS=ON \
                   "$@"
             cmake --build "${builddir}"
-            ctest --test-dir "${builddir}" --output-on-failure
-        ' bash "${builddir}" "${std}" "$@"
+            run_ctest_suite "${builddir}" "${fixture_jobs}"
+        ' bash "${builddir}" "${std}" "${FORGE_FIXTURE_JOBS:-4}" "$@"
 }
 
 FORGE_EXECUTION_AND_FORGE_TEST_ARGS=(
@@ -250,7 +263,7 @@ target_local() {
     rm -rf build/local
     cmake -S . -B build/local -DCMAKE_CXX_STANDARD=23 -DFORGE_BUILD_TESTS=ON
     cmake --build build/local
-    ctest --test-dir build/local --output-on-failure
+    run_ctest_suite build/local "${FORGE_FIXTURE_JOBS:-4}"
     ok "local verified"
 }
 
