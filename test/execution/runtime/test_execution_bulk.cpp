@@ -132,6 +132,14 @@ TEST(BulkTest, UnchunkedSelectsNothrowRvalueOverload) {
             4,
             unchunked_category_callback<true>{&rvalue_calls, &lvalue_calls});
 
+        if constexpr (std::same_as<decltype(algo), std::remove_cvref_t<decltype(test_bulk::bulk)>>) {
+            auto lowered = std::execution::bulk.transform_sender(
+                std::execution::set_value, sndr, std::execution::env<>{});
+            auto& [policy, shape, fn] = lowered.template get<1>();
+            int datum = 0;
+            static_assert(noexcept(fn(0, 1, datum)) == true);
+        }
+
         using cs_t = signatures_t<decltype(sndr)>;
         static_assert(std::is_same_v<cs_t,
             std::execution::completion_signatures<
@@ -155,6 +163,14 @@ TEST(BulkTest, UnchunkedSelectsThrowingRvalueOverload) {
             std::execution::just(10),
             4,
             unchunked_category_callback<false>{&rvalue_calls, &lvalue_calls});
+
+        if constexpr (std::same_as<decltype(algo), std::remove_cvref_t<decltype(test_bulk::bulk)>>) {
+            auto lowered = std::execution::bulk.transform_sender(
+                std::execution::set_value, sndr, std::execution::env<>{});
+            auto& [policy, shape, fn] = lowered.template get<1>();
+            int datum = 0;
+            static_assert(noexcept(fn(0, 1, datum)) == false);
+        }
 
         using cs_t = signatures_t<decltype(sndr)>;
         static_assert(std::is_same_v<cs_t,

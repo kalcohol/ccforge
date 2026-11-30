@@ -49,18 +49,17 @@ using __policy_t = std::conditional_t<
     std::copy_constructible<std::remove_cvref_t<Policy>>,
     std::remove_cvref_t<Policy>, const std::remove_cvref_t<Policy>&>;
 
+template<bool Chunked, class Shape, class Fn, class... Args>
+inline constexpr bool __nothrow_value_invocable = std::conditional_t<Chunked,
+    std::is_nothrow_invocable<Fn&, Shape, Shape, Args...>,
+    std::is_nothrow_invocable<Fn&, Shape, Args...>>::value;
+
 template<bool Chunked, class Shape, class Fn, class Sig>
 struct __value_may_throw : std::false_type {};
 
-template<class Shape, class Fn, class... Vs>
-struct __value_may_throw<false, Shape, Fn, set_value_t(Vs...)>
-    : std::bool_constant<
-          !std::is_nothrow_invocable_v<Fn&, Shape, Vs&...>> {};
-
-template<class Shape, class Fn, class... Vs>
-struct __value_may_throw<true, Shape, Fn, set_value_t(Vs...)>
-    : std::bool_constant<
-          !std::is_nothrow_invocable_v<Fn&, Shape, Shape, Vs&...>> {};
+template<bool Chunked, class Shape, class Fn, class... Vs>
+struct __value_may_throw<Chunked, Shape, Fn, set_value_t(Vs...)>
+    : std::bool_constant<!__nothrow_value_invocable<Chunked, Shape, Fn, Vs&...>> {};
 
 template<bool Chunked, class Shape, class Fn, class Sig>
 struct __valid_sig : std::true_type {};
@@ -128,83 +127,127 @@ struct __data {
     }
 };
 
-template<bool Chunked, class Shape, class Fn, class R>
+template<class T, class Alloc, class U>
+decltype(auto) __rebuild_element(const Alloc& alloc, U&& element) {
+    if constexpr (std::is_reference_v<T>) {
+        return static_cast<T>(element);
+    } else {
+        return std::make_obj_using_allocator<T>(alloc, static_cast<U&&>(element));
+    }
+}
+
+template<class Data, class R>
+decltype(auto) __get_state(Data&& data, const R& recv) noexcept {
+    if constexpr (requires { std::get_allocator(std::execution::get_env(recv)); }) {
+        auto alloc = std::get_allocator(std::execution::get_env(recv));
+        using D = std::remove_cvref_t<Data>;
+        return D{
+            __rebuild_element<typename D::__policy_type>(alloc,
+                static_cast<Data&&>(data).template get<0>()),
+            __rebuild_element<typename D::__shape_type>(alloc,
+                static_cast<Data&&>(data).template get<1>()),
+            __rebuild_element<typename D::__fn_type>(alloc,
+                static_cast<Data&&>(data).template get<2>())};
+    } else {
+        return static_cast<Data&&>(data);
+    }
+}
+
+template<class Tag, class Data, class CS>
+struct __signatures : __completion_signatures<std::same_as<Tag, bulk_chunked_t>,
+    typename Data::__shape_type, typename Data::__fn_type, CS> {};
+
+template<class Data, class CS>
+struct __signatures<bulk_t, Data, CS> {
+    using type = CS; // An unlowered bulk tag has the default completion behavior.
+};
+
+template<class Data, class R>
+struct __state {
+    R __outer;
+    Data __data_;
+    __forge_env_detail::__receiver_env<R> __env;
+
+    template<class D>
+    __state(D&& data, R&& recv)
+        noexcept(std::is_nothrow_move_constructible_v<R> &&
+            noexcept(Data(__get_state(static_cast<D&&>(data), recv))))
+        : __outer(std::move(recv))
+        , __data_(__get_state(static_cast<D&&>(data), __outer))
+        , __env(__outer)
+    {}
+};
+
+template<class Tag, class Data, class R>
 struct __recv {
     using receiver_concept = receiver_tag;
-    R* __outer;
-    Shape __shape;
-    Fn* __fn;
-    // The environment that the operation state keeps for this receiver.
-    const __forge_env_detail::__receiver_env<R>* __env = nullptr;
+    // Borrow one state, rather than passing separate pointers to its parts.
+    __state<Data, R>* __state_;
 
     template<class... Vs>
     void set_value(Vs&&... vs) && noexcept {
-        constexpr bool nothrow = Chunked
-            ? std::is_nothrow_invocable_v<Fn&, Shape, Shape, Vs&...>
-            : std::is_nothrow_invocable_v<Fn&, Shape, Vs&...>;
-        auto run = [&]() noexcept(nothrow) {
-            if constexpr (Chunked) {
-                if (Shape{} < __shape) {
-                    (*__fn)(Shape{}, Shape(__shape), vs...);
-                }
-            } else {
-                for (Shape i = Shape{}; i < __shape; ++i) {
-                    (*__fn)(Shape(i), vs...);
-                }
-            }
-            std::execution::set_value(std::move(*__outer), static_cast<Vs&&>(vs)...);
-        };
-        if constexpr (nothrow) {
-            run();
+        if constexpr (std::same_as<Tag, bulk_t>) {
+            std::execution::set_value(std::move(__state_->__outer), static_cast<Vs&&>(vs)...);
         } else {
-            try {
+            using Shape = typename Data::__shape_type;
+            using Fn = typename Data::__fn_type;
+            constexpr bool chunked = std::same_as<Tag, bulk_chunked_t>;
+            // The named datums are lvalues and retain their cv-qualification.
+            constexpr bool nothrow = __nothrow_value_invocable<chunked, Shape, Fn, Vs&...>;
+            auto run = [&]() noexcept(nothrow) {
+                auto& shape = __state_->__data_.__shape;
+                auto& fn = __state_->__data_.__fn;
+                if constexpr (chunked) {
+                    if (Shape{} < shape) {
+                        fn(Shape{}, Shape(shape), vs...);
+                    }
+                } else {
+                    for (Shape i = Shape{}; i < shape; ++i) {
+                        fn(Shape(i), vs...);
+                    }
+                }
+                std::execution::set_value(std::move(__state_->__outer), static_cast<Vs&&>(vs)...);
+            };
+            if constexpr (nothrow) {
                 run();
-            } catch (...) {
-                std::execution::set_error(
-                    std::move(*__outer), std::current_exception());
+            } else {
+                try {
+                    run();
+                } catch (...) {
+                    std::execution::set_error(
+                        std::move(__state_->__outer), std::current_exception());
+                }
             }
         }
     }
     template<class E>
     void set_error(E&& e) && noexcept {
-        std::execution::set_error(std::move(*__outer), static_cast<E&&>(e));
+        std::execution::set_error(std::move(__state_->__outer), static_cast<E&&>(e));
     }
     void set_stopped() && noexcept {
-        std::execution::set_stopped(std::move(*__outer));
+        std::execution::set_stopped(std::move(__state_->__outer));
     }
     auto get_env() const noexcept -> __forge_detail::__fwd_env_t<env_of_t<R>> {
-        return __env->__view();
+        return __state_->__env.__view();
     }
 };
 
-template<bool Chunked, class S, class Shape, class Fn, class R>
+template<class Tag, class S, class Data, class R>
 struct __op : __forge_detail::__immovable {
     using operation_state_concept = operation_state_tag;
+    using __recv = __forge_bulk::__recv<Tag, Data, R>;
 
-    using __recv = __forge_bulk::__recv<Chunked, Shape, Fn, R>;
-
-    using __inner_op_t = connect_result_t<S, __recv>;
-
-    R __outer;
-    Fn __fn;
-    // Captured after the callable; outlives every view of the receiver.
-    __forge_env_detail::__receiver_env<R> __env;
+    __state<Data, R> __state_;
     // Destroy the inner operation before the state borrowed by its receiver.
-    __inner_op_t __inner;
+    connect_result_t<S, __recv> __inner;
 
-    template<class Data>
-    __op(S&& sndr, Shape shape, Data&& fn, R recv)
-        noexcept(std::is_nothrow_move_constructible_v<R> && noexcept(Fn(
-            __forge_detail::__allocator_aware_forward(static_cast<Data&&>(fn), recv))) &&
+    template<class D>
+    __op(S&& sndr, D&& data, R&& recv)
+        noexcept(noexcept(__state<Data, R>(static_cast<D&&>(data), std::move(recv))) &&
             noexcept(std::execution::connect(static_cast<S&&>(sndr),
-                __recv{nullptr, Shape{}, nullptr})))
-        : __outer(std::move(recv))
-        , __fn(__forge_detail::__allocator_aware_forward(static_cast<Data&&>(fn), __outer))
-        , __env(__outer)
-        , __inner(std::execution::connect(
-            static_cast<S&&>(sndr), __recv{
-                std::addressof(__outer), std::move(shape), std::addressof(__fn),
-                std::addressof(__env)}))
+                __recv{nullptr})))
+        : __state_(static_cast<D&&>(data), std::move(recv))
+        , __inner(std::execution::connect(static_cast<S&&>(sndr), __recv{std::addressof(__state_)}))
     {}
 
     void start() & noexcept {
@@ -221,12 +264,8 @@ struct __sender : Data {
     [[no_unique_address]] Tag __tag;
     [[no_unique_address]] S __sndr;
 
-    using __shape_t = typename Data::__shape_type;
-    using __fn_t = typename Data::__fn_type;
-    static constexpr bool __chunked = std::same_as<Tag, bulk_chunked_t>;
-
     template<class Child, class Env>
-    using __cs = typename __completion_signatures<__chunked, __shape_t, __fn_t,
+    using __cs = typename __signatures<Tag, Data,
         completion_signatures_of_t<Child, __forge_detail::__fwd_env_t<Env>>>::type;
 
     template<class Self, class Env>
@@ -234,38 +273,33 @@ struct __sender : Data {
         -> __cs<__forge_detail::__child_category_t<Self, S>, Env> { return {}; }
 
     template<class Child, class R>
-    using __operation = __op<__chunked, Child, __shape_t, __fn_t, R>;
-
-    template<class R>
-    using __receiver = __recv<__chunked, __shape_t, __fn_t, R>;
+    using __operation = __op<Tag, Child, Data, R>;
 
     template<receiver R>
         requires requires {
             typename __cs<S, env_of_t<R>>;
-            typename connect_result_t<S, __receiver<R>>;
+            typename connect_result_t<S, __recv<Tag, Data, R>>;
         }
     auto connect(R r) &&
-        noexcept(!std::same_as<Tag, bulk_t> &&
-            noexcept(__operation<S, R>(std::move(__sndr),
-                this->__shape, std::move(this->__fn), std::move(r))))
+        noexcept(noexcept(__operation<S, R>(std::move(__sndr),
+            static_cast<Data&&>(*this), std::move(r))))
         -> __operation<S, R> {
         return __operation<S, R>(
-            std::move(__sndr), this->__shape, std::move(this->__fn), std::move(r));
+            std::move(__sndr), static_cast<Data&&>(*this), std::move(r));
     }
 
     template<receiver R>
         requires std::copy_constructible<S> && std::copy_constructible<Data> &&
             requires {
                 typename __cs<const S&, env_of_t<R>>;
-                typename connect_result_t<const S&, __receiver<R>>;
+                typename connect_result_t<const S&, __recv<Tag, Data, R>>;
             }
     auto connect(R r) const&
-        noexcept(!std::same_as<Tag, bulk_t> &&
-            noexcept(__operation<const S&, R>(
-                __sndr, this->__shape, this->__fn, std::move(r))))
+        noexcept(noexcept(__operation<const S&, R>(
+            __sndr, static_cast<const Data&>(*this), std::move(r))))
         -> __operation<const S&, R> {
         return __operation<const S&, R>(
-            __sndr, this->__shape, this->__fn, std::move(r));
+            __sndr, static_cast<const Data&>(*this), std::move(r));
     }
 
     // An invalid rvalue child connection must not retry the const-lvalue path.
@@ -420,8 +454,12 @@ struct __bulk_t {
 #endif
 };
 
-// Keep bulk on the existing serial path while lowering hits the GCC 15/16 ICE.
-struct bulk_t : __bulk_t<bulk_t> {};
+struct bulk_t : __bulk_t<bulk_t> {
+    template<sender S, class Env>
+        requires requires { typename tag_of_t<S>; } &&
+                 std::same_as<tag_of_t<S>, bulk_t>
+    [[nodiscard]] static constexpr auto transform_sender(set_value_t, S&& sndr, const Env&);
+};
 struct bulk_unchunked_t : __bulk_t<bulk_unchunked_t> {};
 struct bulk_chunked_t : __bulk_t<bulk_chunked_t> {};
 
@@ -455,3 +493,38 @@ struct tuple_element<I, execution::__forge_bulk::__sender<Tag, S, Data>>
     : tuple_element<I, tuple<Tag, Data, S>> {};
 
 } // namespace std
+
+namespace std::execution::__forge_bulk {
+
+// A lambda here triggers a GCC 15/16 tsubst_expr internal compiler error.
+template<class Shape, class Fn>
+struct __bulk_index_loop {
+    Fn func;
+
+    template<class... Vs>
+    constexpr void operator()(Shape begin, Shape end, Vs&&... vs)
+        noexcept(std::is_nothrow_invocable_v<Fn&, Shape, Vs&...>)
+        requires std::invocable<Fn&, Shape, Vs&...> {
+        while (begin != end) {
+            func(begin++, vs...);
+        }
+    }
+};
+
+template<sender S, class Env>
+    requires requires { typename tag_of_t<S>; } &&
+             std::same_as<tag_of_t<S>, bulk_t>
+constexpr auto bulk_t::transform_sender(set_value_t, S&& sndr, const Env&) {
+    auto [tag, data, child] = std::forward<S>(sndr);
+    auto& [policy, shape, f] = data;
+    using Shape = std::remove_cvref_t<decltype(shape)>;
+    // An init-capture deduces with auto: a function reference decays.
+    using Fn = std::decay_t<decltype(f)>;
+
+    // Copy-initialize the member as the draft's init-capture would.
+    __bulk_index_loop<Shape, Fn> new_f{std::move(f)};
+    return __make_bulk<bulk_chunked_t>(
+        std::move(child), policy, shape, std::move(new_f));
+}
+
+} // namespace std::execution::__forge_bulk

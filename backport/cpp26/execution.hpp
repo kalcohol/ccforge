@@ -105,6 +105,9 @@
 //     See the wait consumer entries.
 //   - sync_wait_with_variant returns the reference implementation's flat
 //     optional as a drafting-error exception. See the [exec.sync.wait.var] entry.
+//   - The default bulk lowering probes noexcept with the actual prvalue index,
+//     not the named lvalue begin, as a drafting-error exception.
+//     See the [exec.bulk]/4 entry (D1 J2).
 //   - co_yield with_error stages its payload with one extra move, rejects an
 //     immovable payload, and routes a conversion failure after the frame is
 //     destroyed to the exception_ptr channel or to terminate. See the F notes.
