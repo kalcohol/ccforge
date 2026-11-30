@@ -108,6 +108,11 @@
 //   - The default bulk lowering probes noexcept with the actual prvalue index,
 //     not the named lvalue begin, as a drafting-error exception.
 //     See the [exec.bulk]/4 entry (D1 J2).
+//   - task_scheduler bulk submits one item for a non-parallel policy, as a
+//     TS-15 drafting-error exception (E2 J-T2-2). stdexec submits the real
+//     shape, repeating work and passing out-of-range indices in its offset
+//     unchunked loop. Its chunked zero is size_t(0); Forge uses the literal
+//     int zero of [exec.par.scheduler]/11 and the unoffset /12 loop.
 //   - co_yield with_error stages its payload with one extra move, rejects an
 //     immovable payload, and routes a conversion failure after the frame is
 //     destroyed to the exception_ptr channel or to terminate. See the F notes.
