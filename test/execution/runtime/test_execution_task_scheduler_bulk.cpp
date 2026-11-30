@@ -11,9 +11,12 @@
 #include <limits>
 #include <memory>
 #include <mutex>
+#include <exception>
 #include <stdexcept>
+#include <string>
 #include <thread>
 #include <tuple>
+#include <typeinfo>
 #include <utility>
 
 namespace {
@@ -901,11 +904,15 @@ struct lvalue_only_domain {
 
 struct lvalue_only_scheduler : recording_scheduler<true> {
     auto schedule() & noexcept { return recording_scheduler::schedule(); }
-    // MSVC (C3779) needs the return type before the using-declaration below.
     auto query(ex::get_completion_domain_t<ex::set_value_t>) const noexcept -> lvalue_only_domain {
         return {};
     }
-    using recording_scheduler::query;
+    // MSVC does not reliably hide the base's completion-domain query behind a
+    // using-declaration, so the one other inherited query is forwarded explicitly.
+    constexpr auto query(ex::get_forward_progress_guarantee_t) const noexcept
+        -> ex::forward_progress_guarantee {
+        return ex::forward_progress_guarantee::weakly_parallel;
+    }
 };
 
 TEST(ExecutionTaskSchedulerBulk, LvalueOnlySchedulerStillOffersItsDomain) {
@@ -1059,6 +1066,22 @@ struct throw_at_request : fixed_grain<2> {
 
 enum class span_case { suitable, short_span, misaligned_short, misaligned_large, empty };
 
+// [propagation] lets rethrow_exception and current_exception copy the exception
+// object (MSVC does), so a rethrown error is compared by payload, not by pointer.
+inline bool same_payload(const std::exception_ptr& a, const std::exception_ptr& b) {
+    if (!a || !b) return !a && !b;
+    const auto describe = [](const std::exception_ptr& p) -> std::pair<std::string, std::string> {
+        try {
+            std::rethrow_exception(p);
+        } catch (const std::exception& e) {
+            return {typeid(e).name(), e.what()};
+        } catch (...) {
+            return {"unknown", ""};
+        }
+    };
+    return describe(a) == describe(b);
+}
+
 template<class Config = fixed_grain<2>>
 void check_storage(bool chunked, span_case chosen, unsigned spills,
                    std::exception_ptr expected = {}, std::exception_ptr allocation_failure = {},
@@ -1091,7 +1114,7 @@ void check_storage(bool chunked, span_case chosen, unsigned spills,
     ts::__backend_for<storage_sched, storage_alloc, Config> backend{storage_sched{&script}, storage_alloc{allocations}};
     submit(backend, chunked, 5, proxy, span);
     check_completion(out, expected ? channel::error : channel::value, expected ? 0u : chunked ? 3u : 5u);
-    EXPECT_EQ(out.error, expected);
+    EXPECT_TRUE(same_payload(out.error, expected));
     EXPECT_EQ(out.terminal_agent, std::this_thread::get_id());
     EXPECT_EQ(script.starts, expected ? 0u : 1u);
     const bool failed_allocation = expected && expected == allocation_failure;
