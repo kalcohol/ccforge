@@ -696,6 +696,11 @@ forge_add_execution_runtime_test(
     execution_throwing_move_adaptors)
 forge_add_execution_runtime_test(test_execution_bulk test_execution_bulk.cpp execution_bulk)
 forge_add_execution_runtime_test(test_execution_bulk_d1 test_execution_bulk_d1.cpp execution_bulk_d1 OWNER STD)
+forge_add_execution_runtime_test(test_execution_bulk_routing
+    test_execution_bulk_routing.cpp execution_bulk_routing OWNER STD)
+forge_policy_test_target(test_execution_bulk_routing DEFAULT)
+forge_add_execution_runtime_test(test_execution_bulk_environment
+    test_execution_bulk_environment.cpp execution_bulk_environment OWNER STD)
 forge_add_execution_runtime_test(test_execution_bulk_policy test_execution_bulk_policy.cpp execution_bulk_policy)
 # The public policy calls live in their own source. It is registered only in
 # a mode that has the objects and does not compile in any other. Its CTests
@@ -707,6 +712,9 @@ if(FORGE_TEST_DEFAULT_POLICY_OBJECTS)
     forge_policy_test_target(test_execution_bulk_native_policy DEFAULT)
 endif()
 if(FORGE_TEST_EXPERIMENTAL_POLICIES)
+    forge_add_execution_runtime_test(test_execution_bulk_routing_experimental
+        test_execution_bulk_routing.cpp execution_bulk_routing_experimental OWNER STD)
+    forge_policy_test_target(test_execution_bulk_routing_experimental EXPERIMENTAL)
     forge_add_execution_runtime_test(test_execution_bulk_native_policy_experimental
         test_execution_bulk_native_policy.cpp execution_bulk_native_policy_experimental OWNER STD)
     forge_policy_test_target(test_execution_bulk_native_policy_experimental EXPERIMENTAL)
