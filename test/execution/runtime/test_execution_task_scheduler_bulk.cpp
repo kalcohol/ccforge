@@ -901,7 +901,10 @@ struct lvalue_only_domain {
 
 struct lvalue_only_scheduler : recording_scheduler<true> {
     auto schedule() & noexcept { return recording_scheduler::schedule(); }
-    auto query(ex::get_completion_domain_t<ex::set_value_t>) const noexcept { return lvalue_only_domain{}; }
+    // MSVC (C3779) needs the return type before the using-declaration below.
+    auto query(ex::get_completion_domain_t<ex::set_value_t>) const noexcept -> lvalue_only_domain {
+        return {};
+    }
     using recording_scheduler::query;
 };
 
