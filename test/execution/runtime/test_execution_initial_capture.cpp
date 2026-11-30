@@ -12,14 +12,28 @@ namespace {
 using namespace initial_capture_probe;
 
 template<kind Kind, bool Full, category Category>
+constexpr category selected_capture = [] {
+    // Bulk's full factory copy-initializes the callable, skipping explicit constructors.
+    if constexpr (is_bulk<Kind> && Full &&
+        (Category == category::lvalue || Category == category::const_rvalue)) {
+        return category::const_lvalue;
+    } else {
+        return Category;
+    }
+}();
+
+template<kind Kind, bool Full, category Category>
 void check_category() {
     capture_state state;
     tracked_callback<is_let<Kind>> fn{state};
     auto holder = make<Kind, Full>(as_category<Category>(fn));
     static_assert(std::same_as<std::remove_cvref_t<decltype(captured(holder))>, decltype(fn)>);
-    for (std::size_t i = 0; i != state.constructions.size(); ++i) {
-        EXPECT_EQ(state.constructions[i], i == static_cast<std::size_t>(Category) ? 1 : 0);
+    std::array<int, 4> expected{};
+    ++expected[static_cast<std::size_t>(selected_capture<Kind, Full, Category>)];
+    if constexpr (is_bulk<Kind> && Full) {
+        ++expected[static_cast<std::size_t>(category::rvalue)]; // Move the data product into the sender.
     }
+    EXPECT_EQ(state.constructions, expected);
     EXPECT_EQ(state.calls, 0);
     EXPECT_NE(std::addressof(captured(holder)), std::addressof(fn));
     fn.value = 99;
@@ -38,17 +52,18 @@ template<kind Kind, bool Full, category Category>
 void check_throwing_category() {
     capture_state state;
     tracked_callback<is_let<Kind>> fn{state};
-    state.throw_on[static_cast<std::size_t>(Category)] = true;
+    constexpr auto selected = selected_capture<Kind, Full, Category>;
+    state.throw_on[static_cast<std::size_t>(selected)] = true;
     try {
         (void)make<Kind, Full>(as_category<Category>(fn));
         ADD_FAILURE() << "Capture constructor did not propagate its exception";
     } catch (const capture_failure& failure) {
-        EXPECT_EQ(failure.selected, Category);
+        EXPECT_EQ(failure.selected, selected);
     } catch (...) {
         ADD_FAILURE() << "Capture constructor propagated a different exception";
     }
     for (std::size_t i = 0; i != state.constructions.size(); ++i) {
-        EXPECT_EQ(state.constructions[i], i == static_cast<std::size_t>(Category) ? 1 : 0);
+        EXPECT_EQ(state.constructions[i], i == static_cast<std::size_t>(selected) ? 1 : 0);
     }
     EXPECT_EQ(state.calls, 0);
 }

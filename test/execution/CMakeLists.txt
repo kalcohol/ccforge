@@ -292,6 +292,31 @@ if(FORGE_TEST_EXPERIMENTAL_POLICIES)
     forge_policy_test_target(test_execution_bulk_policy_constraints_experimental EXPERIMENTAL)
 endif()
 
+# D1 pairs each ill-formed expression with the same fixture's positive arm.
+function(forge_check_execution_bulk_d1 mode first last)
+    if(NOT mode STREQUAL "SERIAL")
+        forge_prepare_policy_probe(${mode})
+    endif()
+    set(_definitions "${CMAKE_REQUIRED_DEFINITIONS}")
+    foreach(_case RANGE ${first} ${last})
+        set(CMAKE_REQUIRED_DEFINITIONS ${_definitions} -DFORGE_D1_CASE=${_case})
+        forge_expect_execution_cxx_source_compiles(FORGE_BULK_D1_${mode}_${_case}_CONTROL
+            test_execution_bulk_d1_constraints.cpp TRUE
+            "D1 positive bulk control ${_case} must compile (${mode})" OWNER STD)
+        list(APPEND CMAKE_REQUIRED_DEFINITIONS -DFORGE_D1_REJECT=1)
+        forge_expect_execution_cxx_source_compiles(FORGE_BULK_D1_${mode}_${_case}_REJECT
+            test_execution_bulk_d1_constraints.cpp FALSE
+            "D1 negative bulk control ${_case} must be rejected (${mode})" OWNER STD)
+    endforeach()
+endfunction()
+forge_check_execution_bulk_d1(SERIAL 7 7)
+if(FORGE_TEST_DEFAULT_POLICY_OBJECTS)
+    forge_check_execution_bulk_d1(DEFAULT 1 6)
+endif()
+if(FORGE_TEST_EXPERIMENTAL_POLICIES)
+    forge_check_execution_bulk_d1(EXPERIMENTAL 1 6)
+endif()
+
 # [exec.adapt.obj] decay-copies the bound arguments, so the pipe form needs a
 # copyable policy, which the standard does not promise. Where the native par
 # is not copyable (libc++), pin the rejection next to a linked direct call.
@@ -670,6 +695,7 @@ forge_add_execution_runtime_test(
     test_execution_throwing_move_adaptors.cpp
     execution_throwing_move_adaptors)
 forge_add_execution_runtime_test(test_execution_bulk test_execution_bulk.cpp execution_bulk)
+forge_add_execution_runtime_test(test_execution_bulk_d1 test_execution_bulk_d1.cpp execution_bulk_d1 OWNER STD)
 forge_add_execution_runtime_test(test_execution_bulk_policy test_execution_bulk_policy.cpp execution_bulk_policy)
 # The public policy calls live in their own source. It is registered only in
 # a mode that has the objects and does not compile in any other. Its CTests

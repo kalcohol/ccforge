@@ -57,7 +57,8 @@ void check_native() {
     static_assert(full_callable<Algo, Policy, Fn>);
     static_assert(full_callable<Algo, const Policy, Fn>);
     static_assert(full_callable<Algo, volatile Policy&, Fn> ==
-        std::constructible_from<expected, volatile Policy&>);
+        (std::copy_constructible<Policy> &&
+         std::is_convertible_v<volatile Policy&, expected>));
     static_assert(!full_callable<Algo, int, Fn>);
     static_assert(bindable<Algo, const Policy&, Fn> ==
         std::constructible_from<Policy, const Policy&>);

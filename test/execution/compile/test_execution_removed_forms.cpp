@@ -179,12 +179,31 @@ static_assert(accepts_serial_forms<decltype(test_bulk::bulk), each_index>);
 static_assert(accepts_serial_forms<decltype(test_bulk::bulk_chunked), each_chunk>);
 static_assert(accepts_serial_forms<decltype(test_bulk::bulk_unchunked), each_index>);
 
-template<class Fn, class Cpo>
-void check_const_shape(Cpo cpo) {
-    auto direct = cpo.template operator()<source, const int, Fn>(ex::just(42), 2, Fn{});
-    auto bound = cpo.template operator()<const int, Fn>(2, Fn{});
-    static_assert(std::same_as<decltype(direct.__shape), const int>);
-    static_assert(std::same_as<decltype(bound.__shape_), const int>);
+template<class Fn, class Cpo, class Serial>
+void check_const_shape([[maybe_unused]] Cpo cpo, Serial serial) {
+    const int shape = 2;
+    auto check_product = [](auto& sndr) {
+        auto& [tag, data, child] = sndr;
+        auto& [policy, stored_shape, fn] = data;
+        // The stored type follows decltype(auto(shape)).
+        static_assert(std::same_as<std::tuple_element_t<1, decltype(data)>, int>);
+        static_assert(std::same_as<decltype((stored_shape)), int&>);
+        static_assert(ex::sender_in<std::remove_reference_t<decltype(sndr)>, environment>);
+    };
+    auto check = [&](auto bulk, const auto&... policy) {
+        auto direct = bulk(ex::just(42), policy..., shape, Fn{});
+        check_product(direct);
+        // A non-copyable policy (flagged libc++) has no bound form (T1 A10).
+        if constexpr ((std::copy_constructible<std::remove_cvref_t<decltype(policy)>> && ...)) {
+            auto bound = bulk(policy..., shape, Fn{});
+            auto applied = std::move(bound)(ex::just(42));
+            check_product(applied);
+        }
+    };
+#if FORGE_NATIVE_EXECUTION_POLICY_OBJECTS
+    check(cpo, ex::seq);
+#endif
+    check(serial);
 }
 
 #if FORGE_NATIVE_EXECUTION_POLICY_OBJECTS
@@ -249,9 +268,9 @@ bool transforms_in_both_phases(int expected_calls) {
 } // namespace
 
 int main() {
-    check_const_shape<each_index>(test_bulk::bulk);
-    check_const_shape<each_chunk>(test_bulk::bulk_chunked);
-    check_const_shape<each_index>(test_bulk::bulk_unchunked);
+    check_const_shape<each_index>(ex::bulk, test_bulk::bulk);
+    check_const_shape<each_chunk>(ex::bulk_chunked, test_bulk::bulk_chunked);
+    check_const_shape<each_index>(ex::bulk_unchunked, test_bulk::bulk_unchunked);
     source sndr = ex::just(42);
     const auto& identity_result = ex::default_domain::transform_sender(ex::set_value, sndr, environment{});
     // [exec.domain.default] selects the tagged customization or the default.

@@ -27,12 +27,20 @@
 #include "env.hpp"
 #include "detail/adaptor.hpp"
 
+#include <cstddef>
 #include <exception>
 #include <memory>
+#include <tuple>
+#include <type_traits>
+#include <utility>
 
 namespace std::execution {
 
 namespace __forge_bulk {
+
+struct bulk_t;
+struct bulk_chunked_t;
+struct bulk_unchunked_t;
 
 struct __serial_policy {};
 
@@ -80,6 +88,44 @@ struct __completion_signatures<
             completion_signatures<Sigs...>,
             completion_signatures<set_error_t(std::exception_ptr)>>,
         completion_signatures<Sigs...>>;
+};
+
+// Aggregate initialization deliberately copy-initializes the owned elements.
+template<class Policy, class Shape, class Fn>
+struct __data {
+    using __policy_type = Policy;
+    using __shape_type = Shape;
+    using __fn_type = Fn;
+
+    Policy __policy;
+    Shape __shape;
+    [[no_unique_address]] Fn __fn;
+
+    template<std::size_t I, class Self>
+    static constexpr decltype(auto) __get(Self&& self) noexcept {
+        static_assert(I < 3);
+        if constexpr (I == 0) {
+            // A reference member is an lvalue even through an rvalue product.
+            return (static_cast<Self&&>(self).__policy);
+        } else if constexpr (I == 1) {
+            return (static_cast<Self&&>(self).__shape);
+        } else {
+            return (static_cast<Self&&>(self).__fn);
+        }
+    }
+
+    template<std::size_t I> constexpr decltype(auto) get() & noexcept {
+        return __get<I>(*this);
+    }
+    template<std::size_t I> constexpr decltype(auto) get() const& noexcept {
+        return __get<I>(*this);
+    }
+    template<std::size_t I> constexpr decltype(auto) get() && noexcept {
+        return __get<I>(std::move(*this));
+    }
+    template<std::size_t I> constexpr decltype(auto) get() const&& noexcept {
+        return __get<I>(std::move(*this));
+    }
 };
 
 template<bool Chunked, class Shape, class Fn, class R>
@@ -166,42 +212,60 @@ struct __op : __forge_detail::__immovable {
     }
 };
 
-template<bool Chunked, class S, class Policy, class Shape, class Fn, bool Transformed = false>
-struct __sender {
+// Only the bulk family needs this tagged, single-child product.
+template<class Tag, class S, class Data>
+struct __sender : Data {
     using sender_concept = sender_tag;
     using source_t = S;
 
-    S __sndr;
-    Policy __policy;
-    Shape __shape;
-    Fn __fn;
+    [[no_unique_address]] Tag __tag;
+    [[no_unique_address]] S __sndr;
+
+    using __shape_t = typename Data::__shape_type;
+    using __fn_t = typename Data::__fn_type;
+    static constexpr bool __chunked = std::same_as<Tag, bulk_chunked_t>;
 
     template<class Child, class Env>
-    using __cs = typename __completion_signatures<Chunked, Shape, Fn,
+    using __cs = typename __completion_signatures<__chunked, __shape_t, __fn_t,
         completion_signatures_of_t<Child, __forge_detail::__fwd_env_t<Env>>>::type;
 
     template<class Self, class Env>
-    static constexpr auto get_completion_signatures() noexcept -> __cs<__forge_detail::__child_category_t<Self, S>, Env> { return {}; }
+    static constexpr auto get_completion_signatures() noexcept
+        -> __cs<__forge_detail::__child_category_t<Self, S>, Env> { return {}; }
+
+    template<class Child, class R>
+    using __operation = __op<__chunked, Child, __shape_t, __fn_t, R>;
+
+    template<class R>
+    using __receiver = __recv<__chunked, __shape_t, __fn_t, R>;
 
     template<receiver R>
-        requires requires { typename __cs<S, env_of_t<R>>;
-                     typename connect_result_t<S, __recv<Chunked, Shape, Fn, R>>; }
+        requires requires {
+            typename __cs<S, env_of_t<R>>;
+            typename connect_result_t<S, __receiver<R>>;
+        }
     auto connect(R r) &&
-        noexcept(!Transformed && noexcept(
-            __op<Chunked, S, Shape, Fn, R>(std::move(__sndr), __shape, std::move(__fn), std::move(r))))
-        -> __op<Chunked, S, Shape, Fn, R> {
-        return __op<Chunked, S, Shape, Fn, R>(
-            std::move(__sndr), __shape, std::move(__fn), std::move(r));
+        noexcept(!std::same_as<Tag, bulk_t> &&
+            noexcept(__operation<S, R>(std::move(__sndr),
+                this->__shape, std::move(this->__fn), std::move(r))))
+        -> __operation<S, R> {
+        return __operation<S, R>(
+            std::move(__sndr), this->__shape, std::move(this->__fn), std::move(r));
     }
 
     template<receiver R>
-        requires std::copy_constructible<S> && std::copy_constructible<Shape> &&
-                 std::copy_constructible<Fn> && requires { typename __cs<const S&, env_of_t<R>>;
-                     typename connect_result_t<const S&, __recv<Chunked, Shape, Fn, R>>; }
+        requires std::copy_constructible<S> && std::copy_constructible<Data> &&
+            requires {
+                typename __cs<const S&, env_of_t<R>>;
+                typename connect_result_t<const S&, __receiver<R>>;
+            }
     auto connect(R r) const&
-        noexcept(!Transformed && noexcept(__op<Chunked, const S&, Shape, Fn, R>(
-            __sndr, __shape, __fn, std::move(r)))) -> __op<Chunked, const S&, Shape, Fn, R> {
-        return __op<Chunked, const S&, Shape, Fn, R>(__sndr, __shape, __fn, std::move(r));
+        noexcept(!std::same_as<Tag, bulk_t> &&
+            noexcept(__operation<const S&, R>(
+                __sndr, this->__shape, this->__fn, std::move(r))))
+        -> __operation<const S&, R> {
+        return __operation<const S&, R>(
+            __sndr, this->__shape, this->__fn, std::move(r));
     }
 
     // An invalid rvalue child connection must not retry the const-lvalue path.
@@ -210,130 +274,156 @@ struct __sender {
     auto get_env() const noexcept {
         return __forge_env_detail::__fwd_attrs_view<env_of_t<S>>::__of(__sndr);
     }
+
+    template<std::size_t I, class Self>
+    static constexpr decltype(auto) __get(Self&& self) noexcept {
+        static_assert(I < 3);
+        if constexpr (I == 0) {
+            return (static_cast<Self&&>(self).__tag);
+        } else if constexpr (I == 1) {
+            using D = std::conditional_t<std::is_const_v<std::remove_reference_t<Self>>,
+                const Data, Data>;
+            return std::forward_like<Self>(static_cast<D&>(self));
+        } else {
+            return (static_cast<Self&&>(self).__sndr);
+        }
+    }
+
+    template<std::size_t I> constexpr decltype(auto) get() & noexcept {
+        return __get<I>(*this);
+    }
+    template<std::size_t I> constexpr decltype(auto) get() const& noexcept {
+        return __get<I>(*this);
+    }
+    template<std::size_t I> constexpr decltype(auto) get() && noexcept {
+        return __get<I>(std::move(*this));
+    }
+    template<std::size_t I> constexpr decltype(auto) get() const&& noexcept {
+        return __get<I>(std::move(*this));
+    }
 };
 
-template<bool Chunked, class Fn, bool Transformed>
-struct __bulk_closure {
-    std::decay_t<Fn> __fn_;
+template<class Policy, class Shape, class Fn>
+using __capture_t = __data<__policy_t<Policy>, Shape, std::decay_t<Fn>>;
 
+template<class Policy, class Shape, class Fn>
+concept __capturable =
+    std::copy_constructible<std::decay_t<Fn>> &&
+    (!std::is_reference_v<__policy_t<Policy>> ||
+     !std::is_volatile_v<std::remove_reference_t<Policy>>) &&
+    requires {
+        __capture_t<Policy, Shape, Fn>{std::declval<Policy>(),
+            std::declval<Shape>(), std::declval<Fn>()};
+    };
+
+template<class Tag, sender S, class Policy, std::integral Shape, class Fn>
+    requires __capturable<Policy, Shape, Fn>
+[[nodiscard]] constexpr auto __make_bulk(S&& s, Policy&& policy, Shape shape, Fn&& fn) {
+    using Data = __capture_t<Policy, Shape, Fn>;
+    Data data{std::forward<Policy>(policy), shape, std::forward<Fn>(fn)};
+    return __sender<Tag, std::decay_t<S>, Data>{
+        std::move(data), {}, std::decay_t<S>(std::forward<S>(s))};
+}
+
+template<class Tag, class Fn>
+struct __bulk_closure {
     template<class Policy, class Shape>
     struct __with_shape : sender_adaptor_closure<__with_shape<Policy, Shape>> {
         using policy_t = std::decay_t<Policy>;
-        using sender_policy_t = __policy_t<policy_t>;
-        using fn_t = std::decay_t<Fn>;
+        using fn_t = Fn;
 
         policy_t __policy_;
         Shape __shape_;
         fn_t __fn_;
 
-        template<std::execution::sender S>
-            requires std::constructible_from<sender_policy_t, policy_t&> &&
-                     std::constructible_from<Shape, Shape&> &&
-                     std::constructible_from<fn_t, fn_t&>
+        template<sender S> requires __capturable<policy_t&, Shape, fn_t&>
         [[nodiscard]] auto operator()(S&& s) & {
-            return __sender<Chunked, std::decay_t<S>, sender_policy_t, Shape, fn_t, Transformed>{
-                __forge_detail::__forward_as_given(std::forward<S>(s)),
-                sender_policy_t(__policy_), Shape(__shape_), fn_t(__fn_)};
+            return __make_bulk<Tag>(std::forward<S>(s), __policy_, __shape_, __fn_);
         }
 
-        template<std::execution::sender S>
-            requires std::constructible_from<sender_policy_t, const policy_t&> &&
-                     std::constructible_from<Shape, const Shape&> &&
-                     std::constructible_from<fn_t, const fn_t&>
-        [[nodiscard]] auto operator()(S&& s) const & {
-            return __sender<Chunked, std::decay_t<S>, sender_policy_t, Shape, fn_t, Transformed>{
-                __forge_detail::__forward_as_given(std::forward<S>(s)),
-                sender_policy_t(__policy_), Shape(__shape_), fn_t(__fn_)};
+        template<sender S> requires __capturable<const policy_t&, Shape, const fn_t&>
+        [[nodiscard]] auto operator()(S&& s) const& {
+            return __make_bulk<Tag>(std::forward<S>(s), __policy_, __shape_, __fn_);
         }
 
-        template<std::execution::sender S>
-            requires std::constructible_from<sender_policy_t, policy_t&&> &&
-                     std::constructible_from<Shape, Shape&&> &&
-                     std::constructible_from<fn_t, fn_t&&>
+        template<sender S> requires __capturable<policy_t, Shape, fn_t>
         [[nodiscard]] auto operator()(S&& s) && {
-            return __sender<Chunked, std::decay_t<S>, sender_policy_t, Shape, fn_t, Transformed>{
-                __forge_detail::__forward_as_given(std::forward<S>(s)),
-                sender_policy_t(std::move(__policy_)),
-                Shape(std::move(__shape_)), fn_t(std::move(__fn_))};
+            return __make_bulk<Tag>(std::forward<S>(s), std::move(__policy_),
+                __shape_, std::move(__fn_));
         }
 
-        template<std::execution::sender S>
-            requires std::constructible_from<sender_policy_t, const policy_t&&> &&
-                     std::constructible_from<Shape, const Shape&&> &&
-                     std::constructible_from<fn_t, const fn_t&&>
-        [[nodiscard]] auto operator()(S&& s) const && {
-            return __sender<Chunked, std::decay_t<S>, sender_policy_t, Shape, fn_t, Transformed>{
-                __forge_detail::__forward_as_given(std::forward<S>(s)),
-                sender_policy_t(std::move(__policy_)),
-                Shape(std::move(__shape_)), fn_t(std::move(__fn_))};
+        template<sender S> requires __capturable<const policy_t, Shape, const fn_t>
+        [[nodiscard]] auto operator()(S&& s) const&& {
+            return __make_bulk<Tag>(std::forward<S>(s), std::move(__policy_),
+                __shape_, std::move(__fn_));
         }
 
         // An invalid cvref must not fall back to a different capture category.
         template<class S> void operator()(S&&) & = delete;
-        template<class S> void operator()(S&&) const & = delete;
+        template<class S> void operator()(S&&) const& = delete;
         template<class S> void operator()(S&&) && = delete;
-        template<class S> void operator()(S&&) const && = delete;
+        template<class S> void operator()(S&&) const&& = delete;
     };
 };
 
-template<bool Chunked, bool Transformed = false>
-struct __serial_bulk_t {
-    template<class Shape, class Fn>
-    using __closure_t = typename __bulk_closure<Chunked, std::decay_t<Fn>, Transformed>
-        ::template __with_shape<__serial_policy, Shape>;
+template<class Fn>
+concept __bindable_fn = std::copy_constructible<std::decay_t<Fn>> &&
+    std::constructible_from<std::decay_t<Fn>, Fn>;
 
-    template<std::execution::sender S, std::integral Shape, class Fn>
-        requires std::copy_constructible<std::decay_t<Fn>> &&
-                 std::constructible_from<std::decay_t<Fn>, Fn>
-    [[nodiscard]] auto operator()(S&& s, Shape shape, Fn&& fn) const
-        -> __sender<Chunked, std::decay_t<S>, __serial_policy, Shape, std::decay_t<Fn>, Transformed> {
-        return {std::decay_t<S>(std::forward<S>(s)), __serial_policy{},
-                std::move(shape), std::decay_t<Fn>(std::forward<Fn>(fn))};
+template<class Tag, class Policy, std::integral Shape, class Fn>
+    requires std::constructible_from<std::decay_t<Policy>, Policy> && __bindable_fn<Fn>
+[[nodiscard]] constexpr auto __bind_bulk(Policy&& policy, Shape shape, Fn&& fn) {
+    using Closure = typename __bulk_closure<Tag, std::decay_t<Fn>>
+        ::template __with_shape<std::decay_t<Policy>, Shape>;
+    return Closure{{}, std::decay_t<Policy>(std::forward<Policy>(policy)), shape,
+        std::decay_t<Fn>(std::forward<Fn>(fn))};
+}
+
+// Policy-free entry points are private test seams, not additional overloads.
+template<bool Chunked, bool Lowered = false>
+struct __serial_bulk_t {
+    using __tag = std::conditional_t<Lowered, bulk_t,
+        std::conditional_t<Chunked, bulk_chunked_t, bulk_unchunked_t>>;
+
+    template<sender S, std::integral Shape, class Fn>
+        requires __capturable<__serial_policy, Shape, Fn>
+    [[nodiscard]] auto operator()(S&& s, Shape shape, Fn&& fn) const {
+        return __make_bulk<__tag>(std::forward<S>(s), __serial_policy{},
+            shape, std::forward<Fn>(fn));
     }
 
     template<std::integral Shape, class Fn>
-        requires std::copy_constructible<std::decay_t<Fn>> &&
-                 std::constructible_from<std::decay_t<Fn>, Fn>
-    [[nodiscard]] auto operator()(Shape shape, Fn&& fn) const -> __closure_t<Shape, Fn> {
-        return {{}, __serial_policy{}, std::move(shape), std::decay_t<Fn>(std::forward<Fn>(fn))};
+        requires __bindable_fn<Fn>
+    [[nodiscard]] auto operator()(Shape shape, Fn&& fn) const {
+        return __bind_bulk<__tag>(__serial_policy{}, shape, std::forward<Fn>(fn));
     }
 };
 
-template<bool Chunked, bool Transformed = false>
+template<class Tag>
 struct __bulk_t {
 #if FORGE_NATIVE_EXECUTION_POLICY_OBJECTS
-    template<std::execution::sender S, class Policy, std::integral Shape, class Fn>
+    template<sender S, class Policy, std::integral Shape, class Fn>
         requires std::is_execution_policy_v<std::remove_cvref_t<Policy>> &&
-                 std::copy_constructible<std::decay_t<Fn>> &&
-                 std::constructible_from<std::decay_t<Fn>, Fn> &&
-                 std::constructible_from<__policy_t<Policy>, Policy>
+                 __capturable<Policy, Shape, Fn>
     [[nodiscard]] auto operator()(S&& s, Policy&& policy, Shape shape, Fn&& fn) const {
-        return __sender<Chunked, std::decay_t<S>, __policy_t<Policy>, Shape, std::decay_t<Fn>, Transformed>{
-            std::decay_t<S>(std::forward<S>(s)),
-            __policy_t<Policy>(std::forward<Policy>(policy)),
-            std::move(shape), std::decay_t<Fn>(std::forward<Fn>(fn))};
+        return __make_bulk<Tag>(std::forward<S>(s), std::forward<Policy>(policy),
+            shape, std::forward<Fn>(fn));
     }
 
-    template<class Policy, class Shape, class Fn>
+    template<class Policy, std::integral Shape, class Fn>
         requires std::is_execution_policy_v<std::remove_cvref_t<Policy>> &&
-                 std::integral<Shape> &&
-                 std::copy_constructible<std::decay_t<Fn>> &&
-                 std::constructible_from<std::decay_t<Fn>, Fn> &&
-                 std::constructible_from<std::decay_t<Policy>, Policy>
+                 std::constructible_from<std::decay_t<Policy>, Policy> &&
+                 __bindable_fn<Fn>
     [[nodiscard]] auto operator()(Policy&& policy, Shape shape, Fn&& fn) const {
-        using closure_t = typename __bulk_closure<Chunked, std::decay_t<Fn>, Transformed>
-            ::template __with_shape<std::decay_t<Policy>, Shape>;
-        return closure_t{
-            {}, std::decay_t<Policy>(std::forward<Policy>(policy)),
-            std::move(shape),
-            std::decay_t<Fn>(std::forward<Fn>(fn))};
+        return __bind_bulk<Tag>(std::forward<Policy>(policy), shape, std::forward<Fn>(fn));
     }
 #endif
 };
 
-struct bulk_t : __bulk_t<false, true> {};
-struct bulk_unchunked_t : __bulk_t<false> {};
-struct bulk_chunked_t : __bulk_t<true> {};
+// Keep bulk on the existing serial path while lowering hits the GCC 15/16 ICE.
+struct bulk_t : __bulk_t<bulk_t> {};
+struct bulk_unchunked_t : __bulk_t<bulk_unchunked_t> {};
+struct bulk_chunked_t : __bulk_t<bulk_chunked_t> {};
 
 } // namespace __forge_bulk
 
@@ -345,3 +435,23 @@ using bulk_unchunked_t = __forge_bulk::bulk_unchunked_t;
 inline constexpr bulk_unchunked_t bulk_unchunked{};
 
 } // namespace std::execution
+
+namespace std {
+
+template<class Policy, class Shape, class Fn>
+struct tuple_size<execution::__forge_bulk::__data<Policy, Shape, Fn>>
+    : integral_constant<size_t, 3> {};
+
+template<size_t I, class Policy, class Shape, class Fn>
+struct tuple_element<I, execution::__forge_bulk::__data<Policy, Shape, Fn>>
+    : tuple_element<I, tuple<Policy, Shape, Fn>> {};
+
+template<class Tag, class S, class Data>
+struct tuple_size<execution::__forge_bulk::__sender<Tag, S, Data>>
+    : integral_constant<size_t, 3> {};
+
+template<size_t I, class Tag, class S, class Data>
+struct tuple_element<I, execution::__forge_bulk::__sender<Tag, S, Data>>
+    : tuple_element<I, tuple<Tag, Data, S>> {};
+
+} // namespace std

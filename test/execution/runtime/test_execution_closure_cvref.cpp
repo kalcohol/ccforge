@@ -125,7 +125,7 @@ auto apply_category(Closure& closure, Source&& source) {
     }
 }
 
-template<category Category, bool Pipe, class MakeClosure, class MakeSource>
+template<category Category, bool Pipe, bool Bulk, class MakeClosure, class MakeSource>
 void check_category(MakeClosure make_closure, MakeSource make_source,
                     int expected_calls, int expected_value) {
     capture_state state;
@@ -134,9 +134,12 @@ void check_category(MakeClosure make_closure, MakeSource make_source,
     auto sender = apply_category<Category, Pipe>(closure, make_source());
 
     // Check application before connect performs its own legitimate capture moves.
-    for (std::size_t i = 0; i != state.constructions.size(); ++i) {
-        EXPECT_EQ(state.constructions[i], i == static_cast<std::size_t>(Category) ? 1 : 0);
+    std::array<int, 4> expected{};
+    ++expected[static_cast<std::size_t>(Category)];
+    if constexpr (Bulk) {
+        ++expected[static_cast<std::size_t>(category::rvalue)]; // Move the data product into the sender.
     }
+    EXPECT_EQ(state.constructions, expected);
     EXPECT_EQ(state.calls, 0);
 
     auto result = std::this_thread::sync_wait(std::move(sender));
@@ -145,17 +148,17 @@ void check_category(MakeClosure make_closure, MakeSource make_source,
     EXPECT_EQ(state.calls, expected_calls);
 }
 
-template<class MakeClosure, class MakeSource>
+template<bool Bulk = false, class MakeClosure, class MakeSource>
 void check_all_categories(MakeClosure make_closure, MakeSource make_source,
                          int expected_calls = 1, int expected_value = 42) {
-    check_category<category::lvalue, false>(make_closure, make_source, expected_calls, expected_value);
-    check_category<category::const_lvalue, false>(make_closure, make_source, expected_calls, expected_value);
-    check_category<category::rvalue, false>(make_closure, make_source, expected_calls, expected_value);
-    check_category<category::const_rvalue, false>(make_closure, make_source, expected_calls, expected_value);
-    check_category<category::lvalue, true>(make_closure, make_source, expected_calls, expected_value);
-    check_category<category::const_lvalue, true>(make_closure, make_source, expected_calls, expected_value);
-    check_category<category::rvalue, true>(make_closure, make_source, expected_calls, expected_value);
-    check_category<category::const_rvalue, true>(make_closure, make_source, expected_calls, expected_value);
+    check_category<category::lvalue, false, Bulk>(make_closure, make_source, expected_calls, expected_value);
+    check_category<category::const_lvalue, false, Bulk>(make_closure, make_source, expected_calls, expected_value);
+    check_category<category::rvalue, false, Bulk>(make_closure, make_source, expected_calls, expected_value);
+    check_category<category::const_rvalue, false, Bulk>(make_closure, make_source, expected_calls, expected_value);
+    check_category<category::lvalue, true, Bulk>(make_closure, make_source, expected_calls, expected_value);
+    check_category<category::const_lvalue, true, Bulk>(make_closure, make_source, expected_calls, expected_value);
+    check_category<category::rvalue, true, Bulk>(make_closure, make_source, expected_calls, expected_value);
+    check_category<category::const_rvalue, true, Bulk>(make_closure, make_source, expected_calls, expected_value);
 }
 
 template<class Sender>
@@ -189,11 +192,11 @@ TEST(ExecutionClosureCvref, LetForwardsAllCaptureCategories) {
 }
 
 TEST(ExecutionClosureCvref, BulkForwardsAllCopyableCaptureCategories) {
-    check_all_categories([](capture_state& s) { return test_bulk::bulk(3, tracked_callback<false>{s}); },
+    check_all_categories<true>([](capture_state& s) { return test_bulk::bulk(3, tracked_callback<false>{s}); },
         [] { return ex::just(7); }, 3, 7);
-    check_all_categories([](capture_state& s) { return test_bulk::bulk_unchunked(3, tracked_callback<false>{s}); },
+    check_all_categories<true>([](capture_state& s) { return test_bulk::bulk_unchunked(3, tracked_callback<false>{s}); },
         [] { return ex::just(7); }, 3, 7);
-    check_all_categories([](capture_state& s) { return test_bulk::bulk_chunked(3, tracked_callback<false>{s}); },
+    check_all_categories<true>([](capture_state& s) { return test_bulk::bulk_chunked(3, tracked_callback<false>{s}); },
         [] { return ex::just(7); }, 1, 7);
 }
 

@@ -124,42 +124,50 @@ TEST(BulkTest, ChunkedAcceptsRvalueOnlyBounds) {
 }
 
 TEST(BulkTest, UnchunkedSelectsNothrowRvalueOverload) {
-    int rvalue_calls = 0;
-    int lvalue_calls = 0;
-    auto sndr = test_bulk::bulk_unchunked(
-        std::execution::just(10),
-        4,
-        unchunked_category_callback<true>{&rvalue_calls, &lvalue_calls});
+    auto check = [](auto algo) {
+        int rvalue_calls = 0;
+        int lvalue_calls = 0;
+        auto sndr = algo(
+            std::execution::just(10),
+            4,
+            unchunked_category_callback<true>{&rvalue_calls, &lvalue_calls});
 
-    using cs_t = signatures_t<decltype(sndr)>;
-    static_assert(std::is_same_v<cs_t,
-        std::execution::completion_signatures<
-            std::execution::set_value_t(int)>>);
+        using cs_t = signatures_t<decltype(sndr)>;
+        static_assert(std::is_same_v<cs_t,
+            std::execution::completion_signatures<
+                std::execution::set_value_t(int)>>);
 
-    auto result = std::this_thread::sync_wait(std::move(sndr));
-    ASSERT_TRUE(result.has_value());
-    EXPECT_EQ(rvalue_calls, 4);
-    EXPECT_EQ(lvalue_calls, 0);
-    EXPECT_EQ(std::get<0>(*result), 16);
+        auto result = std::this_thread::sync_wait(std::move(sndr));
+        ASSERT_TRUE(result.has_value());
+        EXPECT_EQ(rvalue_calls, 4);
+        EXPECT_EQ(lvalue_calls, 0);
+        EXPECT_EQ(std::get<0>(*result), 16);
+    };
+    check(test_bulk::bulk_unchunked);
+    check(test_bulk::bulk);
 }
 
 TEST(BulkTest, UnchunkedSelectsThrowingRvalueOverload) {
-    int rvalue_calls = 0;
-    int lvalue_calls = 0;
-    auto sndr = test_bulk::bulk_unchunked(
-        std::execution::just(10),
-        4,
-        unchunked_category_callback<false>{&rvalue_calls, &lvalue_calls});
+    auto check = [](auto algo) {
+        int rvalue_calls = 0;
+        int lvalue_calls = 0;
+        auto sndr = algo(
+            std::execution::just(10),
+            4,
+            unchunked_category_callback<false>{&rvalue_calls, &lvalue_calls});
 
-    using cs_t = signatures_t<decltype(sndr)>;
-    static_assert(std::is_same_v<cs_t,
-        std::execution::completion_signatures<
-            std::execution::set_value_t(int),
-            std::execution::set_error_t(std::exception_ptr)>>);
+        using cs_t = signatures_t<decltype(sndr)>;
+        static_assert(std::is_same_v<cs_t,
+            std::execution::completion_signatures<
+                std::execution::set_value_t(int),
+                std::execution::set_error_t(std::exception_ptr)>>);
 
-    EXPECT_THROW((void)std::this_thread::sync_wait(std::move(sndr)), std::runtime_error);
-    EXPECT_EQ(rvalue_calls, 1);
-    EXPECT_EQ(lvalue_calls, 0);
+        EXPECT_THROW((void)std::this_thread::sync_wait(std::move(sndr)), std::runtime_error);
+        EXPECT_EQ(rvalue_calls, 1);
+        EXPECT_EQ(lvalue_calls, 0);
+    };
+    check(test_bulk::bulk_unchunked);
+    check(test_bulk::bulk);
 }
 
 TEST(BulkTest, ChunkedSelectsNothrowRvalueOverload) {

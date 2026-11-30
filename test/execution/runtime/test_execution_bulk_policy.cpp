@@ -10,7 +10,46 @@
 
 namespace {
 
+enum class capture { lvalue, const_lvalue, rvalue, const_rvalue };
+template<capture Category, class T>
+decltype(auto) pass_as(T& value) {
+    if constexpr (Category == capture::lvalue) return (value);
+    if constexpr (Category == capture::const_lvalue) return std::as_const(value);
+    if constexpr (Category == capture::rvalue) return std::move(value);
+    if constexpr (Category == capture::const_rvalue) return std::move(std::as_const(value));
+}
+
 using namespace bulk_policy_probe;
+
+struct counted_callback : copyable_policy {
+    using copyable_policy::copyable_policy;
+    counted_callback(counted_callback& other) noexcept : copyable_policy(other) {}
+    counted_callback(const counted_callback& other) noexcept : copyable_policy(other) {}
+    counted_callback(counted_callback&& other) noexcept : copyable_policy(std::move(other)) {}
+    counted_callback(const counted_callback&& other) noexcept : copyable_policy(std::move(other)) {}
+    void operator()(int, int&) const noexcept {}
+    void operator()(int, int, int&) const noexcept {}
+};
+
+template<capture Category, class Tag>
+void check_direct_capture(Tag) {
+    policy_state policy_counts, callable_counts;
+    copyable_policy policy{policy_counts};
+    counted_callback fn{callable_counts};
+    auto s = ex::__forge_bulk::__make_bulk<Tag>(
+        ex::just(10), pass_as<Category>(policy), 3, pass_as<Category>(fn));
+    static_assert(ex::sender_in<decltype(s), ex::env<>>);
+    auto& [tag, data, child] = s;
+    auto& [p, n, f] = data;
+    EXPECT_NE(std::addressof(policy), std::addressof(p));
+    EXPECT_NE(std::addressof(fn), std::addressof(f));
+    EXPECT_EQ(n, 3);
+    std::array<int, 4> expected{};
+    ++expected[static_cast<std::size_t>(Category)];
+    ++expected[static_cast<std::size_t>(capture::rvalue)]; // data moved into sender
+    EXPECT_EQ(policy_counts.constructions, expected);
+    EXPECT_EQ(callable_counts.constructions, expected);
+}
 
 template<bool Chunked, category Category, bool Pipe>
 void check_owned() {
@@ -25,7 +64,8 @@ void check_owned() {
         static_assert(std::same_as<stored_policy_t<decltype(sender)>, copyable_policy>);
         EXPECT_EQ(state.alive, 2);
         for (std::size_t i = 0; i != state.constructions.size(); ++i) {
-            EXPECT_EQ(state.constructions[i], i == static_cast<std::size_t>(Category) ? 1 : 0);
+            EXPECT_EQ(state.constructions[i], (i == static_cast<std::size_t>(Category) ? 1 : 0) +
+                      (i == static_cast<std::size_t>(category::rvalue) ? 1 : 0));
         }
         EXPECT_NE(std::addressof(sender.__policy), std::addressof(bound.__policy_));
         bound.__policy_.value = 99;
@@ -132,4 +172,16 @@ TEST(ExecutionBulkPolicy, ThrowingCopiesAreNotReplacedByBorrowing) {
     auto result = std::this_thread::sync_wait(bound(ex::just(10)));
     ASSERT_TRUE(result.has_value());
     EXPECT_EQ(std::get<0>(*result), 13);
+}
+
+TEST(ExecutionBulkPolicy, DirectCaptureAndProductMoveAreSeparate) {
+    auto check = [](auto tag) {
+        check_direct_capture<capture::lvalue>(tag);
+        check_direct_capture<capture::const_lvalue>(tag);
+        check_direct_capture<capture::rvalue>(tag);
+        check_direct_capture<capture::const_rvalue>(tag);
+    };
+    check(ex::bulk);
+    check(ex::bulk_chunked);
+    check(ex::bulk_unchunked);
 }
