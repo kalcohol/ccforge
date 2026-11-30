@@ -152,9 +152,10 @@ closure 的隐式转换参与 pipe。按 [`[exec.adapt.obj]/2`](https://eel.is/c
   不会用默认构造的 token 推断类型是否可停止。标准库提供
   `__cpp_lib_inplace_stop_token >= 202400L` 时，使用其原生 concept。proxy 内部的分类仍只使用静态判断。
 - Library-provided sender 的 `connect_t` 提供 rvalue 移动路径和要求 sender 可复制的 lvalue 路径。
-  `then`、`upon_*`、bulk、`into_variant`、`write_env` 与 `schedule_from` 的 const-lvalue
+  `then`、`upon_*`、`bulk_chunked`、`bulk_unchunked`、`into_variant`、`write_env` 与 `schedule_from` 的 const-lvalue
   连接直接将 child 作为 const lvalue 连接，不预先复制整个 child；data 按对应类别构造，
-  有 allocator 时在 child 自身的 get-state 内重建。non-copyable lvalue sender 需要显式
+  有 allocator 时在 child 自身的 get-state 内重建。普通 `bulk` 的默认 lowering 例外：
+  左值或 const 右值先复制 child，再将副本作为右值连接。non-copyable lvalue sender 需要显式
   `std::move(sndr)`，以保持 native C++26 handoff 时的源码形态一致；const non-copyable lvalue 不可连接。
   `connect` 对自定义 source 也检查原表达式类别是否满足 `sender`。即使自定义成员能借用
   对象，immovable source 和不可复制的左值也不能经 CPO 连接。
@@ -185,9 +186,14 @@ closure 的隐式转换参与 pipe。按 [`[exec.adapt.obj]/2`](https://eel.is/c
   libc++ 16 及更早一律视为没有 policy 对象（下限）。libc++ 17、18 与 20 及以上的判定取自
   各版本头文件的条件，尚未经验证 lane 运行（derived, not exercised）；libc++ 19、Zig 自带的
   libc++ 和 Apple 的 libc++ 经过运行。
-  当前实现为串行 subset。
-  `bulk` 与 `bulk_unchunked` 在完成线程逐 index 调用，`bulk_chunked` 对正数 shape 调用一个 `[0, shape)` chunk，零或负数 shape 不调用 callback；
-  policy 不引入并行执行。
+  当前实现为串行 subset。默认 value transform 将普通 `bulk` 降级为 `bulk_chunked`；
+  wrapper 以非 const 左值调用原 callable，传入 prvalue `Shape` index 与左值 datums。
+  `noexcept` 也按实际的 prvalue index 判定（D1 J2）。若自定义 domain 保留 `bulk_t` 不变，
+  未降级的 sender 只转发 child 的 completion，不执行循环。
+  `bulk` 与 `bulk_unchunked` 在完成线程逐 index 调用；`bulk_chunked` 对正数 shape 调用一个
+  `[0, shape)` chunk。零或负数 shape 不调用 callback。串行路径使用 `Shape` 算术，
+  不转换为 `size_t`，policy 不引入并行执行。`bool` 满足 integral 约束且可供 chunked 使用，
+  但默认逐 index 路径递增 `bool` 时不成立，不保证在某一阶段诊断。
 - Policy 类型是否可复制未规定。libc++ 实验模式中的 policy 对象不可复制，因而
   `bulk(sndr, std::execution::par, 4, f)` 可以使用，但
   `sndr | bulk(std::execution::par, 4, f)` 无法按 [exec.adapt.obj](https://eel.is/c++draft/exec.adapt.obj)
@@ -582,7 +588,9 @@ exception_ptr 与 stopped 两种完成，因此两种环境都声明它们），
 
 默认 get-state 的算法在 receiver environment 提供 `get_allocator` 时以 uses-allocator
 构造重新创建 sender data：`just` 的各值、`just_error` 的 error、`read_env` 的 query、
-`then` / `upon_*` 的 callable、serial bulk 的 callable 及 `write_env` 的 overlay。
+`then` / `upon_*` 的 callable、bulk 的 data 及 `write_env` 的 overlay。
+`bulk_chunked` 和 `bulk_unchunked` 重建原 callable。默认 lowering 后的 `bulk`
+只重建 wrapper，原 callable 不观察 receiver allocator。
 无 allocator 时按 sender 的值类别直接复制或移动 data。自有 get-state 的 `let`、`continues_on`、
 `into_variant`、`when_all` 和 scope/future 算法不直接重建其 data；它们所包裹的默认算法
 仍可观察到传入的 allocator。重建发生在草案 /37 的 noexcept get-state 内，失败会 terminate。
