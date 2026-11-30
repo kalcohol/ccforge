@@ -674,7 +674,9 @@ TEST(ExecutionBulkD1, SerialShapesAndMultiDatumValues) {
             auto per_index = [&](auto algo) {
                 std::vector<Shape> indices;
                 auto s = algo(ex::just(7, 11L), shape,
-                    [&]<class I>(I&& i, int& x, long& y) requires std::same_as<I, Shape> {
+                    [&]<class I>(I&& i, int& x, long& y) {
+                        // MSVC cannot name the enclosing lambda's Shape in a requires-clause.
+                        static_assert(std::same_as<I, Shape>);
                         indices.push_back(i);
                         x += i;
                         y += i;
@@ -693,8 +695,8 @@ TEST(ExecutionBulkD1, SerialShapesAndMultiDatumValues) {
 
             std::vector<std::pair<Shape, Shape>> chunks;
             auto s = test_bulk::bulk_chunked(ex::just(7, 11L), shape,
-                [&]<class B, class E>(B&& b, E&& e, int& x, long& y)
-                    requires std::same_as<B, Shape> && std::same_as<E, Shape> {
+                [&]<class B, class E>(B&& b, E&& e, int& x, long& y) {
+                    static_assert(std::same_as<B, Shape> && std::same_as<E, Shape>);
                     chunks.emplace_back(b, e);
                     x += e;
                     y += e;
@@ -767,8 +769,8 @@ TEST(ExecutionBulkD1, WideShapeStaysInSerialShapeArithmetic) {
             for (Shape shape : {Shape{5}, std::numeric_limits<Shape>::max()}) {
                 int calls = 0;
                 auto s = test_bulk::bulk_chunked(ex::just(), shape,
-                    [&]<class B, class E>(B&& b, E&& e) noexcept
-                        requires std::same_as<B, Shape> && std::same_as<E, Shape> {
+                    [&]<class B, class E>(B&& b, E&& e) noexcept {
+                        static_assert(std::same_as<B, Shape> && std::same_as<E, Shape>);
                         ++calls;
                         EXPECT_TRUE(b == Shape{0});
                         EXPECT_TRUE(e == shape);
