@@ -133,10 +133,15 @@ void test_tag(sch scheduler) {
 
     const foreign_scheduler foreign{};
     const volatile foreign_scheduler volatile_foreign{};
-    const volatile converting_foreign_scheduler converting_foreign{};
     check_foreign_scheduler<Tag>(foreign);
     check_foreign_scheduler<Tag>(volatile_foreign);
+#if !defined(_MSC_VER) || defined(__clang__)
+    // MSVC instantiates the templated conversion's exception specification
+    // while checking ex::scheduler for this fixture, so it is not a scheduler
+    // there and the control applies to the other front ends only.
+    const volatile converting_foreign_scheduler converting_foreign{};
     check_foreign_scheduler<Tag>(converting_foreign);
+#endif
 
 #if defined(FORGE_I2A_REJECT_TAG)
     auto wrong_tag = product<ex::bulk_t>(child<sch>{scheduler});
