@@ -108,6 +108,19 @@
 //   - The default bulk lowering probes noexcept with the actual prvalue index,
 //     not the named lvalue begin, as a drafting-error exception.
 //     See the [exec.bulk]/4 entry (D1 J2).
+//   - D-TS14 (R-TS14): task_scheduler bulk checks the category-correct child's
+//     signatures in FWD-ENV and the callable for every value signature, not
+//     the product's transform-first sender_in. An independent replacement can
+//     thus reverse direct participation relative to the literal text while
+//     still controlling public dispatch. Forge rejects a child that needs a
+//     non-forwarding query, leaving the product without signatures or a
+//     connection. stdexec can obtain that child's signatures in the
+//     unforwarded environment and does not check the callable. Unlike
+//     stdexec, Forge can decline a guarded task overload and let a fallback
+//     supply public signatures. A child sending a move-only M& can pass R4
+//     with work accepting M&, but the selected task sender has no signatures
+//     or connection because it cannot decay-copy the datum. Termination is
+//     scoped to well-founded child queries. See TS-14.1 in the ledger.
 //   - task_scheduler bulk submits one item for a non-parallel policy, as a
 //     TS-15 drafting-error exception (E2 J-T2-2). stdexec submits the real
 //     shape, repeating work and passing out-of-range indices in its offset

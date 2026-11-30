@@ -259,76 +259,17 @@ template<class Tag, class S, class Data>
 inline constexpr bool __task_bulk_product<__forge_bulk::__sender<Tag, S, Data>> =
     std::same_as<Tag, bulk_chunked_t> || std::same_as<Tag, bulk_unchunked_t>;
 
-// Use a private environment only while probing the transform chain. It makes
-// the task rewrite of this product an identity, including through a domain
-// that inherits or forwards the task overload.
-template<class Env, class Product>
-struct __task_bulk_probe_env {
-    const Env& __env;
-
-    template<class Q, class... Args>
-        requires requires(const Env& __original, Q&& __q, Args&&... __args) {
-            __original.query(static_cast<Q&&>(__q), static_cast<Args&&>(__args)...);
-        }
-    constexpr decltype(auto) query(Q&& __q, Args&&... __args) const
-        noexcept(noexcept(__env.query(static_cast<Q&&>(__q), static_cast<Args&&>(__args)...))) {
-        return __env.query(static_cast<Q&&>(__q), static_cast<Args&&>(__args)...);
-    }
-};
-
-template<class Env>
-constexpr const Env& __task_bulk_env(const Env& __env) noexcept { return __env; }
-
-template<class Env, class Product>
-constexpr const Env& __task_bulk_env(const __task_bulk_probe_env<Env, Product>& __probe) noexcept {
-    return __probe.__env;
-}
-
-template<class S, class Env>
-inline constexpr bool __task_bulk_probing = false;
-
-template<class Product, class Env>
-inline constexpr bool __task_bulk_probing<Product, __task_bulk_probe_env<Env, Product>> = true;
-
-// Domain selection still uses the real environment, even for contextual
-// queries whose result depends on its type.
-template<class S, class Env, class Product>
-constexpr auto __completion_domain_for(S&& __sender, const __task_bulk_probe_env<Env, Product>& __probe) {
-    using __forge_domain::__completion_domain_for;
-    return __completion_domain_for(static_cast<S&&>(__sender), __probe.__env);
-}
-
-template<class Env, class Product>
-constexpr auto __start_domain_for(const __task_bulk_probe_env<Env, Product>& __probe) {
-    return __forge_domain::__start_domain_for(__probe.__env);
-}
-
-template<class S, class Env>
-consteval bool __task_bulk_has_signatures() {
-    using __product = std::remove_cvref_t<S>;
-    using __probe = __task_bulk_probe_env<Env, __product>;
-    if constexpr (requires { typename __forge_cpo_detail::__completion_transformed_sender_t<S, __probe>; }) {
-        using __result = __forge_cpo_detail::__completion_transformed_sender_t<S, __probe>;
-        if constexpr (std::same_as<std::remove_cvref_t<__result>, __product>) {
-            // Inspect the unchanged product directly so the raw check keeps
-            // volatile on the real environment and does not mark the child query.
-            using __child = __forge_detail::__child_category_t<__result, typename __product::source_t>;
-            return requires { typename __product::template __cs<__child, Env>; };
-        } else {
-            return __forge_cpo_detail::__raw_completion_signatures_available<__result, Env>;
-        }
-    } else {
-        return false;
-    }
-}
+// R-TS14: the serial alias queries the child in FWD-ENV and checks every
+// value invocation. A public query on the product could re-enter this transform.
+template<class S, class Env, class Product = std::remove_cvref_t<S>>
+using __task_bulk_raw_signatures = typename Product::template __cs<
+    __forge_detail::__child_category_t<S, typename Product::source_t>, Env>;
 
 template<class S, class Env>
 concept __task_bulk_transformable =
     __task_bulk_product<std::remove_cvref_t<S>> && sender<S> && __forge_queryable<Env> &&
     std::constructible_from<std::decay_t<S>, S> &&
-    (__task_bulk_probing<std::remove_cvref_t<S>, Env> ||
-     __task_bulk_has_signatures<S, __forge_env_detail::__normalized_env_t<
-         decltype(__task_bulk_env(std::declval<const Env&>()))>>());
+    requires { typename __task_bulk_raw_signatures<S, Env>; };
 
 template<class S, class Env>
 constexpr auto __task_bulk_scheduler(const S& __child, const Env& __env) noexcept {

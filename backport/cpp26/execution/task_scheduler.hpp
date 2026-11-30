@@ -366,16 +366,12 @@ class task_scheduler {
         static constexpr decltype(auto) transform_sender(set_value_t, Bulk&& __product, const Env& __env)
             noexcept(std::is_nothrow_constructible_v<std::decay_t<Bulk>, Bulk>) {
             using namespace __forge_task_scheduler;
-            if constexpr (__task_bulk_probing<std::remove_cvref_t<Bulk>, Env>) {
-                return static_cast<Bulk&&>(__product);
+            auto __scheduler = __task_bulk_scheduler(__product.template get<2>(), __env);
+            if constexpr (std::same_as<decltype(__scheduler), task_scheduler>) {
+                return __task_bulk_sender<std::decay_t<Bulk>, __backend>{
+                    static_cast<Bulk&&>(__product), __scheduler.__backend_};
             } else {
-                auto __scheduler = __task_bulk_scheduler(__product.template get<2>(), __task_bulk_env(__env));
-                if constexpr (std::same_as<decltype(__scheduler), task_scheduler>) {
-                    return __task_bulk_sender<std::decay_t<Bulk>, __backend>{
-                        static_cast<Bulk&&>(__product), __scheduler.__backend_};
-                } else {
-                    return __not_a_bulk_sender{};
-                }
+                return __not_a_bulk_sender{};
             }
         }
     };

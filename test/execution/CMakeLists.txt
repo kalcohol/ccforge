@@ -631,7 +631,7 @@ function(forge_check_task_scheduler_transform mode)
     set(_definitions "${CMAKE_REQUIRED_DEFINITIONS}")
     forge_expect_execution_cxx_source_compiles(FORGE_TASK_TRANSFORM_${mode}_CONTROL
         test_execution_task_scheduler_transform.cpp TRUE "Task bulk must accept the positive transform and index controls" OWNER STD)
-    foreach(_case IN ITEMS TAG ENV COPY DATUM MISSING OTHER INDEX DOMAIN OPAQUE)
+    foreach(_case IN ITEMS TAG THEN START ENV COPY DATUM MISSING OTHER INDEX DOMAIN OPAQUE)
         set(CMAKE_REQUIRED_DEFINITIONS ${_definitions} -DFORGE_E22_REJECT_${_case}=1)
         forge_expect_execution_cxx_source_compiles(FORGE_TASK_TRANSFORM_${mode}_${_case}
             test_execution_task_scheduler_transform.cpp FALSE "Task bulk must reject the ${_case} case" OWNER STD)
