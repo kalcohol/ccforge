@@ -41,9 +41,10 @@
 //                      associate, spawn, spawn_future
 //   Consumers        : sync_wait, sync_wait_with_variant (via this_thread)
 //   Stopped utils    : stopped_as_optional, stopped_as_error, unstoppable
-//   Schedulers       : inline_scheduler, run_loop (mutex+cv), task_scheduler
+//   Schedulers       : inline_scheduler, run_loop (mutex+cv), task_scheduler,
+//                      parallel_scheduler (program-supplied backend)
 //   Scheduler SPI    : parallel scheduler replacement proxy and backend types
-//                      (no parallel scheduler frontend or replacement query)
+//                      (no default backend or parallel scheduler feature macro)
 //   Stop tokens      : inplace_stop_source/token/callback, never_stop_token,
 //                      stoppable_token concepts
 //   Coroutine bridge : as_awaitable, with_awaitable_senders (C++20 coroutines)
@@ -66,10 +67,10 @@
 //     For a sender with no value signature, connect and start with a receiver.
 //   - when_all accepts at most one value completion signature per child.
 //     Use when_all_with_variant for children with multiple signatures.
-//   - The bulk algorithms run serially as permitted by [exec.bulk]/9.
-//     See "bulk" and "bulk_chunked, bulk_unchunked" in the ledger.
-//   - task_scheduler implements ordinary scheduling only. Its domain uses
-//     the serial bulk fallback until stage 2. No task feature macro is defined.
+//   - The bulk algorithms default to serial execution. The task and parallel
+//     scheduler domains can dispatch bulk through their backend slots.
+//   - get_parallel_scheduler requires a program-defined backend query in
+//     the final image. Including <execution> alone does not require one.
 //   - task is qualified for its class surface and for a closed list of
 //     ten one-level await operands. Other compositions are not qualified.
 //     No task feature macro is defined. See "task, with_error".
@@ -126,6 +127,10 @@
 //     shape, repeating work and passing out-of-range indices in its offset
 //     unchunked loop. Its chunked zero is size_t(0); Forge uses the literal
 //     int zero of [exec.par.scheduler]/11 and the unoffset /12 loop.
+//   - The parallel scheduler bulk frontend owns decayed datums rather than
+//     borrowing the child's values. It adds error and stopped for every
+//     value-capable child and keeps a callable error over backend cancellation,
+//     but not over a backend error. See the I2a ledger rows.
 //   - co_yield with_error stages its payload with one extra move, rejects an
 //     immovable payload, and routes a conversion failure after the frame is
 //     destroyed to the exception_ptr channel or to terminate. See the F notes.
@@ -171,7 +176,7 @@
 #include "execution/then.hpp"
 #include "execution/sync_wait.hpp"
 #include "execution/inline_scheduler.hpp"
-#include "execution/parallel_scheduler_replacement.hpp"
+#include "execution/parallel_scheduler.hpp"
 #include "execution/run_loop.hpp"
 #include "execution/read_env.hpp"
 #include "execution/write_env.hpp"

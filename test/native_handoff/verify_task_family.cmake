@@ -60,7 +60,7 @@ function(task_family_expectations fixture out_probes out_warnings out_note out_s
     if(fixture STREQUAL "none")
         set(probes SENDERS=BACKPORT TASK=BACKPORT PARALLEL_SCHEDULER=UNAVAILABLE PARALLEL_SPI=BACKPORT)
         set(warnings)
-        set(surface " injected=1 just=1 task=1 task_scheduler=1 with_error=1 receiver_proxy=1 parallel_scheduler=0 get_parallel_scheduler=0${no_macros}")
+        set(surface " injected=1 just=1 task=1 task_scheduler=1 with_error=1 receiver_proxy=1 parallel_scheduler=1 get_parallel_scheduler=1${no_macros}")
         set(selection "std_task=TRUE native_task=FALSE")
     elseif(fixture MATCHES "^partial_core(_unlinked|_host_macros)?$")
         set(probes SENDERS=PARTIAL TASK=UNAVAILABLE PARALLEL_SCHEDULER=UNAVAILABLE PARALLEL_SPI=UNAVAILABLE)
@@ -135,10 +135,10 @@ function(task_family_expectations fixture out_probes out_warnings out_note out_s
         set(surface "${native_task_surface}")
         set(selection "std_task=TRUE native_task=TRUE")
     elseif(fixture STREQUAL "forge_as_native")
-        # Forge's headers as the native library: the replacement interface
-        # they declare is seen as the vendor's, and the task is complete.
-        set(probes SENDERS=COMPLETE TASK=COMPLETE PARALLEL_SCHEDULER=UNAVAILABLE PARALLEL_SPI=PARTIAL)
-        set(warnings warn_spi)
+        # Forge's headers as the native library: the parallel scheduler and
+        # replacement interface are seen as the vendor's, and the task is complete.
+        set(probes SENDERS=COMPLETE TASK=COMPLETE PARALLEL_SCHEDULER=PARTIAL PARALLEL_SPI=PARTIAL)
+        set(warnings warn_parallel warn_spi)
         set(surface "")
         set(selection "std_task=TRUE native_task=TRUE")
     else()

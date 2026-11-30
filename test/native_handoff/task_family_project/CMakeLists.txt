@@ -294,8 +294,8 @@ add_custom_target(run_task_family_consumer COMMAND task_family_consumer)
 
 if(TASK_FIXTURE STREQUAL "none")
     # No default parallel scheduler provider reaches a consumer through
-    # forge::std, by whatever property of the target: a program that calls the
-    # replacement query does not link. Two controls say that this is the
+    # forge::std, by whatever property of the target: a program that uses the
+    # getter does not link. Two controls say that this is the
     # reason. The reference compiles, and the same program links once the
     # application defines the query.
     add_library(task_family_provider_reference OBJECT EXCLUDE_FROM_ALL provider_reference.cpp)

@@ -73,6 +73,9 @@ struct parallel_scheduler_backend {
     virtual void schedule_bulk_unchunked(size_t, bulk_item_receiver_proxy&, span<byte>) noexcept = 0;
 };
 
+// Supplied by the program in the final image. The backport has no provider.
+shared_ptr<parallel_scheduler_backend> query_parallel_scheduler_backend();
+
 } // namespace std::execution::parallel_scheduler_replacement
 
 namespace std::execution::__forge_parsched_detail {
@@ -198,10 +201,17 @@ public:
 // Shared operation-side ownership for the ordinary and bulk SPI. Backends may
 // ignore the span or use their own fallback. All backend accesses to the proxy
 // and scratch end by terminal entry, which may free this entire operation.
+template<std::size_t Bytes = 64>
+struct __backend_storage {
+    alignas(std::max_align_t) std::array<std::byte, Bytes> __bytes;
+
+    std::span<std::byte> __span() noexcept { return __bytes; }
+};
+
 template<class Proxy, std::size_t Bytes = 64>
 class __backend_operation {
     std::shared_ptr<parallel_scheduler_replacement::parallel_scheduler_backend> __backend_;
-    alignas(std::max_align_t) std::array<std::byte, Bytes> __storage_{};
+    __backend_storage<Bytes> __storage_{};
     Proxy __proxy_;
 
 public:
@@ -214,14 +224,19 @@ public:
     __backend_operation(const __backend_operation&) = delete;
     __backend_operation& operator=(const __backend_operation&) = delete;
 
-    void __start() noexcept { __backend_->schedule(__proxy_, __storage_); }
+    void __start() noexcept {
+        auto __pin = __backend_;
+        __pin->schedule(__proxy_, __storage_.__span());
+    }
 
     void __start_chunked(std::size_t __shape) noexcept {
-        __backend_->schedule_bulk_chunked(__shape, __proxy_, __storage_);
+        auto __pin = __backend_;
+        __pin->schedule_bulk_chunked(__shape, __proxy_, __storage_.__span());
     }
 
     void __start_unchunked(std::size_t __shape) noexcept {
-        __backend_->schedule_bulk_unchunked(__shape, __proxy_, __storage_);
+        auto __pin = __backend_;
+        __pin->schedule_bulk_unchunked(__shape, __proxy_, __storage_.__span());
     }
 };
 
