@@ -102,6 +102,18 @@ correctness issue，否则不作为下一轮默认目标。符合标准的原生
 | Core CPO customization | Member dispatch | `set_value`、`set_error`、`set_stopped`、`start`、`schedule` 调用相应成员；`connect` 在 domain transform 后选择成员或 awaitable fallback。两条路径先检查原 source 类别的 `sender` 约束。Member 路径的其余 Connect Mandates 与自定义 domain 的 noexcept 仍留待独立处理。 |
 | Completion receiver value categories | Implemented | set_value / set_error / set_stopped 拒绝左值和 const 右值；成员调用执行 void / noexcept Mandates。 |
 
+### Pilot D2 bulk routing
+
+D1b's three bulk products use the existing tagged `transform_sender` passes
+for both `connect` and contextual completion signatures. Pilot D2 adds routing
+evidence without changing the bulk implementation or the generic transform.
+
+| Signed rows | Covered behavior |
+| --- | --- |
+| D2-01 (D-a to D-c, R1–R8) | The bulk attributes name the recording **value** domain on `schedule(s)`, nonthrowing value-producing `then(schedule(s), f)`, and successful `continues_on(just(v), s)` with the verified scheduler. Each bulk tag uses its own handler when viable. On all three roots, removing only the plain handler changes the public plain `par` route from plain to chunked. The cases cover native direct calls and all four closure cv/ref pipe forms when the native policy is copyable. D-c needed no attribute repair. |
+| D2-02 (R1–R12, D-d, D-e) | Missing or nonviable plain handlers fall back to D1b lowering. The value domain is reselected for the resulting chunked sender before the start pass. The tests distinguish handler entry from the terminal sender's own `connect` and pin an extra stopped channel in contextual signatures and delivery. An identity handler leaves the plain tag for start, whereas explicit delegation leaves the chunked tag. The `just(v)` roots in D-d and D-e have no tagless completion-domain answer today, so both route to the serial default. A scheduler domain with a viable start handler is ignored when the environment supplies only `get_start_scheduler`, but records a chunked start when supplied explicitly through `get_domain`. The factory/adaptor attribute work remains under the D3b pause. |
+| D2-03 (S1–S4, S6, S8, C2/C3 and PG) | The signature and connected-child paths both see the forwarding query and hide the other query. A delayed completion reads the original datum through the retained view after `start` returns. Final tags connect a const-lvalue child without a copy when applicable. Plain bulk connects the copy from lvalue or const-rvalue lowering as an rvalue. PG's absence and noncopyable-policy rejection controls are unchanged. |
+
 ### E1 wording and query notes
 
 - **TS-02 / TS-10, pending owner disposition.** The infallibility mandate in /2 tests `Sch` in the constructor argument's category with `env<>`, while /10 connects the result of `schedule(sched_)` on the stored lvalue. Ref-qualified overloads can agree on schedulability yet disagree on completions or connectability. E1 keeps both spellings and does not substitute the validated overload or add a second constructor mandate. Under /8, the wrapper may use `env<>` when the stored-lvalue sender cannot connect infallibly with an in-place stop token.
