@@ -332,6 +332,12 @@ def force_ok(flag, native, page):
     return flag in native and flag in page
 def macro_ok(macro, page):
     return macro in page
+def macro_page(macro):
+    if macro in {'__cpp_lib_senders', '__cpp_lib_task', '__cpp_lib_parallel_scheduler'}:
+        return 'SENDERS'
+    if macro == '__cpp_lib_linalg':
+        return 'LINALG'
+    return 'SIMD' if 'simd' in macro else 'CONSTANT_WRAPPER' if 'constant_wrapper' in macro else 'SUBMDSPAN' if 'submdspan' in macro else 'HIVE'
 def example_ok(name, page):
     return bool(re.search(r'\]\([^)]*example/' + re.escape(name) + r'\)', page))
 def repository_inventory():
@@ -450,6 +456,13 @@ for name, positive, negative in pairs:
     require(positive and not negative, name + ': self-test failed')
     print('[doc-audit] self-test ' + name + ': positive PASS, negative PASS')
 
+for macro in ['__cpp_lib_senders', '__cpp_lib_task', '__cpp_lib_parallel_scheduler']:
+    execution_only = {'SENDERS': macro, 'HIVE': ''}
+    hive_only = {'SENDERS': '', 'HIVE': macro}
+    require(macro_ok(macro, execution_only[macro_page(macro)]), macro + ': execution-page positive fixture')
+    require(not macro_ok(macro, hive_only[macro_page(macro)]), macro + ': hive-page negative fixture')
+print('[doc-audit] self-test execution macro routing: positive PASS, negative PASS')
+
 require(path_ok('[model](stop_token/README.md)', {'formal/stop_token/README.md'}, page='formal/README.md'), 'formal path positive fixture')
 require(not path_ok('[model](missing/README.md)', {'formal/stop_token/README.md'}, page='formal/README.md'), 'formal path negative fixture')
 
@@ -528,11 +541,7 @@ for suffix in re.findall(r'option\(FORGE_FORCE_(\w+)_BACKPORT', Path('cmake/Forg
 for p in Path('backport').rglob('*'):
     if not p.is_file(): continue
     for macro in re.findall(r'^\s*#\s*define\s+(__cpp_lib_\w+)', p.read_text(), re.M):
-        if macro == '__cpp_lib_linalg':
-            suffix = 'LINALG'
-        else:
-            suffix='SIMD' if 'simd' in macro else 'CONSTANT_WRAPPER' if 'constant_wrapper' in macro else 'SUBMDSPAN' if 'submdspan' in macro else 'HIVE'
-        require(macro_ok(macro,pages[suffix]), str(p)+': '+macro+' missing')
+        require(macro_ok(macro, pages[macro_page(macro)]), str(p)+': '+macro+' missing')
 # Example ownership comes from the public standard-example registrations.
 cmake=Path('example/CMakeLists.txt').read_text()
 for suffix, target, src in re.findall(r'forge_add_standard_example\((\w+) (\w+) ([\w.]+)', cmake):
