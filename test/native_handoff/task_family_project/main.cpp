@@ -1,7 +1,7 @@
 // The consumer of the task-family handoff fixtures. It includes <execution>
 // through forge::std, which alone supplies the wrapper, and checks, for the
 // fixture it is built for, who owns the declarations and that Forge supplies
-// no pilot feature macro.
+// only the backport capability macro when the task is injected.
 
 #include <execution>
 
@@ -13,13 +13,31 @@
 #error Forge must not supply the parallel scheduler feature macro.
 #endif
 
-#if defined(TASK_FIXTURE_NONE)
+#if defined(TASK_FIXTURE_NONE) || defined(TASK_FIXTURE_NO_COROUTINES) || \
+    defined(TASK_FIXTURE_NO_COROUTINES_RELEASE)
 
 #if !defined(FORGE_EXECUTION_BACKPORT_ACTIVE) || defined(FORGE_HAS_NATIVE_SENDERS)
 #error Without native evidence Forge must inject <execution>.
 #endif
-#if defined(__cpp_lib_task)
-#error Forge must not supply the task feature macro.
+#if defined(__cpp_lib_senders) || defined(__cpp_lib_task)
+#error Forge must not supply the senders or task feature macro.
+#endif
+
+#if defined(TASK_FIXTURE_NO_COROUTINES) || defined(TASK_FIXTURE_NO_COROUTINES_RELEASE)
+#if defined(__cpp_impl_coroutine) && __cpp_impl_coroutine >= 201902L
+#error This fixture must compile without coroutine support.
+#endif
+#if defined(FORGE_HAS_STD_TASK)
+#error Forge must not publish the task capability without coroutines.
+#endif
+
+static_assert(std::execution::sender<decltype(std::execution::just())>);
+int main() {}
+
+#else
+
+#if !defined(FORGE_HAS_STD_TASK) || FORGE_HAS_STD_TASK != 1
+#error The injected coroutine task must publish FORGE_HAS_STD_TASK as 1.
 #endif
 
 #include <coroutine>
@@ -61,8 +79,13 @@ int main() {
     return result == 7 ? 0 : 1;
 }
 
+#endif
+
 #else
 
+#if defined(FORGE_HAS_STD_TASK)
+#error Forge must not publish the task capability when it stands aside.
+#endif
 #if defined(FORGE_EXECUTION_BACKPORT_ACTIVE)
 #error Forge must not inject <execution> over this fixture.
 #endif
@@ -83,6 +106,16 @@ int main() {
 #if defined(__cpp_lib_task)
 #error Forge must not supply the task feature macro.
 #endif
+#endif
+
+#if defined(TASK_FIXTURE_COMPLETE_CORE) || defined(TASK_FIXTURE_UNLINKED_CORE) || \
+    (defined(TASK_FIXTURE_HAS_VENDOR_TASK_MACRO) && !defined(TASK_FIXTURE_TASK_MACRO) && \
+     !defined(TASK_FIXTURE_TASK_MACRO_HOST_MACROS))
+#if !defined(__cpp_lib_senders) || __cpp_lib_senders != 202506L
+#error The senders feature macro of the vendor must be left as it is.
+#endif
+#elif defined(__cpp_lib_senders)
+#error Forge must not supply the senders feature macro.
 #endif
 
 #if defined(TASK_FIXTURE_COMPLETE_CORE) || \

@@ -69,7 +69,23 @@ closure 的隐式转换参与 pipe。按 [`[exec.adapt.obj]/2`](https://eel.is/c
 `__cpp_lib_task` 与 `__cpp_lib_parallel_scheduler` 同样不由 Forge 定义。特性宏须保持单调：
 `task` 的一切用法都要组合 sender，所以 `__cpp_lib_task` 将来只会与 `__cpp_lib_senders` 一同发布，
 不会单独发布；`__cpp_lib_parallel_scheduler` 要等默认后端完成后再议。工具链自己定义的这些宏
-保持原值，Forge 不改写也不取消定义。这些宏只在包含相应头文件后可见，Forge 不遮蔽 `<version>`。
+保持原值，Forge 不改写也不取消定义。
+
+只有 Forge 注入 task backport 且 `__cpp_impl_coroutine >= 201902L` 时，包含 `<execution>` 才会
+得到值为 `1` 的能力宏 `FORGE_HAS_STD_TASK`。没有 coroutine 支持，或 Forge 对完整、部分原生实现
+让位时，Forge 都不定义它。普通 libc++ 也提供这个宏，但没有原生 execution policy 对象时，
+`task_scheduler` 的 as-if-`par` bulk 走串行路径，不调用被包装 scheduler 的 bulk domain 定制。
+这个能力宏不代表完整的标准 senders 实现，也不会通过 `<version>` 提供。Forge 不遮蔽 `<version>`。
+
+同时支持原生 task 和 Forge backport 的代码可在包含 `<execution>` 后使用：
+
+```cpp
+#include <execution>
+
+#if __cpp_lib_task >= 202506L || FORGE_HAS_STD_TASK
+// 可以使用 std::execution::task。
+#endif
+```
 
 ## Native 让位
 

@@ -34,6 +34,15 @@ set(fixture_definitions)
 set(fixture_builds_consumer TRUE)
 if(TASK_FIXTURE STREQUAL "none")
     # 1. The toolchain as it is: no native core, family or marker.
+elseif(TASK_FIXTURE STREQUAL "no_coroutines")
+    # The same toolchain with coroutine support disabled for both the probes
+    # and the consumer. Keep the change local to this configure.
+    string(APPEND CMAKE_CXX_FLAGS " -fno-coroutines")
+elseif(TASK_FIXTURE STREQUAL "no_coroutines_release")
+    # Only the Release flags disable coroutines. Neither setting is cached,
+    # so the next fixture in the sequence returns to the caller's settings.
+    set(CMAKE_BUILD_TYPE Release)
+    string(APPEND CMAKE_CXX_FLAGS_RELEASE " -fno-coroutines")
 elseif(TASK_FIXTURE STREQUAL "partial_core")
     # 2. One core declaration.
     set(fixture_roots "${fixture_include}/partial_core")
@@ -238,6 +247,9 @@ if(TASK_ENTRY STREQUAL "include")
     set(surface_summary "")
     function(task_family_observe label source)
         unset(task_family_seen CACHE)
+        if(TASK_FIXTURE STREQUAL "no_coroutines_release")
+            set(CMAKE_TRY_COMPILE_CONFIGURATION "${CMAKE_BUILD_TYPE}")
+        endif()
         # Static-library observers take no link option. The libraries stay,
         # for the usage requirements of the targets among them.
         set(CMAKE_REQUIRED_LINK_OPTIONS "")
@@ -266,6 +278,9 @@ if(TASK_ENTRY STREQUAL "include")
     task_family_observe(macro_task "#ifndef __cpp_lib_task\n#error\n#endif")
     task_family_observe(macro_task_202506 "#if !defined(__cpp_lib_task) || __cpp_lib_task != 202506L\n#error\n#endif")
     task_family_observe(macro_parallel_scheduler "#ifndef __cpp_lib_parallel_scheduler\n#error\n#endif")
+    task_family_observe(macro_forge_task "#ifndef FORGE_HAS_STD_TASK\n#error\n#endif")
+    task_family_observe(macro_senders "#ifndef __cpp_lib_senders\n#error\n#endif")
+    task_family_observe(macro_senders_202506 "#if !defined(__cpp_lib_senders) || __cpp_lib_senders != 202506L\n#error\n#endif")
     unset(CMAKE_TRY_COMPILE_TARGET_TYPE)
     unset(CMAKE_REQUIRED_QUIET)
     message(STATUS "task-family surface:${surface_summary}")

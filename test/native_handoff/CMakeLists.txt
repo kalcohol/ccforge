@@ -193,9 +193,18 @@ if(NOT MSVC)
     if("cxx_std_26" IN_LIST CMAKE_CXX_COMPILE_FEATURES)
         list(APPEND _task_family_standards 26)
     endif()
+    set(_task_family_no_coroutines "")
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        set(_task_family_no_coroutines "no_coroutines,")
+        get_property(_task_family_multi_config GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+        if(NOT _task_family_multi_config)
+            string(APPEND _task_family_no_coroutines "no_coroutines_release,")
+        endif()
+        unset(_task_family_multi_config)
+    endif()
     foreach(_task_family_standard IN LISTS _task_family_standards)
         foreach(_task_family_case IN ITEMS
-                "toolchain_sequence|include|none,partial_core,none,task_macro,spi_name,none"
+                "toolchain_sequence|include|none,${_task_family_no_coroutines}partial_core,none,task_macro,spi_name,none"
                 "synthetic_sequence|include|partial_core,task_macro,spi_name,spi_name_unlinked,partial_core,partial_core_unlinked"
                 "task_sequence|include|updated_task,old_task,updated_task,unsigned_task,unlinked_task,unlinked_core"
                 "control_sequence|include|inplace_updated_task,inplace_old_task,inplace_updated_task,spi_name_link_option,spi_name_imported_target,threaded_task"
@@ -236,6 +245,7 @@ if(NOT MSVC)
         endforeach()
     endforeach()
     unset(_task_family_standards)
+    unset(_task_family_no_coroutines)
     unset(_task_family_standard)
     unset(_task_family_case)
     unset(_task_family_parts)

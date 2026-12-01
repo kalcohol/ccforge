@@ -151,7 +151,8 @@ if(FORGE_NEEDS_BACKPORT)
 endif()
 
 # The task decisions, readable from any directory that can see the target:
-#   get_target_property(<var> forge::std FORGE_HAS_STD_TASK)
+# FORGE_HAS_STD_TASK mirrors the backport macro in the configured mode.
+# FORGE_HAS_NATIVE_TASK reports a complete native task separately.
 # add_subdirectory and FetchContent keep ordinary variables in Forge's scope.
 set_property(TARGET forge::std PROPERTY FORGE_HAS_STD_TASK "${FORGE_HAS_STD_TASK}")
 set_property(TARGET forge::std PROPERTY FORGE_HAS_NATIVE_TASK "${FORGE_HAS_NATIVE_TASK}")

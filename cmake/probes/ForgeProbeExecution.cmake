@@ -646,13 +646,35 @@ elseif(FORGE_SENDERS_PARTIAL)
     target_compile_definitions(${FORGE_BACKPORT_TARGET} INTERFACE FORGE_NATIVE_SENDERS_COMPLETE=0)
 endif()
 
-# The task cohort report. Forge supplies no task or parallel scheduler feature
-# macro in any state, and no default parallel scheduler provider.
+function(_forge_check_task_coroutines result_var)
+    # Match the task header's gate with the active single-config build flags.
+    # Leave every other probe's try-compile configuration unchanged.
+    get_property(_forge_multi_config GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+    if(NOT _forge_multi_config)
+        set(CMAKE_TRY_COMPILE_CONFIGURATION "${CMAKE_BUILD_TYPE}")
+    endif()
+    unset(_forge_task_coroutines CACHE)
+    _forge_check_native_declaration("
+        #if !defined(__cpp_impl_coroutine) || __cpp_impl_coroutine < 201902L
+        #error task requires coroutine support
+        #endif
+        int main() { return 0; }
+    " _forge_task_coroutines)
+    if(_forge_task_coroutines)
+        set(${result_var} TRUE PARENT_SCOPE)
+    else()
+        set(${result_var} FALSE PARENT_SCOPE)
+    endif()
+    unset(_forge_task_coroutines CACHE)
+endfunction()
+
+# The task cohort report. Forge supplies no standard task or parallel
+# scheduler feature macro, and no default parallel scheduler provider.
 set(FORGE_HAS_NATIVE_TASK FALSE)
 set(FORGE_HAS_STD_TASK FALSE)
 if(FORGE_FORCE_SENDERS_BACKPORT
         OR (NOT FORGE_SENDERS_FULL AND NOT FORGE_SENDERS_PARTIAL))
-    set(FORGE_HAS_STD_TASK TRUE)
+    _forge_check_task_coroutines(FORGE_HAS_STD_TASK)
     message(STATUS "CC Forge probe: TASK=BACKPORT")
     message(STATUS "CC Forge probe: PARALLEL_SCHEDULER=UNAVAILABLE")
     message(STATUS "CC Forge probe: PARALLEL_SPI=BACKPORT")
@@ -660,7 +682,6 @@ if(FORGE_FORCE_SENDERS_BACKPORT
 else()
     if(_forge_task_full)
         set(FORGE_HAS_NATIVE_TASK TRUE)
-        set(FORGE_HAS_STD_TASK TRUE)
         message(STATUS "CC Forge probe: TASK=COMPLETE")
         message(STATUS "CC Forge: std::execution::task native support detected")
     elseif(FORGE_TASK_PARTIAL)

@@ -31,6 +31,8 @@
 #include "task_scheduler.hpp"
 
 #if defined(__cpp_impl_coroutine) && __cpp_impl_coroutine >= 201902L
+#define FORGE_HAS_STD_TASK 1
+
 #include <coroutine>
 #include <cstddef>
 #include <exception>

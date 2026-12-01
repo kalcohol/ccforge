@@ -136,7 +136,7 @@ using-declaration，不要求完整类型、默认模板实参或定义，所以
 
 | 原生证据 | 选择 | 报告 |
 |---|---|---|
-| 没有 core、task、parallel 或接口的任何痕迹 | 注入一次：core 加第一阶段的 task 与接口子集。Forge 不定义两个特性宏，也没有默认 parallel scheduler 后端 | `SENDERS=BACKPORT`、`TASK=BACKPORT`、`PARALLEL_SCHEDULER=UNAVAILABLE`、`PARALLEL_SPI=BACKPORT` |
+| 没有 core、task、parallel 或接口的任何痕迹 | 注入一次：core、task 与 parallel scheduler 前端及替换接口。Forge 不定义标准特性宏，也没有默认 parallel scheduler 后端 | `SENDERS=BACKPORT`、`TASK=BACKPORT`、`PARALLEL_SCHEDULER=UNAVAILABLE`、`PARALLEL_SPI=BACKPORT` |
 | 只有不完整的 core | 警告并让位，`namespace std` 归工具链所有，不注入 | `SENDERS=PARTIAL`、`TASK=UNAVAILABLE` |
 | 只有完整的 core | 使用原生 core，说明缺少 `task`、`task_scheduler`、`with_error`；Forge 不在原生 core 上补 task | `SENDERS=COMPLETE`、`TASK=UNAVAILABLE` |
 | 只有 task 的名字或特性宏，没有 core | 警告 task cohort 不完整并让位，不注入；工具链的宏保持原值 | `SENDERS=PARTIAL`、`TASK=PARTIAL` |
@@ -170,10 +170,19 @@ get_target_property(has_std_task forge::std FORGE_HAS_STD_TASK)
 get_target_property(has_native_task forge::std FORGE_HAS_NATIVE_TASK)
 ```
 
-`FORGE_HAS_STD_TASK` 表示 `std::execution::task` 在当前配置可用（Forge 注入或原生完整），
-`FORGE_HAS_NATIVE_TASK` 表示用的是原生 task。直接 `include(forge.cmake)` 或 `find_package` 时同名的
-普通变量也可用；经 `add_subdirectory` 或 FetchContent 引入时普通变量留在 Forge 自己的目录作用域里，
-父项目必须读 property。Forge 不为这组决定增加新的编译宏。
+`FORGE_HAS_STD_TASK` 仅在 Forge 注入 task backport 且配置的语言模式支持 coroutine
+（`__cpp_impl_coroutine >= 201902L`）时为真。没有 coroutine 时，即使报告 `TASK=BACKPORT`，
+这个 property 也为假。`FORGE_HAS_NATIVE_TASK` 单独表示原生 task 完整。直接 `include(forge.cmake)`
+或 `find_package` 时同名的普通变量也可用；经 `add_subdirectory` 或 FetchContent 引入时普通变量
+留在 Forge 自己的目录作用域里，父项目必须读 property。需要判断任一路 task 是否可用时，检查这两个
+property 的逻辑或。
+
+单配置生成器使用 `CMAKE_BUILD_TYPE` 对应的编译标志检查 coroutine。多配置生成器的 property
+只有一个值，反映 `CMAKE_TRY_COMPILE_CONFIGURATION` 指定的配置。未设置时使用生成器的
+`try_compile` 默认配置。需要按配置判断 backport 能力时，应直接检查头文件宏。
+
+包含 `<execution>` 后，同名的 `FORGE_HAS_STD_TASK` 能力宏只由启用了 coroutine 的 task backport
+头文件定义。Forge 对完整或部分原生实现让位时都不定义它，也不改动工具链的特性宏。
 
 探针指纹跟踪的输入是：编译器与其标志、语言模式、各 include 根的路径，以及探针源码里直接
 `#include` 的那些头文件（在每个 include 根下的同名文件）的内容。这些输入变化时，所有缓存的探针

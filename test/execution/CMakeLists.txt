@@ -36,6 +36,23 @@ function(forge_expect_execution_cxx_source_compiles result_var source_name shoul
         ${ARGN})
 endfunction()
 
+function(forge_check_execution_task_capability)
+    set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+    set(_source "${FORGE_EXECUTION_TEST_ROOT}/compile/test_execution_task_capability.cpp")
+    forge_detect_cxx_source_compiles(FORGE_EXECUTION_TASK_CAPABILITY "${_source}" OWNER STD)
+    if(NOT FORGE_EXECUTION_TASK_CAPABILITY)
+        message(FATAL_ERROR "Injected coroutine task must publish the Forge capability without changing standard feature macros")
+    endif()
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        list(APPEND CMAKE_REQUIRED_DEFINITIONS -fno-coroutines -DFORGE_TEST_TASK_NO_COROUTINES=1)
+        forge_detect_cxx_source_compiles(FORGE_EXECUTION_TASK_NO_CAPABILITY "${_source}" OWNER STD)
+        if(NOT FORGE_EXECUTION_TASK_NO_CAPABILITY)
+            message(FATAL_ERROR "Injected execution without coroutines must not publish the task capability macro")
+        endif()
+    endif()
+endfunction()
+forge_check_execution_task_capability()
+
 # Query and domain constraints, including forwarding_query's two hard Mandates.
 forge_add_execution_compile_probe(test_execution_query_conformance
     test_execution_query_conformance.cpp execution_query_conformance_compile)
