@@ -21,7 +21,11 @@
 namespace q2e2 {
 
 std::optional<std::size_t> global_allocations(const std::function<void()>& body) {
-#if defined(FORGE_TEST_Q2_E2_SANITIZED)
+    // MSVC's checked iterators (_ITERATOR_DEBUG_LEVEL > 0, the Debug default)
+    // give every standard container a heap-allocated proxy, so the fixtures'
+    // own logging inside the window would be counted. Only the allocator-ID
+    // accounting is checked there.
+#if defined(FORGE_TEST_Q2_E2_SANITIZED) || (defined(_ITERATOR_DEBUG_LEVEL) && _ITERATOR_DEBUG_LEVEL > 0)
     body();
     return std::nullopt;
 #else

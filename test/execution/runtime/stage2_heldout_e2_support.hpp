@@ -68,7 +68,7 @@ inline constexpr bool pg_on = false;
 #endif
 
 // The number of calls of the global allocation functions made by `body`, or
-// nullopt where a sanitizer owns those functions. Defined in the one
+// nullopt where a sanitizer owns those functions or MSVC checked iterators allocate. Defined in the one
 // translation unit that includes the repository's global allocation probe.
 std::optional<std::size_t> global_allocations(const std::function<void()>& body);
 
