@@ -957,3 +957,9 @@ if(FORGE_TEST_EXPERIMENTAL_POLICIES)
     forge_require_experimental_policy_tests("${CMAKE_CURRENT_SOURCE_DIR}/parallel_scheduler_provider"
         execution_parallel_scheduler_experimental execution_parallel_scheduler_bulk_experimental)
 endif()
+
+# Stage-2 held-out controls (HELDOUT-B, Q-01), one fragment per manifest part.
+foreach(_part IN ITEMS d1 d2 e2 i2a)
+    include("${CMAKE_CURRENT_LIST_DIR}/stage2_heldout_${_part}.cmake")
+endforeach()
+unset(_part)

@@ -318,7 +318,11 @@ if(FORGE_TEST_EXPERIMENTAL_POLICIES)
             execution_bulk_native_policy_experimental
             execution_bulk_routing_experimental
             execution_bulk_policy_constraints_experimental_compile
-            execution_task_scheduler_bulk_experimental)
+            execution_task_scheduler_bulk_experimental
+            execution_stage2_heldout_d1_experimental
+            execution_stage2_heldout_d2_experimental
+            execution_stage2_heldout_e2_experimental
+            execution_stage2_heldout_i2a_experimental)
     endif()
     if(FORGE_TEST_ENABLE_ANY_FORGE AND FORGE_TEST_ENABLE_FORGE_RUNTIME AND _execution_injected)
         forge_require_experimental_policy_tests("${CMAKE_CURRENT_SOURCE_DIR}/forge"
