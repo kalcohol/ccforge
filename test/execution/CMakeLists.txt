@@ -981,12 +981,21 @@ foreach(_part IN ITEMS d1 d2 e2 i2a)
 endforeach()
 unset(_part)
 
-# CC.1a connect and query conformance.
+# CC.1a connect and query conformance, including the library pairing sweep.
 forge_add_execution_runtime_test(test_execution_connect_cc1
     test_execution_connect_cc1.cpp execution_connect_cc1 OWNER STD)
 target_sources(test_execution_connect_cc1 PRIVATE runtime/test_execution_connect_cc1_preservation.cpp)
+forge_add_execution_runtime_test(test_execution_connect_cc1_sweep
+    test_execution_connect_cc1_sweep.cpp execution_connect_cc1_sweep OWNER STD)
+forge_policy_test_target(test_execution_connect_cc1_sweep DEFAULT)
+if(FORGE_TEST_EXPERIMENTAL_POLICIES)
+    forge_add_execution_runtime_test(test_execution_connect_cc1_sweep_experimental
+        test_execution_connect_cc1_sweep.cpp execution_connect_cc1_sweep_experimental OWNER STD)
+    forge_policy_test_target(test_execution_connect_cc1_sweep_experimental EXPERIMENTAL)
+endif()
 if(MSVC)
     target_compile_options(test_execution_connect_cc1 PRIVATE /bigobj)
+    target_compile_options(test_execution_connect_cc1_sweep PRIVATE /bigobj)
 endif()
 forge_add_execution_runtime_test(test_execution_connect_cc1_resolver
     test_execution_connect_cc1_resolver.cpp execution_connect_cc1_resolver OWNER STD)

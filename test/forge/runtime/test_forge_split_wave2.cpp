@@ -142,6 +142,54 @@ bool wait_until(Pred pred) {
 
 } // namespace
 
+namespace {
+namespace ex = std::execution;
+
+struct split_sweep_env {
+    std::inplace_stop_token token;
+    auto query(std::get_stop_token_t) const noexcept -> std::inplace_stop_token { return token; }
+    auto query(ex::get_scheduler_t) const noexcept -> ex::inline_scheduler { return {}; }
+    auto query(ex::get_start_scheduler_t) const noexcept -> ex::inline_scheduler { return {}; }
+};
+
+template<class E>
+struct split_sweep_receiver {
+    using receiver_concept = ex::receiver_tag;
+    split_sweep_env* env;
+    int* calls;
+    int* value;
+
+    auto get_env() const noexcept -> E { return *env; }
+    void set_value(const int& n) && noexcept { ++*calls; *value = n; }
+    void set_error(std::exception_ptr) && noexcept { ++*calls; *value = -1; }
+};
+
+template<class E>
+void check_split_sweep() {
+    std::inplace_stop_source source;
+    split_sweep_env env{source.get_token()};
+    auto sender = forge::split(ex::just(42));
+    using S = decltype(sender);
+    using R = split_sweep_receiver<E>;
+    static_assert(std::same_as<ex::env_of_t<R>, E>);
+    static_assert(ex::sender_in<S, E>);
+    static_assert(std::same_as<ex::completion_signatures_of_t<S, E>,
+        ex::completion_signatures<ex::set_value_t(const int&), ex::set_error_t(std::exception_ptr)>>);
+    int calls = 0;
+    int value = 0;
+    auto op = ex::connect(std::move(sender), R{&env, &calls, &value});
+    ex::start(op);
+    EXPECT_EQ(calls, 1);
+    EXPECT_EQ(value, 42);
+}
+} // namespace
+
+TEST(SplitTest, CC1LibrarySweep) {
+    check_split_sweep<split_sweep_env>();
+    check_split_sweep<const split_sweep_env&>();
+    check_split_sweep<split_sweep_env&>();
+}
+
 TEST(SplitTest, HappyPath) {
     auto sndr = forge::split(std::execution::just(42));
     auto r1 = std::this_thread::sync_wait(sndr);
