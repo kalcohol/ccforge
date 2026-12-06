@@ -227,6 +227,16 @@ template<class S, class Env>
 decltype(auto) __raw_completion_signatures(S&& s, Env&& env)
     noexcept(__completion_signatures_noexcept<S, Env>());
 
+// A custom domain queries the replacement, not the original customization.
+template<class S, class Env>
+consteval bool __completion_query_noexcept() {
+    if constexpr (__forge_domain::__completion_signatures_use_default_transform<S, Env>()) {
+        return __completion_signatures_noexcept<S, Env>();
+    } else {
+        return false;
+    }
+}
+
 template<class S, class Env>
 using __completion_transformed_sender_t = decltype(
     __forge_domain::__transform_sender_for_completion_signatures(
@@ -263,8 +273,7 @@ struct get_completion_signatures_t {
             (!__forge_domain::__completion_signatures_use_default_transform<S, Env>() &&
              __forge_cpo_detail::__transformed_completion_signatures_available<S, Env>))
     auto operator()(S&& s, Env&& env) const
-        noexcept(__forge_domain::__completion_signatures_use_default_transform<S, Env>() &&
-                 __forge_cpo_detail::__completion_signatures_noexcept<S, Env>()) {
+        noexcept(__forge_cpo_detail::__completion_query_noexcept<S, Env>()) {
         if constexpr (__forge_domain::__completion_signatures_use_default_transform<S, Env>()) {
             return __forge_cpo_detail::__raw_completion_signatures(
                 static_cast<S&&>(s), static_cast<Env&&>(env));

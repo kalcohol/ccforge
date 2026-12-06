@@ -980,3 +980,11 @@ foreach(_part IN ITEMS d1 d2 e2 i2a)
     include("${CMAKE_CURRENT_LIST_DIR}/stage2_heldout_${_part}.cmake")
 endforeach()
 unset(_part)
+
+# CC.1a connect and query conformance.
+forge_add_execution_runtime_test(test_execution_connect_cc1
+    test_execution_connect_cc1.cpp execution_connect_cc1 OWNER STD)
+target_sources(test_execution_connect_cc1 PRIVATE runtime/test_execution_connect_cc1_preservation.cpp)
+if(MSVC)
+    target_compile_options(test_execution_connect_cc1 PRIVATE /bigobj)
+endif()
