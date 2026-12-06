@@ -991,8 +991,8 @@ TEST(ExecutionTaskSchedulerBulk, JustLikeByValueFallbackCopiesWithoutAddingAMove
     calls = {};
     // Isolate the move inherited from the shared resolver. Keep this control
     // valid if the shared resolver later stops moving by-value answers.
-    EXPECT_EQ(ex::__forge_env_detail::__resolve_scheduler<by_value_scheduler>(
-        query(scheduler, env), env).identity, scheduler.identity);
+    EXPECT_EQ(ex::__forge_env_detail::__resolve_scheduler(
+        [&]() noexcept { return query(scheduler, env); }, env).identity, scheduler.identity);
     const auto resolver_moves = calls.moves;
     calls = {};
     EXPECT_EQ(query(attrs, env).identity, scheduler.identity);

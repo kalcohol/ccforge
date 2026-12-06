@@ -988,3 +988,5 @@ target_sources(test_execution_connect_cc1 PRIVATE runtime/test_execution_connect
 if(MSVC)
     target_compile_options(test_execution_connect_cc1 PRIVATE /bigobj)
 endif()
+forge_add_execution_runtime_test(test_execution_connect_cc1_resolver
+    test_execution_connect_cc1_resolver.cpp execution_connect_cc1_resolver OWNER STD)

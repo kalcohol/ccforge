@@ -681,20 +681,22 @@ inline constexpr get_completion_scheduler_t<CPO> get_completion_scheduler{};
 
 namespace __forge_env_detail {
 
-// S is the exact query result, so a terminal borrowed answer stays borrowed.
-template<class S, class... Envs>
-constexpr decltype(auto) __resolve_scheduler(S sch, Envs&&... envs) noexcept {
+// Inspect the exact result before evaluating the query so terminal prvalues
+// can be returned directly, including at the end of a distinct-type chain.
+template<class Query, class... Envs>
+constexpr decltype(auto) __resolve_scheduler(Query&& query, Envs&&... envs) noexcept {
+    using S = decltype(query());
     // Keep the value-tag specialization dependent until the CPO type is complete.
     using V = std::conditional_t<true, set_value_t, S>;
     using Q = get_completion_scheduler_t<V>;
     if constexpr (!__try_queryable<Q, S&, Envs...>) {
-        return static_cast<S>(static_cast<S&&>(sch));
+        return query();
     } else {
         using next_t = decltype(__try_query<std::execution::get_completion_scheduler<V>>(
-            sch, static_cast<Envs&&>(envs)...));
+            std::declval<S&>(), static_cast<Envs&&>(envs)...));
         if constexpr (std::same_as<std::remove_cvref_t<S>, std::remove_cvref_t<next_t>>) {
             if constexpr (std::is_lvalue_reference_v<S> && std::same_as<S, next_t>) {
-                auto* current = std::addressof(sch);
+                auto* current = std::addressof(query());
                 for (;;) {
                     auto& next = __try_query<std::execution::get_completion_scheduler<V>>(
                         *current, static_cast<Envs&&>(envs)...);
@@ -703,7 +705,7 @@ constexpr decltype(auto) __resolve_scheduler(S sch, Envs&&... envs) noexcept {
                     current = std::addressof(next);
                 }
             } else {
-                auto current = static_cast<S&&>(sch);
+                auto current = query();
                 for (;;) {
                     auto next = __try_query<std::execution::get_completion_scheduler<V>>(
                         current, static_cast<Envs&&>(envs)...);
@@ -713,10 +715,12 @@ constexpr decltype(auto) __resolve_scheduler(S sch, Envs&&... envs) noexcept {
                 }
             }
         } else {
-            return __resolve_scheduler<next_t>(
-                __try_query<std::execution::get_completion_scheduler<V>>(
-                    sch, static_cast<Envs&&>(envs)...),
-                static_cast<Envs&&>(envs)...);
+            decltype(auto) sch = query();
+            auto next_query = [&]() noexcept -> decltype(auto) {
+                return __try_query<std::execution::get_completion_scheduler<V>>(
+                    sch, static_cast<Envs&&>(envs)...);
+            };
+            return __resolve_scheduler(next_query, static_cast<Envs&&>(envs)...);
         }
     }
 }
@@ -734,19 +738,15 @@ struct get_completion_scheduler_t {
                    requires(Attrs&& a) { auto(static_cast<Attrs&&>(a)); }))
     constexpr decltype(auto) operator()(Attrs&& attrs, Envs&&... envs) const noexcept {
         if constexpr (__forge_env_detail::__try_queryable<get_completion_scheduler_t, Attrs, Envs...>) {
-            using result_t = decltype(__forge_env_detail::__try_query<
-                std::execution::get_completion_scheduler<CPO>>(
-                    static_cast<Attrs&&>(attrs), static_cast<Envs&&>(envs)...));
-            using resolved_t = decltype(__forge_env_detail::__resolve_scheduler<result_t>(
-                __forge_env_detail::__try_query<std::execution::get_completion_scheduler<CPO>>(
-                    static_cast<Attrs&&>(attrs), static_cast<Envs&&>(envs)...),
-                static_cast<Envs&&>(envs)...));
+            auto query = [&]() noexcept -> decltype(auto) {
+                return __forge_env_detail::__try_query<std::execution::get_completion_scheduler<CPO>>(
+                    static_cast<Attrs&&>(attrs), static_cast<Envs&&>(envs)...);
+            };
+            using resolved_t = decltype(__forge_env_detail::__resolve_scheduler(
+                query, static_cast<Envs&&>(envs)...));
             static_assert(__forge_env_detail::__scheduler<std::remove_cvref_t<resolved_t>>(),
                           "query must return a scheduler");
-            return __forge_env_detail::__resolve_scheduler<result_t>(
-                __forge_env_detail::__try_query<std::execution::get_completion_scheduler<CPO>>(
-                    static_cast<Attrs&&>(attrs), static_cast<Envs&&>(envs)...),
-                static_cast<Envs&&>(envs)...);
+            return __forge_env_detail::__resolve_scheduler(query, static_cast<Envs&&>(envs)...);
         } else {
             static_assert(__forge_env_detail::__scheduler<std::remove_cvref_t<Attrs>>(),
                           "query must return a scheduler");
