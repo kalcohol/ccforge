@@ -191,8 +191,25 @@ closure 的隐式转换参与 pipe。按 [`[exec.adapt.obj]/2`](https://eel.is/c
   constexpr 分类成员在带相同 cv/ref 的值初始化实例上求值。
   详细边界见[环境查询分类](../roadmap/execution-conformance-ledger.md#实际-query-分类)。
   `get_completion_signatures(sender, env)` 会先按同一 transform 模型得到最终 sender 类型，
-  再读取 completion signatures；非 default-domain 路径允许原 sender 没有 raw
-  completion signatures，只要 transformed sender 提供可用 signatures。
+  再读取 completion signatures；非 default-domain 路径只检查 transformed sender，
+  异常规格为 potentially throwing，不实例化原 sender 的签名定制 (S5)。
+  CC.1a 保留基线的 domain 快速路径判定和静态双参数调用的环境模板实参，两者均使用
+  `remove_cvref_t<Env>`。签名选择和验证保持原样：先尝试该静态调用，再尝试实例成员，
+  两者均不可用才进行 awaitable 合成。选中的调用若返回无效类型则不回退，静态签名列表的
+  引用结果仍无效。无环境时，静态双参数和实例成员仍使用 `env<>`。
+  精确静态调用、静态单参数、静态结果验证及移除实例形式留给 signature-forms 批次。
+  表达式式查询仍无法区分右值引用环境与对象环境。R2、R3/P-R3 与 R11
+  （含 `associate` 的精确查询限制）见
+  [CC.1 residuals](../roadmap/execution-conformance-ledger.md#cc1-residuals)。
+- `connect` 的 domain 判定、候选检查和异常计算仍使用去除 receiver cv/ref 后的 const
+  左值所给出的环境类型。自定义路径在运行时仍对具名 receiver 调用一次 `get_env`，
+  默认路径不调用 transform。CC.1a 不新增 volatile 右值环境的绑定限制，也不改变
+  `get_env`、`env_of_t` 或 volatile 右值 receiver 的 connect 路径。精确 cv/ref 的
+  domain 判定、环境绑定检查、推导后的 transform `noexcept` 和 `affine` 的精确环境
+  lowering 均留给 signature-forms 批次。Connect 结果仍由 `auto` 推导，尚未强制
+  /6.1、/6.8 或 /6.9。
+  Awaitable 路径仍检查已变换 sender 的签名可用性及 receiver 对该列表的支持，也检查
+  coroutine 实际发送的完成。
 - `bulk` / `bulk_unchunked` / `bulk_chunked` 只在原生 `<execution>` 提供 policy 对象时
   声明 current-WD 的 policy 重载。仅有头文件或 policy trait 不足以开启重载。
   Backport wrapper 按翻译单元读取 libc++ 的 PSTL 配置或 libstdc++ / MSVC STL 的
@@ -277,8 +294,9 @@ closure 的隐式转换参与 pipe。按 [`[exec.adapt.obj]/2`](https://eel.is/c
   （`forwarding_query(Q{})` 良构但非常量时为 ill-formed），随后以 const 左值查询
   `get_env(rcvr)` 的结果。
   两个环境的类型只取决于所选环境和去除引用与 const 的 receiver environment 类型，与 receiver
-  类型及环境是否被借用无关，对非 volatile 的环境，successor 在签名推导和实际连接中看到
-  同一个环境类型（静态 signature 成员收到去除 volatile 的类型）。
+  类型及环境是否被借用无关。对非 volatile 的环境，successor 在签名推导和实际连接中看到
+  同一个环境类型。转发视图保留 volatile 左值环境，但共享 domain 快速路径和静态
+  signature 成员的环境模板实参仍去除 cv/ref，因此静态签名与实际连接的环境可能不同。
   `get_scheduler` 由 receiver environment 提供，选中的 completion scheduler 通过
   `get_start_scheduler` 提供。
 - `on(scheduler, sender)` 转发 child 的非 completion forwarding attributes，并屏蔽 child
@@ -732,7 +750,9 @@ P4453R1 的 `get_scheduler_allocator(env)` 优先选择 const 环境上的
 `get_delegation_scheduler`、`get_forward_progress_guarantee` 和 `get_await_completion_adaptor`
 的成员表达式直接使用全局 query object，即使从 CPO 副本调用也是如此。
 `get_completion_scheduler<T>` 的初次查询使用全局 `<T>` 对象，之后每次递归使用全局
-`<set_value_t>` 对象。此规则不改变仅选择类型的 domain 查询，也不替换通用转发收到的 tag。
+`<set_value_t>` 对象。终端纯右值直接返回，不增加复制或移动，跨不同 scheduler 类型的链接
+也一样。同型按值循环直接构造当前值，返回允许 NRVO。此规则不改变返回的 scheduler 或其
+类型，也不替换通用转发收到的 tag。
 选中的成员查询遵守 MANDATE-NOTHROW，并检查相应 allocator、
 stop token、scheduler、queryable 或 progress 结果要求。类型 Mandates 按结果的
 `remove_cvref_t` 检查，以支持 `prop` 的借用答案；草案措辞问题见台账。

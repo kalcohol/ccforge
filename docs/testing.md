@@ -741,7 +741,8 @@ completion-scheduler 选择。在 receiver 缺少 scheduler 时，inline predece
 `starts_on`、两种形式的 `on`、`continues_on`、`write_env`、共享 adaptor、
 `stopped_as_error`、`affine`、锁定的 `associate` 与用户包装 sender 检查 successor / child
 环境类型只取决于去除引用与 const 的环境类型（借用、右值引用和按值的环境得到同一类型，签名与
-连接对非 volatile 的环境一致；volatile 环境的左值与右值引用被借用并以 const volatile 查询）、
+连接对非 volatile 的控制环境一致；基线的 volatile 左值和右值引用组继续验证借用及
+const volatile 查询）、
 物化环境由 `get_env` 的纯右值直接初始化并归 operation state 所有（转发构造函数的环境与库的
 tag 类型）、视图副本在原视图销毁后仍有效且不调用环境的复制或移动、各 adaptor
 对 child 的参与检查、数组环境，以及静态 signature 成员的常量求值。配置期
@@ -760,7 +761,22 @@ constexpr forwarding 分类、借用结果的引用身份，以及经 FWD-ENV �
 包含从 CPO 副本调用、`get_scheduler` 的底层成员只求值一次、completion-scheduler
 初始 tag 与递归 value tag、pack 优先及 unary 回退、同型相等与不等、跨类型递归和终端借用引用。
 `get_scheduler_allocator` 的两个分支均验证所选对象。两种 allocator 查询均接受 fancy pointer
-和非 `void` deallocate。
+和非 `void` deallocate。两个静态签名正控制仍使用去除 cv/ref 的环境模板实参。
+
+CC.1a 的 `execution_connect_cc1` 验证自定义 domain 的签名异常规格不实例化原 sender 的
+签名定制 (CC1-06)，并保留可绑定的 receiver 环境类型控制及 coroutine 实际 stopped
+完成的要求 (CC1-15)。`ConnectCC1Preservation` 固定 volatile 左值环境的直接和关联签名、交付及
+`let_value` 组合后的 scope join，验证 volatile 左值及右值 receiver 的成员连接保持基线，
+并固定默认 domain 下 volatile 右值 receiver 的可用 coroutine 连接。
+`execution_connect_cc1_resolver` 检查 scheduler 终端的 constexpr 和直接构造、递归次数、借用身份
+及保留的混合类型答案。`execution_connect_cc1_sweep` 和 `SplitTest.CC1LibrarySweep` 在三个环境下
+检查双向签名集合相等及计数交付。启用 policy 时覆盖 policy bulk，实验配置另有
+`execution_connect_cc1_sweep_experimental`。六个 D1 `defect_23` 仍为预期失败。
+静态签名新形式、精确的 volatile domain 判定、A5b 的绑定检查及四个 adaptor 的负控制、
+推导后的 transform `noexcept` (CC1-07(ii))、`affine` 的精确环境 lowering 和附加
+用例、volatile 右值 receiver 的 `get_env`/`env_of_t` 与 connect 路径，以及 coroutine
+签名谓词的调整均留给 signature-forms 批次。该批次还保留最后一轮评审的
+`associate`、coroutine 和 `run_loop` 组合探针。
 
 普通 Forge runtime、erasure 和 IO 测试使用成员定制。`forge_task_member_queries`
 涵盖 task promise 的查询。`forge_member_queries` 编译探针随
