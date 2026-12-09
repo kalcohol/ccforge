@@ -95,7 +95,7 @@ class Block:
             for cell in re.split(r"(?<!\\)\|", line):
                 yield Scope.single(cell.strip(SEP), self.first)
         else:
-            yield Scope.markdown(self.lines, self.cuts, self.first)
+            yield Scope.from_lines(self.lines, self.cuts, self.first)
 
 
 @dataclass
@@ -105,13 +105,14 @@ class Scope:
     offsets: list
     starts: list
     first: int
+    fixed_line: bool = False
 
     @classmethod
     def single(cls, text, first):
         return cls(text, text, range(len(text)), [0], first)
 
     @classmethod
-    def markdown(cls, lines, cuts, first):
+    def from_lines(cls, lines, cuts, first, fixed_line=False):
         parts, offsets, starts = [], [], []
         offset = 0
         for line, cut in zip(lines, cuts):
@@ -121,9 +122,20 @@ class Scope:
             parts.append(line[cut:])
             offsets.extend(range(offset + cut, offset + len(line)))
             offset += len(line) + 1
-        return cls("\n".join(parts), "\n".join(lines), offsets, starts, first)
+        return cls("\n".join(parts), "\n".join(lines), offsets, starts, first, fixed_line)
+
+    @classmethod
+    def json_paragraph(cls, text, line):
+        lines = lines_of(text)
+        cuts = [PREFIX.match(item).end() for item in lines]
+        return cls.from_lines(lines, cuts, line, fixed_line=True)
+
+    def sentence_text(self):
+        return self.text.replace("\n", " ") if len(self.starts) > 1 else self.text
 
     def at(self, offset):
+        if self.fixed_line:
+            return self.first
         return self.first + bisect_right(self.starts, self.offsets[offset]) - 1
 
     def raw_spans(self, start, end):
@@ -138,7 +150,7 @@ class Scope:
         yield a, previous + 1
 
     def one_line(self, start, end):
-        return self.at(start) == self.at(end - 1) and "\n" not in self.text[start:end]
+        return self.text.find("\n", start, end) == -1
 
 
 def markdown_blocks(lines):
@@ -341,7 +353,7 @@ class Sentence:
 
 
 def sentences(scope, spans=(), heading=False):
-    original = scope.text.replace("\n", " ") if len(scope.starts) > 1 else scope.text
+    original = scope.sentence_text()
     text, origins, marker = mask_text(original, spans)
 
     def sentence(a, b):
@@ -932,7 +944,7 @@ class QuoteCheck:
             self.check_block(path, block.scopes(), block.first, block.last, block.kind, context)
 
     def check_string(self, path, text, line, context):
-        self.check_block(path, (Scope.single(text, line),), line, line, "paragraph", context)
+        self.check_block(path, (Scope.json_paragraph(text, line),), line, line, "paragraph", context)
 
 
 def lock_texts(raw, path):
@@ -1498,6 +1510,36 @@ def vector_checks(folder, fixtures):
         ensure(matches[0]["message"].endswith("source lines " + span), "first-ending, tightest relocation")
     yield 32
 
+    given = 'a \u201cB\n> c.\u201d [signed:DOC:1] d\n  > e'
+    lock = fixture_lock(given)
+    (key_line, assessment), _ = lock_texts(lock, "prose.md")
+    scope = Scope.json_paragraph(assessment, key_line)
+    scan = scan_scope(scope)
+    ensure(scope.raw.split("\n") == ['a \u201cB', '> c.\u201d [signed:DOC:1] d', '  > e'] and
+           scope.text == 'a \u201cB\nc.\u201d [signed:DOC:1] d\ne', "decoded lines form one prefix-free paragraph")
+    ensure(not scan.syntax and len(scan.quotes) == 1, "one quotation across decoded lines")
+    quote = scan.quotes[0]
+    ensure(quote.ident == "DOC:1" and normalize(quote.inner) == "B c.", "assessment quotation")
+    second_prefix = scope.raw.index(">")
+    ensure(not any(a <= second_prefix < b for a, b in scope.raw_spans(quote.start, quote.end)),
+           "decoded prefix is not part of the quote")
+    classes = list(scope_word_classes(scope, scan))
+    ensure(len(classes) == 8 and Counter(classes) == {"hand": 3, "quoted": 3, "markup": 2} and
+           [word for word, kind in zip(WORDS.findall(scope.raw), classes) if kind == "hand"] == ["a", "d", "e"],
+           "word classes in the decoded assessment")
+    ensure(scope.sentence_text() == 'a \u201cB c.\u201d [signed:DOC:1] d e', "assessment scope before LEX-14")
+    fixtures.case(prose=lock, role="lock", registry=fixture_registry([("DOC:1", "B c.")]))
+    scope = Scope.json_paragraph("Every\n> red and blue big record passed.", key_line)
+    items = list(sentences(scope, scan_scope(scope).placeholders()))
+    ensure([(s.unit, s.first, s.last) for s in items] ==
+           [("Every red and blue big record passed.", key_line, key_line)], "one decoded sentence and its unit")
+    yield 40
+
+
+def fixture_lock(top, nested=""):
+    return json.dumps({"assessment": top, "last_full_qualification": {"assessment": nested}},
+                      indent=2, sort_keys=True) + "\n"
+
 
 class Fixtures:
     def __init__(self, folder):
@@ -1812,6 +1854,29 @@ def round_three_checks(fixtures):
     fixtures.case(registry=compact, expected=[hit("QUO-03", "DOC:1", path="excerpts.json")])
 
 
+def round_four_checks(fixtures):
+    registry = fixture_registry(aliases=["MAP-X"], terms=[{"term": "safety latch", "excerpts": ["DOC:1"]}])
+    text = ">safety\r\n >>\r\n>latch\r\n>MAP-X.md\r\n"
+    fixtures.case(prose=fixture_lock(text), role="lock", registry=registry,
+                  expected=[("QUO-11", "prose.md", 2, 2, None), ("QUO-12", "prose.md", 2, 2, None)])
+    fixtures.case(claims=[{"id": "PB-0001", "status": "active", "assertion": text, "pointers": []}],
+                  registry=registry,
+                  expected=[("QUO-11", "claims.json", 6, 6, None), ("QUO-12", "claims.json", 6, 6, None)])
+
+    text = '>>\u201cPaddles\r\n>\r\n> turn.\u201d\r\n>[signed:MISSING:1]\r\n'
+    fixtures.case(prose=fixture_lock("", text), role="lock",
+                  expected=[("QUO-05", "prose.md", 4, 4, "MISSING:1")])
+
+    text = "># Heading\r\n> - item\r\n> | cell |\r\n> ~~~\r\n> <!-- gen:begin t -->\r\n> >\r\n"
+    scope = Scope.json_paragraph(text, 2)
+    ensure(len(scope.starts) == 6 and scope.text == "# Heading\n- item\n| cell |\n~~~\n<!-- gen:begin t -->\n",
+           "decoded lines keep their marks and drop one trailing CR")
+    fixtures.case(prose=fixture_lock(text + ">[signed:MISSING:1]\r\n> <!-- gen:end t -->"), role="lock",
+                  expected=[("QUO-05", "prose.md", 2, 2, "MISSING:1")])
+    text = "> <!--g:t-->\r\n>" + quoted("Paddles turn.") + "\r\n> <!--/g-->\r\n"
+    fixtures.case(prose=fixture_lock(text), role="lock")
+
+
 def self_test(out, err):
     try:
         with tempfile.TemporaryDirectory() as folder:
@@ -1822,6 +1887,7 @@ def self_test(out, err):
                 print(f"self-test {rule}: positive PASS, negative PASS", file=out)
             interface_checks(fixtures)
             round_three_checks(fixtures)
+            round_four_checks(fixtures)
     except (AssertionError, InputError, OSError) as exc:
         print(f"[{TOOL}] self-test failed: {exc}", file=err)
         return 1
