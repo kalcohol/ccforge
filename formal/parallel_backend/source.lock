@@ -1,0 +1,31 @@
+{
+  "assessment": "PROVISIONAL candidate 1 (owner-authorized, not for landing). I1a only, 51 source anchors. T8 publication precedes wake and compare-and-clear; zero-worker retry retains completed state, worker entry uses launch arguments. T10 initializes one record before queue publication, unlocks before polling, retires once and copies terminal data, destroys the record/header and frees any spill before proxy entry. The publisher and completing worker only access immortal pool state after relinquishing operation access. The signed bulk behavior is explored but its five C++ anchors are deferred. Do not retain this lock in the accepted model update. See candidate fidelity and resource records.",
+  "checker_digest": "8a76866113441d677f958a9f794735acf786b453fb2311051c27da99952ed252",
+  "configuration_count": 6099,
+  "date": "2026-12-07",
+  "expected_digest": "ef20609965e1bc31db0212f761e6fc87e0871f6272736b7e6d016e19bb18c4a0",
+  "last_full_qualification": {
+    "assessment": "PROVISIONAL candidate 1 (owner-authorized, not for landing). I1a only, 51 source anchors. T8 publication precedes wake and compare-and-clear; zero-worker retry retains completed state, worker entry uses launch arguments. T10 initializes one record before queue publication, unlocks before polling, retires once and copies terminal data, destroys the record/header and frees any spill before proxy entry. The publisher and completing worker only access immortal pool state after relinquishing operation access. The signed bulk behavior is explored but its five C++ anchors are deferred. Do not retain this lock in the accepted model update. See candidate fidelity and resource records.",
+    "checker_digest": "8a76866113441d677f958a9f794735acf786b453fb2311051c27da99952ed252",
+    "configuration_count": 6099,
+    "date": "2026-12-07",
+    "expected_digest": "ef20609965e1bc31db0212f761e6fc87e0871f6272736b7e6d016e19bb18c4a0",
+    "outcome_summary": {
+      "fail": 1659,
+      "pass": 4440
+    },
+    "python": "3.13.13",
+    "source_digest": "02c09ec6671458a5bdf9eb1e200067b5e717f0efcdf68763db38a4d56c9f281f",
+    "source_digest_mode": "sha256-crlf-to-lf-bytes-v4",
+    "tier": "full"
+  },
+  "outcome_summary": {
+    "fail": 1659,
+    "pass": 4440
+  },
+  "python": "3.13.13",
+  "source": "src/std/parallel_scheduler/default_pool.cpp",
+  "source_digest": "02c09ec6671458a5bdf9eb1e200067b5e717f0efcdf68763db38a4d56c9f281f",
+  "source_digest_mode": "sha256-crlf-to-lf-bytes-v4",
+  "tier": "full"
+}

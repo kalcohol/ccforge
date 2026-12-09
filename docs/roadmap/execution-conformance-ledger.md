@@ -281,6 +281,61 @@ wins over backend success or stopped, but the backend's own error wins over both
 in [exec.bulk]/9 is narrower. Formation/capture and range failures have distinct
 phases. The existing D2 transform pipeline and native-policy gates are unchanged.
 
+### I1a default-pool core
+
+I1a implements start, the FIFO queue and the ordinary backend operation.
+Only a private test provider uses it at this boundary. Bulk join, the
+production class/factory and the public default provider are later landings.
+
+- **Exit-time synchronization (T9-41).** The pool never destroys its
+  identity, core or slot block, and registers no destructor or exit hook.
+  Its detached workers may still wait or re-enter a mutex or condition
+  variable after static destruction and registered handlers finish. A
+  publisher may still owe its notify. [basic.start.term]/7 supplies no
+  happens-before edge for those actions. The pool relies on the platform
+  runtime keeping its never-destroyed synchronization objects usable until
+  the process terminates. The application still has to order its own
+  operation and receiver accesses before static destruction and handlers
+  finish. In the synchronized fixture the terminal's completion signal is
+  its last application access, and the live handler acquires it before
+  returning. That orders no later pool work. A clean exit or sanitizer run
+  is an observation, not proof of the missing edge. A program that needs the
+  ISO-only guarantee supplies a replacement backend. After J, reconsider
+  an idle path using native wait primitives outside the C++ standard library
+  or a different exit design (T9-43). Neither is part of v1.
+- **Ordered reuse of thread identities (T8-38/43/55).** The relaxed atomic
+  owner mark detects an attempt's same-thread re-entry without thread-local
+  bootstrap storage. ISO C++ allows a terminated thread's identity to be
+  reused but does not order that reuse. The runtime must order completion
+  of the old thread before every operation of the new thread with its ID.
+  Supported runtime designs use synchronized recycling (glibc and Apple
+  libpthread thread-control-block caches, or the Windows kernel thread
+  table). Without the ordering a foreign caller could read a stale mark
+  and be misclassified as the re-entrant owner.
+- **Thread progress (I1a-03, T10-65).** A successfully launched worker
+  eventually enters, a runnable participant is eventually scheduled, and
+  an eligible mutex acquirer is admitted once contention ends. Finite
+  submissions, including nested ones, finite foreign calls, and the absence
+  of a circular wait are required. There is no starvation guarantee under
+  unbounded arrivals. A user callback must not wait on queued work while
+  occupying all workers, or wait inside start for a thread that may submit.
+  The two-worker check holds two ordinary operations on separate workers
+  and releases them from outside in both orders. A separate check drains
+  finite work with one or two workers. These are observations on each
+  toolchain/OS, not an inference from timeout or the two-worker sizing floor.
+
+| Toolchain / OS | I1a-03 progress qualification |
+|---|---|
+| GCC 15.2 and libstdc++ / Linux | Both release orders and finite drain exercised on the local plain and TSan builds. |
+| GCC 16/libstdc++, Clang/libc++ and zig / Linux | Exercise the corresponding container lanes, including the ungated TSan schedules on the designated TSan lane. Record each observed result before acceptance. |
+| MSVC and MSVC STL / Windows | Exercise the Windows matrix, including Debug. No result inferred from Linux. |
+| AppleClang and libc++ / macOS | Exercise the macOS lane. No result inferred from Linux. |
+
+A platform without the required progress evidence is not qualified. The
+[test instructions](../testing.md#i1a-default-pool-core) list the runner
+commands and the [model](../../formal/parallel_backend/README.md) states the
+boundary of the source lock.
+
 ### Búzios 决议与批次 D3a
 
 - 批次 D6：[P4354R0](https://wg21.link/P4354R0)（Búzios LWG Motion 6）只纳入 C++29 working draft，

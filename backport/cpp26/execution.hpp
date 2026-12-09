@@ -131,6 +131,15 @@
 //     borrowing the child's values. It adds error and stopped for every
 //     value-capable child and keeps a callable error over backend cancellation,
 //     but not over a backend error. See the I2a ledger rows.
+//   - The I1a default pool core (T10-65) relies on platform runtimes keeping its
+//     never-destroyed synchronization objects usable through process exit
+//     ([basic.start.term]/7 does not supply that ordering). It also relies
+//     on a terminated thread's completion preceding every operation of a
+//     later thread that reuses its identity. On each supported runtime a
+//     launched worker must eventually enter, a runnable thread must
+//     eventually be scheduled, and an eligible mutex acquirer must be
+//     admitted when contention ends. See the I1a ledger for platform
+//     evidence. No shipped default backend is available at this boundary.
 //   - co_yield with_error stages its payload with one extra move, rejects an
 //     immovable payload, and routes a conversion failure after the frame is
 //     destroyed to the exception_ptr channel or to terminate. See the F notes.

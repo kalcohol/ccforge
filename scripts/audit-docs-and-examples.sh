@@ -610,6 +610,9 @@ check_readme_parity
 check_test_switch_docs
 check_feature_gate_docs
 check_governance_guards
+if ! python3 -B test/execution/parallel_backend_review_checks.py; then
+    fail "I1a source and documentation guards failed"
+fi
 
 if [[ "${failures}" -ne 0 ]]; then
     fail "${failures} audit check(s) failed"

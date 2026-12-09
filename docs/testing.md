@@ -99,7 +99,7 @@ Git 已跟踪以及未忽略的新文件。`include/forge/`、`test/forge/`、
    `test/probe_fingerprint/test_configuration_inputs.cmake` 和
    `test/submdspan/gate_fixture/CMakeLists.txt`。生产配置不受此规则约束，
    配置指纹仍以 `FORGE_INCLUDE_DIR` 为键。
-4. `backport/` 和 `include/forge/` 不得把 gate 的保留名称当作标识符：MSVC `<sal.h>`
+4. `backport/`、`include/forge/` 和 `src/std/parallel_scheduler/` 不得把 gate 的保留名称当作标识符：MSVC `<sal.h>`
    定义为宏的名称，例如 `__nothrow`、`__in`、`__out`、`__allocator` 和 `__valid`，以及
    Apple Blocks 扩展的关键字 `__block`。此规则按完整标识符匹配。
 5. 标准测试和示例的 CMake 探针通过 owner-aware helper 执行。
@@ -793,6 +793,105 @@ CC.1a 的 `execution_connect_cc1` 验证自定义 domain 的签名异常规格�
 完整原生 senders 路径下，`forge_execution_extensions_native_compile` 构建原生探针，
 `forge_execution_extensions_native` 运行同一程序，检查惰性缓存、单次执行与重放。
 
+## I1a default-pool core
+
+The runtime tests are in the injected execution suite and owned by the
+standard layer. They use one private test provider, not the future default
+provider. Select them with `ctest --test-dir build/local -R '^execution_i1a_' --output-on-failure`.
+On the Windows multi-config lane add `-C Debug` or `-C Release`. Run the existing
+Windows MSVC matrix and macOS verification lanes; the test selection applies
+to their injected configurations too.
+
+| Fixture | What to look for |
+|---|---|
+| I1a-01 | Held/queued and delayed schedules, worker-side value or stopped, one dequeue poll, no token, a live unrequested token, and per-submission linked-record and allocation counts for both fits and both spills. The spill is released before terminal entry. |
+| I1a-02 | Separate cold and warm allocation children, concurrent first use, static/exit lifetime and live-handler identity. |
+| I1a-03 | Two distinct held workers in both external release orders, and finite drain with one or two. A timeout diagnoses a failure, not progress. |
+| I1a-04 | Launch, allocation, core and detach faults, held start with one live worker followed by success or partial failure, and zero-worker retry with two recorded waiters and a late arrival. The retry keeps the same slot block, and the replacement control must fail that assertion. The Linux real-limit child checks effectiveness and restoration. Status 77 means the limit was not exercised. |
+| I1a-05 | Receiver self-destruction on all three channels, worker and caller agents, nested publication and spill faults, and last-handle release. Use the registered sanitizer controls. |
+| I1a-06 | A separate process per exit case, with captured status and diagnostics. Pending-work children prove the intended phase without prescribing post-exit results. A visible SDK skip for `quick_exit` is separate from `_Exit`. |
+| I1a-07 | Production-policy object emission and omission/lifetime controls, outside any instrumented test image. |
+| I1a-08 | Non-updating full comparison with resources, source check, fidelity assessment and docs audit. |
+
+Use `scripts/verify-native.sh tsan` for the designated container and preserve
+its at-exit wait. Run
+[`scripts/verify-i1a-gcc-sanitizers.sh`](../scripts/verify-i1a-gcc-sanitizers.sh)
+from the checkout for the separate GCC ASan/LSan and UBSan lanes at `-O2`.
+The Clang TSan runtime owns the replaceable allocation functions. The
+allocation-dependent rows report explicit skips there, while the ordinary
+terminal, queue, ungated progress and retry, and teardown rows still run.
+
+CTest prepares the instrument-specific control children for the selected
+configuration first. Clean rows count only with their sanitizer controls
+firing, including the LSan leak on Linux, ASan lifetime violation,
+TSan thread leak and exit race, and UBSan overflow. Report-mode UBSan
+must print the signed-overflow diagnostic. Trap-mode UBSan must terminate
+by the trap signal, and a trap in a clean row fails by process status.
+Both modes write the same overflow proof for the selected build and
+configuration. Fixture binaries check sanitizer feature macros, including
+UBSan in trap mode. On ELF and Mach-O they also have a fallback witness
+based on UBSan handler references in the linked objects. Unregistered
+instrumentation fails rather than counting as a clean plain build.
+Run `python3 -B test/execution/parallel_backend_review_checks.py --registration`
+to check which Debug and Release rows CTest selects, or `--self-test` to
+exercise the matcher and trap child status checks. With a C++23 ELF or
+Mach-O toolchain that supports `-fsanitize-trap=undefined`, use
+`--instrumentation` to check unregistered report and trap builds alongside
+an ordinary Release build.
+Do not add suppressions. The quick-exit and immediate-exit rows do not
+qualify sanitizer finalizers that the exit API bypasses. The synchronized
+teardown fixtures check that the handler acquired the completion signal
+before returning, that the state is still live afterward, and that the
+cold handler makes its first real slot-block allocation. Worker launches
+are counted independently of the C++ runtime's own allocations. The allocation
+probe uses process-lifetime counters filtered to the submitting thread.
+The Linux
+sizing observation runs both natively and under one and two allowed CPUs
+with `taskset -c <cpu-list> <build>/test/execution/test_execution_parallel_backend exit-affinity-hc`
+inside the container. It compares the actual worker count to the host
+library's `hardware_concurrency()` and the floor of two. The Windows fixture
+also records a restricted process affinity case. The macOS fixture records
+the native value without treating the absence of a process affinity mask as
+a sizing failure.
+
+Run the plain object gate with the compiler/runtime pair under test.
+
+```sh
+python3 -B test/execution/parallel_backend_object.py --cxx g++ --nm gcc-nm \
+    --out build/i1a-object-gcc16
+python3 -B test/execution/parallel_backend_object.py --cxx clang++-19 --nm llvm-nm-19 \
+    --runtime /path/to/libstdc++.so.6 --out build/i1a-object-clang19
+python3 -B test/execution/parallel_backend_object.py --cxx clang++ --out build/i1a-object-macos
+```
+
+The first two commands require GCC 16/libstdc++16 and Clang 19/libstdc++14,
+respectively. For Clang, choose the matching GCC 14 headers as well, using
+`--flag=--gcc-toolchain=/path/to/gcc14` if needed. Clang ELF LTO uses
+`ld.lld` to materialize native code. For the bitcode symbol listing,
+`--nm llvm-nm-19` and GNU `--nm nm` with the LLVM plugin installed both
+work. The parser controls cover their addressless and addressed forms.
+For PE object checks in
+an MSVC Developer Command Prompt run
+`python -B test/execution/parallel_backend_object.py --cxx cl --flag=/MDd --out build/i1a-object-msvc`.
+The ELF scanner compares the `-O2` and LTO object definitions with runtime
+exports and records `-O0` overlap. Isolated entry probes require a reachable
+engine dependency for start, publication, dequeue and ordinary submit.
+Lifetime and export checks cover those same objects as well as the combined
+image. Omission controls keep their external wrappers and remove only the
+engine call, including an ordinary omission in the combined image.
+Lifetime inspection uses native objects, including materialized ELF LTO,
+and requires separate exit-registration and constructor-only controls from
+the same toolchain. A separate SDK probe decides whether quick-exit
+registration is available. Ordinary exit registration cannot satisfy the
+quick-exit predicate.
+
+Run `scripts/verify-standard-only.sh llvm`, both audits and
+`python3 -B scripts/check-layering.py --self-test` for the component
+directory gate. The [parallel backend model](../formal/parallel_backend/README.md)
+documents the applicable I1a step set and the provisional versus final
+qualification. The source lock covers every byte of the ordinary engine
+but checks no I1b bulk fragment at this boundary.
+
 ## Protocol model check（协议模型检验）
 
 [formal/](../formal/README.md) 保存不进入 CMake test build 的协议模型。
@@ -824,6 +923,8 @@ python3 -B formal/spawn_future/check.py --tier full --jobs 8
 python3 -B formal/counting_scope/check.py --check-source
 python3 -B formal/counting_scope/check.py --tier quick
 python3 -B formal/counting_scope/check.py --tier full --jobs 8
+python3 -B formal/parallel_backend/check.py --check-source
+python3 -B formal/parallel_backend/check.py --tier full --jobs 8
 python3 -B formal/stop_token/check.py --check-source
 python3 -B formal/stop_token/check.py --tier quick
 python3 -B formal/stop_token/check.py --tier full --jobs 8

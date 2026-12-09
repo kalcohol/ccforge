@@ -1,0 +1,240 @@
+# Candidate I1a. No installed target and no additional include root on
+# forge::std. Only the test provider sees the engine's private source directory.
+_forge_test_owner(_i1a_owner OWNER STD)
+set(_i1a_source "${FORGE_EXECUTION_RUNTIME_DIR}/test_execution_parallel_backend")
+# Proofs are scoped to this configure and embedded in the matching fixture
+# binaries. CTest writes them only after observing the control fire.
+string(RANDOM LENGTH 12 _i1a_run_id)
+set(_i1a_proof_dir "${CMAKE_CURRENT_BINARY_DIR}/i1a-controls/${_i1a_run_id}/$<CONFIG>")
+add_library(test_execution_parallel_backend_provider OBJECT "${_i1a_source}_provider.cpp")
+target_link_libraries(test_execution_parallel_backend_provider PRIVATE ${_i1a_owner})
+target_include_directories(test_execution_parallel_backend_provider PRIVATE
+    "${FORGE_ROOT_DIR}/src/std/parallel_scheduler")
+
+# An object-level UBSan witness distinguishes actual instrumentation from a
+# handler already linked into a different sanitizer's runtime.
+function(_forge_i1a_fixture target)
+    add_library(${target}_objects OBJECT ${ARGN})
+    target_link_libraries(${target}_objects PRIVATE ${_i1a_owner})
+    target_compile_definitions(${target}_objects PRIVATE "FORGE_I1A_CONTROL_DIR=\"${_i1a_proof_dir}\"")
+    add_executable(${target} $<TARGET_OBJECTS:${target}_objects>)
+    target_link_libraries(${target} PRIVATE ${_i1a_owner} test_execution_parallel_backend_provider)
+    if(FORGE_TEST_TBB_LIBRARY)
+        target_link_libraries(${target} PRIVATE ${FORGE_TEST_TBB_LIBRARY})
+    endif()
+    if(APPLE OR CMAKE_EXECUTABLE_FORMAT STREQUAL "ELF")
+        set(witness "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/${target}_ubsan.cpp")
+        set(scanner "${FORGE_EXECUTION_TEST_ROOT}/parallel_backend_ubsan_witness.cmake")
+        set(nm "${CMAKE_NM}")
+        if(CMAKE_CXX_COMPILER_NM)
+            set(nm "${CMAKE_CXX_COMPILER_NM}")
+        endif()
+        add_custom_command(OUTPUT "${witness}"
+            COMMAND "${CMAKE_COMMAND}" "-DNM=${nm}" "-DOUTPUT=${witness}"
+                "-DOBJECTS=$<TARGET_OBJECTS:${target}_objects>;$<TARGET_OBJECTS:test_execution_parallel_backend_provider>"
+                -P "${scanner}"
+            DEPENDS "${scanner}" $<TARGET_OBJECTS:${target}_objects> $<TARGET_OBJECTS:test_execution_parallel_backend_provider>
+            VERBATIM)
+        target_sources(${target} PRIVATE "${witness}")
+    endif()
+endfunction()
+
+_forge_i1a_fixture(test_execution_parallel_backend
+    "${_i1a_source}.cpp"
+    "${_i1a_source}_allocations.cpp"
+    "${_i1a_source}_receiver.cpp"
+    "${_i1a_source}_exit.cpp")
+_forge_i1a_fixture(test_execution_parallel_backend_static "${_i1a_source}_static.cpp")
+
+forge_detect_cxx_source_compiles(FORGE_I1A_TEST_HAS_QUICK_EXIT
+    "${FORGE_EXECUTION_TEST_ROOT}/compile/test_execution_parallel_backend_quick_exit.cpp" OWNER STD)
+if(FORGE_I1A_TEST_HAS_QUICK_EXIT)
+    target_compile_definitions(test_execution_parallel_backend_objects PRIVATE FORGE_I1A_TEST_HAS_QUICK_EXIT)
+endif()
+
+include("${FORGE_EXECUTION_TEST_ROOT}/parallel_backend_sanitizers.cmake")
+set(_i1a_child "${FORGE_EXECUTION_TEST_ROOT}/parallel_backend_child.cmake")
+set(_i1a_diagnostic "ERROR: AddressSanitizer;WARNING: ThreadSanitizer;LeakSanitizer;runtime error:;Sanitizer: CHECK failed")
+set(_i1a_timeout 30)
+set(_i1a_outer_timeout 35)
+set(_i1a_required)
+set(_i1a_controls)
+set(_i1a_control_configs)
+set(_i1a_expect_tsan-thread-leak "WARNING: ThreadSanitizer: thread leak")
+set(_i1a_expect_tsan-exit-race "WARNING: ThreadSanitizer: data race")
+set(_i1a_expect_asan "ERROR: AddressSanitizer: heap-use-after-free")
+set(_i1a_expect_lsan "LeakSanitizer: detected memory leaks")
+set(_i1a_expect_ubsan "runtime error: signed integer overflow")
+
+get_property(_i1a_multi GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+if(_i1a_multi)
+    set(_i1a_configs ${CMAKE_CONFIGURATION_TYPES})
+else()
+    # A single-config generator can have an empty build type.
+    set(_i1a_configs single)
+endif()
+foreach(config IN LISTS _i1a_configs)
+    if(_i1a_multi)
+        _forge_i1a_config_instruments(instruments "${config}")
+    else()
+        _forge_i1a_config_instruments(instruments "${CMAKE_BUILD_TYPE}")
+    endif()
+    set(controls)
+    if("thread" IN_LIST instruments)
+        list(APPEND controls tsan-thread-leak tsan-exit-race)
+    endif()
+    if("address" IN_LIST instruments)
+        list(APPEND controls asan)
+        if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+            list(APPEND controls lsan)
+        endif()
+    endif()
+    if("undefined" IN_LIST instruments)
+        list(APPEND controls ubsan)
+    elseif("undefined-trap" IN_LIST instruments)
+        list(APPEND controls ubsan-trap)
+    endif()
+    if(controls)
+        list(APPEND _i1a_control_configs "${config}")
+    endif()
+    foreach(control IN LISTS controls)
+        list(APPEND _i1a_controls "${control}")
+        list(APPEND _i1a_configs_${control} "${config}")
+    endforeach()
+endforeach()
+list(REMOVE_DUPLICATES _i1a_controls)
+
+if(_i1a_controls)
+    set(config_filter)
+    if(_i1a_multi)
+        set(config_filter CONFIGURATIONS ${_i1a_control_configs})
+    endif()
+    add_test(NAME execution_i1a_remove_control_proofs COMMAND "${CMAKE_COMMAND}" -E rm -rf "${_i1a_proof_dir}"
+        ${config_filter})
+    add_executable(test_execution_parallel_backend_sanitizer_control "${_i1a_source}_sanitizer_control.cpp")
+    target_link_libraries(test_execution_parallel_backend_sanitizer_control PRIVATE ${_i1a_owner})
+    if("tsan-thread-leak" IN_LIST _i1a_controls)
+        if(_i1a_multi)
+            list(JOIN _i1a_configs_tsan-thread-leak "," tsan_configs)
+            set(tsan "$<CONFIG:${tsan_configs}>")
+        else()
+            set(tsan 1)
+        endif()
+        target_compile_definitions(test_execution_parallel_backend_sanitizer_control PRIVATE
+            "$<${tsan}:FORGE_I1A_CONTROL_TSAN>")
+        set(_i1a_timeout "$<IF:${tsan},31,30>")
+        set(_i1a_outer_timeout "$<IF:${tsan},36,35>")
+    endif()
+    foreach(control IN LISTS _i1a_controls)
+        set(name execution_i1a_control_${control})
+        set(config_filter)
+        if(_i1a_multi)
+            set(config_filter CONFIGURATIONS ${_i1a_configs_${control}})
+            list(JOIN _i1a_configs_${control} "," control_configs)
+            list(APPEND _i1a_required "$<$<CONFIG:${control_configs}>:i1a_${control}>")
+        else()
+            list(APPEND _i1a_required "i1a_${control}")
+        endif()
+        set(row "${control}")
+        if(control STREQUAL "ubsan-trap")
+            # Both modes witness the same signed overflow with the same proof key.
+            set(row ubsan)
+            set(expect -DEXPECT_TRAP=ON)
+        else()
+            set(expect "-DEXPECT_REPORT=${_i1a_expect_${control}}")
+        endif()
+        add_test(NAME ${name} COMMAND "${CMAKE_COMMAND}"
+            "-DTEST_BINARY=$<TARGET_FILE:test_execution_parallel_backend_sanitizer_control>"
+            "-DTEST_ROW=${row}" "${expect}"
+            "-DCONTROL_PROOF=${_i1a_proof_dir}/${row}"
+            "-DCHILD_TIMEOUT=${_i1a_timeout}" -P "${_i1a_child}" ${config_filter})
+        set_tests_properties(${name} PROPERTIES TIMEOUT "${_i1a_outer_timeout}" FIXTURES_SETUP "i1a_${control}")
+        set_property(TEST execution_i1a_remove_control_proofs APPEND PROPERTY FIXTURES_CLEANUP "i1a_${control}")
+    endforeach()
+endif()
+
+function(_forge_i1a_row group row)
+    set(name "execution_i1a_${group}_${row}")
+    if(ARGN OR _i1a_allocation)
+        add_test(NAME "${name}" COMMAND "${CMAKE_COMMAND}"
+            "-DTEST_BINARY=$<TARGET_FILE:test_execution_parallel_backend>"
+            "-DTEST_ROW=${row}" "-DEXPECT_MARKERS=${ARGN}" "-DCHILD_TIMEOUT=${_i1a_timeout}"
+            "-DALLOW_ALLOCATION_SKIP=${_i1a_allocation}"
+            -P "${_i1a_child}")
+        set_tests_properties("${name}" PROPERTIES TIMEOUT "${_i1a_outer_timeout}")
+    else()
+        add_test(NAME "${name}" COMMAND test_execution_parallel_backend "${row}")
+        set_tests_properties("${name}" PROPERTIES TIMEOUT "${_i1a_timeout}")
+    endif()
+    set_tests_properties("${name}" PROPERTIES
+        FAIL_REGULAR_EXPRESSION "${_i1a_diagnostic}" FIXTURES_REQUIRED "${_i1a_required}")
+endfunction()
+
+function(_forge_i1a_allocation_row group row)
+    set(_i1a_allocation ON)
+    _forge_i1a_row("${group}" "${row}" ${ARGN})
+    set_tests_properties("execution_i1a_${group}_${row}" PROPERTIES
+        SKIP_REGULAR_EXPRESSION "I1a CTest skip: allocation replacements unavailable")
+endfunction()
+
+_forge_i1a_row(01 ordinary)
+_forge_i1a_row(01 ordinary-fit-spill)
+_forge_i1a_allocation_row(01 ordinary-allocations)
+_forge_i1a_row(02 identity-concurrent)
+_forge_i1a_allocation_row(02 identity-cold)
+_forge_i1a_allocation_row(02 identity-warm)
+_forge_i1a_row(02 identity-exit-foreign "foreign identity checked inside live handler")
+add_test(NAME execution_i1a_02_identity-static COMMAND "${CMAKE_COMMAND}"
+    "-DTEST_BINARY=$<TARGET_FILE:test_execution_parallel_backend_static>"
+    "-DEXPECT_MARKERS=static initializer in caller TU;static destructor in caller TU;I1a identity evidence: atexit"
+    "-DCHILD_TIMEOUT=${_i1a_timeout}" -P "${_i1a_child}")
+set_tests_properties(execution_i1a_02_identity-static PROPERTIES TIMEOUT "${_i1a_outer_timeout}"
+    FAIL_REGULAR_EXPRESSION "${_i1a_diagnostic}" FIXTURES_REQUIRED "${_i1a_required}")
+
+foreach(row IN ITEMS progress-first progress-second progress-drain-one progress-drain-ungated)
+    _forge_i1a_row(03 "${row}")
+endforeach()
+foreach(row IN ITEMS start-first start-middle start-last start-persistent
+        start-core start-bad-alloc start-eagain start-system-error start-zero start-one
+        start-retry-waiters start-partial-waiters start-success-waiters start-reentry start-concurrent-ungated start-retry-ungated)
+    _forge_i1a_row(04 "${row}")
+endforeach()
+_forge_i1a_allocation_row(04 start-block)
+add_test(NAME execution_i1a_04_start-retry-block-control COMMAND "${CMAKE_COMMAND}"
+    "-DTEST_BINARY=$<TARGET_FILE:test_execution_parallel_backend>"
+    "-DTEST_ROW=start-retry-block-control" "-DEXPECT_FAILURE=retry replaced the retained slot block"
+    "-DCHILD_TIMEOUT=${_i1a_timeout}" -P "${_i1a_child}")
+set_tests_properties(execution_i1a_04_start-retry-block-control PROPERTIES TIMEOUT "${_i1a_outer_timeout}"
+    FAIL_REGULAR_EXPRESSION "${_i1a_diagnostic}" FIXTURES_REQUIRED "${_i1a_required}")
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    _forge_i1a_row(04 start-real-limit)
+    set_tests_properties(execution_i1a_04_start-real-limit PROPERTIES SKIP_RETURN_CODE 77)
+    add_test(NAME execution_i1a_04_start-real-limit-restore-control COMMAND "${CMAKE_COMMAND}"
+        "-DTEST_BINARY=$<TARGET_FILE:test_execution_parallel_backend>"
+        "-DTEST_ROW=start-real-limit-restore-control" "-DEXPECT_LIMIT_SKIP=restore failed"
+        "-DCHILD_TIMEOUT=${_i1a_timeout}" -P "${_i1a_child}")
+    set_tests_properties(execution_i1a_04_start-real-limit-restore-control PROPERTIES TIMEOUT "${_i1a_outer_timeout}"
+        FAIL_REGULAR_EXPRESSION "${_i1a_diagnostic}" FIXTURES_REQUIRED "${_i1a_required}")
+endif()
+foreach(row IN ITEMS destroy-value destroy-stopped destroy-retry destroy-nested)
+    _forge_i1a_row(05 "${row}")
+endforeach()
+_forge_i1a_allocation_row(05 destroy-external-spill)
+_forge_i1a_allocation_row(05 destroy-nested-spill)
+_forge_i1a_row(04 detach-retained)
+
+foreach(row IN ITEMS exit-atexit-cold exit-atexit-warm exit-destructor-cold exit-destructor-warm)
+    _forge_i1a_row(06 "${row}" "handler acquired terminal before return" "handler state remains alive")
+    _forge_i1a_allocation_row(06 "${row}-allocations" "handler acquired terminal before return" "handler state remains alive")
+endforeach()
+_forge_i1a_row(06 exit-empty "queue empty with both workers parked before returning from main")
+_forge_i1a_row(06 exit-foreign "foreign publication acknowledged inside live handler")
+_forge_i1a_row(06 exit-return-queued "queued at return initiation")
+_forge_i1a_row(06 exit-running "running at exit initiation")
+_forge_i1a_row(06 exit-quick "queued at quick_exit initiation")
+set_tests_properties(execution_i1a_06_exit-quick PROPERTIES SKIP_REGULAR_EXPRESSION "I1a exit SDK skip")
+_forge_i1a_row(06 exit-immediate "queued at _Exit initiation")
+_forge_i1a_row(06 exit-native-hc "I1a-06 hardware_concurrency=")
+if(WIN32)
+    _forge_i1a_row(06 exit-affinity-hc "I1a-06 hardware_concurrency=")
+endif()

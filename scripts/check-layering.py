@@ -42,6 +42,7 @@ PROBE_CALLERS = {
     },
 }
 CPP_FILE = re.compile(r"\.(?:[ch]|cc|cp|cpp|cxx|c\+\+|hh|hpp|hxx|h\+\+|inc|inl|ipp|tcc|tpp|cppm|ixx)(?:\.in)?$", re.I)
+RESERVED_IDENTIFIER_PATHS = ("backport/", "include/forge/", "src/std/parallel_scheduler/")
 CPP_TOKENS = re.compile(
     r'''(?P<comment>//[^\n]*|/\*.*?\*/)|(?P<raw>R"([^()\s\\]{0,16})\(.*?\)\3")'''
     r'''|"(?:\\.|[^"\\\n])*"|(?<![\w'])(?:u8|[uUL])?'(?:\\.|[^'\\\n])*' ''', re.S | re.X)
@@ -200,14 +201,14 @@ def violations(root, path):
                 operands = directive_headers(kind, body, source, m.start(3), m.end())
                 if any(extension_header(root, path, operand) for operand in operands):
                     yield 1, line_at(m.start(1))
-        if path.startswith(("backport/", "include/forge/")):
+        if path.startswith(RESERVED_IDENTIFIER_PATHS):
             tokens = CPP_TOKENS.sub(blank, source)
         if path.startswith("include/forge/"):
             private = [m.start() for m in STD.finditer(tokens) if private_std(tokens, m.end())]
             private.extend(m.start() for m in OTHER_PRIVATE.finditer(tokens))
             for pos in sorted(private):
                 yield 2, line_at(pos)
-        if path.startswith(("backport/", "include/forge/")):
+        if path.startswith(RESERVED_IDENTIFIER_PATHS):
             for m in SAL.finditer(tokens):
                 yield 4, line_at(m.start())
     if cmake and not forge and path.startswith(("test/", "example/")):
@@ -291,6 +292,8 @@ def self_test():
         expect("backport/new.hpp", "bool __valid = true; bool __valid_list; // __valid\n", 4)
         expect("backport/new.hpp", "void f(void* __block); int __block_size; // __block\n", 4)
         expect("include/forge/new.hpp", "int __valid; int __block;", 4, 4)
+        expect("src/std/parallel_scheduler/default_pool.cpp", "int __valid; int __block;", 4, 4)
+        expect("src/std/parallel_scheduler/default_pool.cpp", "int __block_size; // __block\n")
         expect("backport/new.hpp", "bool __validated; int __blocks; int x__valid;")
         expect("test/new.cmake", "Check_CXX_Source_Compiles (x Y)\ncheck_cxx_source_runs\n(x Z)", 5, 5)
         expect("example/CMakeLists.txt", "check_cxx_source_runs(x Y)", 5)

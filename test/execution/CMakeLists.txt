@@ -999,3 +999,5 @@ if(MSVC)
 endif()
 forge_add_execution_runtime_test(test_execution_connect_cc1_resolver
     test_execution_connect_cc1_resolver.cpp execution_connect_cc1_resolver OWNER STD)
+
+include(parallel_backend.cmake)
