@@ -278,6 +278,40 @@ def normalized(text):
     return " ".join(WORD.findall(text.replace("\\|", "|")))
 
 
+class JsonParagraph:
+    """One paragraph, with each LEX-01 line mapped to the decoded string."""
+
+    def __init__(self, text):
+        self.lines = []
+        offset = 0
+        for raw in physical(text):
+            self.lines.append((raw, offset, PREFIX.match(raw).end()))
+            offset = text.find("\n", offset) + 1
+
+    def quote_text(self):
+        parts, offsets = [], []
+        for line, base, prefix in self.lines:
+            if prefix == len(line):
+                continue
+            if parts:
+                offsets.append(base - 1)
+            parts.append(line[prefix:])
+            offsets.extend(range(base + prefix, base + len(line)))
+        return "\n".join(parts), offsets
+
+
+def original_spans(offsets, start, end):
+    """Project a scanned span without including omitted prefix characters."""
+    lo = previous = offsets[start]
+    for i in range(start + 1, end):
+        current = offsets[i]
+        if current != previous + 1:
+            yield lo, previous + 1
+            lo = current
+        previous = current
+    yield lo, previous + 1
+
+
 def quotation_spans(text):
     """Yield (start, end, id, inner text) using the QUO-01 recovery scan."""
     opening = None
@@ -654,13 +688,15 @@ def classify(word, start, end, markers, generated, quoted, unknown, enum=False):
 
 def counted_paragraph(text, line, excerpt_ids, template_ids=None):
     """Assertions have no markers. A decoded lock value may have inline markers."""
-    quotes = list(quotation_spans(text))
-    known = [(a, b) for a, b, ident, _ in quotes if ident in excerpt_ids]
-    unknown = [(a, b) for a, b, ident, _ in quotes if ident not in excerpt_ids]
+    paragraph = JsonParagraph(text)
+    scan, offsets = paragraph.quote_text()
+    quotes = list(quotation_spans(scan))
+    known, unknown = [], []
+    for a, b, ident, _ in quotes:
+        (known if ident in excerpt_ids else unknown).extend(original_spans(offsets, a, b))
     inline_markers, inline_content, unresolved = [], [], []
     if template_ids is not None:
-        offset = 0
-        for raw in text.split("\n"):
+        for raw, offset, _ in paragraph.lines:
             markers, regions = inline_markup(raw, 0, offset)
             inline_markers.extend(markers)
             for region in regions:
@@ -671,18 +707,18 @@ def counted_paragraph(text, line, excerpt_ids, template_ids=None):
                 else:
                     unknown.append((lo, hi))
                     unresolved.append((line, region.ident))
-            offset += len(raw) + 1
     classes = Counter()
     hand = []
+    line_starts = {offset + prefix for _, offset, prefix in paragraph.lines}
     for word in WORD.finditer(text):
         kind = classify(word[0], *word.span(), inline_markers, inline_content, known, unknown,
-                        enum=word.start() == 0)
+                        enum=word.start() in line_starts)
         classes[kind] += 1
         if kind == "hand":
             token = reduced(word[0])
             if token:
                 hand.append((token, line))
-    unresolved.extend((line, m[1]) for m in signed_tokens(text, quotes) if m[1] not in excerpt_ids)
+    unresolved.extend((line, m[1]) for m in signed_tokens(scan, quotes) if m[1] not in excerpt_ids)
     return Count(classes, sum(classes.values()), hand, unresolved)
 
 
@@ -1151,18 +1187,25 @@ def resolved_cells(doc, targets):
 
 
 def mask_text(doc, cell_masks=()):
-    patches = defaultdict(list)
+    cells, patches = defaultdict(list), defaultdict(list)
+    for row, _, span in cell_masks:
+        cells[row].append(span)
+        patches[row].append(span)
     removed = set()
     regions = defaultdict(list)
     for region in markdown_regions(doc)[0]:
-        regions[region.ident].append((region.contents, region.first + 1))
+        row = region.first
         if region.inline:
-            _, a, b, _ = region.inline
-            patches[region.first].append((a - doc.starts[region.first], b - doc.starts[region.first]))
+            offset = doc.starts[row]
+            lo, a, b, hi = (n - offset for n in region.inline)
+            if any(start <= lo and hi <= end for start, end in cells[row]):
+                # A paired index target owns the entire cell, including any
+                # inline region. Exclude it before pairing regions by id.
+                continue
+            patches[row].append((a, b))
         else:
-            removed.update(range(region.first + 1, region.last))
-    for row, _, span in cell_masks:
-        patches[row].append(span)
+            removed.update(range(row + 1, region.last))
+        regions[region.ident].append((region.contents, row + 1))
     blank = {block.first for block in doc.blocks if block.kind == "blank"}
     result = []
     for row, raw in enumerate(doc.lines):
@@ -1884,10 +1927,165 @@ def correction_scope_fixture(temp):
     }
 
 
+def correction_vector_changes(path, before, after, *, targets=None, lines=(), named=(), regeneration=False):
+    manifest = Manifest(False, regeneration, False, defaultdict(list, {path: list(lines)}),
+                        defaultdict(set, {"template": set(named)}), [], "manifest.json")
+    findings = Findings()
+    text_changes(path, before, after, (targets or {}, targets or {}), manifest, findings, True)
+    return findings.keys()
+
+
+def budget_round4_vectors(root):
+    path = "check.md"
+
+    def counts(text, **classes):
+        result = count_markdown(text, {"a"}, set())
+        return result.words == sum(classes.values()) and result.classes == Counter(classes)
+
+    def blocks(doc):
+        return [(b.kind, b.first + 1, b.last) for b in doc.blocks]
+
+    def kept(doc):
+        return [line for line, _ in mask_text(doc)[0]]
+
+    # ER-36: a closed fence is still block-region content for BUD-22.
+    balanced = "<!-- gen:begin a -->\nx\n```\n<!-- gen:end a -->\n```\ny\n<!-- gen:end a -->"
+    unclosed = "<!-- gen:begin a -->\n```\n<!-- gen:end a -->"
+    first, second = Markdown(balanced), Markdown(unclosed)
+    cfg = fixture_config()
+    gated = cfg["gated"][0]["path"]
+    templates = cfg["evidence"]["templates"]
+    cfg["gated"] = cfg["gated"][:1]
+    cfg["evidence"] = dict.fromkeys(EVIDENCE)
+    cfg["evidence"]["templates"] = templates
+    fixture_tree(root, cfg, gated, unclosed)
+    put(root, templates, {"schema": 1, "templates": [
+        {"id": "a", "class": "scope", "paths": [gated], "text": "{{ count() }}"},
+    ]})
+    code, found, _ = captured_cli(["check", "--root", str(root), "--format", "json"])
+    vector(37, blocks(first) == [("marker", 1, 1), ("paragraph", 2, 2), ("fence", 3, 5),
+                                 ("paragraph", 6, 6), ("marker", 7, 7)],
+           list(block_regions(first)) == [Region("a", 0, 6, ("x", "```", "<!-- gen:end a -->", "```", "y"))],
+           kept(first) == [1, 7], counts(balanced, marker=8, generated=2, hand=6),
+           blocks(second) == [("marker", 1, 1), ("fence", 2, 3)] and not list(block_regions(second)),
+           code == 1 and finding_keys(found) == [("LEX-90", gated, 2, 2, None)],
+           counts(unclosed, marker=4, hand=5))
+
+    # ER-38: marker-line and content changes have independent coverage.
+    before = "a\nb <!--g:t-->7<!--/g--> c\nd"
+    after = "a\n<!-- gen:begin t -->\n7\n<!-- gen:end t -->\nd"
+    left_kept, right_kept = kept(Markdown(before)), kept(Markdown(after))
+    line_change = ("BUD-22", path, 2, 2, None)
+    content_change = ("BUD-22", path, 2, 2, "t")
+    changes = correction_vector_changes(path, before, after)
+    named_line = correction_vector_changes(path, before, after, lines=[(2, 2)])
+    named_region = correction_vector_changes(path, before, after, named=["t"])
+    regenerated = correction_vector_changes(path, before, after, lines=[(2, 2)], regeneration=True)
+    before = "<!-- gen:begin t -->\n7\n<!-- gen:end t -->\ne"
+    after = "> <!-- gen:begin t -->\n> 7\n> <!-- gen:end t -->\ne"
+    replaced = ("BUD-22", path, 1, 3, None)
+    content = ("BUD-22", path, 1, 1, "t")
+    vector(39, left_kept == [1, 2, 3] and right_kept == [1, 2, 4, 5],
+           changes == [line_change, content_change], named_line == [content_change], named_region == [line_change],
+           not regenerated, kept(Markdown(before)) == kept(Markdown(after)) == [1, 3, 4],
+           correction_vector_changes(path, before, after) == [replaced, content],
+           correction_vector_changes(path, before, after, lines=[(1, 3)]) == [content],
+           all(correction_vector_changes(path, before, after, lines=[(i, i)]) == [replaced, content]
+               for i in (1, 3)))
+    empty_block = "<!-- gen:begin t -->\n<!-- gen:end t -->"
+    empty_inline = "<!--g:t--><!--/g-->"
+    prefixed_empty_block = "> <!-- gen:begin t -->\n> <!-- gen:end t -->"
+    assert correction_vector_changes(path, empty_block, prefixed_empty_block) == [("BUD-22", path, 1, 2, None)]
+    assert correction_vector_changes(path, empty_inline, empty_block) == [("BUD-22", path, 1, 1, None), content]
+    markers_only = "> <!-- gen:begin t -->\n7\n> <!-- gen:end t -->\ne"
+    content_only = "<!-- gen:begin t -->\n> 7\n<!-- gen:end t -->\ne"
+    assert correction_vector_changes(path, before, markers_only) == [replaced]
+    assert correction_vector_changes(path, before, content_only) == [content]
+
+    q = "a \u201cB\n> c.\u201d [signed:DOC:1] d\n  > e"
+    paragraph = JsonParagraph(q)
+    scan, offsets = paragraph.quote_text()
+    spans = list(quotation_spans(scan))
+    prefix_positions = [base + i for line, base, end in paragraph.lines for i in range(end) if line[i] == ">"]
+    covered = [part for a, b, _, _ in spans for part in original_spans(offsets, a, b)]
+    counted = counted_paragraph(q, 2, {"DOC:1"}, set())
+    unknown = counted_paragraph(q, 2, set(), set())
+    raw_lock = json.dumps({"assessment": q, "last_full_qualification": {"assessment": "plain"}},
+                          sort_keys=True, indent=2) + "\n"
+    lock, _, _ = count_lock(raw_lock, "lock", {"DOC:1"})
+    vector(40, len(paragraph.lines) == 3 and len(spans) == 1 and normalized(spans[0][3]) == "B c.",
+           len(prefix_positions) == 2 and not any(a <= p < b for p in prefix_positions for a, b in covered),
+           counted.words == 8 and counted.classes == Counter(hand=3, quoted=3, markup=2),
+           counted.hand_tokens == [("a", 2), ("d", 2), ("e", 2)],
+           all(lock.classes[key] == counted.classes[key] for key in CLASSES if key != "machine"),
+           unknown.classes == Counter(hand=6, markup=2) and unknown.unknown == [(2, "DOC:1")])
+    sample = ("> \u201cOuter\r\n> ```\r\n> # H\n> | x |\n> - item\n> <!-- gen:begin t -->\n"
+              ">\n\n> end.\u201d [signed:DOC:1]\n")
+    paragraph = JsonParagraph(sample)
+    assert len(paragraph.lines) == 9
+    scan, _ = paragraph.quote_text()
+    assert scan == "\u201cOuter\n```\n# H\n| x |\n- item\n<!-- gen:begin t -->\nend.\u201d [signed:DOC:1]"
+    for markers in (None, {"t"}):
+        result = counted_paragraph(sample, 2, {"DOC:1"}, markers)
+        assert result.classes == Counter(markup=8, quoted=result.words - 8) and result.fence is None
+    result = counted_paragraph("> <!--g:t-->a\r\n> b<!--/g-->\n", 2, set(), {"t"})
+    assert result.classes == Counter(markup=2, hand=2)
+
+    # ER-40: paired cells erase markers from the line and from region pairing.
+    targets = {("k1", 1): "x"}
+    header = "| id | n |\n|---|---|"
+    base = header + "\n| k1 | <!--g:u-->5<!--/g--> |\np <!--g:u-->1<!--/g-->"
+    head = header + "\n| k1 | 5 |\np <!--g:u-->1<!--/g-->"
+    bdoc, hdoc = Markdown(base), Markdown(head)
+    bmasked, bregions = mask_text(bdoc, resolved_cells(bdoc, targets).values())
+    hmasked, hregions = mask_text(hdoc, resolved_cells(hdoc, targets).values())
+    cell_change = ("BUD-22", path, 3, 3, "x")
+    first_part = (bmasked == hmasked and [i for i, _ in bmasked] == [1, 2, 3, 4]
+                  and bmasked[2] == (3, "| k1 ||") and dict(bregions) == dict(hregions) == {"u": [("1", 4)]}
+                  and correction_vector_changes(path, base, head, targets=targets) == [cell_change]
+                  and correction_vector_changes(path, base, head, targets=targets, named=["u"]) == [cell_change]
+                  and not correction_vector_changes(path, base, head, targets=targets, named=["x"])
+                  and not correction_vector_changes(path, base, head, targets=targets, regeneration=True))
+
+    head = header + "\n| k1 | <!--g:u-->6<!--/g--> |\n| k1 x | 7 |\np <!--g:u-->1<!--/g-->"
+    hdoc = Markdown(head)
+    bmasked, bregions = mask_text(bdoc)
+    hmasked, hregions = mask_text(hdoc)
+    inserted = ("BUD-22", path, 3, 3, None)
+    inline = ("BUD-22", path, 3, 3, "u")
+    second_part = (not resolved_cells(hdoc, targets)
+                   and bmasked[2] == hmasked[2] == (3, "| k1 | <!--g:u--><!--/g--> |")
+                   and bregions["u"] == [("5", 3), ("1", 4)] and hregions["u"] == [("6", 3), ("1", 5)]
+                   and correction_vector_changes(path, base, head, targets=targets) == [inserted, inline]
+                   and all(correction_vector_changes(path, base, head, targets=targets, lines=[(i, i)]) == [inline]
+                           for i in (3, 4))
+                   and correction_vector_changes(path, base, head, targets=targets, named=["u"]) == [inserted]
+                   and correction_vector_changes(path, base, head, targets=targets, regeneration=True) == [inserted])
+
+    base = header + "\n<!-- gen:begin t -->\n| k1 | 5 |\n<!-- gen:end t -->"
+    head = header + "\n<!-- gen:begin t -->\n| k1 | 6 |\n<!-- gen:end t -->"
+    bdoc, hdoc = Markdown(base), Markdown(head)
+    bmasked, bregions = mask_text(bdoc, resolved_cells(bdoc, targets).values())
+    hmasked, hregions = mask_text(hdoc, resolved_cells(hdoc, targets).values())
+    block = ("BUD-22", path, 3, 3, "t")
+    cell = ("BUD-22", path, 4, 4, "x")
+    third_part = (bmasked == hmasked and [i for i, _ in bmasked] == [1, 2, 3, 5]
+                  and bregions["t"] == [(("| k1 | 5 |",), 3)] and hregions["t"] == [(("| k1 | 6 |",), 3)]
+                  and correction_vector_changes(path, base, head, targets=targets) == [block, cell]
+                  and correction_vector_changes(path, base, head, targets=targets, lines=[(1, 5)]) == [block, cell]
+                  and correction_vector_changes(path, base, head, targets=targets, named=["x"]) == [block]
+                  and correction_vector_changes(path, base, head, targets=targets, named=["t"]) == [cell]
+                  and not correction_vector_changes(path, base, head, targets=targets, regeneration=True))
+    vector(41, first_part, second_part, third_part)
+    unpartnered = head.replace(" t -->", " another -->")
+    assert correction_vector_changes(path, base, unpartnered, targets=targets, lines=[(3, 5)]) == [cell]
+
+
 def self_test():
     budget_vectors()
     with tempfile.TemporaryDirectory() as directory:
         temp = Path(directory)
+        budget_round4_vectors(temp / "round4")
         for rule in ("BUD-03", "BUD-04", "BUD-05", "BUD-06", "BUD-22", "BUD-23", "BUD-24", "BUD-25",
                      "BUD-26", "BUD-27", "HYG-01", "HYG-02", "HYG-03", "HYG-04", "LEX-90"):
             pair(rule, *budget_pair(temp / rule, rule))

@@ -267,6 +267,40 @@ def reduced(word):
     return token.lower()
 
 
+class JsonParagraph:
+    """One paragraph, with each LEX-01 line mapped to the decoded string."""
+
+    def __init__(self, text):
+        self.lines = []
+        offset = 0
+        for raw in physical(text):
+            self.lines.append((raw, offset, PREFIX.match(raw).end()))
+            offset = text.find("\n", offset) + 1
+
+    def quote_text(self):
+        parts, offsets = [], []
+        for line, base, prefix in self.lines:
+            if prefix == len(line):
+                continue
+            if parts:
+                offsets.append(base - 1)
+            parts.append(line[prefix:])
+            offsets.extend(range(base + prefix, base + len(line)))
+        return "\n".join(parts), offsets
+
+
+def original_spans(offsets, start, end):
+    """Project a scanned span without including omitted prefix characters."""
+    lo = previous = offsets[start]
+    for i in range(start + 1, end):
+        current = offsets[i]
+        if current != previous + 1:
+            yield lo, previous + 1
+            lo = current
+        previous = current
+    yield lo, previous + 1
+
+
 def quotation_spans(text):
     """Yield (start, end, id, inner text) using the QUO-01 recovery scan."""
     opening = None
@@ -729,9 +763,14 @@ def figure_pattern(text, placeholder, pats):
 
 
 def assertion_sentences(text):
-    quotes = list(quotation_spans(text))
-    temporary, mapping, placeholder = masked(text, quotes)
-    return list(sentences(text, temporary, mapping, placeholder)), temporary, placeholder, quotes
+    scan, offsets = JsonParagraph(text).quote_text()
+    scope_text = scan.replace("\n", " ")
+    quotes = list(quotation_spans(scan))
+    temporary, mapping, placeholder = masked(scope_text, quotes)
+    original = [part for a, b, _, _ in quotes for part in original_spans(offsets, a, b)]
+    outside = sum(1 for word in WORD.finditer(text)
+                  if not any(a < word.end() and word.start() < b for a, b in original))
+    return list(sentences(scope_text, temporary, mapping, placeholder)), temporary, placeholder, quotes, outside
 
 
 def finding_class(_rule):
@@ -873,9 +912,7 @@ def check_claim(root, cfg, entry, excerpts, add):
     text = entry.get("assertion")
     if not isinstance(text, str):
         return
-    scope, temporary, placeholder, quotes = assertion_sentences(text)
-    outside_words = sum(1 for word in WORD.finditer(text)
-                        if not any(a < word.end() and word.start() < b for a, b, _, _ in quotes))
+    scope, temporary, placeholder, quotes, outside_words = assertion_sentences(text)
     if not text or "\n" in text or not text.endswith(".") or len(scope) != 1 or outside_words > cfg["limits"]["claim_max_words"]:
         add("REG-04", "assertion is not one bounded sentence ending in a period")
     if (";" in temporary or LIST_IN_ASSERTION.search(temporary)
@@ -1024,7 +1061,7 @@ def registry_vectors():
     pats = fixture_config()["patterns"]
 
     def observed(text):
-        scope, _, placeholder, _ = assertion_sentences(text)
+        scope, _, placeholder, _, _ = assertion_sentences(text)
         return [patterns(s.text, placeholder, pats) for s in scope]
 
     vector(6, normalized("The  **gate**\n   > artefact\u2019s \\| x") == "The **gate** artefact's | x")
@@ -1039,7 +1076,7 @@ def registry_vectors():
                 "(its part 4); the X records")
     vector(8, all(any(c for _, _, c in observed(s)) for s in count_yes),
            all(not any(c for _, _, c in observed(s)) for s in count_no))
-    scope, _, _, _ = assertion_sentences("**Gate (Q-06).** The check runs, e.g. on `ab`. Done.")
+    scope, _, _, _, _ = assertion_sentences("**Gate (Q-06).** The check runs, e.g. on `ab`. Done.")
     vector(9, [s.original for s in scope] == ["**Gate (Q-06).**", "The check runs, e.g. on `ab`.", "Done."])
 
     quote = "\u201cA b.\u201d [signed:DOC:1]"
@@ -1057,7 +1094,7 @@ def registry_vectors():
            observed("Every alpha mutant is killed.")[0][0],
            observed("Part 4 names the kinds.") == [(False, [], [])])
     text = "See \u201cA b. C d.\u201d [signed:DOC:1]. Every red record passed."
-    scope, _, placeholder, _ = assertion_sentences(text)
+    scope, _, placeholder, _, _ = assertion_sentences(text)
     vector(26, len(scope) == 2, digest(normalized(scope[0].original))[:16] == "f985cbc35fabbb01",
            patterns(scope[0].text, placeholder, pats) == (False, [], []),
            not figure_pattern(scope[0].text, placeholder, pats), observed(text)[1][0],
@@ -1125,6 +1162,57 @@ def registry_id_vector(root):
     findings = Findings()
     lint_citations(root, cfg, [], {"PB-0001"}, findings)
     assert findings.keys() == [("REG-15", doc, 1, 1, None)] * 3
+
+
+def registry_paragraph_vector(root):
+    cfg = fixture_config()
+    path = cfg["evidence"]["claims"]
+    file = file_arg(root, path)
+    q = "a \u201cB\n> c.\u201d [signed:DOC:1] d\n  > e"
+    quantifier = "Every\n> red and blue big record passed."
+    paragraph = JsonParagraph(q)
+    scan, offsets = paragraph.quote_text()
+    _, _, _, quotes, outside = assertion_sentences(q)
+    spans = [part for a, b, _, _ in quotes for part in original_spans(offsets, a, b)]
+    quoted = [word[0] for word in WORD.finditer(q)
+              if any(lo < word.end() and word.start() < hi for lo, hi in spans)]
+    prefix_words = [word[0] for word in WORD.finditer(q)
+                    if any(base <= word.start() and word.end() <= base + end for _, base, end in paragraph.lines)]
+    scope, _, placeholder, _, _ = assertion_sentences(quantifier)
+    unit = "Every red and blue big record passed."
+
+    def check_assertion(text):
+        entry = {"id": "PB-0001", "status": "active", "assertion": text,
+                 "pointers": [{"kind": "excerpt", "excerpt": "DOC:1"}]}
+        put(root, path, {"schema": 1, "prefix": "PB", "claims": [entry]})
+        findings = Findings()
+        lint_claims(root, cfg, [file], {"DOC:1": ("B c.", "record")}, findings)
+        return findings.keys()
+
+    reg04 = ("REG-04", path, 6, 6, "PB-0001")
+    reg16 = ("REG-16", path, 6, 6, "PB-0001")
+    vector(40, len(paragraph.lines) == 3, len(quotes) == 1 and normalized(quotes[0][3]) == "B c.",
+           quoted == ["\u201cB", "c.\u201d", "[signed:DOC:1]"] and prefix_words == [">", ">"],
+           len(WORD.findall(q)) == 8 and outside == 5,
+           [word for word in WORD.findall(q) if word not in quoted + prefix_words] == ["a", "d", "e"],
+           scan.replace("\n", " ") == "a \u201cB c.\u201d [signed:DOC:1] d e",
+           "\n" in q and not q.endswith(".") and check_assertion(q) == [reg04],
+           [sentence.original for sentence in scope] == [unit],
+           patterns(scope[0].text, placeholder, cfg["patterns"]) == (True, [], []),
+           "\n" in quantifier and quantifier.endswith(".") and check_assertion(quantifier) == [reg04, reg16],
+           check_assertion(unit) == [reg16])
+    assert check_assertion(">also runs.") == [("REG-05", path, 6, 6, "PB-0001")]
+    assert check_assertion(">2 scenarios ran.") == [("REG-10", path, 6, 6, "PB-0001")]
+
+    # JSON stays one paragraph even when its lines resemble Markdown blocks.
+    sample = ("> \u201cOuter\r\n> ```\r\n> # H\n> | x |\n> - item\n> <!-- gen:begin t -->\n"
+              ">\n\n> end.\u201d [signed:DOC:1]\n")
+    paragraph = JsonParagraph(sample)
+    assert len(paragraph.lines) == 9
+    quote_text, _ = paragraph.quote_text()
+    assert quote_text == "\u201cOuter\n```\n# H\n| x |\n- item\n<!-- gen:begin t -->\nend.\u201d [signed:DOC:1]"
+    assert [q[1] for q in signed_tokens(quote_text, list(quotation_spans(quote_text)))] == ["DOC:1"]
+    assert len(assertion_sentences(sample)[3]) == 1
 
 
 def registry_pair(root, rule):
@@ -1234,6 +1322,7 @@ def self_test():
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
         registry_id_vector(root)
+        registry_paragraph_vector(root)
         for number_ in list(range(1, 11)) + list(range(12, 18)):
             registry_pair(root, "REG-" + format(number_, "02d"))
         for rule in ("REG-10/excerpt", "REG-12/cmake", "REG-12/sensitivity"):
