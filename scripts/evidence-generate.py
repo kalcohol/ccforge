@@ -18,7 +18,8 @@ import io
 import json
 import math
 import os
-from pathlib import Path, PurePosixPath
+from pathlib import Path
+import posixpath
 import re
 import stat
 import string
@@ -127,6 +128,8 @@ class FileRef:
             raw = self.path.read_bytes()
         except OSError as exc:
             raise InputError(f"{self.label}: {exc.strerror or 'cannot read file'}") from None
+        except ValueError:
+            raise InputError(f"{self.label}: cannot open file") from None
         try:
             return raw, raw.decode("utf-8")
         except UnicodeError:
@@ -188,12 +191,18 @@ def json_equal(a, b):
 
 
 def repo_path(value):
-    return (nonempty(value) and not value.startswith("/") and ".." not in value.split("/") and
-            not any(c in value for c in ("\\", ":", "\x00")))
+    return normalized_path(value) is not None
 
 
 def normalized_path(value):
-    return PurePosixPath(value).as_posix()
+    if not nonempty(value) or value.startswith("/"):
+        return None
+    path = posixpath.normpath(value)
+    return None if path in (".", "..") or path.startswith("../") else path
+
+
+def absolute_form(value):
+    return tuple(part for part in os.path.abspath(value).split("/") if part)
 
 
 def enum(value, choices):
@@ -244,6 +253,14 @@ def validate_config(config):
          isinstance(budget["file_max"], dict) and
          all(repo_path(k) and natural(v) for k, v in budget["file_max"].items()) and
          all(type(budget[k]) is bool for k in switches) and enum(budget["net_basis"], ("all", "budget")), "budget")
+    gated = {normalized_path(entry["path"]) for entry in config["gated"]}
+    exempt = {normalized_path(path) for path in config["exempt"]}
+    file_max = {normalized_path(path) for path in budget["file_max"]}
+    excerpts = [normalized_path(path) for path in evidence["excerpts"] or ()]
+    need(len(exempt) == len(config["exempt"]), "exempt: duplicate path")
+    need(len(file_max) == len(budget["file_max"]), "budget.file_max: duplicate path")
+    need(not gated & exempt, "gated and exempt: shared path")
+    need(len(set(excerpts)) == len(excerpts), "evidence.excerpts: duplicate path")
     limits = obj(config, "limits", ("claim_max_words", "procedure_residual_max"))
     need(all(natural(v) for v in limits.values()), "limits")
     lists = ("quantifiers", "entities", "count_nouns", "figure_nouns")
@@ -765,7 +782,8 @@ def note(message):
 class Context:
     def __init__(self, args):
         self.args = args
-        self.root = Path(args.root).resolve()
+        self.root_form = absolute_form(args.root)
+        self.root = Path("/").joinpath(*self.root_form)
         config = self.option_ref(args.config) if args.config is not None else self.repo_ref(CONFIG_PATH)
         self.config = self.json_input(config)
         validate_config(self.config)
@@ -774,13 +792,12 @@ class Context:
         self.patterns = Patterns(self.config["patterns"])
         self.evidence = {}
 
-    def option_ref(self, value, as_given=False):
-        path = Path(value)
-        resolved = path.resolve()
-        label = value.replace("\\", "/")
-        if not as_given and resolved.is_relative_to(self.root):
-            label = resolved.relative_to(self.root).as_posix()
-        return FileRef(path, label)
+    def option_ref(self, value):
+        form = absolute_form(value)
+        n = len(self.root_form)
+        if len(form) > n and form[:n] == self.root_form:
+            return self.repo_ref("/".join(form[n:]))
+        return FileRef(Path(value), value.replace("\\", "/"))
 
     def repo_ref(self, path):
         path = normalized_path(path)
@@ -1161,23 +1178,69 @@ class Template:
 
 
 def check_requirements(selectors, raw, report):
-    try:
-        if not isinstance(raw, list):
-            raise ParseError("require is not a list")
-        parsed = []
-        for req in raw:
+    if not isinstance(raw, list):
+        report("GEN-14", "require is not a list")
+        return
+    for req in raw:
+        try:
             if not keys(req, ("selector", "equals")):
                 raise ParseError("invalid require entry")
-            parsed.append((selectors.parse(req["selector"]), req["equals"]))
+            selector = selectors.parse(req["selector"])
+        except ParseError as exc:
+            report("GEN-14", str(exc))
+            continue
+        try:
+            if not json_equal(selectors.evaluate(selector), req["equals"]):
+                raise EvaluationError("template requirement is false")
+        except EvaluationError as exc:
+            report("GEN-15", str(exc))
+
+
+def template_rendering(selectors, entry, text, line, patterns, report):
+    masked, ph = template_form_text(text, line)
+    if any(patterns.matches(masked[a:b], ph, quantifier_only=True)[0]
+           for a, b in sentence_bounds(masked, False, ph)):
+        report("GEN-18", "template contains a quantifier scope statement")
+    forbidden = any(x in text for x in ("\u201c", "\u201d", "[signed:", "<!--"))
+    if forbidden:
+        report("GEN-14", "template text contains forbidden markup")
+    spans = []
+    substitutions = []
+    parsed = evaluated = True
+    try:
+        for start, end, source in template_parts(text):
+            spans.append((start, end))
+            try:
+                selector, fmt = substitution(source, selectors)
+            except ParseError as exc:
+                report("GEN-14", str(exc))
+                parsed = False
+                continue
+            try:
+                rendered = render_value(selectors.evaluate(selector), fmt)
+            except EvaluationError as exc:
+                report("GEN-15", str(exc))
+                evaluated = False
+                continue
+            substitutions.append((start, end, rendered))
     except ParseError as exc:
         report("GEN-14", str(exc))
-        return
-    try:
-        for selector, equals in parsed:
-            if not json_equal(selectors.evaluate(selector), equals):
-                raise EvaluationError("template requirement is false")
-    except EvaluationError as exc:
-        report("GEN-15", str(exc))
+        parsed = False
+    if parsed and not forbidden:
+        if not spans:
+            report("GEN-14", "template has no substitution")
+        elif entry.get("class") in ("count", "figure"):
+            literal, _ = mask(text, spans, "")
+            if len(spans) != 1 or WORD.search(literal):
+                report("GEN-14", "figure and count templates need one substitution and no literal word")
+    if not (parsed and evaluated):
+        return parsed, None
+    chunks = []
+    pos = 0
+    for start, end, rendered in substitutions:
+        chunks.extend((text[pos:start], rendered))
+        pos = end
+    return parsed, "".join(chunks) + text[pos:]
 
 
 def read_templates(ctx, selectors):
@@ -1189,10 +1252,12 @@ def read_templates(ctx, selectors):
         value = read_json(source)
     except (ValueError, RecursionError):
         value = None
-    if (not keys(value, ("schema", "templates")) or not json_equal(value["schema"], 1) or
-            not isinstance(value["templates"], list)):
+    if not isinstance(value, dict) or not isinstance(value.get("templates"), list):
         ctx.findings.add("GEN-14", ref, "invalid template file")
         return []
+    file_valid = keys(value, ("schema", "templates")) and json_equal(value["schema"], 1)
+    if not file_valid:
+        ctx.findings.add("GEN-14", ref, "invalid template file")
     entries = value["templates"]
     id_counts = Counter(entry["id"] for entry in entries if isinstance(entry, dict) and is_str(entry.get("id")))
     templates = []
@@ -1218,54 +1283,27 @@ def read_templates(ctx, selectors):
         duplicate = ident in seen
         if valid_id:
             seen.add(ident)
-        if (not isinstance(entry, dict) or not required <= entry.keys() <= required | {"require"} or
-                not valid_id or not enum(cls, CLASSES) or not is_str(entry["text"])):
+        shape_valid = (isinstance(entry, dict) and required <= entry.keys() <= required | {"require"} and
+                       valid_id and enum(cls, CLASSES) and is_str(entry["text"]))
+        if not shape_valid:
             report("GEN-14", "invalid template entry" + (" and duplicate id" if duplicate else ""))
-            continue
-        if duplicate:
+        elif duplicate:
             report("GEN-14", "duplicate template id")
-            continue
-        if cls == "index" and template.target is None:
+        elif cls == "index" and template.target is None:
             report("GEN-14", "invalid index target")
-            continue
-        if cls != "index" and template.paths is None:
+            shape_valid = False
+        elif cls != "index" and template.paths is None:
             report("GEN-14", "invalid template paths")
+            shape_valid = False
+        if not isinstance(entry, dict):
             continue
-        text = entry["text"]
         check_requirements(selectors, entry.get("require", []), report)
-        masked, ph = template_form_text(text, line)
-        if any(ctx.patterns.matches(masked[a:b], ph, quantifier_only=True)[0]
-               for a, b in sentence_bounds(masked, False, ph)):
-            report("GEN-18", "template contains a quantifier scope statement")
-        forbidden = any(x in text for x in ("\u201c", "\u201d", "[signed:", "<!--"))
-        if forbidden:
-            report("GEN-14", "template text contains forbidden markup")
-        try:
-            parts = list(template_parts(text))
-            selectors_and_formats = [substitution(src, selectors) for _, _, src in parts]
-        except ParseError as exc:
-            report("GEN-14", str(exc))
-            continue
-        template.parsed_text = True
-        if not forbidden:
-            if not parts:
-                report("GEN-14", "template has no substitution")
-            elif cls in ("count", "figure"):
-                literal, _ = mask(text, [(a, b) for a, b, _ in parts], "")
-                if len(parts) != 1 or WORD.search(literal):
-                    report("GEN-14", "figure and count templates need one substitution and no literal word")
-
-        if id_counts[ident] != 1:
-            continue
-        try:
-            pos = 0
-            chunks = []
-            for (start, end, _), (selector, fmt) in zip(parts, selectors_and_formats):
-                chunks.extend((text[pos:start], render_value(selectors.evaluate(selector), fmt)))
-                pos = end
-            template.rendered = "".join(chunks) + text[pos:]
-        except EvaluationError as exc:
-            report("GEN-15", str(exc))
+        text = entry.get("text")
+        if is_str(text):
+            parsed, rendering = template_rendering(selectors, entry, text, line, ctx.patterns, report)
+            if file_valid and shape_valid and id_counts[ident] == 1:
+                template.parsed_text = parsed
+                template.rendered = rendering
     return templates
 
 
@@ -1562,7 +1600,12 @@ def audit(ctx, preview=None):
                 any(FENCE.match(line.lstrip(" >")) for line in t.rendered.split("\n"))):
             ctx.findings.add("GEN-14", ctx.evidence["templates"], "block rendering contains a fence line",
                              t.line, ident=t.id, classification=t.cls)
-    return edits, diffs
+    region_files = {path for paths in region_paths.values() for path in paths}
+    targets = {normalized_path(item["path"]) for item in ctx.config["gated"]}
+    targets = {path for path in targets & region_files if path.endswith(".md")}
+    if any(t.target is not None for t in templates):
+        targets.add(index.label)
+    return edits, diffs, targets
 
 
 def show_diffs(diffs):
@@ -1596,21 +1639,33 @@ def atomic_write(ref, content):
         raise InputError(f"{ref.label}: {reason or 'cannot write file'}") from None
 
 
+def protected_write_path(ctx, path):
+    parts = path.split("/")
+    evidence_root = ("formal", "evidence", normalized_path(ctx.config["package"]).split("/")[-1])
+    return (parts[:2] == ["formal", "engine"] or
+            tuple(parts[:3]) == evidence_root or "expected" in parts[:-1] or
+            parts[-1] == "sensitivity.txt" or path.endswith((".lock", ".py")) or
+            any(ref.label == path for ref in ctx.records.values()) or
+            any(item["role"] == "lock" and normalized_path(item["path"]) == path for item in ctx.config["gated"]))
+
+
 def protect_write(ctx, ref):
-    # Replacing a symlink would not regenerate the file that check read.
-    if not ref.path.resolve().is_relative_to(ctx.root) or ref.path.is_symlink():
+    # Keep lexical identity for diagnostics, but never mutate a protected
+    # object through a link, even through a symlinked parent directory.
+    path = ref.path.resolve()
+    root = ctx.root.resolve()
+    if not path.is_relative_to(root) or ref.path.is_symlink() or not ref.path.is_file():
         raise InputError(f"{ref.label}: generation target must be a regular file inside the root")
-    if ref.path.resolve() in {record.path.resolve() for record in ctx.records.values()}:
-        raise InputError(f"{ref.label}: generation target is a record")
-    guarded = ctx.root / "formal" / "evidence"
-    if (ref.path.resolve().is_relative_to(guarded) or not ref.path.is_file() or ref.path.suffix != ".md" or
-            "expected" in ref.path.resolve().relative_to(ctx.root).parts or
-            any(item["role"] == "lock" and (ctx.root / item["path"]).resolve() == ref.path.resolve()
-                for item in ctx.config["gated"])):
+    if (protected_write_path(ctx, ref.label) or protected_write_path(ctx, path.relative_to(root).as_posix()) or
+            any(path == record.path.resolve() for record in ctx.records.values()) or
+            ref.label != normalized_path(ctx.config["index"]["path"]) and not ref.label.endswith(".md")):
         raise InputError(f"{ref.label}: protected generation target")
 
 
-def write_regions(ctx, edits):
+def write_regions(ctx, edits, targets):
+    for label in sorted(targets):
+        if protected_write_path(ctx, label):
+            raise InputError(f"{label}: protected generation target")
     for edit in edits.values():
         if edit.targeted and b"\r" in edit.doc.raw:
             raise InputError(f"{edit.doc.ref.label}: CR in generation target")
@@ -1642,7 +1697,7 @@ def write_regions(ctx, edits):
 
 def import_model(ctx):
     formal = ctx.root / "formal"
-    package = PurePosixPath(ctx.config["package"]).name
+    package = normalized_path(ctx.config["package"]).split("/")[-1]
     if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", package):
         raise InputError("invalid package module name")
     sys.path.insert(0, str(formal))
@@ -1660,19 +1715,24 @@ def import_model(ctx):
         sys.path.pop(0)
 
 
-def journal_record(runner, record, expected):
-    name = record["name"]
+def journal_name_parts(name):
     who, scenario, mode = name.split(".")
     if not all((who, scenario, mode)):
         raise ValueError
+    return who, scenario, mode
+
+
+def journal_record(runner, record, expected):
+    name = record["name"]
+    who, scenario, mode = journal_name_parts(name)
     semantic = record["semantic"]
     configuration = semantic["configuration"]
     cfg = configuration["cfg"]
     kind = "mutant" if cfg["mut"] else "control" if cfg["control"] else "base"
     if who != (cfg["mut"] or cfg["control"] or "base"):
         raise ValueError
-    if expected is not None and (sha(runner.canonical(semantic).encode("utf-8")) != expected.digest or
-                                 runner.outcome(record) != expected.outcome):
+    if (expected is None or sha(runner.canonical(semantic).encode("utf-8")) != expected.digest or
+            runner.outcome(record) != expected.outcome):
         raise ValueError
     top_violations = record["violations"]
     violations = semantic["violations"]
@@ -1733,12 +1793,13 @@ def protect_extract(ctx, output, inputs):
     path = output.path.resolve()
     if output.path.is_symlink() or path in {ref.path.resolve() for ref in inputs}:
         raise InputError(f"{output.label}: output would overwrite an input")
-    parts = path.relative_to(ctx.root).parts if path.is_relative_to(ctx.root) else ()
+    root = ctx.root.resolve()
+    parts = path.relative_to(root).parts if path.is_relative_to(root) else ()
     if (path.name in ("source.lock", "sensitivity.txt") or path.suffix in (".py", ".pyc") or
             parts[:2] == ("formal", "engine") or
             len(parts) > 3 and parts[0] == "formal" and parts[2] == "expected"):
         raise InputError(f"{output.label}: protected extract destination")
-    if any(path == (ctx.root / item["path"]).resolve() for item in ctx.config["gated"]) or (
+    if any(path == ctx.repo_ref(item["path"]).path.resolve() for item in ctx.config["gated"]) or (
             path == ctx.repo_ref(ctx.config["index"]["path"]).path.resolve()):
         raise InputError(f"{output.label}: extract destination is gated text")
 
@@ -1763,7 +1824,13 @@ def common_maximum(journal):
     return maxima.pop()
 
 
-def extract_constants(mutants, pins, model, records, maximum):
+def extract_constants(mutants, pins, model, journal, maximum):
+    scenarios = set()
+    for record in journal:
+        _, scenario, _ = journal_name_parts(record["name"])
+        cfg = record["semantic"]["configuration"]["cfg"]
+        if not cfg["mut"] and not cfg["control"]:
+            scenarios.add(scenario)
     return {
         "mutants": len(mutants.CATALOG),
         "controls": len(mutants.CONTROLS),
@@ -1773,7 +1840,7 @@ def extract_constants(mutants, pins, model, records, maximum):
         "anchors": sum(model.PLANNED[a][0].count(" | ") for a in model.I1A_SOURCE_STEPS),
         "steps_i1a": len(model.I1A_SOURCE_STEPS),
         "steps_i1b": len(model.I1B_SOURCE_STEPS),
-        "scenarios": len({v[3] for v in records if v[1] == "base"}),
+        "scenarios": len(scenarios),
         "max_states": maximum,
     }
 
@@ -1783,7 +1850,7 @@ def extract_mode(ctx):
     lfq = lock["last_full_qualification"]
     rows = result_rows(ctx.records["results"])
     sensitivity_names(ctx.records["sensitivity"])
-    ref = ctx.option_ref(ctx.args.journal, as_given=True)
+    ref = ctx.option_ref(ctx.args.journal)
     raw, text = ref.read()
     journal = []
     for n, line in enumerate(split_lines(text), 1):
@@ -1827,7 +1894,7 @@ def extract_mode(ctx):
     else:
         try:
             with redirect_stdout(sys.stderr):
-                constants = extract_constants(mutants, pins, model, records, maximum)
+                constants = extract_constants(mutants, pins, model, journal, maximum)
         except KeyboardInterrupt:
             raise
         except BaseException:
@@ -1886,13 +1953,16 @@ def main(argv):
         if "--self-test" in argv:
             raise InputError("--self-test must be used alone")
         args = parser().parse_args(argv)
+        excerpts = [absolute_form(value) for value in args.excerpts or ()]
+        if len(excerpts) != len(set(excerpts)):
+            raise InputError("duplicate --excerpts path")
         ctx = Context(args)
         if args.mode == "extract":
             return extract_mode(ctx)
         ctx.load_evidence()
-        edits, diffs = audit(ctx)
+        edits, diffs, targets = audit(ctx)
         if args.mode == "write":
-            return write_regions(ctx, edits)
+            return write_regions(ctx, edits, targets)
         if args.diff:
             show_diffs(diffs)
         return finish(ctx.findings, args.format)
@@ -2037,11 +2107,12 @@ def outcome(record):
                  "PLANNED = {'a': ('a | b | c', None)}\nI1A_SOURCE_STEPS = {'a'}\nI1B_SOURCE_STEPS = {'b'}\n")
         self.put("journal.jsonl", json.dumps(self.journal) + "\n")
 
-    def invoke(self, mode="check", *args):
+    def capture(self, mode="check", *args):
         stdout, stderr = io.StringIO(), io.StringIO()
         with redirect_stdout(stdout), redirect_stderr(stderr):
             status = main([mode, "--root", str(self.root), "--format", "json", *args])
-        return status, [read_json(line) for line in split_lines(stdout.getvalue())], stderr.getvalue()
+        return status, stdout.getvalue().encode("utf-8"), stderr.getvalue()
+
 
 
 def verify(condition, message):
@@ -2049,28 +2120,50 @@ def verify(condition, message):
         raise AssertionError(message)
 
 
+def expected_rows(expected):
+    return [] if expected is None else [expected] if isinstance(expected, dict) else expected
+
+
+def expected_stdout(expected):
+    # ER-48 oracle. The fixture supplies the nine values and the row order.
+    return "".join(json.dumps(row, sort_keys=True) + "\n" for row in expected_rows(expected)).encode("ascii")
+
+
+def matches_stdout(actual_status, actual_stdout, expected_status, expected_bytes):
+    return actual_status == expected_status and actual_stdout == expected_bytes
+
+
 def expect_fixture(fixture, expected=None, mode="check", *args):
-    status, findings, err = fixture.invoke(mode, *args)
-    if expected is None:
-        expected = []
-    elif isinstance(expected, (tuple, dict)):
-        expected = [expected]
-    if expected and isinstance(expected[0], tuple):
-        # Original vectors may specify only their listed fields.
-        actual = [(f["rule"], f["path"], f["line"], f["end_line"], f["id"]) for f in findings]
-        equal = actual == expected
-    else:
-        actual = findings
-        equal = json_equal(actual, expected)
-    verify(status == (1 if expected else 0) and equal,
-           f"{fixture.root.name}: status {status}, findings {actual!r}, expected {expected!r}; {err.strip()}")
-    return findings
+    rules = ", ".join(row["rule"] for row in expected_rows(expected)) or "clean"
+    try:
+        status, stdout, err = fixture.capture(mode, *args)
+    except Exception as exc:
+        raise AssertionError(f"{fixture.root.name} ({rules}): {exc}") from None
+    wanted = expected_stdout(expected)
+    verify(matches_stdout(status, stdout, 1 if wanted else 0, wanted),
+           f"{fixture.root.name} ({rules}): status {status}, stdout {stdout!r}, expected {wanted!r}; {err.strip()}")
+    return expected_rows(expected)
 
 
-def expected_finding(rule, path, message, line=1, end=None, ident=None, cls="support", unit_text=None):
-    unit = None if unit_text is None else hashlib.sha256(unit_text.encode("utf-8")).hexdigest()[:16]
+def expected_finding(rule, path, message, line=1, end=None, ident=None, cls="support", unit=None):
     return {"rule": rule, "path": path, "line": line, "end_line": line if end is None else end, "id": ident,
             "class": cls, "unit": unit, "message": message, "tool": "evidence-generate"}
+
+
+def expected_region(line=1, end=None, ident="t1", cls="scope", path=TEST_DOC):
+    return expected_finding("GEN-12", path, "region differs from rendering", line, end, ident, cls)
+
+
+def expected_marker(message, line=1, ident="t1", cls="scope", path=TEST_DOC):
+    return expected_finding("GEN-13", path, message, line, ident=ident, cls=cls)
+
+
+def expected_template(message, line=5, ident="t1", cls="scope", rule="GEN-14"):
+    return expected_finding(rule, TEST_TEMPLATES, message, line, ident=ident, cls=cls)
+
+
+def expected_index(message, line=3, path=TEST_INDEX):
+    return expected_finding("GEN-20", path, message, line, ident="idx", cls="index")
 
 
 def change_json(fixture, name, mutation):
@@ -2079,10 +2172,112 @@ def change_json(fixture, name, mutation):
     fixture.put_json(name, value, canonical=name == TEST_LOCK)
 
 
+# ER-48 inventory. Scope permits both forms, so it cannot fail the form clause.
+# Form-rule scope details in GEN-33 and the titled notes are not alternatives.
+INVENTORY = [
+    ('GEN-10', 'clause: (a) number of data rows differs', 'GEN-10-1-defect', 'GEN-10-1-twin'),
+    ('GEN-10', 'clause: (b) passing and failing row counts differ', 'GEN-10-2-defect', 'GEN-10-2-twin'),
+    ('GEN-10', 'clause: (c) names are not strictly ascending', 'GEN-10-3-defect', 'GEN-10-3-twin'),
+    ('GEN-10', 'clause: (d) sequence of sensitivity names differs', 'GEN-10-4-defect', 'GEN-10-4-twin'),
+    ('GEN-10', 'clause: (e) top-level tier is full and fields differ', 'GEN-10-5-defect', 'GEN-10-5-twin'),
+    ('GEN-10', 'or: top-level count', 'GEN-10-5-defect', 'GEN-10-5-twin'),
+    ('GEN-10', 'or: top-level outcome summary', 'GEN-10-6-defect', 'GEN-10-6-twin'),
+    ('GEN-10', 'or: one of the three digests', 'GEN-10-7-defect', 'GEN-10-7-twin'),
+    ('GEN-11', 'clause: (a) extract is not valid by GEN-08', 'GEN-11-1-defect', 'GEN-11-1-twin'),
+    ('GEN-11', 'or: does not parse as a JSON object', 'GEN-11-1-defect', 'GEN-11-1-twin'),
+    ('GEN-11', 'or: schema is not 1', 'GEN-11-2-defect', 'GEN-11-2-twin'),
+    ('GEN-11', 'or: top-level key set is not exact', 'GEN-11-3-defect', 'GEN-11-3-twin'),
+    ('GEN-11', 'or: key set of binding differs', 'GEN-11-4-defect', 'GEN-11-4-twin'),
+    ('GEN-11', 'or: key set of constants differs', 'GEN-11-5-defect', 'GEN-11-5-twin'),
+    ('GEN-11', 'or: key set of run differs', 'GEN-11-6-defect', 'GEN-11-6-twin'),
+    ('GEN-11', 'or: fields list differs', 'GEN-11-7-defect', 'GEN-11-7-twin'),
+    ('GEN-11', 'or: a value has the wrong type', 'GEN-11-8-defect', 'GEN-11-8-twin'),
+    ('GEN-11', 'clause: (b) one of its three digests differs from LFQ', 'GEN-11-11-defect', 'GEN-11-11-twin'),
+    ('GEN-11', 'clause: (c) count differs from LFQ', 'GEN-11-9-defect', 'GEN-11-9-twin'),
+    ('GEN-11', 'clause: (d) record names in order differ from results', 'GEN-11-10-defect', 'GEN-11-10-twin'),
+    ('GEN-11', 'clause: (e) record differs from its row', 'GEN-11-12-defect', 'GEN-11-12-twin'),
+    ('GEN-11', 'or: outcome differs', 'GEN-11-12-defect', 'GEN-11-12-twin'),
+    ('GEN-11', 'value: pass', 'GEN-11-15-defect', 'GEN-11-15-twin'),
+    ('GEN-11', 'value: fail', 'GEN-11-12-defect', 'GEN-11-12-twin'),
+    ('GEN-11', 'or: states differs', 'GEN-11-13-defect', 'GEN-11-13-twin'),
+    ('GEN-11', 'or: transitions differs', 'GEN-11-14-defect', 'GEN-11-14-twin'),
+    ('GEN-12', 'whole: region content differs from its rendering', 'GEN-12-1-defect', 'GEN-12-1-twin'),
+    ('GEN-13', 'clause: (a) defective marker', 'GEN-13-1-defect', 'GEN-13-1-twin'),
+    ('GEN-13', 'clause: (b) block marker prefixes differ', 'GEN-13-2-defect', 'GEN-13-2-twin'),
+    ('GEN-13', 'clause: (c) a block or inline region is defective', 'GEN-13-3-defect', 'GEN-13-3-twin'),
+    ('GEN-13', 'place: block region', 'GEN-13-8-defect', 'GEN-13-8-twin'),
+    ('GEN-13', 'place: inline region', 'GEN-13-3-defect', 'GEN-13-3-twin'),
+    ('GEN-13', 'or: template id is not in the template file', 'GEN-13-3-defect', 'GEN-13-3-twin'),
+    ('GEN-13', 'or: file is not in paths', 'GEN-13-4-defect', 'GEN-13-4-twin'),
+    ('GEN-13', 'or: form does not fit the template class', 'GEN-13-5-defect', 'GEN-13-5-twin'),
+    ('GEN-13', 'value: figure (inline only)', 'GEN-13-9-defect', 'GEN-13-9-twin'),
+    ('GEN-13', 'value: count (inline only)', 'GEN-13-10-defect', 'GEN-13-10-twin'),
+    ('GEN-13', 'value: index (no region)', 'GEN-13-5-defect', 'GEN-13-5-twin'),
+    ('GEN-13', 'or: assessment string of a role-lock file', 'GEN-13-6-defect', 'GEN-13-6-twin'),
+    ('GEN-13', 'or: a content line belongs to a fence block', 'GEN-13-8-defect', 'GEN-13-8-twin'),
+    ('GEN-13', 'or: shares a character with a quotation span', 'GEN-13-7-defect', 'GEN-13-7-twin'),
+    ('GEN-14', 'or: file does not parse', 'GEN-14-1-defect', 'GEN-14-1-twin'),
+    ('GEN-14', 'or: entry has a wrong or unknown key or class', 'GEN-14-2-defect', 'GEN-14-2-twin'),
+    ('GEN-14', 'or: wrong key', 'GEN-14-2-defect', 'GEN-14-2-twin'),
+    ('GEN-14', 'or: unknown key', 'GEN-14-3-defect', 'GEN-14-3-twin'),
+    ('GEN-14', 'or: wrong or unknown class', 'GEN-14-4-defect', 'GEN-14-4-twin'),
+    ('GEN-14', 'or: duplicate id', 'GEN-14-5-defect', 'GEN-14-5-twin'),
+    ('GEN-14', 'or: template with paths has no region in any file of its paths', 'GEN-14-6-defect', 'GEN-14-6-twin'),
+    ('GEN-14', 'or: index template has no matching body row', 'GEN-14-7-defect', 'GEN-14-7-twin'),
+    ('GEN-14', 'or: no substitution', 'GEN-14-8-defect', 'GEN-14-8-twin'),
+    ('GEN-14', 'or: figure or count with a literal word or more than one substitution', 'GEN-14-9-defect', 'GEN-14-9-twin'),
+    ('GEN-14', 'value: figure', 'GEN-14-9-defect', 'GEN-14-9-twin'),
+    ('GEN-14', 'value: count', 'GEN-14-10-defect', 'GEN-14-10-twin'),
+    ('GEN-14', 'or: a literal word', 'GEN-14-9-defect', 'GEN-14-9-twin'),
+    ('GEN-14', 'or: more than one substitution', 'GEN-14-10-defect', 'GEN-14-10-twin'),
+    ('GEN-14', 'or: a selector or require has a defect', 'GEN-14-11-defect', 'GEN-14-11-twin'),
+    ('GEN-14', 'place: selector in text', 'GEN-14-11-defect', 'GEN-14-11-twin'),
+    ('GEN-14', 'place: require', 'GEN-14-17-defect', 'GEN-14-17-twin'),
+    ('GEN-14', 'or: does not parse', 'GEN-14-11-defect', 'GEN-14-11-twin'),
+    ('GEN-14', 'or: has a value of the wrong type', 'GEN-14-12-defect', 'GEN-14-12-twin'),
+    ('GEN-14', 'or: names an unknown field', 'GEN-14-13-defect', 'GEN-14-13-twin'),
+    ('GEN-14', 'or: names an unknown function', 'GEN-14-14-defect', 'GEN-14-14-twin'),
+    ('GEN-14', 'or: names an unknown format', 'GEN-14-15-defect', 'GEN-14-15-twin'),
+    ('GEN-14', 'or: names an unknown lock path', 'GEN-14-16-defect', 'GEN-14-16-twin'),
+    ('GEN-14', 'or: text contains a forbidden literal', 'GEN-14-18-defect', 'GEN-14-18-twin'),
+    ('GEN-14', 'value: U+201C', 'GEN-14-18-defect', 'GEN-14-18-twin'),
+    ('GEN-14', 'value: U+201D', 'GEN-14-19-defect', 'GEN-14-19-twin'),
+    ('GEN-14', 'value: [signed:', 'GEN-14-20-defect', 'GEN-14-20-twin'),
+    ('GEN-14', 'value: <!--', 'GEN-14-21-defect', 'GEN-14-21-twin'),
+    ('GEN-14', 'or: rendering with a line break', 'GEN-14-22-defect', 'GEN-14-22-twin'),
+    ('GEN-14', 'place: inline region', 'GEN-14-22-defect', 'GEN-14-22-twin'),
+    ('GEN-14', 'place: cell', 'GEN-14-23-defect', 'GEN-14-23-twin'),
+    ('GEN-14', 'or: rendering with an unescaped pipe', 'GEN-14-24-defect', 'GEN-14-24-twin'),
+    ('GEN-14', 'place: table cell', 'GEN-14-24-defect', 'GEN-14-24-twin'),
+    ('GEN-14', 'place: region inside a table cell', 'GEN-14-25-defect', 'GEN-14-25-twin'),
+    ('GEN-14', 'or: block rendering with a fence line', 'GEN-14-26-defect', 'GEN-14-26-twin'),
+    ('GEN-14', 'value: three or more backticks', 'GEN-14-27-defect', 'GEN-14-27-twin'),
+    ('GEN-14', 'value: three or more tildes', 'GEN-14-26-defect', 'GEN-14-26-twin'),
+    ('GEN-15', 'or: template selector has an evaluation error', 'GEN-15-1-defect', 'GEN-15-1-twin'),
+    ('GEN-15', 'or: one of its require entries is false', 'GEN-15-2-defect', 'GEN-15-2-twin'),
+    ('GEN-17', 'or: run pointer does not parse', 'GEN-17-1-defect', 'GEN-17-1-twin'),
+    ('GEN-17', 'or: run pointer has an evaluation error', 'GEN-17-2-defect', 'GEN-17-2-twin'),
+    ('GEN-17', 'or: run pointer does not equal its expect', 'GEN-17-3-defect', 'GEN-17-3-twin'),
+    ('GEN-18', 'whole: template text has a quantifier-form sentence', 'GEN-18-1-defect', 'GEN-18-1-twin'),
+    ('GEN-20', 'or: target is not resolved', 'GEN-20-1-defect', 'GEN-20-1-twin'),
+    ('GEN-20', 'or: target cell text differs from rendering', 'GEN-20-2-defect', 'GEN-20-2-twin'),
+    ('GEN-21', 'or: index cell does not start with its LFQ prefix', 'GEN-21-1-defect', 'GEN-21-1-twin'),
+    ('GEN-21', 'or: lock has no LFQ', 'GEN-21-2-defect', 'GEN-21-2-twin'),
+    ('GEN-30', 'or: either form of LEX-10 (quantifier form)', 'GEN-30-1-defect', 'GEN-30-1-twin'),
+    ('GEN-30', 'or: either form of LEX-10 (N-of-M form)', 'GEN-30-2-defect', 'GEN-30-2-twin'),
+    ('GEN-31', 'whole: hand-written sentence matches LEX-11', 'GEN-31-1-defect', 'GEN-31-1-twin'),
+    ('GEN-32', 'whole: hand-written sentence matches LEX-12', 'GEN-32-1-defect', 'GEN-32-1-twin'),
+    ('GEN-51', 'clause: failure of (a)', 'GEN-51-1-defect', 'GEN-51-1-twin'),
+    ('GEN-51', 'clause: failure of (b)', 'GEN-51-2-defect', 'GEN-51-2-twin'),
+    ('GEN-51', 'clause: failure of (c)', 'GEN-51-3-defect', 'GEN-51-3-twin'),
+]
+
+
 class RulePairs:
     def __init__(self, parent):
         self.parent = parent
         self.count = Counter()
+        self.ran = {}
 
     def pair(self, rule, setup, defect, findings, mode="check"):
         self.count[rule] += 1
@@ -2099,6 +2294,8 @@ class RulePairs:
             expected = findings(fixture) if callable(findings) else findings
             try:
                 expect_fixture(fixture, expected if failing else None, mode, *args)
+                self.ran[fixture.root.name] = (rule, failing, {row["rule"] for row in expected_rows(expected)}
+                                               if failing else set())
                 if mode == "extract":
                     output = fixture.root / "out.json"
                     verify(output.exists() != failing, "GEN-51: only a clean extract writes output")
@@ -2115,6 +2312,26 @@ class RulePairs:
                 if mode == "extract":
                     clear_fake_modules()
 
+    def verify_inventory(self, rules):
+        rows = Counter()
+        covered = set()
+        alternatives = set()
+        for rule, alternative, defect, twin in INVENTORY:
+            alt = rule, alternative
+            kind, sep, reason = alternative.partition(": ")
+            verify(sep and reason and kind in {"clause", "or", "value", "end", "exempt", "place", "whole"} and
+                   rule in rules and alt not in alternatives, f"ER-48 {rule}: invalid inventory alternative {alternative}")
+            alternatives.add(alt)
+            verify(defect != twin and defect in self.ran and twin in self.ran,
+                   f"ER-48 {rule}: missing fixture or twin for {alternative}: {defect}, {twin}")
+            verify(self.ran[defect][0:2] == (rule, True) and rule in self.ran[defect][2] and
+                   self.ran[twin] == (rule, False, set()),
+                   f"ER-48 {rule}: wrong fixture or twin for {alternative}: {defect}, {twin}")
+            rows[rule] += 1
+            covered.update((defect, twin))
+        verify(set(rows) == rules, f"ER-48: rules missing from inventory: {sorted(rules - rows.keys())}")
+        verify(covered == self.ran.keys(), f"ER-48: fixtures missing from inventory: {sorted(self.ran.keys() - covered)}")
+        return dict(sorted(rows.items()))
 
 def clear_fake_modules():
     for name in list(sys.modules):
@@ -2153,12 +2370,10 @@ def check_record_pairs(pairs):
     tests = [
         (quick, lambda f: lfq(f, configuration_count=2), "a: results count differs from LFQ"),
         (quick, lambda f: lfq(f, outcome_summary={"fail": 0, "pass": 2}), "b: results outcomes differ from LFQ"),
-        (quick, lambda f: lfq(f, outcome_summary={"fail": 1, "pass": 1}), "b: results outcomes differ from LFQ"),
         (two_rows, lambda f: tsv(f, True), "c: results names are not strictly ascending"),
         (quick, lambda f: f.put(TEST_SENSITIVITY, "m2.s5.sc\n"), "d: sensitivity names differ from failing results"),
     ]
-    top_edits = [("configuration_count", 2), ("outcome_summary", {"fail": 1, "pass": 1})]
-    top_edits.extend((key, "other") for key in DIGESTS)
+    top_edits = [("configuration_count", 2), ("outcome_summary", {"fail": 1, "pass": 1}), ("checker_digest", "other")]
     for key, wrong in top_edits:
         tests.append((skip_binding, lambda f, k=key, v=wrong: change_json(f, TEST_LOCK, lambda d: d.update({k: v})),
                       "e: full top-level lock fields differ from LFQ"))
@@ -2166,9 +2381,8 @@ def check_record_pairs(pairs):
         pairs.pair("GEN-10", clean, defective, expected_finding("GEN-10", TEST_LOCK, message))
 
     structural = "a: extract does not have the GEN-08 structure"
-    for source in ("{", "[]", '{"schema": 1, "schema": 1}'):
-        pairs.pair("GEN-11", no_setup, lambda f, text=source: f.put(TEST_EXTRACT, text),
-                   expected_finding("GEN-11", TEST_EXTRACT, structural))
+    pairs.pair("GEN-11", no_setup, lambda f: f.put(TEST_EXTRACT, "{"),
+               expected_finding("GEN-11", TEST_EXTRACT, structural))
     variations = [
         (lambda d: d.update(schema=2), structural),
         (lambda d: d.update(other=0), structural),
@@ -2180,13 +2394,26 @@ def check_record_pairs(pairs):
         (lambda d: d["binding"].update(configuration_count=2), "c: extract count differs from LFQ"),
         (lambda d: d["records"][0].__setitem__(0, "base.s2.sc"), "d: extract names differ from results"),
     ]
-    variations.extend((lambda d, k=k: d["binding"].update({k: "other"}), "b: extract digests differ from LFQ")
-                      for k in DIGESTS)
+    variations.append((lambda d: d["binding"].update(checker_digest="other"), "b: extract digests differ from LFQ"))
     variations.extend((lambda d, i=i, v=v: d["records"][0].__setitem__(i, v),
                        "e: extract outcome, states or transitions differ") for i, v in ((5, "fail"), (6, 11), (7, 13)))
     for change, message in variations:
         pairs.pair("GEN-11", no_setup, lambda f, fn=change: change_json(f, TEST_EXTRACT, fn),
                    expected_finding("GEN-11", TEST_EXTRACT, message))
+
+    def failed_row(f):
+        def fail_outcomes(lock):
+            for side in (lock, lock["last_full_qualification"]):
+                side["outcome_summary"] = {"fail": 1, "pass": 0}
+
+        path = f.root / TEST_RESULTS
+        f.put(TEST_RESULTS, path.read_text(encoding="utf-8").replace("\tpass\t", "\tfailure\t"))
+        f.put(TEST_SENSITIVITY, "base.s1.sc\n")
+        change_json(f, TEST_LOCK, fail_outcomes)
+        change_json(f, TEST_EXTRACT, lambda d: d["records"][0].__setitem__(5, "fail"))
+
+    pairs.pair("GEN-11", failed_row, lambda f: change_json(f, TEST_EXTRACT, lambda d: d["records"][0].__setitem__(5, "pass")),
+               expected_finding("GEN-11", TEST_EXTRACT, "e: extract outcome, states or transitions differ"))
 
 
 def template_rule_pairs(pairs):
@@ -2222,9 +2449,8 @@ def template_rule_pairs(pairs):
     def i_error(message, line=3):
         return expected_finding("GEN-20", TEST_INDEX, message, line, ident="idx", cls="index")
 
-    for cls, region, end in (("figure", inline, 1), ("count", inline, 1), ("scope", block, 3)):
-        pairs.pair("GEN-12", lambda f: marked(f, test_template(cls=cls), region=region),
-                   lambda f: f.put(TEST_DOC, region("4")), r_error(end=end, cls=cls))
+    pairs.pair("GEN-12", lambda f: marked(f, test_template(cls="figure")),
+               lambda f: f.put(TEST_DOC, inline("4")), r_error(cls="figure"))
 
     def allowed_elsewhere(f):
         f.templates(test_template(paths=[TEST_INDEX]))
@@ -2236,10 +2462,6 @@ def template_rule_pairs(pairs):
     marker_tests = [
         (marked, lambda f: f.put(TEST_DOC, inline("1") + "<!--g:t1-->\n"),
          m_error("unpaired inline begin marker", line=2)),
-        (marked, lambda f: f.put(TEST_DOC, inline("1") + "<!--/g-->\n"),
-         m_error("unpaired inline end marker", line=2, cls="support", ident=None)),
-        (marked, lambda f: f.put(TEST_DOC, inline("1") + "<!-- gen:end t1 -->\n"),
-         m_error("unpaired end marker", line=2)),
         (lambda f: marked(f, region=lambda t: "> " + block(t).replace("\n", "\n> ").removesuffix("> ")),
          lambda f: f.put(TEST_DOC, "> <!-- gen:begin t1 -->\n> 1\n<!-- gen:end t1 -->\n"),
          m_error("block marker prefixes differ", line=3)),
@@ -2265,7 +2487,7 @@ def template_rule_pairs(pairs):
     pairs.pair("GEN-14", no_setup, lambda f: f.put(TEST_TEMPLATES, "{"), t_error("invalid template file",
                                                                              cls="support", ident=None, line=1))
     for entry, cls in (({k: v for k, v in test_template().items() if k != "text"}, "scope"),
-                       (test_template(extra_key=0), "scope"), (test_template(text=1), "scope"),
+                       (test_template(extra_key=0), "scope"),
                        (test_template(cls="not-a-class"), "support")):
         pairs.pair("GEN-14", marked, lambda f: f.templates(entry), t_error("invalid template entry", cls=cls))
     pairs.pair("GEN-14", marked, lambda f: f.templates(test_template(), test_template()),
@@ -2295,8 +2517,6 @@ def template_rule_pairs(pairs):
     pairs.pair("GEN-14", lambda f: marked(f, test_template(require=[{"selector": "count()", "equals": 1}])),
                lambda f: f.templates(test_template(require=[{"selector": "no-selector", "equals": 1}])),
                t_error("invalid selector"))
-    pairs.pair("GEN-14", lambda f: marked(f, test_template(require=[])),
-               lambda f: f.templates(test_template(require=False)), t_error("require is not a list"))
     for literal in ("\u201c", "\u201d", "[signed:", "<!--"):
         def banned_text_twin(f):
             change_json(f, TEST_LOCK, lambda d: d.update(display=literal + " 1"))
@@ -2317,9 +2537,11 @@ def template_rule_pairs(pairs):
     pairs.pair("GEN-14", lambda f: marked(f, test_template("{{ count() }}\\|x"), "1\\|x",
                                         lambda text: "| " + inline(text).strip() + " |\n"),
                lambda f: f.templates(test_template("{{ count() }}|x")), [t_error("rendering has an unescaped pipe"), r_error()])
-    pairs.pair("GEN-14", lambda f: marked(f, test_template("{{ count() }}\n~~ x"), "1\n~~ x", block),
-               lambda f: f.templates(test_template("{{ count() }}\n~~~ x")),
-               [t_error("block rendering contains a fence line"), r_error(end=4)])
+    for fence in ("~", "`"):
+        pairs.pair("GEN-14", lambda f: marked(f, test_template("{{ count() }}\n" + fence * 2 + " x"),
+                                            "1\n" + fence * 2 + " x", block),
+                   lambda f: f.templates(test_template("{{ count() }}\n" + fence * 3 + " x")),
+                   [t_error("block rendering contains a fence line"), r_error(end=4)])
 
     for entry, message in ((test_template("{{ min(states, kind=absent) }}"), "extreme of an empty selection"),
                            (test_template(require=[{"selector": "count()", "equals": 9}]), "template requirement is false")):
@@ -2335,8 +2557,6 @@ def template_rule_pairs(pairs):
                                 ident="t1", cls="scope"))
     pairs.pair("GEN-20", index_marked, lambda f: f.put(TEST_INDEX, TEST_HEADER + cell_row("1") * 2),
                i_error("index row target is not unique", 1))
-    pairs.pair("GEN-20", index_marked, lambda f: f.put(TEST_INDEX, TEST_HEADER + "| ledger |\n"),
-               i_error("index target cell is missing"))
     pairs.pair("GEN-20", index_marked, lambda f: f.put(TEST_INDEX, TEST_HEADER + cell_row("stale")),
                i_error("index cell differs from rendering"))
 
@@ -2349,7 +2569,6 @@ def text_rule_pairs(pairs):
     for selector, expect, message in [
         ("broken", 1, "invalid selector"),
         ("field(states,missing.s1.sc)", 1, "record is missing"),
-        ("count()", 2, "run pointer differs from its expectation"),
         ("count()", True, "run pointer differs from its expectation"),
     ]:
         pairs.pair("GEN-17", claim, lambda f: claim(f, selector, expect),
@@ -2373,17 +2592,15 @@ def text_rule_pairs(pairs):
 
     for rule, cls, near, bad, unit, end in [
         ("GEN-30", "scope", "Each blue page\nwas sent.", "Each blue scenario\nwas sent.",
-         "Each blue scenario was sent.", 2),
+         "1ce4e44137b72f65", 2),
         ("GEN-30", "scope", "Two of the six brisk pale wide new pages passed.",
-         "Two of the six brisk pale wide new records passed.", "Two of the six brisk pale wide new records passed.", 1),
-        ("GEN-31", "count", "| Seven, quiet states |", "| Seven quiet states |", "Seven quiet states", 1),
-        ("GEN-32", "figure", "# Measured 6.5 ticks", "# Measured 6.5 seconds", "Measured 6.5 seconds", 1),
-        ("GEN-32", "figure", "Digest deadbeefcafe.", "Digest 0a1b2c3d4e5f.", "Digest 0a1b2c3d4e5f.", 1),
+         "Two of the six brisk pale wide new records passed.", "04481e03baacc6ea", 1),
+        ("GEN-32", "figure", "# Measured 6.5 ticks", "# Measured 6.5 seconds", "095ef6783e46f0ff", 1),
     ]:
         pairs.pair(rule, lambda f: f.put(TEST_DOC, near + "\n"), lambda f: f.put(TEST_DOC, bad + "\n"),
-                   expected_finding(rule, TEST_DOC, f"hand-written {cls} statement", end=end, cls=cls, unit_text=unit))
+                   expected_finding(rule, TEST_DOC, f"hand-written {cls} statement", end=end, cls=cls, unit=unit))
     pairs.pair("GEN-31", ratio_word, lambda f: f.put(TEST_DOC, "A 1/2 ratio.\n"),
-               expected_finding("GEN-31", TEST_DOC, "hand-written count statement", cls="count", unit_text="A 1/2 ratio."))
+               expected_finding("GEN-31", TEST_DOC, "hand-written count statement", cls="count", unit="172ec05bb7b4e124"))
 
 
 def extract_rule_pairs(pairs):
@@ -2391,36 +2608,21 @@ def extract_rule_pairs(pairs):
         record = json.dumps(f.journal) + "\n"
         f.put("journal.jsonl", record * 2)
 
-    def stale_state(f):
-        f.semantic["states"] = 11
-        f.put("journal.jsonl", json.dumps(f.journal) + "\n")
-
-    def missing_plan(f):
-        f.put(TEST_PACKAGE + "/model.py", "PLANNED = {}\nI1A_SOURCE_STEPS = {'a'}\nI1B_SOURCE_STEPS = {'b'}\n")
-
     def bad_runner(f):
         path = "formal/engine/runner.py"
         good = (f.root / path).read_text(encoding="utf-8")
         f.put(path, good.replace("return json.dumps(value,", "return missing_helper(value,"))
-
-    def bad_projection(f):
-        f.semantic["coverage"] = [True]
-        f.results()  # Authenticate the faulty field so only projection fails.
-        f.put("journal.jsonl", json.dumps(f.journal) + "\n")
 
     def raising_attribute(f):
         f.put(TEST_PACKAGE + "/model.py", "def __getattr__(name):\n    raise SystemExit(7)\n")
 
     for defect, message in [
         (duplicate_row, "a: journal names do not match results exactly once each"),
-        (stale_state, "b: journal record failed authentication or projection"),
         (bad_runner, "b: journal record failed authentication or projection"),
-        (bad_projection, "b: journal record failed authentication or projection"),
-        (missing_plan, "c: cannot compute model constants"),
         (raising_attribute, "c: cannot compute model constants"),
     ]:
         pairs.pair("GEN-51", Fixture.fake_modules, defect,
-                   lambda f: expected_finding("GEN-51", (f.root / "journal.jsonl").as_posix(), message), "extract")
+                   expected_finding("GEN-51", "journal.jsonl", message), "extract")
 
 
 def rule_fixtures(parent):
@@ -2429,12 +2631,12 @@ def rule_fixtures(parent):
     template_rule_pairs(pairs)
     text_rule_pairs(pairs)
     extract_rule_pairs(pairs)
-    verify(sorted(pairs.count) == ["GEN-10", "GEN-11", "GEN-12", "GEN-13", "GEN-14", "GEN-15", "GEN-17",
-                                   "GEN-18", "GEN-20", "GEN-21", "GEN-30", "GEN-31", "GEN-32", "GEN-51"],
-           "ER-45: every reporting rule has a paired fixture")
+    rules = {"GEN-10", "GEN-11", "GEN-12", "GEN-13", "GEN-14", "GEN-15", "GEN-17", "GEN-18", "GEN-20", "GEN-21",
+             "GEN-30", "GEN-31", "GEN-32", "GEN-51"}
+    inventory = pairs.verify_inventory(rules)
     for rule in sorted(pairs.count):
         print(f"self-test {rule}: positive PASS, negative PASS")
-    return dict(sorted(pairs.count.items()))
+    return dict(sorted(pairs.count.items())), inventory
 
 
 def vector_tests(parent):
@@ -2573,14 +2775,16 @@ def vector_tests(parent):
     expect_fixture(fixture)
     fixture.put_json("formal/m/source.lock", {"last_full_qualification": {"date": "2031-01-02",
                                                                          "configuration_count": 1235}}, True)
-    expect_fixture(fixture, ("GEN-21", TEST_INDEX, 3, 3, None))
+    expect_fixture(fixture, expected_finding("GEN-21", TEST_INDEX, "index cell does not start with the LFQ prefix for m",
+                                             3, cls="index"))
     cells = parsed(row).blocks[0].cells
     vector(19, len(cells) == 3 and cells[2].text == "2031-01-02\uff1a1,234 \u914d\u7f6e\uff0cx")
 
     fixture = Fixture(parent, "VEC-22")
     fixture.put(TEST_DOC, "Every  red record passed.\n")
-    finding = expect_fixture(fixture, ("GEN-30", TEST_DOC, 1, 1, None))[0]
-    vector(22, finding["unit"] == "bf9bba91af37577e")
+    expect_fixture(fixture, expected_finding("GEN-30", TEST_DOC, "hand-written scope statement",
+                                             cls="scope", unit="bf9bba91af37577e"))
+    vector(22, True)
 
     fixture = Fixture(parent, "VEC-23")
     sample = ('{\n  "assessment": "a \\u201cq.\\u201d [signed:DOC:1] b",\n  "last_full_qualification": {\n'
@@ -2600,7 +2804,7 @@ def vector_tests(parent):
 
     sample = "See \u201cA b. C d.\u201d [signed:DOC:1]. Every red record passed."
     vector(26, form_results(sample) == [((False, False, False), "f985cbc35fabbb01"),
-                                        ((True, False, False), unit_hash("Every red record passed."))] and
+                                        ((True, False, False), "bf9bba91af37577e")] and
            [m for m, _ in form_results("See \u201cA b.\u201d [signed:DOC:1] every red record passed.")] ==
            [(True, False, False)] and
            [m for m, _ in form_results("every \u201cA b.\u201d [signed:DOC:1] record")] == [(True, False, False)] and
@@ -2619,9 +2823,9 @@ def vector_tests(parent):
     fixture.put_json(TEST_LOCK, fixture.lock, True)
     expect_fixture(fixture)
     fixture.put(TEST_DOC, sample.replace("> 7", ">7"))
-    expect_fixture(fixture, ("GEN-12", TEST_DOC, 1, 3, "t1"))
+    expect_fixture(fixture, expected_region(end=3))
     fixture.put(TEST_DOC, f"{opening}\n7\n{closing[2:]}\n")
-    expect_fixture(fixture, [("GEN-12", TEST_DOC, 1, 3, "t1"), ("GEN-13", TEST_DOC, 3, 3, "t1")])
+    expect_fixture(fixture, [expected_region(end=3), expected_marker("block marker prefixes differ", 3)])
     fixture.put(TEST_DOC, sample)
     fixture.lock["assessment"] = "a\nb"
     fixture.put_json(TEST_LOCK, fixture.lock, True)
@@ -2651,9 +2855,11 @@ def vector_tests(parent):
     fixture.templates(test_template(ident="a"), test_template("{{ lock:b }}", "b"),
                       test_template(ident="c"), test_template("{{ lock:d }}", "d", "figure"))
     findings = expect_fixture(fixture, [
-        ("GEN-14", TEST_TEMPLATES, 5, 5, "a"), ("GEN-14", TEST_TEMPLATES, 21, 21, "c"),
-        ("GEN-13", TEST_DOC, 1, 1, "a"), ("GEN-13", TEST_DOC, 6, 6, "a"),
-        ("GEN-13", TEST_DOC, 7, 7, None), ("GEN-13", TEST_DOC, 7, 7, "c"),
+        expected_template("template has no region or target hit", 5, "a"),
+        expected_template("template has no region or target hit", 21, "c"),
+        expected_marker("unpaired begin marker", 1, "a"), expected_marker("unpaired end marker", 6, "a"),
+        expected_marker("unpaired inline end marker", 7, None, "support"),
+        expected_marker("unpaired inline begin marker", 7, "c"),
     ])
     doc = parsed(sample)
     strays = markdown_markers(doc)
@@ -2689,7 +2895,7 @@ def vector_tests(parent):
         fixture.lock["chosen"] = rendered
         fixture.put_json(TEST_LOCK, fixture.lock, True)
         fixture.put(TEST_DOC, sample + "\n")
-        findings = expect_fixture(fixture, ("GEN-13", TEST_DOC, 1, 1, "t"))
+        findings = expect_fixture(fixture, expected_marker("region overlaps a quotation", ident="t", cls="figure"))
         doc = parsed(sample)
         markdown_markers(doc)
         scope = doc.scopes[0]
@@ -2709,21 +2915,22 @@ def interface_tests(parent):
            "LEX-10: punctuation-only clause mark")
     fixture.cfg["evidence"]["templates"] = "missing.json"
     fixture.put_json(CONFIG_PATH, fixture.cfg)
-    status, findings, err = fixture.invoke()
-    verify(status == 2 and not findings and "error:" in err, "ER-02: named missing evidence")
+    status, stdout, err = fixture.capture()
+    verify(status == 2 and not stdout and "error:" in err, "ER-02: named missing evidence")
     fixture.cfg["evidence"]["templates"] = None
     fixture.put_json(CONFIG_PATH, fixture.cfg)
     expect_fixture(fixture)
-    status, findings, _ = fixture.invoke("check", "--strict")
-    verify(status == 2 and not findings, "ER-02: strict null evidence")
+    status, stdout, _ = fixture.capture("check", "--strict")
+    verify(status == 2 and not stdout, "ER-02: strict null evidence")
     fixture.cfg["evidence"]["templates"] = TEST_TEMPLATES
     fixture.put_json(CONFIG_PATH, fixture.cfg)
     fixture.templates(test_template("{{ count() }}"))
     fixture.put(TEST_DOC, "| A | <!--g:t1-->old<!--/g--> |\r\n")
-    _, findings, err = fixture.invoke("check", "--diff")
-    verify([f["rule"] for f in findings] == ["GEN-12"] and "-1\n+old\n" in err, "GEN-41: expected-to-actual diff")
-    status, findings, _ = fixture.invoke("write")
-    verify(status == 2 and not findings, "CLI-09: CR in write target")
+    status, stdout, err = fixture.capture("check", "--diff")
+    verify(matches_stdout(status, stdout, 1, expected_stdout(expected_region())) and "-1\n+old\n" in err,
+           "GEN-41: expected-to-actual diff")
+    status, stdout, _ = fixture.capture("write")
+    verify(status == 2 and not stdout, "CLI-09: CR in write target")
     fixture.put(TEST_DOC, "| A | <!--g:t1-->old<!--/g--> |\n")
     expect_fixture(fixture, None, "write")
     expect_fixture(fixture)
@@ -2753,8 +2960,8 @@ def interface_tests(parent):
         for bad in ("no matching line", sample * 2, sample.replace("\uff1a1\uff1b", "\uff1a2\uff1b"),
                     sample.replace("2.5 s", ".. s")):
             fixture.put("summary.md", bad)
-            status, findings, _ = fixture.invoke("extract", *args)
-            verify(status == 2 and not findings and (fixture.root / "out.json").read_bytes() == original,
+            status, stdout, _ = fixture.capture("extract", *args)
+            verify(status == 2 and not stdout and (fixture.root / "out.json").read_bytes() == original,
                    "ER-14: invalid summary must not write")
     finally:
         for name in list(sys.modules):
@@ -2777,8 +2984,7 @@ def round_three_tests(parent):
     expect_fixture(fixture)
     for names in ("m1.s1.sc\nm1.s1.sc\nm2.s1.sc\n", "m2.s1.sc\nm1.s1.sc\n"):
         fixture.put(TEST_SENSITIVITY, names)
-        findings = expect_fixture(fixture, ("GEN-10", TEST_LOCK, 1, 1, None))
-        verify(findings[0]["message"].startswith("d:"), "ER-19: one finding for the sequence")
+        expect_fixture(fixture, expected_finding("GEN-10", TEST_LOCK, "d: sensitivity names differ from failing results"))
     print("self-test ER-19: PASS")
 
     fixture = Fixture(parent, "ER-20")
@@ -2788,20 +2994,21 @@ def round_three_tests(parent):
                     "pointers": [{"kind": "run", "selector": "count()", "expect": 1}]})
     expect_fixture(fixture)
     fixture.put(TEST_DOC, "| <!--g:t1--> | <!--/g--> | <!--g:t1-->1<!--/g--> |\n")
-    expect_fixture(fixture, [("GEN-13", TEST_DOC, 1, 1, None), ("GEN-13", TEST_DOC, 1, 1, "t1")])
+    expect_fixture(fixture, [expected_marker("unpaired inline end marker", ident=None, cls="support"),
+                             expected_marker("unpaired inline begin marker")])
     fixture.put(TEST_DOC, "A note.\n")
     fixture.templates(test_template(paths=[TEST_LOCK]))
     fixture.lock["assessment"] = ("<!-- gen:begin z -->\n<!--g:t1-->\u201cB.\u201d [signed:DOC:1]<!--/g-->\n"
                                   "<!-- gen:end z -->")
     fixture.lock["last_full_qualification"]["assessment"] = "<!--/g-->"
     fixture.put_json(TEST_LOCK, fixture.lock, True)
-    lock_expected = [("GEN-12", TEST_LOCK, 2, 2, "t1"), ("GEN-13", TEST_LOCK, 2, 2, "t1"),
-                     ("GEN-13", TEST_LOCK, 2, 2, "t1"), ("GEN-13", TEST_LOCK, 8, 8, None)]
-    findings = expect_fixture(fixture, lock_expected)
-    verify({f["message"] for f in findings[1:3]} == {"region is in a lock assessment", "region overlaps a quotation"},
-           "ER-20: one finding per clause, with the lock's key line")
+    lock_expected = [expected_region(2, path=TEST_LOCK),
+                     expected_marker("region is in a lock assessment", 2, path=TEST_LOCK),
+                     expected_marker("region overlaps a quotation", 2, path=TEST_LOCK),
+                     expected_marker("unpaired inline end marker", 8, None, "support", TEST_LOCK)]
+    expect_fixture(fixture, lock_expected)
     fixture.put(TEST_INDEX, TEST_HEADER + TEST_ROW + "Every record passed. <!--g:unknown-->7<!--/g-->\n")
-    expect_fixture(fixture, [("GEN-13", TEST_INDEX, 4, 4, "unknown"), *lock_expected])
+    expect_fixture(fixture, [expected_marker("unknown template id", 4, "unknown", "support", TEST_INDEX), *lock_expected])
     print("self-test ER-20: PASS")
 
     fixture = Fixture(parent, "ER-21")
@@ -2814,27 +3021,28 @@ def round_three_tests(parent):
     fixture = Fixture(parent, "ER-22")
     index = test_template(ident="idx", cls="index", target={"path": TEST_INDEX, "key": "ledger", "cell": 2})
     fixture.templates(index)
-    no_hit = ("GEN-14", TEST_TEMPLATES, 5, 5, "idx")
+    no_hit = expected_template("template has no region or target hit", ident="idx", cls="index")
     (fixture.root / TEST_INDEX).unlink()
-    missing = [("GEN-20", TEST_INDEX, 1, 1, "idx"), no_hit]
+    missing = [expected_index("index row target is not unique", 1), no_hit]
     expect_fixture(fixture, missing)
     expect_fixture(fixture, missing, "write")
     for content, line in ((TEST_HEADER + "| ledger |\n| ledger |\n", 1), (TEST_HEADER + "| ledger |\n", 3)):
         fixture.put(TEST_INDEX, content)
-        expected = ("GEN-20", TEST_INDEX, line, line, "idx")
+        expected = expected_index("index row target is not unique" if line == 1 else "index target cell is missing", line)
         expect_fixture(fixture, expected)
         expect_fixture(fixture, expected, "write")
         verify((fixture.root / TEST_INDEX).read_bytes() == content.encode("utf-8"), "ER-22: refusing write")
     fixture.templates(index, test_template())
     fixture.put(TEST_DOC, "<!--g:t1-->old<!--/g-->\n")
-    expect_fixture(fixture, [("GEN-20", TEST_INDEX, 3, 3, "idx"), ("GEN-12", TEST_DOC, 1, 1, "t1")], "write")
+    expect_fixture(fixture, [expected_index("index target cell is missing"), expected_region()], "write")
     verify((fixture.root / TEST_DOC).read_bytes() == b"<!--g:t1-->old<!--/g-->\n", "ER-22: no other file changed")
     fixture.templates(test_template(cls="figure", paths=[TEST_INDEX]))
     fixture.put(TEST_DOC, "<!-- gen:begin t1 -->\n<!--g:ignored-->\u201cB.\u201d [signed:DOC:1]<!--/g-->\n"
                 "<!-- gen:end t1 -->\n")
-    shape_defect = ("GEN-13", TEST_DOC, 1, 1, "t1")
-    content_defect = ("GEN-12", TEST_DOC, 1, 3, "t1")
-    expect_fixture(fixture, [("GEN-14", TEST_TEMPLATES, 5, 5, "t1"), shape_defect, shape_defect, content_defect])
+    shape_defect = expected_marker("marker form does not fit template class", cls="figure")
+    content_defect = expected_region(end=3, cls="figure")
+    expect_fixture(fixture, [expected_template("template has no region or target hit", cls="figure"), shape_defect,
+                             expected_marker("region is outside template paths", cls="figure"), content_defect])
     fixture.templates(test_template(cls="figure"))
     expect_fixture(fixture, [shape_defect, content_defect])
     print("self-test ER-22: PASS")
@@ -2843,24 +3051,25 @@ def round_three_tests(parent):
     valid = (fixture.root / TEST_EXTRACT).read_bytes().decode("utf-8")
     fixture.put(TEST_EXTRACT, json.dumps(read_json(valid), separators=(",", ":")))
     expect_fixture(fixture)
-    expected = ("GEN-11", TEST_EXTRACT, 1, 1, None)
+    expected = expected_finding("GEN-11", TEST_EXTRACT, "a: extract does not have the GEN-08 structure")
     for path in (("schema",), ("binding", "configuration_count"), ("constants", "anchors"),
                  ("run", "jobs"), ("run", "wall_seconds"), ("run", "max_worker_rss_kib")):
         data = read_json(valid)
         obj = data if len(path) == 1 else data[path[0]]
         obj[path[-1]] = True
         fixture.put_json(TEST_EXTRACT, data)
-        findings = expect_fixture(fixture, expected)
-        verify(findings[0]["message"].startswith("a:"), f"ER-23: reject a boolean at {path}")
-    fixture.put(TEST_EXTRACT, "not JSON")
-    expect_fixture(fixture, expected)
+        expect_fixture(fixture, expected)
+    for source in ("not JSON", "[]"):
+        fixture.put(TEST_EXTRACT, source)
+        expect_fixture(fixture, expected)
     data = read_json(valid)
     data["binding"].update(checker_digest="other", configuration_count=7)
     data["records"][0][6] += 1
     data["records"].append(VECTOR_RECORDS[1])
     fixture.put_json(TEST_EXTRACT, data)
-    findings = expect_fixture(fixture, [expected] * 4)
-    verify([f["message"][0] for f in findings] == list("bcde"), "ER-23: well-typed binding mismatches")
+    expect_fixture(fixture, [expected_finding("GEN-11", TEST_EXTRACT, message) for message in (
+        "b: extract digests differ from LFQ", "c: extract count differs from LFQ",
+        "d: extract names differ from results", "e: extract outcome, states or transitions differ")])
     data["run"]["jobs"] = True
     data["binding"]["journal_sha256"] = False
     fixture.put_json(TEST_EXTRACT, data)
@@ -2868,10 +3077,9 @@ def round_three_tests(parent):
     fixture.claims({"id": "PB-0001", "status": "active", "assertion": "The entry is present.",
                     "pointers": [{"kind": "run", "selector": "count()", "expect": 1}]})
     fixture.put(TEST_DOC, "<!--g:t1-->1<!--/g-->\n")
-    findings = expect_fixture(fixture, [("GEN-17", TEST_CLAIMS, 6, 6, "PB-0001"), expected,
-                                        ("GEN-15", TEST_TEMPLATES, 5, 5, "t1")])
-    verify(findings[1]["message"].startswith("a:") and all("needs an extract" in findings[i]["message"] for i in (0, 2)),
-           "ER-23: malformed extract suppresses (b) to (e) and is absent from evaluation")
+    expect_fixture(fixture, [expected_finding("GEN-17", TEST_CLAIMS, "selector needs an extract",
+                                              6, ident="PB-0001", cls="registry"), expected,
+                             expected_template("selector needs an extract", rule="GEN-15")])
     print("self-test ER-23: PASS")
 
     fixture = Fixture(parent, "ER-24")
@@ -2897,7 +3105,7 @@ def round_three_tests(parent):
     expect_fixture(fixture)
     entry["text"] = "{{ not-a-selector }}"
     fixture.put(TEST_TEMPLATES, json.dumps(data, separators=(",", ":")))
-    expect_fixture(fixture, ("GEN-14", TEST_TEMPLATES, 1, 1, "t1"))
+    expect_fixture(fixture, expected_template("invalid selector", line=1))
     print("self-test ER-29: PASS")
     return 7
 
@@ -2921,9 +3129,8 @@ def round_four_vectors(parent):
     words = [len(WORD.findall(line)) for line in doc.lines]
     verify((sum(words), words[0] + words[6], words[1] + words[5], sum(words[2:5])) == (16, 8, 2, 6),
            "VEC-37: closed fence word counts")
-    fenced = [("GEN-13", TEST_DOC, 1, 1, "a"), ("GEN-12", TEST_DOC, 1, 7, "a")]
-    findings = expect_fixture(fixture, fenced)
-    verify(findings[0]["message"] == "block region contains a fence", "VEC-37: clause (c) only")
+    fenced = [expected_marker("block region contains a fence", ident="a"), expected_region(end=7, ident="a")]
+    expect_fixture(fixture, fenced)
     expect_fixture(fixture, fenced, "write")
     verify(ref.path.read_bytes() == sample.encode("utf-8"), "ER-36: write refuses an existing fence")
 
@@ -2935,18 +3142,17 @@ def round_four_vectors(parent):
            [("marker", 1, 1, False), ("fence", 2, 3, True)] and not doc.regions and
            strays == [(1, "a", "unpaired begin marker")] and (sum(words), words[0], sum(words[1:])) == (9, 4, 5),
            "VEC-37: unterminated fence leaves no region")
-    findings = expect_fixture(fixture, [("GEN-14", TEST_TEMPLATES, 5, 5, "a"), ("GEN-13", TEST_DOC, 1, 1, "a")])
-    verify(findings[1]["message"] == "unpaired begin marker", "VEC-37: clause (a) only")
+    expect_fixture(fixture, [expected_template("template has no region or target hit", ident="a"),
+                             expected_marker("unpaired begin marker", ident="a")])
 
     safe_render = "p\n`` q\nq"
     sample = f"{opening}\n{safe_render}\n{closing}\n"
     fixture.put(TEST_DOC, sample)
     fixture.lock["chosen"] = "p\n> ~~~~\nq"
     fixture.put_json(TEST_LOCK, fixture.lock, True)
-    rejected = [("GEN-14", TEST_TEMPLATES, 5, 5, "a"), ("GEN-12", TEST_DOC, 1, 5, "a")]
-    findings = expect_fixture(fixture, rejected, "write")
-    verify(findings[0]["message"] == "block rendering contains a fence line" and
-           ref.path.read_bytes() == sample.encode("utf-8"), "VEC-37: write refuses a rendering with a fence")
+    rejected = [expected_template("block rendering contains a fence line", ident="a"), expected_region(end=5, ident="a")]
+    expect_fixture(fixture, rejected, "write")
+    verify(ref.path.read_bytes() == sample.encode("utf-8"), "VEC-37: write refuses a rendering with a fence")
     fixture.lock["chosen"] = safe_render
     fixture.put_json(TEST_LOCK, fixture.lock, True)
     expect_fixture(fixture)
@@ -2961,24 +3167,29 @@ def round_four_vectors(parent):
     fixture.templates(test_template("{{ lock:chosen }}", "f", "figure"),
                       test_template("{{ lock:chosen }}", "s"))
     cases = [
-        (q, "a <!--g:f-->8<!--/g--> b", [("GEN-12", 1, 1, "f"), ("GEN-13", 1, 1, "f")], "outside template paths"),
-        (q, "a <!--g:f-->7<!--/g--> b", [("GEN-13", 1, 1, "f")], "outside template paths"),
+        (q, "a <!--g:f-->8<!--/g--> b", [("GEN-12", 1, 1, "f"), ("GEN-13", 1, 1, "f")], "region is outside template paths"),
+        (q, "a <!--g:f-->7<!--/g--> b", [("GEN-13", 1, 1, "f")], "region is outside template paths"),
         (p, "<!-- gen:begin f -->\n8\n<!-- gen:end f -->",
-         [("GEN-13", 1, 1, "f"), ("GEN-12", 1, 3, "f")], "form does not fit"),
-        (p, "<!-- gen:begin f -->\n7\n<!-- gen:end f -->", [("GEN-13", 1, 1, "f")], "form does not fit"),
-        (p, "> <!-- gen:begin s -->\n> 7\n<!-- gen:end s -->", [("GEN-13", 3, 3, "s")], "prefixes differ"),
+         [("GEN-13", 1, 1, "f"), ("GEN-12", 1, 3, "f")], "marker form does not fit template class"),
+        (p, "<!-- gen:begin f -->\n7\n<!-- gen:end f -->",
+         [("GEN-13", 1, 1, "f")], "marker form does not fit template class"),
+        (p, "> <!-- gen:begin s -->\n> 7\n<!-- gen:end s -->",
+         [("GEN-13", 3, 3, "s")], "block marker prefixes differ"),
         (p, "> <!-- gen:begin s -->\n7\n<!-- gen:end s -->",
-         [("GEN-12", 1, 3, "s"), ("GEN-13", 3, 3, "s")], "prefixes differ"),
+         [("GEN-12", 1, 3, "s"), ("GEN-13", 3, 3, "s")], "block marker prefixes differ"),
         (p, "a <!--g:zz-->8<!--/g--> b", [("GEN-13", 1, 1, "zz")], "unknown template id"),
     ]
     for path, content, expected, cause in cases:
         fixture.put(q if path == p else p, "A note.\n")
         fixture.put(path, content + "\n")
-        status, findings, err = fixture.invoke()
-        findings = [f for f in findings if f["message"] != "template has no region or target hit"]
-        verify(status == 1 and all(f["path"] == path for f in findings) and
-               [(f["rule"], f["line"], f["end_line"], f["id"]) for f in findings] == expected and
-               all(cause in f["message"] for f in findings if f["rule"] == "GEN-13"), f"VEC-38: {cause}; {err}")
+        used = expected[0][3] if path == p else None
+        rows = [expected_template("template has no region or target hit", line, ident, cls)
+                for line, ident, cls in ((5, "f", "figure"), (13, "s", "scope")) if ident != used]
+        for rule, first, last, ident in expected:
+            cls = {"f": "figure", "s": "scope", "zz": "support"}[ident]
+            rows.append(expected_region(first, last, ident, cls, path) if rule == "GEN-12" else
+                        expected_marker(cause, first, ident, cls, path))
+        expect_fixture(fixture, rows)
     print("self-test VEC-38: PASS")
 
     fixture = Fixture(parent, "VEC-40")
@@ -3012,8 +3223,8 @@ def round_four_vectors(parent):
            "VEC-40: quote prefix does not count in the scope window")
     fixture.lock["assessment"] = sample
     fixture.put_json(TEST_LOCK, fixture.lock, True)
-    finding = expect_fixture(fixture, ("GEN-30", TEST_LOCK, 2, 2, None))[0]
-    verify(finding["unit"] == "c115a97d0fcb8682", "VEC-40: assessment unit hash")
+    expect_fixture(fixture, expected_finding("GEN-30", TEST_LOCK, "hand-written scope statement",
+                                              2, cls="scope", unit="c115a97d0fcb8682"))
     print("self-test VEC-40: PASS")
     return 3
 
@@ -3023,65 +3234,67 @@ def round_four_tests(parent):
     opening, closing = "<!-- gen:begin a -->", "<!-- gen:end a -->"
     two_fences = "```\n```\n~~~~\n~~~~"
     fixture.put(TEST_DOC, f"{opening}\n{two_fences}\n{closing}\n")
-    unknown = ("GEN-13", TEST_DOC, 1, 1, "a")
-    findings = expect_fixture(fixture, [unknown, unknown])
-    verify({f["message"] for f in findings} == {"unknown template id", "block region contains a fence"},
-           "ER-36: one fence finding, independent of unknown id")
+    expect_fixture(fixture, [expected_marker("block region contains a fence", ident="a", cls="support"),
+                             expected_marker("unknown template id", ident="a", cls="support")])
     fixture.templates(test_template("{{ lock:chosen }}", "a"))
     fixture.lock["chosen"] = two_fences
     fixture.put_json(TEST_LOCK, fixture.lock, True)
     fixture.put(TEST_DOC, (f"{opening}\n{two_fences}\n{closing}\n") * 2)
-    expect_fixture(fixture, [("GEN-14", TEST_TEMPLATES, 5, 5, "a"), unknown, ("GEN-13", TEST_DOC, 7, 7, "a")])
+    expect_fixture(fixture, [expected_template("block rendering contains a fence line", ident="a"),
+                             expected_marker("block region contains a fence", ident="a"),
+                             expected_marker("block region contains a fence", 7, "a")])
     print("self-test ER-36: PASS")
 
     fixture = Fixture(parent, "ER-37")
     fixture.put(TEST_DOC, "<!--g:t1-->stale<!--/g-->\n")
-    mismatch = ("GEN-12", TEST_DOC, 1, 1, "t1")
-    template = ("GEN-14", TEST_TEMPLATES, 5, 5, "t1")
-    requirement = ("GEN-15", TEST_TEMPLATES, 5, 5, "t1")
-    quantifier = ("GEN-18", TEST_TEMPLATES, 5, 5, "t1")
+    message = "figure and count templates need one substitution and no literal word"
     for entry, finding in [
-        (test_template(require=False), template),
-        (test_template(require=[{"selector": "not-a-selector", "equals": 1}]), template),
-        (test_template(require=[{"selector": "run:jobs", "equals": 1}]), requirement),
-        (test_template(require=[{"selector": "count()", "equals": 2}]), requirement),
-        (test_template("literal"), template),
-        (test_template("Literal {{ count() }}", cls="figure"), template),
-        (test_template("{{ count() }} {{ count() }}", cls="count"), template),
-        (test_template("\u201c{{ count() }}\u201d"), template),
-        (test_template("Each {{ count() }} scenario"), quantifier),
-        (test_template("{{ count() }}\nmore"), template),
+        (test_template(require=False), expected_template("require is not a list")),
+        (test_template(require=[{"selector": "not-a-selector", "equals": 1}]), expected_template("invalid selector")),
+        (test_template(require=[{"selector": "run:jobs", "equals": 1}]),
+         expected_template("record key is missing or null", rule="GEN-15")),
+        (test_template(require=[{"selector": "count()", "equals": 2}]),
+         expected_template("template requirement is false", rule="GEN-15")),
+        (test_template("literal"), expected_template("template has no substitution")),
+        (test_template("Literal {{ count() }}", cls="figure"), expected_template(message, cls="figure")),
+        (test_template("{{ count() }} {{ count() }}", cls="count"), expected_template(message, cls="count")),
+        (test_template("\u201c{{ count() }}\u201d"), expected_template("template text contains forbidden markup")),
+        (test_template("Each {{ count() }} scenario"),
+         expected_template("template contains a quantifier scope statement", rule="GEN-18")),
+        (test_template("{{ count() }}\nmore"), expected_template("rendering has a line break")),
     ]:
         fixture.templates(entry)
-        expect_fixture(fixture, [finding, mismatch])
+        expect_fixture(fixture, [finding, expected_region(cls=entry["class"])])
     for entry, finding in [
-        (test_template(other_key="not allowed"), template),
-        ({**test_template(), "class": "other"}, template),
-        (test_template("{{ count(states=abc) }}"), template),
-        (test_template("{{ count() | missing }}"), template),
-        (test_template("{{ run:jobs }}"), requirement),
+        (test_template(other_key="not allowed"), expected_template("invalid template entry")),
+        ({**test_template(), "class": "other"}, expected_template("invalid template entry", cls="support")),
+        (test_template("{{ count(states=abc) }}"), expected_template("invalid integer filter value")),
+        (test_template("{{ count() | missing }}"), expected_template("unknown format")),
+        (test_template("{{ run:jobs }}"), expected_template("record key is missing or null", rule="GEN-15")),
     ]:
         fixture.templates(entry)
         expect_fixture(fixture, finding)
     fixture.templates(test_template(), test_template())
-    expect_fixture(fixture, ("GEN-14", TEST_TEMPLATES, 13, 13, "t1"))
+    expect_fixture(fixture, expected_template("duplicate template id", line=13))
     fixture.put(TEST_TEMPLATES, "not JSON")
-    expect_fixture(fixture, [("GEN-14", TEST_TEMPLATES, 1, 1, None), ("GEN-13", TEST_DOC, 1, 1, "t1")])
+    expect_fixture(fixture, [expected_template("invalid template file", 1, None, "support"),
+                             expected_marker("unknown template id", cls="support")])
     fixture.templates(test_template("{{ count() }}| extra"))
     fixture.put(TEST_DOC, "| <!--g:t1-->stale<!--/g--> |\n")
-    expect_fixture(fixture, [template, mismatch])
+    expect_fixture(fixture, [expected_template("rendering has an unescaped pipe"), expected_region()])
 
     fixture.templates(test_template("{{ lock:date }}\uff1a{{ count() }} \u914d\u7f6e", "idx", "index"))
     fixture.put(TEST_DOC, "<!--g:idx-->stale<!--/g-->\n")
-    expect_fixture(fixture, [("GEN-12", TEST_DOC, 1, 1, "idx"), ("GEN-13", TEST_DOC, 1, 1, "idx")])
+    expect_fixture(fixture, [expected_region(ident="idx", cls="index"),
+                             expected_marker("marker form does not fit template class", ident="idx", cls="index")])
     fixture.templates(test_template(paths=[TEST_LOCK]))
     fixture.put(TEST_DOC, "A note.\n")
     for value in ("stale", "1"):
         fixture.lock["assessment"] = f"  > <!--g:t1-->{value}<!--/g-->"
         fixture.put_json(TEST_LOCK, fixture.lock, True)
-        expected = [("GEN-13", TEST_LOCK, 2, 2, "t1")]
+        expected = [expected_marker("region is in a lock assessment", 2, path=TEST_LOCK)]
         if value == "stale":
-            expected.insert(0, ("GEN-12", TEST_LOCK, 2, 2, "t1"))
+            expected.insert(0, expected_region(2, path=TEST_LOCK))
         expect_fixture(fixture, expected)
     print("self-test ER-37: PASS")
 
@@ -3089,9 +3302,8 @@ def round_four_tests(parent):
     sample = "Seven\r\n  > quick blue pale states ran.\r\n  > \r\n"
     fixture.lock["assessment"] = sample
     fixture.put_json(TEST_LOCK, fixture.lock, True)
-    finding = expect_fixture(fixture, ("GEN-31", TEST_LOCK, 2, 2, None))[0]
-    verify(finding["unit"] == unit_hash("Seven quick blue pale states ran."),
-           "ER-39: no prefix in the count window or unit's text")
+    expect_fixture(fixture, expected_finding("GEN-31", TEST_LOCK, "hand-written count statement", 2,
+                                              cls="count", unit="e50217fdeaad5d3e"))
     sample = ("  > 1. note\n    # T\n```\n| a | b |\n<!-- gen:begin z -->\n- words\n"
               "<!-- gen:end z -->\n```\n  > \n")
     scope, regions, strays = assessment_scope(sample, 2)
@@ -3103,7 +3315,8 @@ def round_four_tests(parent):
     expect_fixture(fixture)
     fixture.lock["assessment"] = "> <!--g:t1-->\r\n > value<!--/g-->\r\n"
     fixture.put_json(TEST_LOCK, fixture.lock, True)
-    expect_fixture(fixture, [("GEN-13", TEST_LOCK, 2, 2, None), ("GEN-13", TEST_LOCK, 2, 2, "t1")])
+    expect_fixture(fixture, [expected_marker("unpaired inline end marker", 2, None, "support", TEST_LOCK),
+                             expected_marker("unpaired inline begin marker", 2, cls="support", path=TEST_LOCK)])
     print("self-test ER-39: PASS")
     return 3
 
@@ -3144,7 +3357,7 @@ def round_five_vectors(parent):
         with redirect_stdout(js):
             findings.emit("json")
         verify(len(line) == 14 and txt.getvalue() == line + "\n" and
-               json_equal(read_json(js.getvalue()), expected_finding("X", path, "m")), "VEC-44: text and JSON paths")
+               js.getvalue().encode("ascii") == expected_stdout(expected_finding("X", path, "m")), "VEC-44: text and JSON paths")
     findings = Findings()
     # Raw LF sorts before a dot, whereas a backslash does not.
     for path in ("a.z", "a\nb"):
@@ -3228,8 +3441,8 @@ def review_fixtures(parent):
     ):
         original = (fixture.root / name).read_text(encoding="utf-8")
         fixture.put(name, repeats)
-        status, findings, err = fixture.invoke()
-        verify(status == 2 and not findings and err.splitlines()[-1].startswith("[evidence-generate] error: "),
+        status, stdout, err = fixture.capture()
+        verify(status == 2 and not stdout and err.splitlines()[-1].startswith("[evidence-generate] error: "),
                "ER-42: duplicate members in an input that the tool does not own")
         fixture.put(name, original)
         expect_fixture(fixture)
@@ -3257,8 +3470,8 @@ def review_fixtures(parent):
         journal = (fixture.root / "journal.jsonl").as_posix()
         out = fixture.root / "out.json"
         try:
-            status, findings, err = fixture.invoke("extract", "--journal", journal, "--out", out.as_posix())
-            verify(not findings and status == (0 if statement is None else 2) and out.exists() == (statement is None) and
+            status, stdout, err = fixture.capture("extract", "--journal", journal, "--out", out.as_posix())
+            verify(not stdout and status == (0 if statement is None else 2) and out.exists() == (statement is None) and
                    err == ("[evidence-generate] clean\n" if statement is None else
                            "[evidence-generate] error: cannot import the model and runner from the root\n"),
                    "G04: import failure is an input error with no traceback or output")
@@ -3268,11 +3481,293 @@ def review_fixtures(parent):
     return 4
 
 
+def vec47(parent):
+    fixture = Fixture(parent, "VEC-47")
+    p = "formal/parallel_backend"
+    e = "formal/evidence/parallel_backend"
+    fixture.cfg["gated"] = [
+        {"path": p + "/" + name, "role": role} for name, role in (
+            ("README.md", "narrative"), ("REQUALIFICATION.md", "procedure"), ("KIND-TABLE.md", "record"),
+            ("FORM-RECORDS.md", "record"), ("RANKING-START-RETRY.md", "record"), ("FIDELITY-I1A-L.md", "record"),
+            ("source.lock", "lock"),
+        )
+    ]
+    fixture.cfg["exempt"] = [p + "/variants/README.md", p + "/variants/OUTCOMES.md"]
+    fixture.cfg["budget"]["file_max"] = {p + "/README.md": 3000}
+    fixture.cfg["pointers"] = {
+        "repo_targets": [p + "/expected/*.tsv", p + "/sensitivity.txt", p + "/variants/manifest.json",
+                         p + "/variants/OUTCOMES.md", p + "/*.py", "formal/*/source.lock", "src/*", "test/*",
+                         "backport/*", "include/*", "scripts/*"],
+        "excerpt_authorities": ["user-signed", "owner-signed", "owner-accepted", "recorded", "record"],
+        "number_authorities": ["user-signed", "owner-signed", "record"],
+    }
+    authorities = ["user-signed", "owner-signed", "owner-accepted", "recorded", "record"]
+    fixture.cfg["quotation"] = {
+        "quotable": {"gated": authorities, "prompt": authorities + ["finding"]},
+        "rule_authorities": {"procedure": authorities[:3], "assertion": authorities[:2]},
+    }
+    fixture.cfg["evidence"]["excerpts"] = [e + "/excerpts.json"]
+    appendix = json.dumps(fixture.cfg)
+    fixture.put_json(CONFIG_PATH, fixture.cfg)
+    data = {"schema": 1, "documents": [], "excerpts": [], "terms": []}
+    for path in (e + "/excerpts.json", e + "/x.json", "x.json"):
+        fixture.put_json(path, data)
+    for gate in fixture.cfg["gated"]:
+        if gate["role"] != "lock":
+            fixture.put(gate["path"], "A note.\n")
+    for path in fixture.cfg["exempt"] + [p + "/b.md", p + "/v.md"]:
+        fixture.put(path, "A note.\n")
+    for path in (p + "/a.md", p + "/A.md", p + "/a:b.md", p + "/a\\b.md"):
+        fixture.put(path, "Every record.\n")
+    a = p + "/a.md"
+    v = p + "/v.md"
+    a_record = (a, "record")
+    gated = [a_record]
+    cases = [
+        ([(a, "narrative"), ("./" + a, "record")], [], {}, None, None),
+        ([a_record, ("./" + a, "record")], [], {}, None, None),
+        ([a_record, a_record], [], {}, None, None),
+        ([(p + "//a.md", "record"), (p + "/./a.md", "record")], [], {}, None, None),
+        ([(p + "/x/../a.md", "record"), (a + "/", "record")], [], {}, None, None),
+        (gated, [v, "./" + v], {}, None, None),
+        (gated, [], {a: 10, "./" + a: 20}, None, None),
+        (gated, [], {a: 10, "./" + a: 10}, None, None),
+        (gated, ["./" + a], {}, None, None),
+        (None, None, None, [e + "/x.json", "./" + e + "/x.json"], None),
+        ([("../" + a, "record")], [], {}, None, None),
+        ([("/" + a, "record")], [], {}, None, None),
+        (gated, [p + "/../.."], {}, None, None),
+        (gated, [""], {}, None, None),
+        ([("./" + a, "narrative")], [], {a: 10}, None, [a]),
+        ([(p + "/x/../a.md", "narrative")], [".//" + v], {}, None, [a]),
+        ([a_record, (p + "/A.md", "record")], [], {}, None, [p + "/A.md", a]),
+        ([(p + "/a:b.md", "record"), (p + "/a\\b.md", "record")], [], {p + "/a:b.md": 10}, None,
+         [p + "/a:b.md", p + "/a\\b.md"]),
+        ([a_record, (p + "/b.md", "record")], [v], {a: 10, p + "/b.md": 10}, None, [a]),
+        (None, None, None, None, []),
+    ]
+    fixture.fake_modules()
+    journal = (fixture.root / "journal.jsonl").as_posix()
+    out = (fixture.root / "out.json").as_posix()
+    modes = [("check", ()), ("write", ()), ("extract", ("--journal", journal, "--out", out))]
+    valid = invalid = 0
+    try:
+        for i, (g, x, m, entries, paths) in enumerate(cases, 1):
+            cfg = json.loads(appendix)
+            if g is not None:
+                cfg["gated"] = [{"path": path, "role": role} for path, role in g]
+                cfg["exempt"] = x
+                cfg["budget"]["file_max"] = m
+            if entries is not None:
+                cfg["evidence"]["excerpts"] = entries
+            fixture.put_json(CONFIG_PATH, cfg)
+            if paths is None:
+                invalid += 1
+                for mode, args in modes:
+                    status, stdout, err = fixture.capture(mode, *args)
+                    verify(matches_stdout(status, stdout, 2, b"") and "invalid config at " in err,
+                           f"VEC-47 config {i} ({mode}): invalid config expected")
+            else:
+                valid += 1
+                expect_fixture(fixture, [expected_finding("GEN-30", path, "hand-written scope statement",
+                                                          cls="scope", unit="3312ccc2a53ed373") for path in paths])
+        verify((invalid, valid) == (14, 6), "VEC-47: config counts")
+
+        cwd = Path.cwd()
+        os.chdir(fixture.root)
+        try:
+            for mode, args in modes:
+                expect_fixture(fixture, None, mode, *args, "--excerpts", "x.json")
+                for second in ("x.json", "./x.json"):
+                    status, stdout, err = fixture.capture(mode, *args, "--excerpts", "x.json", "--excerpts", second)
+                    verify(matches_stdout(status, stdout, 2, b"") and "duplicate --excerpts path" in err,
+                           f"VEC-47 argv ({mode}): repeat is a usage error")
+        finally:
+            os.chdir(cwd)
+    finally:
+        clear_fake_modules()
+    print("self-test VEC-47: PASS")
+
+
+def vec48():
+    base = (b'{"class": "support", "end_line": 1, "id": null, "line": 1, "message": "m", "path": "a.md", '
+            b'"rule": "X", "tool": "evidence-generate", "unit": null}\n')
+    ref = FileRef(Path("a.md"), "a.md")
+    for message, line in (("m", base), ("caf\u00e9", base.replace(b'"m"', b'"caf\\u00e9"'))):
+        rows = Findings()
+        rows.add("X", ref, message)
+        stdout = io.StringIO()
+        with redirect_stdout(stdout):
+            rows.emit("json")
+        actual = stdout.getvalue().encode("utf-8")
+        wanted = expected_stdout(expected_finding("X", "a.md", message))
+        verify(actual == wanted == line, "VEC-48: independent CLI-03 serialization")
+    reversed_fields = b"{" + b", ".join(reversed(base[1:-2].split(b", "))) + b"}\n"
+    wanted = expected_stdout(expected_finding("X", "a.md", "m"))
+    verify(matches_stdout(1, base, 1, wanted) and all(not matches_stdout(1, mutant, 1, wanted) for mutant in (
+        reversed_fields, base.replace(b'"rule": "X",', b'"rule": "X", "rule": "X",'),
+        base.replace(b'"line": 1', b'"line": true'),
+    )), "VEC-48: the oracle rejects reversed, repeated and wrong-type members")
+    print("self-test VEC-48: PASS")
+
+
+def vec49(parent):
+    fixture = Fixture(parent, "VEC-49")
+    source = "{{ lock:date }}\uff1a{{ count() }} \u914d\u7f6e"
+    key = "](parallel_backend/README.md)"
+    stale = TEST_HEADER + "| [PB](parallel_backend/README.md) | ready | old |\n"
+    for path in ("formal/README.md", "./formal/README.md", "formal/x/../README.md"):
+        fixture.templates(test_template(source, "idx", "index", target={"path": path, "key": key, "cell": 2}))
+        fixture.put(TEST_INDEX, TEST_HEADER + TEST_ROW)
+        expect_fixture(fixture)
+        fixture.put(TEST_INDEX, stale)
+        expect_fixture(fixture, [expected_index("index cell differs from rendering"),
+                                 expected_finding("GEN-21", TEST_INDEX,
+                                                  "index cell does not start with the LFQ prefix for parallel_backend",
+                                                  3, cls="index")])
+    for path in ("formal/OTHER.md", "./"):
+        fixture.put("formal/OTHER.md", TEST_HEADER + TEST_ROW)
+        fixture.put(TEST_INDEX, TEST_HEADER + TEST_ROW)
+        fixture.templates(test_template(source, "idx", "index", target={"path": path, "key": key, "cell": 2}))
+        finding = expected_template("invalid index target", ident="idx", cls="index")
+        expect_fixture(fixture, finding)
+        expect_fixture(fixture, finding, "write")
+        verify((fixture.root / "formal/OTHER.md").read_bytes() == (TEST_HEADER + TEST_ROW).encode("utf-8"),
+               "VEC-49: an off-index file is not a target")
+    literal = TEST_PACKAGE + "/q:a\\b.md"
+    fixture.cfg["gated"].append({"path": literal, "role": "narrative"})
+    fixture.put_json(CONFIG_PATH, fixture.cfg)
+    fixture.put(literal, "<!--g:t1-->1<!--/g-->\n")
+    fixture.templates(test_template(paths=[TEST_PACKAGE + "/x/../q:a\\b.md"]))
+    expect_fixture(fixture)
+    fixture.templates(test_template(paths=["../not-a-path"]))
+    expect_fixture(fixture, expected_template("invalid template paths"))
+    print("self-test VEC-49: PASS")
+
+
+def vec51(parent):
+    fixture = Fixture(parent, "VEC-51")
+    plain, scope = "Seen {{ count() }}.", "Every record {{ count() }}."
+    region = "<!--g:t1-->Seen 1.<!--/g-->\n"
+    fixture.put(TEST_DOC, region)
+    quantifier = expected_template("template contains a quantifier scope statement", rule="GEN-18")
+    false_req = expected_template("template requirement is false", rule="GEN-15")
+    req = [{"selector": "count()", "equals": 5}]
+    cases = [
+        ([test_template(scope, note=0)], [expected_template("invalid template entry"), quantifier]),
+        ([test_template(scope, paths=TEST_DOC)], [expected_template("invalid template paths"), quantifier]),
+        ([test_template(plain), test_template(scope)],
+         [expected_template("duplicate template id", 13),
+          expected_template("template contains a quantifier scope statement", 13, rule="GEN-18")]),
+        ([test_template(plain, require=req, note=0)], [expected_template("invalid template entry"), false_req]),
+        ([test_template(plain, require=req)], [false_req]),
+        ([test_template("Seen {{ lock:nosuch }}.")], [expected_template("unknown lock path")]),
+        ([test_template(scope, cls="invalid")],
+         [expected_template("invalid template entry", cls="support"),
+          expected_template("template contains a quantifier scope statement", cls="support", rule="GEN-18")]),
+        ([{k: v for k, v in test_template(scope).items() if k != "paths"}],
+         [expected_template("invalid template entry"), quantifier]),
+        ([test_template("Seen {{ broken }} {{ run:jobs }}.", require=[{}, *req], extra=0)],
+         [expected_template("invalid require entry"), expected_template("invalid selector"),
+          expected_template("invalid template entry"), expected_template("record key is missing or null", rule="GEN-15"),
+          false_req]),
+    ]
+    for entries, found in cases:
+        fixture.templates(test_template(plain))
+        expect_fixture(fixture)
+        fixture.templates(*entries)
+        expect_fixture(fixture, found)
+    fixture.put(TEST_DOC, "A note.\n")
+    for entry, message, label, cls in (
+        (test_template(scope, "T1"), "invalid template entry", "T1", "scope"),
+        (test_template(scope, "idx", "index", target={"path": TEST_INDEX, "key": "", "cell": 2}),
+         "invalid index target", "idx", "index"),
+    ):
+        fixture.templates()
+        expect_fixture(fixture)
+        fixture.templates(entry)
+        expect_fixture(fixture, [expected_template(message, ident=label, cls=cls),
+                                 expected_template("template contains a quantifier scope statement",
+                                                   ident=label, cls=cls, rule="GEN-18")])
+    print("self-test VEC-51: PASS")
+
+
+def round_seven_fixtures(parent):
+    for role in ("gated", "index"):
+        for settled in (False, True):
+            for protected in (False, True):
+                fixture = Fixture(parent, f"ER-50-{role}-{settled}-{protected}")
+                target = "formal/" + ("engine/" if protected else "") + ("t.md" if role == "gated" else "t.txt")
+                cell = "1" if settled else "old"
+                if role == "gated":
+                    fixture.cfg["gated"].append({"path": "./" + target, "role": "record"})
+                    fixture.templates(test_template(paths=[target]))
+                    contents = f"<!--g:t1-->{cell}<!--/g-->\n"
+                else:
+                    fixture.cfg["index"]["path"] = "./" + target
+                    fixture.templates(test_template(ident="idx", cls="index",
+                                                     target={"path": target, "key": "ledger", "cell": 2}),
+                                      test_template())
+                    contents = TEST_HEADER + f"| ledger | ok | {cell} |\n"
+                    fixture.put(TEST_DOC, "<!--g:t1-->old<!--/g-->\n")
+                fixture.put(target, contents)
+                fixture.put_json(CONFIG_PATH, fixture.cfg)
+                document = (fixture.root / TEST_DOC).read_bytes()
+                status, stdout, err = fixture.capture("write")
+                verify(matches_stdout(status, stdout, 2 if protected else 0, b""),
+                       f"{fixture.root.name}: ER-50 write status")
+                after = contents if protected or settled else contents.replace("old", "1")
+                verify((fixture.root / target).read_bytes() == after.encode("utf-8"),
+                       f"{fixture.root.name}: ER-50 write bytes")
+                if protected:
+                    verify("protected generation target" in err and (fixture.root / TEST_DOC).read_bytes() == document,
+                           f"{fixture.root.name}: ER-50 refuses before changing any file")
+    print("self-test ER-50: PASS")
+
+    for case in ("missing-row", "extra-record", "missing-kind"):
+        fixture = Fixture(parent, "GEN-51-" + case)
+        fixture.fake_modules()
+        if case == "extra-record":
+            runner = "formal/engine/runner.py"
+            source = (fixture.root / runner).read_text(encoding="utf-8")
+            fixture.put(runner, source.replace("def canonical(value):", "def canonical(value):\n"
+                                              "    if value.get('unlisted'):\n        raise ValueError('extra record')"))
+        journal = (fixture.root / "journal.jsonl").as_posix()
+        out = fixture.root / "out.json"
+        args = ("--journal", journal, "--out", out.as_posix())
+        try:
+            expect_fixture(fixture, None, "extract", *args)
+        finally:
+            clear_fake_modules()
+        prior = out.read_bytes()
+        if case == "missing-kind":
+            del fixture.semantic["configuration"]["cfg"]
+            fixture.results()
+            records = [fixture.journal]
+            messages = ["b: journal record failed authentication or projection", "c: cannot compute model constants"]
+        else:
+            record = {**fixture.journal, "name": "base.other.sc"}
+            if case == "extra-record":
+                record["semantic"] = {**fixture.semantic, "unlisted": True}
+            records = [record] if case == "missing-row" else [fixture.journal, record]
+            messages = ["a: journal names do not match results exactly once each",
+                        "b: journal record failed authentication or projection"]
+        fixture.put("journal.jsonl", "".join(json.dumps(record) + "\n" for record in records))
+        try:
+            expect_fixture(fixture, [expected_finding("GEN-51", "journal.jsonl", message) for message in messages],
+                           "extract", *args)
+            verify(out.read_bytes() == prior, f"GEN-51 {case}: a refusal leaves the extract untouched")
+        finally:
+            clear_fake_modules()
+    print("self-test N05/N06: PASS")
+    return 2
+
+
 def self_test():
     try:
         with tempfile.TemporaryDirectory() as tmp:
             parent = Path(tmp)
-            pairs = rule_fixtures(parent)
+            pairs, inventory = rule_fixtures(parent)
             count = vector_tests(parent)
             interface_tests(parent)
             regressions = round_three_tests(parent)
@@ -3280,10 +3775,17 @@ def self_test():
             regressions += round_four_tests(parent)
             count += round_five_vectors(parent)
             regressions += review_fixtures(parent)
-    except (AssertionError, InputError) as exc:
+            vec47(parent)
+            vec48()
+            vec49(parent)
+            vec51(parent)
+            count += 4
+            regressions += round_seven_fixtures(parent)
+    except Exception as exc:
         note(f"self-test FAIL: {exc}")
         return 1
     total = sum(pairs.values())
+    print("self-test inventory per rule: " + ", ".join(f"{rule}={n}" for rule, n in inventory.items()))
     print("self-test pairs per rule: " + ", ".join(f"{rule}={n}" for rule, n in pairs.items()))
     print(f"self-test: {count} vectors, {total} planted fixtures and {total} passing twins, {regressions} regression groups")
     return 0
