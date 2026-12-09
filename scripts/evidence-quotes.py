@@ -27,7 +27,7 @@ HEADING = re.compile(r"#{1,6} ")
 FENCE = re.compile(r"`{3,}|~{3,}")
 TEMPLATE_ID = r"[a-z][a-z0-9-]*"
 BLOCK_MARK = re.compile(r"<!-- gen:(begin|end) (" + TEMPLATE_ID + r") -->")
-INLINE = re.compile(r"<!--g:" + TEMPLATE_ID + r"-->(?:(?!<!--g:|<!--/g-->)[^\n])*<!--/g-->")
+INLINE_MARK = re.compile(r"<!--g:(" + TEMPLATE_ID + r")-->|<!--/g-->")
 DOC_ID = r"[A-Z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*"
 EXCERPT_ID = DOC_ID + r":[0-9]+(?:-[0-9]+)?(?:#[a-z0-9]+)?"
 CITED_LINES = re.compile(r"(" + DOC_ID + r"):([0-9]+)(?:-([0-9]+))?(?:#[a-z0-9]+)?")
@@ -121,13 +121,21 @@ class Scope:
             parts.append(line[cut:])
             offsets.extend(range(offset + cut, offset + len(line)))
             offset += len(line) + 1
-        return cls(" ".join(parts), "\n".join(lines), offsets, starts, first)
+        return cls("\n".join(parts), "\n".join(lines), offsets, starts, first)
 
     def at(self, offset):
         return self.first + bisect_right(self.starts, self.offsets[offset]) - 1
 
-    def raw_span(self, start, end):
-        return self.offsets[start], self.offsets[end - 1] + 1
+    def raw_spans(self, start, end):
+        """Project a span without including prefixes removed from later lines."""
+        a = previous = self.offsets[start]
+        for i in range(start + 1, end):
+            offset = self.offsets[i]
+            if offset != previous + 1:
+                yield a, previous + 1
+                a = offset
+            previous = offset
+        yield a, previous + 1
 
     def one_line(self, start, end):
         return self.at(start) == self.at(end - 1) and "\n" not in self.text[start:end]
@@ -156,7 +164,7 @@ def markdown_blocks(lines):
             blocks.append(Block("fence", idx + 1, lines[idx:end], [], depth))
             idx = end
             continue
-        if BLOCK_MARK.fullmatch(text):
+        if BLOCK_MARK.fullmatch(text.rstrip(SEP)):
             kind = "marker"
         elif heading:
             kind, cut = "heading", cut + heading.end()
@@ -189,17 +197,15 @@ def block_regions(blocks):
     """Yield the matched GEN-01 marker pairs outside fences."""
     opening = None
     for block in blocks:
-        if block.kind == "fence":
-            opening = None
         if block.kind != "marker":
             continue
         line = block.lines[0]
         prefix = prefix_of(line)
-        direction, name = BLOCK_MARK.fullmatch(line[len(prefix):]).groups()
+        direction, name = BLOCK_MARK.fullmatch(line[len(prefix):].rstrip(SEP)).groups()
         if direction == "begin":
-            opening = (block.first, prefix, name)
+            opening = (block.first, name)
         else:
-            if opening and opening[1:] == (prefix, name):
+            if opening and opening[1] == name:
                 yield opening[0], block.first
             opening = None
 
@@ -219,48 +225,48 @@ class Quote:
 @dataclass
 class Scan:
     inline: list
+    markers: list
     quotes: list
     syntax: list
     claims: list
 
     def placeholders(self):
-        return sorted(
+        return (
             self.inline
             + [(q.start, q.end) for q in self.quotes]
             + [m.span() for m in self.claims]
         )
 
 
-def scan_scope(scope):
+def inline_regions(scope):
+    regions, markers = [], []
+    opener = None
+    for marker in INLINE_MARK.finditer(scope.text):
+        markers.append(marker.span())
+        if marker[1] is not None:
+            opener = marker.start()
+        else:
+            if opener is not None and scope.one_line(opener, marker.end()):
+                regions.append((opener, marker.end()))
+            opener = None
+    return regions, markers
+
+
+def scan_scope(scope, recognize_markers=True):
     text = scope.text
-    inline = [m.span() for m in INLINE.finditer(text) if scope.one_line(*m.span())]
-    starts = [a for a, _ in inline]
-
-    def in_region(pos):
-        i = bisect_right(starts, pos) - 1
-        return i >= 0 and pos < inline[i][1]
-
-    def overlaps_region(start, end):
-        i = bisect_right(starts, end - 1) - 1
-        return i >= 0 and inline[i][1] > start
-
+    inline, markers = inline_regions(scope) if recognize_markers else ([], [])
     quotes, syntax = [], []
     opening = None
-    nested = False
     skip = 0
     for m in QUOTE_EVENTS.finditer(text):
         pos = m.start()
         if pos < skip:
             continue
-        # Generated content is opaque except when it intersects an open quote.
-        if in_region(pos) and (opening is None or m.group() != "\u201d"):
-            continue
         if m.group() == "\u201c":
             if opening is None:
-                opening, nested = pos, False
+                opening = pos
             else:
                 syntax.append((pos, "opening mark inside a quotation"))
-                nested = True
         elif m.group() == "\u201d":
             if opening is None:
                 syntax.append((pos, "closing mark without an opening mark"))
@@ -269,11 +275,9 @@ def scan_scope(scope):
             while token_at < len(text) and text[token_at] in SEP:
                 token_at += 1
             token = SIGNED.match(text, token_at)
-            if overlaps_region(opening, token.end() if token else pos + 1):
-                syntax.append((opening, "quotation overlaps a generated region"))
-            elif not token:
+            if not token:
                 syntax.append((pos, "closing mark without a signed token"))
-            elif not nested:
+            else:
                 quotes.append(Quote(opening, token.end(), token[1], text[opening + 1:pos]))
                 skip = token.end()
             opening = None
@@ -284,19 +288,24 @@ def scan_scope(scope):
     if opening is not None:
         syntax.append((opening, "opening mark without a closing mark"))
 
-    occupied = sorted(inline + [(q.start, q.end) for q in quotes])
+    starts = [a for a, _ in inline]
+    for quote in quotes:
+        i = bisect_right(starts, quote.end - 1) - 1
+        if i >= 0 and inline[i][1] > quote.start:
+            syntax.append((quote.start, "quotation overlaps a generated region"))
 
-    def outside(pattern):
-        cursor = 0
-        for m in pattern.finditer(text):
-            while cursor < len(occupied) and occupied[cursor][1] <= m.start():
-                cursor += 1
-            if cursor == len(occupied) or m.end() <= occupied[cursor][0]:
-                yield m
-
-    quotes.extend(Quote(m.start(), m.end(), m[1]) for m in outside(SIGNED))
+    pointers = []
+    cursor = 0
+    for token in SIGNED.finditer(text):
+        while cursor < len(quotes) and quotes[cursor].end <= token.start():
+            cursor += 1
+        if cursor == len(quotes) or token.end() <= quotes[cursor].start:
+            pointers.append(Quote(token.start(), token.end(), token[1]))
+    quotes.extend(pointers)
     quotes.sort(key=lambda q: q.start)
-    return Scan(inline, quotes, syntax, list(outside(CLAIM)))
+    syntax.sort()
+    # ER-26 licenses any claim-regex match in the scanned block.
+    return Scan(inline, markers, quotes, syntax, list(CLAIM.finditer(text)))
 
 
 def mask_text(text, spans):
@@ -306,9 +315,13 @@ def mask_text(text, spans):
         marker += PLACEHOLDER
     parts, origins = [], []
     previous = 0
-    for a, b in spans:
-        if a < previous:
-            continue
+    merged = []
+    for a, b in sorted(spans):
+        if merged and a < merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(b, merged[-1][1]))
+        else:
+            merged.append((a, b))
+    for a, b in merged:
         parts.extend((text[previous:a], marker))
         origins.extend((i, i + 1) for i in range(previous, a))
         origins.extend([(a, b)] * len(marker))
@@ -328,7 +341,8 @@ class Sentence:
 
 
 def sentences(scope, spans=(), heading=False):
-    text, origins, marker = mask_text(scope.text, spans)
+    original = scope.text.replace("\n", " ") if len(scope.starts) > 1 else scope.text
+    text, origins, marker = mask_text(original, spans)
 
     def sentence(a, b):
         chunk = text[a:b]
@@ -336,7 +350,7 @@ def sentences(scope, spans=(), heading=False):
         end = a + len(chunk.rstrip(SEP))
         if start < end:
             ostart, oend = origins[start][0], origins[end - 1][1]
-            return Sentence(text[start:end], scope.text[ostart:oend],
+            return Sentence(text[start:end], original[ostart:oend],
                             scope.at(ostart), scope.at(oend - 1), marker)
         return None
 
@@ -416,13 +430,12 @@ def pattern_hits(text, patterns, marker=None):
     return scope, count, figure
 
 
-def word_classes(text, quotes=(), inline=(), whole=None):
+def word_classes(text, quotes=(), inline=(), inline_markers=(), whole=None):
     """BUD-02 by offsets. For QUO-13 all syntactically complete ids are known."""
-    content, marker = [], []
+    content = []
     for a, b in inline:
         opening_end = text.index("-->", a, b) + 3
         closing_start = b - len("<!--/g-->")
-        marker.extend(((a, opening_end), (closing_start, b)))
         content.append((opening_end, closing_start))
 
     def covered(a, b, intervals):
@@ -431,7 +444,7 @@ def word_classes(text, quotes=(), inline=(), whole=None):
     for word in WORDS.finditer(text):
         a, b = word.span()
         value = word.group()
-        marked = covered(a, b, marker)
+        marked = covered(a, b, inline_markers)
         generated = covered(a, b, content)
         if whole is not None:
             yield whole
@@ -454,9 +467,14 @@ def word_classes(text, quotes=(), inline=(), whole=None):
 
 
 def residual_count(scope, scan):
-    quotes = [scope.raw_span(q.start, q.end) for q in scan.quotes if q.inner is not None]
-    inline = [scope.raw_span(a, b) for a, b in scan.inline]
-    return sum(k == "hand" for k in word_classes(scope.raw, quotes, inline))
+    return sum(k == "hand" for k in scope_word_classes(scope, scan))
+
+
+def scope_word_classes(scope, scan):
+    quotes = [span for q in scan.quotes if q.inner is not None for span in scope.raw_spans(q.start, q.end)]
+    inline = [span for a, b in scan.inline for span in scope.raw_spans(a, b)]
+    markers = [span for a, b in scan.markers for span in scope.raw_spans(a, b)]
+    return word_classes(scope.raw, quotes, inline, markers)
 
 
 class Reporter:
@@ -675,7 +693,6 @@ class Excerpt:
     document: str
     statement: str
     normalized: str
-    text: str
     redactions: list
     start: str
     end: str
@@ -767,7 +784,7 @@ class Registry:
                 reporter.add("QUO-03", path, line, "redaction names do not match the placeholders", ident)
                 continue
             self.excerpts[ident] = Excerpt(
-                ident, doc, obj["statement"], normalized, obj["text"], names, first, last or first, path, line
+                ident, doc, obj["statement"], normalized, names, first, last or first, path, line
             )
             self.by_text.setdefault(normalized, []).append(ident)
         for path, line, obj in pending_terms:
@@ -825,11 +842,10 @@ class QuoteCheck:
 
     def needs_generation(self, excerpt):
         if excerpt.ident not in self.numeric_excerpts:
-            scope = Scope.single(excerpt.text, 1)
-            scan = scan_scope(scope)
+            scope = Scope.single(excerpt.normalized, 1)
             self.numeric_excerpts[excerpt.ident] = any(
-                any(pattern_hits(sentence.masked, self.config["patterns"], sentence.placeholder))
-                for sentence in sentences(scope, scan.placeholders())
+                any(pattern_hits(sentence.unit, self.config["patterns"]))
+                for sentence in sentences(scope)
             )
         return self.numeric_excerpts[excerpt.ident]
 
@@ -864,7 +880,7 @@ class QuoteCheck:
             add("QUO-09", f"{document.authority} is not a permitted authority for {quote.ident} in this context")
 
     def check_block(self, path, scopes, first, last, kind, context):
-        scans = [(scope, scan_scope(scope)) for scope in scopes]
+        scans = [(scope, scan_scope(scope, recognize_markers=context != "assertion")) for scope in scopes]
         mask = []
         has_claim = False
         quoted = set()
@@ -1054,40 +1070,27 @@ class Redactor:
 
 
 def relocated_span(lines, needle, redact):
-    """Find the earliest matching line range, shortest for its start."""
-    if redact.multiline:
-        # A replacement can change an already examined prefix when a line is added.
-        for a in range(len(lines)):
-            for b in range(a + 1, len(lines) + 1):
-                if needle in normalize(redact("\n".join(lines[a:b]))):
-                    return a + 1, b
-        return None
+    """Find the first matching prefix end, then the tightest start at that end."""
+    def contains(a, b):
+        return needle in normalize(redact("\n".join(lines[a - 1:b])))
 
-    # For single-line replacements, normalize each line once. A match beginning
-    # within the first line consumes at most len(needle) continuation characters.
-    redacted = [redact(line) for line in lines]
-    tails = [normalize(line[len(prefix_of(line)):]) for line in redacted]
-    for a, line in enumerate(redacted):
-        first = normalize(line)
-        if needle in first:
-            return a + 1, a + 1
-        if not first or " " not in needle:
-            continue
-        # A cross-line match must start on a suffix of the first line.
-        prefix_end = needle.find(" ")
-        word = needle[:prefix_end]
-        if word not in first:
-            continue
-        text = first
-        for b in range(a + 1, len(lines)):
-            if tails[b]:
-                text += " " + tails[b]
-                match = text.find(needle)
-                if 0 <= match < len(first):
-                    return a + 1, b + 1
-            if len(text) >= len(first) + len(needle):
-                break
-    return None
+    if not lines or not contains(1, len(lines)):
+        return None
+    if redact.multiline:
+        # A replacement can change an earlier prefix when a line is added.
+        end = next(b for b in range(1, len(lines) + 1) if contains(1, b))
+    else:
+        # Without multiline replacements, normalized prefixes only grow.
+        lo, hi = 1, len(lines)
+        while lo < hi:
+            mid = (lo + hi) // 2
+            if contains(1, mid):
+                hi = mid
+            else:
+                lo = mid + 1
+        end = lo
+    # Each candidate normalizes its own first line, so test starts in order.
+    return next(a for a in range(end, 0, -1) if contains(a, end)), end
 
 
 def line_number(digits, length):
@@ -1116,11 +1119,11 @@ def verify(args, reporter):
         def add(rule, message):
             reporter.add(rule, excerpt.path, excerpt.line, message, excerpt.ident)
 
+        if excerpt.document not in available:
+            continue
         missing = sorted(set(excerpt.redactions) - redactions.keys())
         if missing:
             add("QUO-35", "redaction definitions missing for " + ", ".join(missing))
-            continue
-        if excerpt.document not in available:
             continue
         lines = available[excerpt.document]
         first, last = (line_number(n, len(lines)) for n in (excerpt.start, excerpt.end))
@@ -1280,13 +1283,13 @@ def ensure(condition, detail):
         raise AssertionError(detail)
 
 
-def vector_checks(folder):
+def vector_checks(folder, fixtures):
     def counts(text, **kwargs):
         return dict(Counter(word_classes(text, **kwargs)))
 
     def scanned_counts(text):
-        scan = scan_scope(Scope.single(text, 1))
-        return counts(text, inline=scan.inline, quotes=[(q.start, q.end) for q in scan.quotes if q.inner is not None])
+        scope = Scope.single(text, 1)
+        return dict(Counter(scope_word_classes(scope, scan_scope(scope))))
 
     def shapes(blocks):
         return [(b.kind, b.first, b.last, b.depth) for b in blocks]
@@ -1344,7 +1347,11 @@ def vector_checks(folder):
     ensure(quote_spans(cell_a) == ([("A b.", 1, 1)], []) and
            quote_spans(cell_b) == ([], [(1, "closing mark without a signed token")]), "table quote scopes")
     spans, errors = quote_spans(Scope.single('\u201cA \u201cb\u201d c.\u201d [signed:DOC:1]', 1))
-    ensure(not spans and (1, "opening mark inside a quotation") in errors, "nested quotation")
+    ensure(not spans and errors == [
+        (1, "opening mark inside a quotation"),
+        (1, "closing mark without a signed token"),
+        (1, "closing mark without an opening mark"),
+    ], "failed nested quotation")
     spans, errors = quote_spans(Scope.single('\u201cA "b" c.\u201d [signed:DOC:1]', 1))
     ensure(len(spans) == 1 and normalize(spans[0][0]) == 'A "b" c.' and not errors, "inner straight quotes")
     yield 15
@@ -1425,6 +1432,71 @@ def vector_checks(folder):
         ensure([f["rule"] for f in reporter.findings] == ["QUO-05"] + (["QUO-13"] if hand > 4 else []),
                "procedure reports unknown quotations independently")
     yield 29
+
+    lines = [
+        "<!-- gen:begin a -->", "x", "<!-- gen:begin b -->", "7", "<!-- gen:end b -->",
+        "<!-- gen:end a -->", "p <!--g:c-->1<!--g:d-->2<!--/g--> q<!--/g-->",
+    ]
+    blocks = markdown_blocks(lines)
+    ensure(shapes(blocks) == [
+        ("marker", 1, 1, 0), ("paragraph", 2, 2, 0), ("marker", 3, 3, 0),
+        ("paragraph", 4, 4, 0), ("marker", 5, 5, 0), ("marker", 6, 6, 0), ("paragraph", 7, 7, 0),
+    ] and list(block_regions(blocks)) == [(3, 5)] and lines[3] == "7", "next block marker pairing")
+    scope, = blocks[-1].scopes()
+    scan = scan_scope(scope)
+    ensure([scope.text[a:b] for a, b in scan.inline] == ["<!--g:d-->2<!--/g-->"] and len(scan.markers) == 4,
+           "next inline marker pairing")
+    classes = Counter(scope_word_classes(scope, scan))
+    for block in blocks[:-1]:
+        for line in block.lines:
+            kind = "marker" if block.kind == "marker" else ("generated" if block.first == 4 else None)
+            classes.update(word_classes(line, whole=kind))
+    ensure(classes == {"marker": 16, "generated": 1, "hand": 4} and
+           sum(classes.values()) == 21, "defective and paired marker counts")
+    yield 30
+
+    example = '\u201cA \u201cb c.\u201d [signed:DOC:1] d\u201d e'
+    spans, errors = quote_spans(Scope.single(example, 1))
+    ensure([(normalize(t), a, b) for t, a, b in spans] == [('A "b c.', 1, 1)] and errors == [
+        (1, "opening mark inside a quotation"),
+        (1, "closing mark without an opening mark"),
+    ] and scanned_counts(example) == {"quoted": 4, "hand": 2}, "nested opening with a successful close")
+    block, = markdown_blocks(['\u201cA b.\u201d x', '\u201cc d', 'e [signed:DOC:1 f'])
+    scope, = block.scopes()
+    ensure(quote_spans(scope) == ([], [
+        (1, "closing mark without a signed token"),
+        (2, "opening mark without a closing mark"),
+        (3, "malformed signed token"),
+    ]), "failed close, unclosed quote and malformed token locations")
+    scope = Scope.single('\u201cA \u201cb\u201d c.\u201d [signed:DOC:1]', 1)
+    scan = scan_scope(scope)
+    ensure(len(scan.syntax) == 3 and [(q.ident, q.inner) for q in scan.quotes] == [("DOC:1", None)],
+           "failed nested quotation leaves a pointer")
+    for example in (
+        'a \u201cB <!--g:t-->7<!--/g--> c.\u201d [signed:DOC:1]',
+        '<!--g:t-->\u201cB.\u201d [signed:DOC:1]<!--/g-->',
+    ):
+        scope = Scope.single(example, 1)
+        scan = scan_scope(scope)
+        ensure(len(scan.inline) == len(scan.quotes) == 1 and scan.quotes[0].inner is not None and
+               scan.syntax == [(scan.quotes[0].start, "quotation overlaps a generated region")],
+               "both extents survive overlap")
+        masked, origins, marker = mask_text(scope.text, scan.placeholders())
+        union = (min(scan.inline[0][0], scan.quotes[0].start), max(scan.inline[0][1], scan.quotes[0].end))
+        ensure(masked.count(marker) == 1 and origins[masked.index(marker)] == union, "overlap placeholder union")
+    yield 31
+
+    for lines, excerpt, span in [
+        (["x", "A", "b. C", "d", "A b."], "A b.", "2-3"),
+        (["x", "B", "c. B c."], "B c.", "3"),
+    ]:
+        matches, _ = fixtures.case(
+            mode="verify-excerpts", sources={"DOC": "\n".join(lines)},
+            registry=fixture_registry([("DOC:1", excerpt)], mutable=True),
+            expected=[("QUO-34", "excerpts.json", 15, 15, "DOC:1")],
+        )
+        ensure(matches[0]["message"].endswith("source lines " + span), "first-ending, tightest relocation")
+    yield 32
 
 
 class Fixtures:
@@ -1604,8 +1676,8 @@ def interface_checks(fixtures):
     def hit(rule, ident=None, line=1, end=None, path="prose.md"):
         return rule, path, line, line if end is None else end, ident
 
-    fixtures.case(prose="\u201cPaddles <!--g:x-->turn<!--/g-->.\u201d [signed:DOC:1]",
-                  expected=[hit("QUO-04")])
+    text = "Paddles <!--g:x-->turn<!--/g-->."
+    fixtures.case(prose=quoted(text), registry=fixture_registry([("DOC:1", text)]), expected=[hit("QUO-04")])
     fixtures.case(prose="\u201cUnclosed\n\n\u201d [signed:DOC:1]\n[signed:bad]",
                   expected=[hit("QUO-04", line=i) for i in (1, 3, 4)])
     fixtures.case(prose="~~~\n\u201d [signed:MISSING:1]\n<!-- gen:begin x -->\n")
@@ -1641,15 +1713,115 @@ def interface_checks(fixtures):
     fixtures.case(prose='{"assessment":"[signed:MISSING:1]"}\n', role="lock", status=2)
 
 
+def round_three_checks(fixtures):
+    def hit(rule, ident=None, line=1, end=None, path="prose.md"):
+        return rule, path, line, line if end is None else end, ident
+
+    exact = quoted("Paddles turn.")
+    marked = '<!--g:t-->' + exact + '<!--/g-->'
+    claim = {"id": "PB-0001", "status": "active", "pointers": []}
+
+    # ER-20: mismatched prefixes and intervening fences do not affect pairing.
+    fixtures.case(prose="> <!-- gen:begin x -->\t \n\u201d\n~~~\n<!-- gen:end x -->\n~~~\n"
+                        "[signed:MISSING:1]\n<!-- gen:end x -->\v\n" + exact)
+    fixtures.case(prose="<!-- gen:begin x -->\n[signed:MISSING:1]\n<!-- gen:end y -->",
+                  expected=[hit("QUO-05", "MISSING:1", 2)])
+    fixtures.case(prose="- <!-- gen:begin x -->\n[signed:MISSING:1]\n<!-- gen:end x -->",
+                  expected=[hit("QUO-05", "MISSING:1", 2)])
+    fixtures.case(claims=[dict(claim, assertion=marked)])
+    fixtures.case(claims=[dict(claim, assertion="<!--g:t--> owner-signed <!--/g-->")],
+                  expected=[hit("QUO-12", line=6, path="claims.json")])
+    fixtures.case(prose=json.dumps({"assessment": marked, "last_full_qualification": {"assessment": ""}},
+                                  indent=2, sort_keys=True) + "\n", role="lock",
+                  expected=[hit("QUO-04", line=2)])
+    fixtures.case(prose="Read <!----> <!--/g--> and stop.\n", role="procedure")
+    for text in ("<!--g:t-->\nowner-signed\n<!--/g-->", "| <!--g:t--> owner-signed | <!--/g--> |"):
+        fixtures.case(prose=text, expected=[hit("QUO-12", end=3 if "\n" in text else 1)])
+
+    # ER-24: overlaps preserve both spans, while prefixes stay outside them.
+    fixtures.case(prose=marked, expected=[hit("QUO-04")])
+    fixtures.case(prose="<!--g:t-->[signed:MISSING:1]<!--/g-->",
+                  expected=[hit("QUO-05", "MISSING:1")])
+    text = "Before <!--g:a-->A<!--/g--> and <!--g:b-->B<!--/g-->."
+    fixtures.case(prose=quoted(text), registry=fixture_registry([("DOC:1", text)]), expected=[hit("QUO-04")])
+    text = "Before. [signed:MISSING:1] After."
+    fixtures.case(prose=quoted(text), registry=fixture_registry([("DOC:1", text)]))
+    fixtures.case(prose="\u201cBefore. [signed:MISSING:1] After.",
+                  expected=[hit("QUO-04"), hit("QUO-05", "MISSING:1")])
+    block, = markdown_blocks(["> a \u201cPaddles", "> turn.\u201d [signed:DOC:1] b"])
+    scope, = block.scopes()
+    scan = scan_scope(scope)
+    ensure(scan.quotes[0].inner == "Paddles\nturn." and
+           Counter(scope_word_classes(scope, scan)) == {"markup": 2, "quoted": 3, "hand": 2},
+           "quote preserves line breaks but does not cover later prefixes")
+    fixtures.case(prose="> a b \u201cPaddles\n> turn.\u201d\n> [signed:DOC:1] c d", role="procedure")
+
+    # ER-25: use N(text) as one paragraph, without recognizing exempt spans.
+    for text in ('Every\n> blue and green checked record persists.',
+                 '\u201c12 blue states persist.\u201d [signed:MISSING:1]'):
+        fixtures.case(prose=quoted(normalize(text)), registry=fixture_registry([("DOC:1", text)]),
+                      expected=[hit("QUO-07", "DOC:1")])
+
+    # ER-26: token matching is cell-local, exemptions and counts are row-wide.
+    terms = [{"term": "safety latch", "excerpts": ["DOC:1"]},
+             {"term": "spare wheel", "excerpts": ["DOC:2"]},
+             {"term": "repair pin", "excerpts": ["DOC:2"]}]
+    registry = fixture_registry([("DOC:1", "Paddles turn."), ("DOC:2", "Sails rise.")],
+                                aliases=["MAP-X"], terms=terms)
+    fixtures.case(prose="| safety | latch | MAP | X |", registry=registry)
+    fixtures.case(prose=f"| safety latch signed MAP-X | {quoted('Paddles stall.')} |", registry=registry,
+                  expected=[hit("QUO-06", "DOC:1")])
+    fixtures.case(prose=f"| safety latch, spare wheel | repair pin | {exact} |", registry=registry,
+                  expected=[hit("QUO-11")])
+    fixtures.case(prose="| safety latch signed MAP-X | [signed:DOC:1] |", registry=registry,
+                  expected=[hit("QUO-11"), hit("QUO-12")])
+    fixtures.case(prose="| safety latch signed MAP-X | [claim:QQ-9876] |", registry=registry)
+    fixtures.case(prose="| safety latch signed MAP-X | <!--g:t-->[claim:QQ-9876]<!--/g--> |", registry=registry)
+    fixtures.case(prose="| Safety latch MAP-X is named here. | Right. |\n|---|---|", registry=registry,
+                  role="procedure", expected=[hit("QUO-11"), hit("QUO-12")])
+    fixtures.case(prose="| A blue sail hangs low. | A red boat sails east. |", role="procedure",
+                  expected=[hit("QUO-13")])
+
+    # ER-27: malformed consumed fields are errors; unused fields are ignored.
+    fixtures.case(mode="check-prompt", prose=exact, manifest=fixture_manifest(
+        findings=[{"id": "PAINT", "quote": "DOC:1", "tier": 7, "locations": False}],
+        scope=None, extra_key=["ignored"],
+    ))
+    for findings in ([{}], [{"id": ""}], [{"id": 7}], [{"id": "PAINT", "quote": None}]):
+        fixtures.case(mode="check-prompt", prose=exact, manifest=fixture_manifest(findings=findings), status=2)
+    fixtures.case(mode="check-prompt", prose=exact, manifest=fixture_manifest(
+        findings=[{"id": "EMPTY", "quote": ""}, {"id": "UNKNOWN", "quote": "MISSING:1"}],
+    ), expected=[hit("QUO-22", "EMPTY"), hit("QUO-22", "UNKNOWN")])
+
+    # ER-28: source availability comes first, and missing names yield one finding.
+    source = {"DOC": "Painted riverblue and sandgold.\n"}
+    redacted = fixture_registry([("DOC:1", "Painted [redacted:sea] and [redacted:land].")], source=source["DOC"])
+    redacted["excerpts"][0]["redactions"] = ["sea", "land"]
+    fixtures.case(mode="verify-excerpts", registry=redacted,
+                  expected=[hit("QUO-31", "DOC", 5, path="excerpts.json")])
+    fixtures.case(mode="verify-excerpts", sources=source, registry=redacted,
+                  expected=[hit("QUO-35", "DOC:1", 15, path="excerpts.json")])
+    redact = Redactor(["shade"], {"shade": ["amber", "amber.\nclay"]})
+    ensure(relocated_span(["x", "A amber.", "clay"], "A [redacted:shade].", redact) is None,
+           "a prefix-only match erased by longer redaction does not relocate")
+
+    # ER-29: serialization is not a defect, but id locations remain textual.
+    fixtures.case(prose=exact, registry=json.dumps(registry, sort_keys=True, indent=4).replace("\n", "\r\n"))
+    registry["excerpts"][0]["text_sha256"] = "0" * 64
+    compact = json.dumps(registry, sort_keys=True, indent=3, separators=(",", ":"))
+    fixtures.case(registry=compact, expected=[hit("QUO-03", "DOC:1", path="excerpts.json")])
+
+
 def self_test(out, err):
     try:
         with tempfile.TemporaryDirectory() as folder:
             fixtures = Fixtures(Path(folder))
-            for number in vector_checks(folder):
+            for number in vector_checks(folder, fixtures):
                 print(f"self-test VEC-{number}: PASS", file=out)
             for rule in rule_checks(fixtures):
                 print(f"self-test {rule}: positive PASS, negative PASS", file=out)
             interface_checks(fixtures)
+            round_three_checks(fixtures)
     except (AssertionError, InputError, OSError) as exc:
         print(f"[{TOOL}] self-test failed: {exc}", file=err)
         return 1
