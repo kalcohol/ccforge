@@ -11,8 +11,10 @@ import re
 import tempfile
 import fnmatch
 import hashlib
+import io
 import unicodedata
 from collections import Counter
+from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
@@ -50,7 +52,7 @@ def require(test, message):
 
 def physical(text):
     lines = text.split("\n")
-    if text.endswith("\n"):
+    if not lines[-1]:
         lines.pop()
     return [line[:-1] if line.endswith("\r") else line for line in lines]
 
@@ -66,8 +68,17 @@ def bad_constant(_):
     raise ValueError("not a JSON value")
 
 
+def unique_members(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("repeated JSON member")
+        result[key] = value
+    return result
+
+
 def parse_json(text):
-    return json.loads(text, parse_constant=bad_constant)
+    return json.loads(text, object_pairs_hook=unique_members, parse_constant=bad_constant)
 
 
 def json_data(text, label):
@@ -507,10 +518,65 @@ def vector(number, *tests):
     print("self-test VEC-" + str(number) + ": PASS")
 
 
-def pair(rule, defective, clean, expected):
-    assert defective.keys() == [expected], (rule, defective.keys(), expected)
-    assert not clean.items, (rule, clean.keys())
-    print("self-test " + rule + ": positive PASS, negative PASS")
+def cli_capture(argv):
+    out, err = io.StringIO(), io.StringIO()
+    with redirect_stdout(out), redirect_stderr(err):
+        code = main(argv)
+    return code, out.getvalue(), err.getvalue()
+
+
+def check_cli(argv, expected=(), *, status=None):
+    code, raw, err = cli_capture(argv)
+    expected = sorted(expected, key=lambda f: (f["path"], f["line"], f["end_line"], f["rule"], f["id"] or "", f["message"]))
+    assert code == (int(bool(expected)) if status is None else status), (argv, code, raw, err, expected)
+    if expected:
+        assert [json.loads(row) for row in raw.splitlines()] == expected, (raw, expected)
+    else:
+        assert raw == "", raw
+    return err
+
+
+def expected_finding(rule, path, message, line=1, ident=None, end=None):
+    return {"class": "registry", "end_line": line if end is None else end,
+            "id": ident, "line": line, "message": message, "path": path, "rule": rule, "tool": TOOL, "unit": None}
+
+
+def common_round5_vectors():
+    texts = ("", "\n", "\n\n", "\r\n", "a", "a\n", "a\n\n")
+    expected_lines = ([], [""], ["", ""], [""], ["a"], ["a"], ["a", ""])
+    line_tests = [physical(text) == result for text, result in zip(texts, expected_lines)]
+    assert not JsonParagraph("").lines and not WORD.findall("")
+
+    def invalid_json(text):
+        try:
+            parse_json(text)
+        except ValueError:
+            return True
+        return False
+
+    invalid = ('{"a": 1, "a": 1}', '{"a": {"b": 1, "b": 2}}', '{"a": 1, "\\u0061": 2}',
+               "[NaN]", "[Infinity]", "[-Infinity]")
+    valid = (('[{"a": 1}, {"a": 1}]', [{"a": 1}, {"a": 1}]),
+             ('{"a": 1, "A": 1}', {"a": 1, "A": 1}), ('{"a": {"a": 1}}', {"a": {"a": 1}}),
+             ('["NaN", "-Infinity"]', ["NaN", "-Infinity"]))
+    big = parse_json("[" + "1" * 4301 + "]")
+    json_tests = [all(map(invalid_json, invalid)), all(parse_json(text) == value for text, value in valid),
+                  type(big[0]) is int and big == [(10**4301 - 1) // 9] and big[0] % 1000000007 == 605878020]
+
+    def output(fmt, path, message="m"):
+        findings = Findings()
+        findings.add("X", path, message)
+        stdout, stderr = io.StringIO(), io.StringIO()
+        with redirect_stdout(stdout), redirect_stderr(stderr):
+            assert findings.emit(fmt) == 1
+        return stdout.getvalue()
+
+    text_tests = [len("a\\nb.md:1: X m") == 14,
+                  output("text", "a\nb.md") == "a\\nb.md:1: X m\n",
+                  output("text", "a\rb.md") == "a\\rb.md:1: X m\n",
+                  output("text", "a\\b.md", "\\x\r\n") == "a\\b.md:1: X \\x\\r\\n\n",
+                  all(json.loads(output("json", value))["path"] == value for value in ("a\nb.md", "a\rb.md"))]
+    return line_tests, json_tests, text_tests
 
 
 def fixture_config():
@@ -820,53 +886,70 @@ def pointer_fields(pointer, retired):
 
 
 def check_repo(root, cfg, pointer, add):
-    path = pointer.get("path")
-    lines_form = "lines" in pointer or "digest" in pointer
-    fragment_form = "fragment" in pointer
-    if (not relative_path(path) or lines_form == fragment_form
-            or (lines_form and not {"lines", "digest"} <= set(pointer))):
-        add("REG-07", "repo pointer has no valid path and locator")
+    written = pointer.get("path")
+    if not isinstance(written, str):
+        if "path" not in pointer:
+            add("REG-07", "repo pointer has no valid path and locator")
         return
-    written = path
-    path = PurePosixPath(path).as_posix()
-    roles = {entry["path"]: entry["role"] for entry in cfg["gated"]}
+
+    # Eligibility depends on the named path, not on the locator or its shape.
+    path = PurePosixPath(written).as_posix()
+    roles = {PurePosixPath(entry["path"]).as_posix(): entry["role"] for entry in cfg["gated"]}
     role = roles.get(path)
     is_record = role in ("record", "lock") or (
         role not in ("narrative", "procedure")
         and any(fnmatch.fnmatchcase(path, pattern) for pattern in cfg["pointers"]["repo_targets"]))
     if not is_record:
         add("REG-12", "repo pointer does not name an allowed record")
+    has_lines = "lines" in pointer
+    has_digest = "digest" in pointer
+    has_fragment = "fragment" in pointer
+    bad_locator = (has_lines or has_digest) == has_fragment or (has_lines != has_digest)
+    relative = relative_path(written)
+    if not relative or bad_locator:
+        add("REG-07", "repo pointer has no valid path and locator")
+    if not relative or has_lines == has_fragment:
+        return
+
+    locator = pointer["lines"] if has_lines else pointer["fragment"]
+    if not isinstance(locator, str):
+        return  # REG-01 supplies the wrong-type finding.
     try:
         target = file_arg(root, path)
     except InputError:
-        add("REG-07", "repo pointer resolves outside the root")
+        if not bad_locator:
+            add("REG-07", "repo pointer resolves outside the root")
         return
     if target.path.is_dir():
-        add("REG-07", "repo pointer does not name a regular file")
+        if not bad_locator:
+            add("REG-07", "repo pointer does not name a regular file")
         return
     data = target.read(absent=True)
     if data is None:
-        add("REG-07", "repo pointer file is absent")
+        if not bad_locator:
+            add("REG-07", "repo pointer file is absent")
         return
     text = decode(data, target.label)
     lines = physical(text)
-    if lines_form:
-        span = span_lines(pointer["lines"])
+    if has_lines:
+        span = span_lines(locator)
         if span is None or span[1] > len(lines):
-            add("REG-07", "repo pointer has a line range outside the file")
+            if not bad_locator:
+                add("REG-07", "repo pointer has a line range outside the file")
             return
         first, last = span
-        if digest("".join(line + "\n" for line in lines[first - 1:last]))[:16] != pointer["digest"]:
+        expected = pointer.get("digest")
+        if isinstance(expected, str) and digest("".join(line + "\n" for line in lines[first - 1:last]))[:16] != expected:
             add("REG-07", "repo pointer line digest differs")
     else:
         text = "\n".join(lines) + ("\n" if text.endswith("\n") else "")
-        fragment = pointer["fragment"]
-        offset = text.find(fragment)
-        if not fragment or offset < 0 or text.find(fragment, offset + 1) >= 0:
-            add("REG-07", "repo pointer fragment does not occur exactly once")
+        offset = text.find(locator)
+        if not locator or offset < 0 or text.find(locator, offset + 1) >= 0:
+            if not bad_locator:
+                add("REG-07", "repo pointer fragment does not occur exactly once")
             return
         first = text.count("\n", 0, offset) + 1
-        last = text.count("\n", 0, offset + len(fragment.rstrip("\n"))) + 1
+        last = text.count("\n", 0, offset + len(locator) - 1) + 1
     if not is_record:
         return
     if (written.endswith((".py", ".sh", ".cmake")) or PurePosixPath(written).name == "CMakeLists.txt"
@@ -886,40 +969,42 @@ def check_repo(root, cfg, pointer, add):
 
 def check_claim(root, cfg, entry, excerpts, add):
     pointers = entry.get("pointers")
-    valid_pointers = []
-    if "pointers" not in entry or pointers == []:
+    if not isinstance(pointers, list) or not pointers:
         add("REG-06", "active claim has no pointer")
-    if isinstance(pointers, list):
-        for pointer in pointers:
-            kind = pointer.get("kind") if isinstance(pointer, dict) else None
-            if isinstance(pointer, dict) and ("kind" not in pointer
-                                              or isinstance(kind, str) and kind not in POINTER_KEYS):
-                add("REG-06", "missing or unknown pointer kind")
-            if not pointer_fields(pointer, False):
-                add("REG-01", "pointer has a wrong type, missing field or unexpected key")
-                continue
-            if kind not in POINTER_KEYS:
-                continue
-            valid_pointers.append(pointer)
-            if kind == "repo":
-                check_repo(root, cfg, pointer, add)
-            elif kind == "run":
-                if not pointer.get("selector") or "expect" not in pointer:
-                    add("REG-09", "run pointer needs a nonempty selector and an expect value")
-            elif (pointer["excerpt"] not in excerpts
-                  or excerpts[pointer["excerpt"]][1] not in cfg["pointers"]["excerpt_authorities"]):
+    pointers = pointers if isinstance(pointers, list) else []
+    for pointer in pointers:
+        if not pointer_fields(pointer, False):
+            add("REG-01", "pointer has a wrong type, missing field or unexpected key")
+        if not isinstance(pointer, dict):
+            continue
+        kind = pointer.get("kind")
+        if not isinstance(kind, str) or kind not in POINTER_KEYS:
+            add("REG-06", "missing or unknown pointer kind")
+        elif kind == "repo":
+            check_repo(root, cfg, pointer, add)
+        elif kind == "run":
+            selector = pointer.get("selector")
+            if not isinstance(selector, str) or not selector or "expect" not in pointer:
+                add("REG-09", "run pointer needs a nonempty selector and an expect value")
+        elif isinstance(pointer.get("excerpt"), str):
+            ident = pointer["excerpt"]
+            if ident not in excerpts or excerpts[ident][1] not in cfg["pointers"]["excerpt_authorities"]:
                 add("REG-08", "excerpt pointer is unknown or has an ineligible authority")
     text = entry.get("assertion")
     if not isinstance(text, str):
         return
     scope, temporary, placeholder, quotes, outside_words = assertion_sentences(text)
-    if not text or "\n" in text or not text.endswith(".") or len(scope) != 1 or outside_words > cfg["limits"]["claim_max_words"]:
+    last = text[:-1] if text.endswith("\r") else text
+    if (not text or "\n" in text or not last.endswith(".") or len(scope) != 1
+            or outside_words > cfg["limits"]["claim_max_words"]):
         add("REG-04", "assertion is not one bounded sentence ending in a period")
     if (";" in temporary or LIST_IN_ASSERTION.search(temporary)
             or any(token in {"also", "additionally", "respectively", "and/or"}
                    for _, token in words_and_tokens(temporary, placeholder))):
         add("REG-05", "assertion combines claims")
-    excerpt_ids = {p["excerpt"] for p in valid_pointers if p["kind"] == "excerpt"}
+    records = [p for p in pointers if isinstance(p, dict)]
+    excerpt_ids = {p["excerpt"] for p in records
+                   if p.get("kind") == "excerpt" and isinstance(p.get("excerpt"), str)}
     if any(ident not in excerpt_ids for _, _, ident, _ in quotes):
         add("REG-17", "assertion quotes an excerpt it does not point at")
     pats = cfg["patterns"]
@@ -933,8 +1018,7 @@ def check_claim(root, cfg, entry, excerpts, add):
     if quantifier:
         add("REG-16", "assertion contains a scope quantifier")
     if needed:
-        backed = {p["expect"] for p in valid_pointers if p["kind"] == "run" and p.get("selector")
-                  and type(p.get("expect")) is int}
+        backed = {p["expect"] for p in records if p.get("kind") == "run" and type(p.get("expect")) is int}
         for ident in excerpt_ids:
             if ident in excerpts and excerpts[ident][1] in cfg["pointers"]["number_authorities"]:
                 for _, token in words_and_tokens(normalized(excerpts[ident][0])):
@@ -1215,106 +1299,234 @@ def registry_paragraph_vector(root):
     assert len(assertion_sentences(sample)[3]) == 1
 
 
-def registry_pair(root, rule):
+def registry_rule_fixtures(root):
+    """ER-45: each accepted twin and each complete JSON result go through main."""
     cfg = fixture_config()
-    doc = cfg["gated"][0]["path"]
+    narrative, procedure, *_, lock = [e["path"] for e in cfg["gated"]]
     claims = cfg["evidence"]["claims"]
     excerpts = cfg["evidence"]["excerpts"][0]
     templates = cfg["evidence"]["templates"]
-    cfg["gated"] = cfg["gated"][:1]
+    index = cfg["index"]["path"]
     cfg["evidence"]["extract"] = None
-    put(root, CONFIG, cfg)
-    put(root, "scripts/proof.py", "# tally note\ntally = 2\n")
-    put(root, "test/sample/CMakeLists.txt", "# tally note\ntally = 2\n")
-    put(root, cfg["records"]["sensitivity"], "# tally note\nprobe.sc\n")
-    put(root, excerpts, {"schema": 1, "documents": [{"id": "DOC", "authority": "record"}],
-                         "excerpts": [{"id": "DOC:1", "text": "A green light."}], "terms": []})
-    put(root, templates, {"schema": 1, "templates": []})
+    source = "scripts/proof.py"
+    excerpt_records_json = {"schema": 1, "documents": [{"id": "DOC", "authority": "record"},
+                                                        {"id": "FND", "authority": "finding"}],
+                            "excerpts": [{"id": "DOC:1", "text": "A green light."},
+                                         {"id": "DOC:2", "text": "A blue light."},
+                                         {"id": "FND:1", "text": "A reported light."}], "terms": []}
+    lock_text = json.dumps({"assessment": "Top.", "last_full_qualification": {"assessment": "Nested."},
+                            "tier": "full"}, sort_keys=True, indent=2) + "\n"
 
-    def run(bad):
-        entry = {"id": "PB-0001", "status": "active", "assertion": "The light is green.",
-                 "pointers": [{"kind": "excerpt", "excerpt": "DOC:1"}]}
-        data = {"schema": 1, "prefix": "PB", "claims": [entry]}
-        markdown = "```\n[claim:NO-1234]\n```\n[claim:PB-0001]\n"
-        if rule == "REG-01":
-            if bad:
-                entry["extra"] = False
-        elif rule == "REG-02":
-            entry["id"], entry["status"] = ("PB-001" if bad else "PB-0001"), "retired"
-            markdown = ""
-        elif rule == "REG-03":
-            entry["id"], entry["status"] = ("PB-0002" if bad else "PB-0001"), "retired"
-            markdown = ""
-        elif rule == "REG-04":
-            entry["assertion"] = "Green lights persist" + ("" if bad else ".")
-        elif rule == "REG-05":
-            entry["assertion"] = "The light " + ("also " if bad else "") + "stays green."
-        elif rule == "REG-06":
-            if bad:
-                entry["pointers"] = []
-        elif rule == "REG-07":
-            entry["pointers"] = [{"kind": "repo", "path": "scripts/proof.py", "lines": "2",
-                                  "digest": "0" * 16 if bad else digest("tally = 2\n")[:16]}]
-        elif rule == "REG-08":
-            entry["pointers"][0]["excerpt"] = "DOC:2" if bad else "DOC:1"
-        elif rule == "REG-09":
-            entry["pointers"] = [{"kind": "run", "selector": "count()"}]
-            if not bad:
-                entry["pointers"][0]["expect"] = 2
-        elif rule == "REG-10":
-            entry["assertion"] = "Two green scenarios ran."
-            entry["pointers"] = [{"kind": "run", "selector": "count()", "expect": 3 if bad else 2}]
-        elif rule == "REG-10/excerpt":
-            entry["assertion"] = "Two green scenarios ran."
-            excerpt_data = {"documents": [{"id": "DOC", "authority": "record"}],
-                            "excerpts": [{"id": "DOC:1", "text": "Signal\n>" + ("3" if bad else "2")}]}
-            put(root, excerpts, excerpt_data)
-        elif rule == "REG-12":
-            entry["pointers"] = [{"kind": "repo", "path": "scripts/proof.py",
-                                  "fragment": "tally note" if bad else "tally = 2"}]
-        elif rule in ("REG-12/cmake", "REG-12/sensitivity"):
-            target = "test/sample/CMakeLists.txt" if rule.endswith("cmake") else cfg["records"]["sensitivity"]
-            row = 0 if bad else 1
-            cited = physical((root / target).read_text(encoding="utf-8"))[row]
-            entry["pointers"] = [{"kind": "repo", "path": target, "lines": str(row + 1),
-                                  "digest": digest(cited + "\n")[:16]}]
-        elif rule == "REG-13":
-            markdown += "[claim:PB-0002]\n" if bad else "[claim:PB-0001]\n"
-        elif rule == "REG-14":
-            second = dict(entry, id="PB-0002", assertion="The  light is green." if bad else "The lamp is green.")
-            data["claims"].append(second)
-        elif rule == "REG-15":
-            markdown += "[claim:PB-0001" if bad else "[claim:PB-0001]"
-        elif rule == "REG-16":
-            entry["assertion"] = "Every red scenario ran." if bad else "Each red lamp glows."
-        elif rule == "REG-17":
-            entry["assertion"] = "It says \u201cA green light.\u201d [signed:DOC:1]."
-            if bad:
-                entry["pointers"] = [{"kind": "run", "selector": "count()", "expect": 2}]
-        put(root, claims, data)
-        put(root, doc, markdown)
-        args = parser_for(TOOL, "", ("check",)).parse_args(["check"])
-        files = evidence_files(root, cfg, args, False, None)
-        require_files(files)
-        return check(root, cfg, files)
+    def run_pointer(expect=0, **changes):
+        return dict({"kind": "run", "selector": "count()", "expect": expect}, **changes)
 
-    bad, clean = run(True), run(False)
-    rule_id = rule.split("/")[0]
-    expected = (rule_id, claims, 6, 6, "PB-0001")
-    if rule == "REG-02":
-        expected = (rule, claims, 6, 6, "PB-001")
-    elif rule == "REG-03":
-        expected = (rule, claims, 6, 6, "PB-0002")
-    elif rule == "REG-13":
-        expected = (rule, doc, 5, 5, "PB-0002")
-    elif rule == "REG-14":
-        expected = (rule, claims, 17, 17, "PB-0002")
-    elif rule == "REG-15":
-        expected = (rule, doc, 5, 5, None)
-    if rule_id == rule:
-        pair(rule, bad, clean, expected)
-    else:
-        assert bad.keys() == [expected] and not clean.items, (rule, bad.keys(), clean.keys())
+    def excerpt(ident="DOC:1"):
+        return {"kind": "excerpt", "excerpt": ident}
+
+    def repo(path=source, **locator):
+        return dict({"kind": "repo", "path": path}, **locator)
+
+    def claim(**changes):
+        return dict({"id": "PB-0001", "status": "active", "assertion": "The light is green.",
+                     "pointers": [run_pointer()]}, **changes)
+
+    def document(*entries, schema=1):
+        rows = ",\n".join("    " + json.dumps(entry) for entry in entries)
+        return '{"schema": ' + str(schema) + ',\n "prefix": "PB",\n "claims": [\n\n' + rows + "\n ]}\n"
+
+    common = {CONFIG: cfg, claims: document(claim()), excerpts: excerpt_records_json,
+              templates: {"schema": 1, "templates": []}, source: "# fixture note\ntally = 2\n",
+              narrative: "Open light.\n", procedure: "Second light.\n", lock: lock_text,
+              "test/proof.cpp": "// tally\n/* block\n* continuation\nint tally = 2;\n",
+              "test/sample/CMakeLists.txt": "# tally note\ntally = 2\n",
+              cfg["records"]["sensitivity"]: "# tally note\nprobe.sc\n",
+              "elsewhere.dat": "tally = 2\n"}
+
+    msg = {
+        "parse": "claims file does not parse", "top": "claims file has invalid top-level fields",
+        "entry": "claim entry has a wrong type, missing field or unexpected key",
+        "pointer": "pointer has a wrong type, missing field or unexpected key",
+        "id": "claim id has the wrong form or is repeated", "sequence": "claim ids are not consecutive from 0001",
+        "sentence": "assertion is not one bounded sentence ending in a period", "combined": "assertion combines claims",
+        "empty": "active claim has no pointer", "kind": "missing or unknown pointer kind",
+        "locator": "repo pointer has no valid path and locator", "absent": "repo pointer file is absent",
+        "range": "repo pointer has a line range outside the file", "digest": "repo pointer line digest differs",
+        "fragment": "repo pointer fragment does not occur exactly once",
+        "excerpt": "excerpt pointer is unknown or has an ineligible authority",
+        "run": "run pointer needs a nonempty selector and an expect value",
+        "unbacked": "assertion contains an unbacked number", "target": "repo pointer does not name an allowed record",
+        "record": "repo pointer cites only blank or comment lines, or a lock assessment",
+        "citation": "citation does not name an active claim", "duplicate": "active claim duplicates an earlier assertion",
+        "malformed": "malformed claim citation", "scope": "assertion contains a scope quantifier",
+        "quote": "assertion quotes an excerpt it does not point at",
+    }
+
+    def f(rule, key, line=5, ident="PB-0001", path=claims):
+        return expected_finding("REG-" + rule, path, msg[key], line, ident)
+
+    serial = 0
+    tested = set()
+
+    def twin(expected, bad, good=None):
+        nonlocal serial
+        serial += 1
+        tested.update(finding["rule"] for finding in expected)
+        for version, changes, findings in (("bad", bad, expected), ("good", good or {}, [])):
+            work = root / str(serial) / version
+            for path, value in {**common, **changes}.items():
+                if value is not None:
+                    put(work, path, value)
+            check_cli(["check", "--root", str(work), "--format", "json"], findings)
+
+    def change(expected, bad, good=None, **shared):
+        bad_overrides = {claims: document(claim(**bad)), **shared}
+        clean = {claims: document(claim(**(good or {}))), **shared}
+        twin(expected, bad_overrides, clean)
+
+    def locator(path, line, text):
+        return repo(path, lines=str(line), digest=digest(text + "\n")[:16])
+
+    # REG-01: parse, schema, types, and unexpected keys.
+    compact = '{"schema":1,"prefix":"PB","claims":[]}'
+    twin([f("01", "parse", 1, None)], {claims: compact[:-1]}, {claims: compact})
+    twin([f("01", "parse", 1, None)], {claims: compact.replace('"schema":1', '"schema":1,"schema":1')},
+         {claims: compact})
+    valid = document(claim())
+    twin([f("01", "parse", 1, None)], {claims: valid.replace('"id": "PB-0001"',
+                                                           '"id": "PB-0001", "id": "PB-0001"')},
+         {claims: valid})
+    valid = document(claim(pointers=[run_pointer()]))
+    twin([f("01", "parse", 1, None)], {claims: valid.replace('"expect": 0', '"expect": NaN')}, {claims: valid})
+    twin([f("01", "top", 1, None)], {claims: document(claim(), schema=2)})
+    change([f("01", "entry")], {"assertion": False})
+    change([f("01", "entry")], {"comment": "metadata"})
+    twin([f("02", "id", ident="PB-01")], {claims: document(claim(id="PB-01"))})
+    second = claim(id="PB-0002", status="retired", assertion="", pointers=[])
+    twin([f("02", "id", 6), f("03", "sequence", 6)],
+         {claims: document(claim(), dict(second, id="PB-0001"))}, {claims: document(claim(), second)})
+    twin([f("03", "sequence", 6, "PB-0003")],
+         {claims: document(claim(), dict(second, id="PB-0003"))}, {claims: document(claim(), second)})
+
+    for bad, good in (("", "Glows."), ("Light\nglows.", "Light glows."), ("Light glows!", "Light glows."),
+                      ("Light glows. Night fades.", "Light glows, night fades."),
+                      ("word " * 40 + "last.", "word " * 39 + "last."),
+                      ("Light glows!\r", "Light glows.\r")):
+        change([f("04", "sentence")], {"assertion": bad}, {"assertion": good})
+    for bad, good in (("Lights glow; then fade.", "Lights glow, then fade."),
+                      ("The (i) lamp glows.", "The lamp glows.")):
+        change([f("05", "combined")], {"assertion": bad}, {"assertion": good})
+    for token in ("also", "additionally", "respectively", "and/or"):
+        change([f("05", "combined")], {"assertion": "A lamp " + token + " glows."}, {"assertion": "A lamp glows."})
+
+    change([f("06", "empty")], {"pointers": []})
+    twin([f("06", "empty")], {claims: document({k: v for k, v in claim().items() if k != "pointers"})})
+    change([f("01", "entry"), f("06", "empty")], {"pointers": None})
+    for pointer, related in (({}, []), ({"kind": "other"}, []), ({"kind": None}, [f("01", "pointer")]),
+                             ({"kind": []}, [f("01", "pointer")])):
+        change([*related, f("06", "kind")], {"pointers": [pointer]})
+    clean_repo = repo(fragment="tally = 2")
+    for pointer, reason, ineligible in (
+        (repo(), "locator", False),
+        (repo(lines="2", digest=digest("tally = 2\n")[:16], fragment="tally"), "locator", False),
+        (repo("/" + "missing-record.py", fragment="tally"), "locator", True),
+        (repo("../record.py", fragment="tally"), "locator", True),
+        (repo("scripts/absent.py", fragment="tally"), "absent", False),
+        (repo(lines="3", digest="0" * 16), "range", False),
+        (repo(lines="2", digest="0" * 16), "digest", False),
+        (repo(fragment="nonexistent"), "fragment", False),
+        (repo(fragment="t"), "fragment", False),
+    ):
+        related = [f("12", "target")] if ineligible else []
+        change([f("07", reason), *related], {"pointers": [pointer]}, {"pointers": [clean_repo]})
+    for text, pointer, expected in (
+        ("", repo(lines="1", digest="0" * 16), f("07", "range")),
+        ("\n", repo(lines="1", digest="01ba4719c80b6fe9"), f("12", "record")),
+        ("\n", repo(lines="1-2", digest="0" * 16), f("07", "range")),
+        ("\n", repo(lines="2", digest="0" * 16), f("07", "range")),
+        ("\n", repo(lines="1", digest="01ba4719c80b6fe9", fragment="x"), f("07", "locator")),
+    ):
+        change([expected], {"pointers": [pointer]}, **{source: text})
+    # The newline is the last character of the comment and not part of the next line.
+    change([f("12", "record")], {"pointers": [repo(fragment="# fixture note\n")]},
+           {"pointers": [clean_repo]})
+    change([f("07", "locator"), f("12", "record")], {"pointers": [repo(lines="1")]})
+    for bad in ("DOC:9", "FND:1"):
+        change([f("08", "excerpt")], {"pointers": [excerpt(bad)]}, {"pointers": [excerpt()]})
+    twin([f("09", "run")], {claims: document(claim(pointers=[{"kind": "run", "selector": "count()"}]))})
+    for selector, related in (("", []), (False, [f("01", "pointer")])):
+        change([f("09", "run"), *related], {"assertion": "Two records exist.", "pointers": [run_pointer(2, selector=selector)]},
+               {"assertion": "Two records exist.", "pointers": [run_pointer(2)]})
+    change([f("01", "pointer"), f("09", "run")],
+           {"assertion": "Two records exist.", "pointers": [{"kind": "run", "expect": 2, "note": "x"}]},
+           {"assertion": "Two records exist.", "pointers": [run_pointer(2)]})
+    change([f("01", "pointer")], {"assertion": "Two records exist.", "pointers": [run_pointer(2, note="x")]},
+           {"assertion": "Two records exist.", "pointers": [run_pointer(2)]})
+    for assertion, missing, backed in (
+        ("Two green scenarios ran.", [3], [2]),
+        ("On 31/40 of them.", [31, 41], [31, 40]),
+        ("On 31/40 of them.", [32, 40], [31, 40]),
+        ("The run killed 12 of the 40 alpha mutants.", [13, 40], [12, 40]),
+        ("The run killed 12 of the 40 alpha mutants.", [12, 41], [12, 40]),
+    ):
+        change([f("10", "unbacked")], {"assertion": assertion, "pointers": list(map(run_pointer, missing))},
+               {"assertion": assertion, "pointers": list(map(run_pointer, backed))})
+    old = dict(excerpt_records_json, excerpts=[{"id": "DOC:1", "text": "Signal\n>3"}])
+    new = dict(excerpt_records_json, excerpts=[{"id": "DOC:1", "text": "Signal\n>2"}])
+    numbered = document(claim(assertion="Two green scenarios ran.", pointers=[excerpt()]))
+    twin([f("10", "unbacked")], {claims: numbered, excerpts: old}, {claims: numbered, excerpts: new})
+
+    for path, fragment in ((narrative, "Open"), (procedure, "Second"), ("elsewhere.dat", "tally")):
+        change([f("12", "target")], {"pointers": [repo(path, fragment=fragment)]}, {"pointers": [clean_repo]})
+    for pointer, extra in ((repo(narrative), f("07", "locator")),
+                           (repo(narrative, fragment="Open", note="x"), f("01", "pointer")),
+                           (repo(narrative, lines=1, digest="x"), f("01", "pointer"))):
+        change([f("12", "target"), extra], {"pointers": [pointer]}, {"pointers": [clean_repo]})
+    for field in ('"assessment": "Top."', '"assessment": "Nested."'):
+        change([f("12", "record")], {"pointers": [repo(lock, fragment=field)]},
+               {"pointers": [repo(lock, fragment='"tier": "full"')]})
+    for target in (source, "test/sample/CMakeLists.txt", cfg["records"]["sensitivity"]):
+        clean_text = "probe.sc" if target == cfg["records"]["sensitivity"] else "tally = 2"
+        comment = "# tally note" if target != source else "# fixture note"
+        change([f("12", "record")], {"pointers": [locator(target, 1, comment)]},
+               {"pointers": [locator(target, 2, clean_text)]})
+    for fragment in ("// tally", "/* block", "* continuation"):
+        change([f("12", "record")], {"pointers": [repo("test/proof.cpp", fragment=fragment)]},
+               {"pointers": [repo("test/proof.cpp", fragment="int tally")]})
+
+    for rule, word, key, bad_id in (("13", "[claim:PB-0002]", "citation", "PB-0002"),
+                                    ("15", "[claim:PB-0001", "malformed", None)):
+        for path in (narrative, index, templates):
+            if path == templates:
+                def template(text):
+                    return {"schema": 1, "templates": [{"id": "fixture", "text": text}]}
+                twin([f(rule, key, 5, bad_id, path)], {path: template(word)}, {path: template("[claim:PB-0001]")})
+            else:
+                twin([f(rule, key, 1, bad_id, path)], {path: word}, {path: "[claim:PB-0001]"})
+    twin([f("14", "duplicate", 6, "PB-0002")],
+         {claims: document(claim(), claim(id="PB-0002", assertion="The  light is green."))},
+         {claims: document(claim(), claim(id="PB-0002", assertion="The lamp is green."))})
+    change([f("16", "scope")], {"assertion": "Every red scenario ran."}, {"assertion": "Every red lamp glows."})
+    assertion = "It says \u201cA green light.\u201d [signed:DOC:1]."
+    change([f("17", "quote")], {"assertion": assertion, "pointers": [excerpt("DOC:2")]},
+           {"assertion": assertion, "pointers": [excerpt()]})
+
+    # X01: root-relative dot spelling still has one canonical finding path.
+    dotted = dict(cfg, gated=[dict(e, path="./" + e["path"]) for e in cfg["gated"]])
+    twin([f("13", "citation", 1, "PB-0002", narrative)],
+         {CONFIG: dotted, narrative: "[claim:PB-0002]"}, {CONFIG: dotted, narrative: "[claim:PB-0001]"})
+
+    # Duplicate members in non-owned input are an input error, not REG-01.
+    foreign = root / "foreign"
+    for path, value in common.items():
+        put(foreign, path, value)
+    args = ["check", "--root", str(foreign), "--format", "json"]
+    check_cli(args)
+    put(foreign, templates, '{"schema":1,"templates":[],"templates":[]}')
+    assert "error: invalid JSON" in check_cli(args, status=2)
+    assert tested == {"REG-" + format(i, "02d") for i in range(1, 18) if i != 11}
+    for rule in sorted(tested):
+        print("self-test " + rule + ": positive PASS, negative PASS")
+    return serial
 
 
 def self_test():
@@ -1323,10 +1535,12 @@ def self_test():
         root = Path(temp)
         registry_id_vector(root)
         registry_paragraph_vector(root)
-        for number_ in list(range(1, 11)) + list(range(12, 18)):
-            registry_pair(root, "REG-" + format(number_, "02d"))
-        for rule in ("REG-10/excerpt", "REG-12/cmake", "REG-12/sensitivity"):
-            registry_pair(root, rule)
+        lines, integers, text_form = common_round5_vectors()
+        # The REG cases of VEC-42 are CLI fixtures in the rule suite.
+        registry_rule_fixtures(root / "rules")
+        vector(42, *lines)
+        vector(43, *integers)
+        vector(44, *text_form)
     return 0
 
 
