@@ -161,7 +161,8 @@ start scheduler 实例化 `start`（[task.state]/4）；该 scheduler 与它的 
 completion scheduler 的回答一致。只有 scheduler 与默认构造两级的旧 task 在第二步失败，诊断会指出
 这一点。探针是抽样：`task_scheduler` 的 schedule sender 在可 stop 与不可 stop 环境下的 completion
 signatures 没有被抽查，`TASK=COMPLETE` 不包含对这一点的结论。`parallel_scheduler` 一族的完整性
-（包括对原生运行时的链接探针）属于第三阶段；第一阶段见到它的任何痕迹都按不完整处理。
+（包括对原生运行时的链接探针）原定在第三阶段确定；它的任何痕迹
+仍按不完整处理。
 
 这组决定作为 `forge::std` 的 target property 发布，在任何能看到该 target 的目录里读取：
 

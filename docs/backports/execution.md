@@ -68,7 +68,7 @@ closure 的隐式转换参与 pipe。按 [`[exec.adapt.obj]/2`](https://eel.is/c
 包含 `<execution>` 后 backport 不定义 `__cpp_lib_senders`，不能据此宣称完整标准实现。
 `__cpp_lib_task` 与 `__cpp_lib_parallel_scheduler` 同样不由 Forge 定义。特性宏须保持单调：
 `task` 的一切用法都要组合 sender，所以 `__cpp_lib_task` 将来只会与 `__cpp_lib_senders` 一同发布，
-不会单独发布；`__cpp_lib_parallel_scheduler` 要等默认后端完成后再议。工具链自己定义的这些宏
+不会单独发布；`__cpp_lib_parallel_scheduler` 要等有了默认后端再议。工具链自己定义的这些宏
 保持原值，Forge 不改写也不取消定义。
 
 只有 Forge 注入 task backport 且 `__cpp_impl_coroutine >= 201902L` 时，包含 `<execution>` 才会
@@ -585,26 +585,26 @@ holder 删除拷贝与移动赋值，即使 tag 自身支持 const 赋值也保�
   GCC 16 在 `-O0` 以及 `-O1` 加 TSan 下测得 64 层（每次 await 加深一层），`-O2` 下为 1；Clang 19
   在 `-O0`、`-O2` 和 TSan 下均为 1；ASan 下两种编译器都无法测量。这是对该 fixture 的观测，不是
   保证；它表明未优化的 GCC 构建里，同步完成的 await 序列可能按长度消耗栈。
-- `task_scheduler` 只实现普通调度。在它上面的 `bulk` 走串行 fallback，并且只在原生
-  `<execution>` 提供 policy 对象的工具链上可用；并行 bulk 属于第二阶段。
-- 不提供 `parallel_scheduler`、`get_parallel_scheduler` 和默认后端。`parallel_scheduler_replacement`
-  下的 `receiver_proxy`、`bulk_item_receiver_proxy` 和 `parallel_scheduler_backend` 仅作为
-  `task_scheduler` 的内部 SPI 存在。
+- 第一阶段的 `task_scheduler` 只实现普通调度。`bulk` 路由在第二阶段加入，见
+  [一致性台账](../roadmap/execution-conformance-ledger.md)中 `task_scheduler` bulk customization 一行。
+- 第一阶段不提供 `parallel_scheduler` 和 `get_parallel_scheduler`，第二阶段提供了二者，后端由程序
+  提供：使用 `get_parallel_scheduler` 的程序须定义
+  `parallel_scheduler_replacement::query_parallel_scheduler_backend()`，没有定义时链接失败，
+  返回空指针时调用 `std::terminate`。默认后端已于 2026-12-08 延后，Forge 目前不提供。
 
 **默认 task 的 start scheduler**：默认 `task<T>` 的 `start_scheduler_type` 是 `task_scheduler`，
 它要求被擦除的 scheduler 在 `env<>` 下只以 value 完成。`forge::static_thread_pool` 和
 `forge::strand` 的 schedule sender 在 `env<>` 下还声明 stopped，因此不能用作默认 task 的 start
 scheduler：用它们构造 `task_scheduler` 不能通过编译。
 
-**`parallel_scheduler` 的 schedule signatures**（W4，为第二阶段记录）：`schedule(parallel_scheduler)`
+**`parallel_scheduler` 的 schedule signatures**（W4）：`schedule(parallel_scheduler)`
 在可 stop 和不可 stop 的环境里都声明同一组三个通道：`set_value_t()`、
 `set_error_t(exception_ptr)` 和 `set_stopped_t()`，因为 replacement 后端可以独立于 receiver 的
 token 失败或取消。`schedule(task_scheduler)` 则是另一组：不可 stop 的环境里只有 value，可 stop
 的环境里是 value 和 stopped。由此 `parallel_scheduler` 不满足 `task_scheduler` 构造函数的
 infallible 要求，不能被默认 task 擦除，即使某个 replacement 实际上从不失败。这是对签名的推断
 （依据 [P3941R4](https://wg21.link/p3941r4) §3.3：replaceable `parallel_scheduler` 接口允许
-exception_ptr 与 stopped 两种完成，因此两种环境都声明它们），不是措辞偏差，也不表示第一阶段已实现
-`parallel_scheduler`。
+exception_ptr 与 stopped 两种完成，因此两种环境都声明它们），不是措辞偏差。
 
 ### 分配与可移植性边界
 
