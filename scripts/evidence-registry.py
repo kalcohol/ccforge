@@ -27,7 +27,9 @@ LIST = re.compile(r"(?:[-*+]|[0-9]+[.)]) +")
 HEADING = re.compile(r"#{1,6} ")
 FENCE = re.compile(r"`{3,}|~{3,}")
 MARKER = re.compile(r"<!-- gen:(begin|end) ([a-z][a-z0-9-]*) -->")
-INLINE = re.compile(r"<!--g:([a-z][a-z0-9-]*)-->([^\n]*?)<!--/g-->")
+INLINE_MARKER = re.compile(r"<!--g:([a-z][a-z0-9-]*)-->|<!--/g-->")
+QUOTE_MARK = re.compile("[\u201c\u201d]")
+SKIP_SEP = re.compile(r"[ \t\n\v\f\r]*")
 PIPES = re.compile(r"(?<!\\)\|")
 SEPARATOR_CELL = re.compile(r"[-: ]*")
 TOOL = "evidence-registry"
@@ -266,22 +268,34 @@ def reduced(word):
 
 
 def quotation_spans(text):
-    """Yield (start, end, id, inner text); malformed quote pairs give no span."""
-    pos = 0
-    while True:
-        start = text.find("\u201c", pos)
-        if start < 0:
-            break
-        end = text.find("\u201d", start + 1)
-        if end < 0:
-            break
-        pos = end + 1
-        if text.find("\u201c", start + 1, end) >= 0:
-            continue
-        token = SIGNED.match(text, pos + len(text[pos:]) - len(text[pos:].lstrip(SEP)))
-        if token:
-            yield start, token.end(), token[1], text[start + 1:end]
-            pos = token.end()
+    """Yield (start, end, id, inner text) using the QUO-01 recovery scan."""
+    opening = None
+    for mark in QUOTE_MARK.finditer(text):
+        if mark[0] == "\u201c":
+            if opening is None:
+                opening = mark.start()
+        elif opening is not None:
+            token = SIGNED.match(text, SKIP_SEP.match(text, mark.end()).end())
+            if token:
+                yield opening, token.end(), token[1], text[opening + 1:mark.start()]
+            opening = None
+
+
+def signed_tokens(text, quotes):
+    """A valid signed citation inside a formed quote's inner text is not a token."""
+    current = iter(quotes)
+    span = next(current, None)
+    for token in SIGNED.finditer(text):
+        while span and span[1] <= token.start():
+            span = next(current, None)
+        if not span or not span[0] < token.start() < span[0] + 1 + len(span[3]):
+            yield token
+
+
+def inline_pairs(markers):
+    for opener, closer in zip(markers, markers[1:]):
+        if opener[1] is not None and closer[1] is None:
+            yield opener, closer
 
 
 @dataclass
@@ -317,7 +331,7 @@ class Markdown:
             body = self.bodies[row]
             depth = self.prefixes[row].count(">")
             fence = FENCE.match(body)
-            marker = MARKER.fullmatch(body)
+            marker = MARKER.fullmatch(body.rstrip(SEP))
             if fence:
                 kind = "fence"
                 row += 1
@@ -347,7 +361,7 @@ class Markdown:
     def _continues(self, row, depth):
         body = self.bodies[row]
         return (self.prefixes[row].count(">") == depth and body and not body.startswith("|")
-                and not (FENCE.match(body) or MARKER.fullmatch(body) or HEADING.match(body) or LIST.match(body)))
+                and not (FENCE.match(body) or MARKER.fullmatch(body.rstrip(SEP)) or HEADING.match(body) or LIST.match(body)))
 
     def _table(self, row, body):
         end = len(body.rstrip(" "))
@@ -368,7 +382,7 @@ class Markdown:
             return "separator"
         return "body"
 
-    def scopes(self, block):
+    def quote_scopes(self, block):
         if block.kind in ("fence", "marker", "blank"):
             return
         if block.kind in ("body", "header", "separator"):
@@ -380,14 +394,15 @@ class Markdown:
         offsets = []
         for row in range(block.first, block.last):
             skip = len(self.prefixes[row])
-            leader = HEADING.match(self.bodies[row]) if block.kind == "heading" else LIST.match(self.bodies[row])
-            if leader:
-                skip += leader.end()
+            if row == block.first:
+                leader = HEADING.match(self.bodies[row]) if block.kind == "heading" else LIST.match(self.bodies[row])
+                if leader:
+                    skip += leader.end()
             if parts:
                 offsets.append(self.starts[row] - 1)
             parts.append(self.lines[row][skip:])
             offsets.extend(range(self.starts[row] + skip, self.starts[row] + len(self.lines[row])))
-        yield " ".join(parts), offsets
+        yield "\n".join(parts), offsets
 
 
 class Parser(argparse.ArgumentParser):
@@ -556,9 +571,7 @@ RATIO = re.compile(r"[0-9][0-9,]*/[0-9][0-9,]*")
 HEX = re.compile(r"[0-9a-f]{12,64}")
 FIGURE = re.compile(r"(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})*)(?:\.[0-9]+)?|[0-9]+:[0-9]{2}:[0-9]{2}")
 FOLD_QUOTES = str.maketrans("\u2018\u2019\u201c\u201d", "''\"\"")
-NESTED_MARKER = re.compile(r"<!--g:|<!--/g-->|<!-- gen:(?:begin|end) ")
 CLAIM_START = re.compile(r"\[claim:")
-BARE_CLAIM_ID = re.compile(r"[A-Z]{2,4}-[0-9]{4}(?![A-Za-z0-9_-])")
 LIST_IN_ASSERTION = re.compile(r"\((?:[a-z]|[ivx]+|[0-9]+)\)")
 ENTRY_KEYS = set("id status assertion pointers".split())
 POINTER_KEYS = {
@@ -578,10 +591,11 @@ def digest(text):
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def masked(text, quotes):
+def masked(text, quotes, inline_spans=()):
     spans = [(a, b) for a, b, _, _ in quotes]
-    spans += [m.span() for rx in (CLAIM, SIGNED) for m in rx.finditer(text)]
-    spans += [m.span() for m in INLINE.finditer(text) if not NESTED_MARKER.search(m[2])]
+    spans.extend(m.span() for m in CLAIM.finditer(text))
+    spans.extend(m.span() for m in signed_tokens(text, quotes))
+    spans.extend(inline_spans)
     merged = []
     for a, b in sorted(spans):
         if merged and a < merged[-1][1]:
@@ -774,6 +788,7 @@ def check_repo(root, cfg, pointer, add):
             or (lines_form and not {"lines", "digest"} <= set(pointer))):
         add("REG-07", "repo pointer has no valid path and locator")
         return
+    written = path
     path = PurePosixPath(path).as_posix()
     roles = {entry["path"]: entry["role"] for entry in cfg["gated"]}
     role = roles.get(path)
@@ -815,11 +830,15 @@ def check_repo(root, cfg, pointer, add):
         last = text.count("\n", 0, offset + len(fragment.rstrip("\n"))) + 1
     if not is_record:
         return
-    suffix = PurePosixPath(path).suffix
-    starters = ("#",) if suffix in (".py", ".sh", ".cmake") else ("//", "/*", "*")
-    prose = suffix in (".txt", ".md", ".json", ".tsv", ".lock")
-    blank_or_comment = all(not line.strip(SEP) or (not prose and line.strip(SEP).startswith(starters))
-                           for line in lines[first - 1:last])
+    if (written.endswith((".py", ".sh", ".cmake")) or PurePosixPath(written).name == "CMakeLists.txt"
+            or written == cfg["records"]["sensitivity"]):
+        starters = ("#",)
+    elif written.endswith((".md", ".txt", ".json", ".tsv", ".lock")):
+        starters = ()
+    else:
+        starters = ("//", "/*", "*")
+    stripped = (line.strip(SEP) for line in lines[first - 1:last])
+    blank_or_comment = all(not line or line.startswith(starters) for line in stripped)
     key_lines = assessment_lines(text) if role == "lock" or path.endswith("/source.lock") else []
     if blank_or_comment or any(first <= line <= last
                                and lines[line - 1].startswith(LOCK_KEYS) for line in key_lines):
@@ -881,7 +900,7 @@ def check_claim(root, cfg, entry, excerpts, add):
                   and type(p.get("expect")) is int}
         for ident in excerpt_ids:
             if ident in excerpts and excerpts[ident][1] in cfg["pointers"]["number_authorities"]:
-                for _, token in words_and_tokens(excerpts[ident][0]):
+                for _, token in words_and_tokens(normalized(excerpts[ident][0])):
                     value = number(token, pats)
                     if value is not None:
                         backed.add(value)
@@ -959,9 +978,7 @@ def lint_citations(root, cfg, files, active, findings):
         for start in CLAIM_START.finditer(text):
             token = CLAIM.match(text, start.start())
             if not token:
-                written = BARE_CLAIM_ID.match(text, start.end())
-                findings.add("REG-15", label, "malformed claim citation", line,
-                             ident=written[0] if written else None)
+                findings.add("REG-15", label, "malformed claim citation", line)
             elif token[1] not in active:
                 findings.add("REG-13", label, "citation does not name an active claim", line, ident=token[1])
 
@@ -1029,9 +1046,9 @@ def registry_vectors():
     table = Markdown("| " + quote + " | \u201cA b.\u201d |")
     quoted = Markdown("> \u201cA\n> b.\u201d [signed:DOC:1]")
     vector(15, len(list(quotation_spans(quote + " and \u201cc\u201d"))) == 1,
-           [normalized(q[3]) for part, _ in quoted.scopes(quoted.blocks[0])
+           [normalized(q[3]) for part, _ in quoted.quote_scopes(quoted.blocks[0])
             for q in quotation_spans(part)] == ["A b."],
-           [len(list(quotation_spans(part))) for part, _ in table.scopes(table.blocks[0])] == [1, 0],
+           [len(list(quotation_spans(part))) for part, _ in table.quote_scopes(table.blocks[0])] == [1, 0],
            not list(quotation_spans("\u201cA \u201cb\u201d c.\u201d [signed:DOC:1]")),
            [normalized(q[3]) for q in quotation_spans('\u201cA "b" c.\u201d [signed:DOC:1]')] == ['A "b" c.'])
     vector(21, digest("a\nb\n")[:16] == "911169ddaaf146af",
@@ -1049,6 +1066,66 @@ def registry_vectors():
            len(observed("The rule is \u201cA b. C d.\u201d [signed:DOC:1].")) == 1)
     vector(28, all(not list(quotation_spans(s)) for s in ("a\u201d b", "a \u201cb c", "x\u201d [signed:DOC:1] y")))
 
+    nested = "\u201cA \u201cb c.\u201d [signed:DOC:1] d\u201d e"
+    failed = "\u201cA b.\u201d x\n\u201cc d\ne [signed:DOC:1 f"
+    pointer = "\u201cA \u201cb\u201d c.\u201d [signed:DOC:1]"
+    crossings = ('a \u201cB <!--g:t-->7<!--/g--> c.\u201d [signed:DOC:1]',
+                 '<!--g:t-->\u201cB.\u201d [signed:DOC:1]<!--/g-->')
+
+    def overlap_case(text):
+        spans = list(quotation_spans(text))
+        inline = [(a.start(), b.end()) for a, b in inline_pairs(list(INLINE_MARKER.finditer(text)))]
+        if len(spans) != 1 or len(inline) != 1:
+            return False
+        a, b, _, _ = spans[0]
+        lo, hi = inline[0]
+        temporary, _, mark = masked(text, spans, inline)
+        return a < hi and lo < b and temporary.count(mark) == 1
+
+    vector(31, [normalized(q[3]) for q in quotation_spans(nested)] == ['A "b c.'],
+           not list(quotation_spans(failed)) and not list(signed_tokens(failed, [])),
+           not list(quotation_spans(pointer)) and [m[1] for m in signed_tokens(pointer, [])] == ["DOC:1"],
+           all(map(overlap_case, crossings)),
+           observed("The task <!--g:t--> used 2 records <!--/g-->.") == [(False, [], [2])])
+
+
+def registry_id_vector(root):
+    cfg = fixture_config()
+    path = cfg["evidence"]["claims"]
+    file = file_arg(root, path)
+    cases = (
+        (["PB-0001", "PB-2", "PB-0003"], [("REG-02", path, 12, 12, "PB-2")]),
+        (["PB-0001", "PB-0003", "PB-0004"], [("REG-03", path, 12, 12, "PB-0003")]),
+        (["PB-0001", "PB-0001", "PB-0003"],
+         [("REG-02", path, 12, 12, "PB-0001"), ("REG-03", path, 12, 12, "PB-0001")]),
+        (["PB-0001", "XY-0002", "PB-0004"],
+         [("REG-02", path, 12, 12, "XY-0002"), ("REG-03", path, 18, 18, "PB-0004")]),
+    )
+    matches = []
+    for ids, expected in cases:
+        entries = [{"id": ident, "status": "retired", "assertion": "", "pointers": []} for ident in ids]
+        put(root, path, {"schema": 1, "prefix": "PB", "claims": entries})
+        findings = Findings()
+        lint_claims(root, cfg, [file], {}, findings)
+        matches.append(findings.keys() == expected)
+    vector(33, *matches)
+
+    # ER-29 does not make compact JSON or CRLF a registry defect.
+    valid = {"schema": 1, "prefix": "PB",
+             "claims": [{"id": "PB-0001", "status": "retired", "assertion": "", "pointers": []}]}
+    put(root, path, json.dumps(valid, separators=(",", ":")) + "\r\n")
+    findings = Findings()
+    lint_claims(root, cfg, [file], {}, findings)
+    assert not findings.items, findings.keys()
+
+
+    doc = cfg["gated"][0]["path"]
+    cfg["gated"] = cfg["gated"][:1]
+    put(root, doc, "[claim:PB-0001] [claim:PB-0002 [claim: [claim:PB-0001\n")
+    findings = Findings()
+    lint_citations(root, cfg, [], {"PB-0001"}, findings)
+    assert findings.keys() == [("REG-15", doc, 1, 1, None)] * 3
+
 
 def registry_pair(root, rule):
     cfg = fixture_config()
@@ -1060,6 +1137,8 @@ def registry_pair(root, rule):
     cfg["evidence"]["extract"] = None
     put(root, CONFIG, cfg)
     put(root, "scripts/proof.py", "# tally note\ntally = 2\n")
+    put(root, "test/sample/CMakeLists.txt", "# tally note\ntally = 2\n")
+    put(root, cfg["records"]["sensitivity"], "# tally note\nprobe.sc\n")
     put(root, excerpts, {"schema": 1, "documents": [{"id": "DOC", "authority": "record"}],
                          "excerpts": [{"id": "DOC:1", "text": "A green light."}], "terms": []})
     put(root, templates, {"schema": 1, "templates": []})
@@ -1097,9 +1176,20 @@ def registry_pair(root, rule):
         elif rule == "REG-10":
             entry["assertion"] = "Two green scenarios ran."
             entry["pointers"] = [{"kind": "run", "selector": "count()", "expect": 3 if bad else 2}]
+        elif rule == "REG-10/excerpt":
+            entry["assertion"] = "Two green scenarios ran."
+            excerpt_data = {"documents": [{"id": "DOC", "authority": "record"}],
+                            "excerpts": [{"id": "DOC:1", "text": "Signal\n>" + ("3" if bad else "2")}]}
+            put(root, excerpts, excerpt_data)
         elif rule == "REG-12":
             entry["pointers"] = [{"kind": "repo", "path": "scripts/proof.py",
                                   "fragment": "tally note" if bad else "tally = 2"}]
+        elif rule in ("REG-12/cmake", "REG-12/sensitivity"):
+            target = "test/sample/CMakeLists.txt" if rule.endswith("cmake") else cfg["records"]["sensitivity"]
+            row = 0 if bad else 1
+            cited = physical((root / target).read_text(encoding="utf-8"))[row]
+            entry["pointers"] = [{"kind": "repo", "path": target, "lines": str(row + 1),
+                                  "digest": digest(cited + "\n")[:16]}]
         elif rule == "REG-13":
             markdown += "[claim:PB-0002]\n" if bad else "[claim:PB-0001]\n"
         elif rule == "REG-14":
@@ -1121,7 +1211,8 @@ def registry_pair(root, rule):
         return check(root, cfg, files)
 
     bad, clean = run(True), run(False)
-    expected = (rule, claims, 6, 6, "PB-0001")
+    rule_id = rule.split("/")[0]
+    expected = (rule_id, claims, 6, 6, "PB-0001")
     if rule == "REG-02":
         expected = (rule, claims, 6, 6, "PB-001")
     elif rule == "REG-03":
@@ -1131,15 +1222,22 @@ def registry_pair(root, rule):
     elif rule == "REG-14":
         expected = (rule, claims, 17, 17, "PB-0002")
     elif rule == "REG-15":
-        expected = (rule, doc, 5, 5, "PB-0001")
-    pair(rule, bad, clean, expected)
+        expected = (rule, doc, 5, 5, None)
+    if rule_id == rule:
+        pair(rule, bad, clean, expected)
+    else:
+        assert bad.keys() == [expected] and not clean.items, (rule, bad.keys(), clean.keys())
 
 
 def self_test():
     registry_vectors()
     with tempfile.TemporaryDirectory() as temp:
+        root = Path(temp)
+        registry_id_vector(root)
         for number_ in list(range(1, 11)) + list(range(12, 18)):
-            registry_pair(Path(temp), "REG-" + format(number_, "02d"))
+            registry_pair(root, "REG-" + format(number_, "02d"))
+        for rule in ("REG-10/excerpt", "REG-12/cmake", "REG-12/sensitivity"):
+            registry_pair(root, rule)
     return 0
 
 

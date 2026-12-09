@@ -11,8 +11,11 @@ import re
 import tempfile
 import bisect
 import difflib
+import io
 import subprocess
+import unicodedata
 from collections import defaultdict
+from contextlib import redirect_stderr, redirect_stdout
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath, PureWindowsPath
@@ -28,13 +31,16 @@ LIST = re.compile(r"(?:[-*+]|[0-9]+[.)]) +")
 HEADING = re.compile(r"#{1,6} ")
 FENCE = re.compile(r"`{3,}|~{3,}")
 MARKER = re.compile(r"<!-- gen:(begin|end) ([a-z][a-z0-9-]*) -->")
-INLINE = re.compile(r"<!--g:([a-z][a-z0-9-]*)-->([^\n]*?)<!--/g-->")
+INLINE_MARKER = re.compile(r"<!--g:([a-z][a-z0-9-]*)-->|<!--/g-->")
+QUOTE_MARK = re.compile("[\u201c\u201d]")
+SKIP_SEP = re.compile(r"[ \t\n\v\f\r]*")
 PIPES = re.compile(r"(?<!\\)\|")
 SEPARATOR_CELL = re.compile(r"[-: ]*")
 TOOL = "evidence-budget"
 CONFIG = "formal/evidence/parallel_backend/config.json"
 EVIDENCE = ("claims", "excerpts", "templates", "extract")
 LINE_RANGE = re.compile(r"([0-9]+)(?:-([0-9]+))?")
+FOLD_QUOTES = str.maketrans("\u2018\u2019\u201c\u201d", "''\"\"")
 LOCK_KEYS = ('  "assessment": ', '    "assessment": ')
 
 
@@ -266,23 +272,41 @@ def reduced(word):
     return token.lower()
 
 
+def normalized(text):
+    lines = unicodedata.normalize("NFC", text).translate(FOLD_QUOTES).split("\n")
+    text = "\n".join(lines[:1] + [PREFIX.sub("", line, count=1) for line in lines[1:]])
+    return " ".join(WORD.findall(text.replace("\\|", "|")))
+
+
 def quotation_spans(text):
-    """Yield (start, end, id, inner text); malformed quote pairs give no span."""
-    pos = 0
-    while True:
-        start = text.find("\u201c", pos)
-        if start < 0:
-            break
-        end = text.find("\u201d", start + 1)
-        if end < 0:
-            break
-        pos = end + 1
-        if text.find("\u201c", start + 1, end) >= 0:
-            continue
-        token = SIGNED.match(text, pos + len(text[pos:]) - len(text[pos:].lstrip(SEP)))
-        if token:
-            yield start, token.end(), token[1], text[start + 1:end]
-            pos = token.end()
+    """Yield (start, end, id, inner text) using the QUO-01 recovery scan."""
+    opening = None
+    for mark in QUOTE_MARK.finditer(text):
+        if mark[0] == "\u201c":
+            if opening is None:
+                opening = mark.start()
+        elif opening is not None:
+            token = SIGNED.match(text, SKIP_SEP.match(text, mark.end()).end())
+            if token:
+                yield opening, token.end(), token[1], text[opening + 1:mark.start()]
+            opening = None
+
+
+def signed_tokens(text, quotes):
+    """A valid signed citation inside a formed quote's inner text is not a token."""
+    current = iter(quotes)
+    span = next(current, None)
+    for token in SIGNED.finditer(text):
+        while span and span[1] <= token.start():
+            span = next(current, None)
+        if not span or not span[0] < token.start() < span[0] + 1 + len(span[3]):
+            yield token
+
+
+def inline_pairs(markers):
+    for opener, closer in zip(markers, markers[1:]):
+        if opener[1] is not None and closer[1] is None:
+            yield opener, closer
 
 
 @dataclass
@@ -319,7 +343,7 @@ class Markdown:
             body = self.bodies[row]
             depth = self.prefixes[row].count(">")
             fence = FENCE.match(body)
-            marker = MARKER.fullmatch(body)
+            marker = MARKER.fullmatch(body.rstrip(SEP))
             if fence:
                 kind = "fence"
                 row += 1
@@ -349,21 +373,24 @@ class Markdown:
     def _continues(self, row, depth):
         body = self.bodies[row]
         return (self.prefixes[row].count(">") == depth and body and not body.startswith("|")
-                and not (FENCE.match(body) or MARKER.fullmatch(body) or HEADING.match(body) or LIST.match(body)))
+                and not (FENCE.match(body) or MARKER.fullmatch(body.rstrip(SEP)) or HEADING.match(body) or LIST.match(body)))
 
     def _table(self, row, body):
         end = len(body.rstrip(" "))
-        if end > 1 and body[end - 1] == "|" and body[end - 2] != "\\":
+        closed = end > 1 and body[end - 1] == "|" and body[end - 2] != "\\"
+        if closed:
             end -= 1
         start = 1
         cells, raw_cells = [], []
         prefix = len(self.prefixes[row])
-        for stop in [m.start() for m in PIPES.finditer(body, start, end)] + [end]:
+        stops = [m.start() for m in PIPES.finditer(body, start, end)] + [end]
+        for index, stop in enumerate(stops):
             segment = body[start:stop]
             lo = start + len(segment) - len(segment.lstrip(SEP))
             hi = max(lo, start + len(segment.rstrip(SEP)))
             cells.append((prefix + lo, prefix + hi))
-            raw_cells.append((prefix + start, prefix + stop))
+            raw_end = len(body) if not closed and index == len(stops) - 1 else stop
+            raw_cells.append((prefix + start, prefix + raw_end))
             start = stop + 1
         self.cells[row] = cells
         self.raw_cells[row] = raw_cells
@@ -373,7 +400,7 @@ class Markdown:
             return "separator"
         return "body"
 
-    def scopes(self, block):
+    def quote_scopes(self, block):
         if block.kind in ("fence", "marker", "blank"):
             return
         if block.kind in ("body", "header", "separator"):
@@ -385,14 +412,15 @@ class Markdown:
         offsets = []
         for row in range(block.first, block.last):
             skip = len(self.prefixes[row])
-            leader = HEADING.match(self.bodies[row]) if block.kind == "heading" else LIST.match(self.bodies[row])
-            if leader:
-                skip += leader.end()
+            if row == block.first:
+                leader = HEADING.match(self.bodies[row]) if block.kind == "heading" else LIST.match(self.bodies[row])
+                if leader:
+                    skip += leader.end()
             if parts:
                 offsets.append(self.starts[row] - 1)
             parts.append(self.lines[row][skip:])
             offsets.extend(range(self.starts[row] + skip, self.starts[row] + len(self.lines[row])))
-        yield " ".join(parts), offsets
+        yield "\n".join(parts), offsets
 
 
 class Parser(argparse.ArgumentParser):
@@ -559,7 +587,6 @@ TOOLS = tuple("scripts/evidence-" + name + ".py" for name in ("budget", "generat
 MARKUP = re.compile(r"[|>#*+=~:-]+")
 ENUMERATOR = re.compile(r"[0-9]+[.)]")
 SUBSTITUTION = re.compile(r"\{\{[^{}]*\}\}")
-NESTED_MARKER = re.compile(r"<!--g:|<!--/g-->|<!-- gen:(?:begin|end) ")
 INVISIBLE = re.compile("[\ufeff\u00a0\u00ad\u1680\u2000-\u200f\u2028-\u202f\u205f-\u2064\u3000]")
 PRIVATE = re.compile("|".join((
     re.escape("D:" + chr(92) + "Program"), re.escape("C:" + chr(92) + "Users"),
@@ -626,22 +653,25 @@ def classify(word, start, end, markers, generated, quoted, unknown, enum=False):
 
 
 def counted_paragraph(text, line, excerpt_ids, template_ids=None):
+    """Assertions have no markers. A decoded lock value may have inline markers."""
     quotes = list(quotation_spans(text))
     known = [(a, b) for a, b, ident, _ in quotes if ident in excerpt_ids]
     unknown = [(a, b) for a, b, ident, _ in quotes if ident not in excerpt_ids]
     inline_markers, inline_content, unresolved = [], [], []
     if template_ids is not None:
-        for region in INLINE.finditer(text):
-            if NESTED_MARKER.search(region[2]):
-                continue
-            if region[1] not in template_ids:
-                unknown.append(region.span())
-                unresolved.append((line, region[1]))
-                continue
-            a, b = region.span(2)
-            inline_markers.extend(((region.start(), a), (b, region.end())))
-            if a < b:
-                inline_content.append((a, b))
+        offset = 0
+        for raw in text.split("\n"):
+            markers, regions = inline_markup(raw, 0, offset)
+            inline_markers.extend(markers)
+            for region in regions:
+                lo, a, b, hi = region.inline
+                if region.ident in template_ids:
+                    if a < b:
+                        inline_content.append((a, b))
+                else:
+                    unknown.append((lo, hi))
+                    unresolved.append((line, region.ident))
+            offset += len(raw) + 1
     classes = Counter()
     hand = []
     for word in WORD.finditer(text):
@@ -652,57 +682,53 @@ def counted_paragraph(text, line, excerpt_ids, template_ids=None):
             token = reduced(word[0])
             if token:
                 hand.append((token, line))
-    unresolved.extend((line, m[1]) for m in SIGNED.finditer(text) if m[1] not in excerpt_ids)
+    unresolved.extend((line, m[1]) for m in signed_tokens(text, quotes) if m[1] not in excerpt_ids)
     return Count(classes, sum(classes.values()), hand, unresolved)
 
 
 def block_regions(doc):
-    """Only paired, non-nested, equally prefixed and non-fenced regions."""
-    fence_rows = {row for block in doc.blocks if block.kind == "fence" for row in range(block.first, block.last)}
-    pending = []
-    invalid = False
-    for row, (kind, ident) in doc.markers.items():
-        if kind == "begin":
-            if pending:
-                invalid = True
-            else:
-                invalid = False
-            pending.append((row, ident))
-        elif pending:
-            start, opening = pending.pop()
-            if (not pending and not invalid and opening == ident and doc.prefixes[start] == doc.prefixes[row]
-                    and not any(r in fence_rows for r in range(start + 1, row))):
-                yield Region(ident, start, row, tuple(doc.lines[start + 1:row]))
+    """Pair a begin with the very next marker, even if their prefixes differ."""
+    markers = list(doc.markers.items())
+    for (start, (opener, ident)), (end, closing) in zip(markers, markers[1:]):
+        if opener == "begin" and closing == ("end", ident):
+            yield Region(ident, start, end, tuple(doc.lines[start + 1:end]))
 
 
-def inline_regions(doc, text, offsets):
-    for match in INLINE.finditer(text):
-        if NESTED_MARKER.search(match[2]):
-            continue
-        lo, hi = offsets[match.start()], offsets[match.end() - 1] + 1
-        row = bisect.bisect_right(doc.starts, lo) - 1
-        if hi > doc.starts[row] + len(doc.lines[row]):
-            continue
-        # Group 2 can be empty: translate its ends from the match's start,
-        # now that the entire match is known to lie on one physical line.
-        a, b = (lo + i - match.start() for i in match.span(2))
-        yield Region(match[1], row, row, match[2], (lo, a, b, hi))
+def inline_markup(text, row, offset):
+    matches = list(INLINE_MARKER.finditer(text))
+    markers = [(offset + m.start(), offset + m.end()) for m in matches]
+    regions = [
+        Region(opener[1], row, row, text[opener.end():closer.start()],
+               (offset + opener.start(), offset + opener.end(), offset + closer.start(), offset + closer.end()))
+        for opener, closer in inline_pairs(matches)
+    ]
+    return markers, regions
 
 
-def region_list(doc):
+def markdown_regions(doc):
     regions = list(block_regions(doc))
+    covered = {row for r in regions for row in range(r.first + 1, r.last)}
+    inline_markers = defaultdict(list)
     for block in doc.blocks:
-        for text, offsets in doc.scopes(block):
-            regions.extend(inline_regions(doc, text, offsets))
-    return sorted(regions, key=lambda r: (r.first, r.inline[0] if r.inline else -1))
+        if block.kind in ("fence", "marker"):
+            continue
+        for row in range(block.first, block.last):
+            if row in covered:
+                continue
+            raw = doc.lines[row]
+            for lo, hi in doc.cells.get(row, [(0, len(raw))]):
+                markers, inline = inline_markup(raw[lo:hi], row, doc.starts[row] + lo)
+                inline_markers[row].extend(markers)
+                regions.extend(inline)
+    return sorted(regions, key=lambda r: (r.first, r.inline[0] if r.inline else -1)), inline_markers
 
 
 def count_markdown(text, template_ids, excerpt_ids):
     doc = Markdown(text)
-    regions = region_list(doc)
+    regions, inline_markers = markdown_regions(doc)
     blocks_by_row = {row: b.kind for b in doc.blocks for row in range(b.first, b.last)}
     block_content = {}
-    inline_markers, inline_content, unknown_spans, quotes_by_row = (defaultdict(list) for _ in range(4))
+    inline_content, unknown_spans, quotes_by_row = (defaultdict(list) for _ in range(3))
     unknown_ids = []
     for region in regions:
         known = region.ident in template_ids
@@ -711,7 +737,6 @@ def count_markdown(text, template_ids, excerpt_ids):
         if region.inline:
             lo, a, b, hi = region.inline
             if known:
-                inline_markers[region.first].extend(((lo, a), (b, hi)))
                 if a < b:
                     inline_content[region.first].append((a, b))
             else:
@@ -721,21 +746,30 @@ def count_markdown(text, template_ids, excerpt_ids):
                 block_content[row] = "generated" if known else "hand"
 
     for block in doc.blocks:
-        for scope, offsets in doc.scopes(block):
-            for a, b, ident, _ in quotation_spans(scope):
-                lo, hi = offsets[a], offsets[b - 1] + 1
-                first = bisect.bisect_right(doc.starts, lo) - 1
-                last = bisect.bisect_right(doc.starts, hi - 1) - 1
+        if block.first in block_content:
+            continue
+        for scope, offsets in doc.quote_scopes(block):
+            quotes = list(quotation_spans(scope))
+            for a, b, ident, _ in quotes:
+                first = bisect.bisect_right(doc.starts, offsets[a]) - 1
+                last = bisect.bisect_right(doc.starts, offsets[b - 1]) - 1
                 spans = quotes_by_row if ident in excerpt_ids else unknown_spans
                 for row in range(first, last + 1):
-                    spans[row].append((lo, hi))
+                    # Prefixes were not copied into the scan text. Map the
+                    # characters of the span per row, not its bounding box.
+                    lo = bisect.bisect_left(offsets, doc.starts[row], a, b)
+                    hi = bisect.bisect_left(offsets, doc.starts[row] + len(doc.lines[row]), lo, b)
+                    if lo < hi:
+                        spans[row].append((offsets[lo], offsets[hi - 1] + 1))
+            for token in signed_tokens(scope, quotes):
+                if token[1] not in excerpt_ids:
+                    row = bisect.bisect_right(doc.starts, offsets[token.start()])
+                    unknown_ids.append((row, token[1]))
 
     classes = Counter()
     hand = []
     for row, raw in enumerate(doc.lines):
         kind = blocks_by_row[row]
-        if kind != "fence":
-            unknown_ids.extend((row + 1, token[1]) for token in SIGNED.finditer(raw) if token[1] not in excerpt_ids)
         prefix_end = len(doc.prefixes[row])
         for word in WORD.finditer(raw):
             if kind == "fence":
@@ -748,7 +782,7 @@ def count_markdown(text, template_ids, excerpt_ids):
                 word_class = "markup"
             else:
                 start, end = (doc.starts[row] + i for i in word.span())
-                word_class = classify(word[0], start, end, sorted(inline_markers.get(row, [])),
+                word_class = classify(word[0], start, end, inline_markers.get(row, []),
                                       inline_content.get(row, []), quotes_by_row.get(row, []),
                                       unknown_spans.get(row, []), word.start() == prefix_end)
             classes[word_class] += 1
@@ -759,10 +793,10 @@ def count_markdown(text, template_ids, excerpt_ids):
     return Count(classes, sum(classes.values()), hand, unknown_ids, doc.unclosed_fence)
 
 
-def count_lock(text, label, excerpt_ids):
+def count_lock(text, label, excerpt_ids, template_ids=frozenset()):
     data, assessments = read_lock(text, label)
     line, paragraph = assessments[0]
-    result = counted_paragraph(paragraph, line, excerpt_ids)
+    result = counted_paragraph(paragraph, line, excerpt_ids, template_ids)
     raw_words = len(WORD.findall(text))
     raw_line = physical(text)[line - 1]
     start = len(LOCK_KEYS[0])
@@ -770,8 +804,8 @@ def count_lock(text, label, excerpt_ids):
     replaced = sum(word.start() < start + length and start < word.end() for word in WORD.finditer(raw_line))
     result.classes["machine"] = raw_words - replaced
     result.words = raw_words
-    result.unknown.extend((assessments[1][0], token[1])
-                          for token in SIGNED.finditer(assessments[1][1]) if token[1] not in excerpt_ids)
+    nested_line, nested = assessments[1]
+    result.unknown.extend(counted_paragraph(nested, nested_line, excerpt_ids, template_ids).unknown)
     return result, data, assessments
 
 
@@ -847,7 +881,7 @@ def aggregate(tree, cfg, data):
         else:
             text = decode(raw, file.label)
             if role == "lock":
-                result, value, assessments = count_lock(text, file.label, excerpt_ids)
+                result, value, assessments = count_lock(text, file.label, excerpt_ids, template_ids)
                 locks[path] = (value, assessments)
             else:
                 result = count_markdown(text, template_ids, excerpt_ids)
@@ -857,7 +891,7 @@ def aggregate(tree, cfg, data):
     if budget["count_registry"]:
         for entry, label in active_claims(data):
             text = string_field(entry, "assertion", label)
-            registry_words += counted_paragraph(text, 1, excerpt_ids, template_ids).classes["hand"]
+            registry_words += counted_paragraph(text, 1, excerpt_ids).classes["hand"]
     template_words = 0
     if budget["count_templates"]:
         template_words = sum(len(WORD.findall(SUBSTITUTION.sub("", string_field(entry, "text", label))))
@@ -966,7 +1000,7 @@ class GitTree(Tree):
             self.cache[file.key] = git(self.root, "show", self.rev + ":" + file.key)
         return self.cache[file.key]
 
-    def changed(self):
+    def changed(self, _external=()):
         return git_paths(git(self.root, "diff", "--name-only", "--no-renames", "--no-ext-diff",
                              "--no-textconv", "-z", self.rev, "HEAD", "--"))
 
@@ -996,8 +1030,12 @@ class DirectoryBase(Tree):
     def read(self, file, absent=True):
         return (file_arg(self.base, file.key) if file.key is not None else file).read(absent)
 
-    def changed(self):
+    def changed(self, external=()):
         base = files_under(self.base, ".")
+        for file in external:
+            resolved = file.path.resolve()
+            if resolved.is_relative_to(self.base):
+                base.discard(resolved.relative_to(self.base).as_posix())
         head = files_under(self.root, ".")
         return (base ^ head) | {p for p in base & head if self.read(file_arg(self.root, p))
                                 != file_arg(self.root, p).read()}
@@ -1088,40 +1126,43 @@ def line_covered(tag, first, last, ranges):
                for low, high in ranges)
 
 
-def index_targets(data, path):
-    targets = {}
+def index_targets(data):
+    targets = defaultdict(dict)
     for entry, label in entries(data["templates"], "templates"):
         if entry.get("class") == "index":
             target = entry.get("target")
             require(isinstance(target, dict) and isinstance(target.get("path"), str)
                     and isinstance(target.get("key"), str) and integer(target.get("cell")),
                     "invalid index target in " + label)
-            if target["path"] == path:
-                targets[string_field(entry, "id", label)] = (target["key"], target["cell"])
+            targets[target["path"]].setdefault((target["key"], target["cell"]), string_field(entry, "id", label))
     return targets
 
 
-def mask_text(text, index_templates):
-    doc = Markdown(text)
+def resolved_cells(doc, targets):
+    cells = {}
+    for key, column in targets:
+        rows = [b.first for b in doc.blocks if b.kind == "body"
+                and key in doc.lines[b.first][slice(*doc.cells[b.first][0])]]
+        if len(rows) == 1 and column < len(doc.cells[rows[0]]):
+            row = rows[0]
+            a, b = doc.cells[row][column]
+            cells[key, column] = (row, doc.lines[row][a:b], doc.raw_cells[row][column])
+    return cells
+
+
+def mask_text(doc, cell_masks=()):
     patches = defaultdict(list)
     removed = set()
     regions = defaultdict(list)
-    cells = {}
-    for region in region_list(doc):
+    for region in markdown_regions(doc)[0]:
         regions[region.ident].append((region.contents, region.first + 1))
         if region.inline:
             _, a, b, _ = region.inline
             patches[region.first].append((a - doc.starts[region.first], b - doc.starts[region.first]))
         else:
             removed.update(range(region.first + 1, region.last))
-    for ident, (key, column) in index_templates.items():
-        rows = [b.first for b in doc.blocks if b.kind == "body"
-                and key in doc.lines[b.first][slice(*doc.cells[b.first][0])]]
-        if len(rows) == 1 and column < len(doc.cells[rows[0]]):
-            row = rows[0]
-            a, b = doc.cells[row][column]
-            cells[ident] = (doc.lines[row][a:b], row + 1)
-            patches[row].append(doc.raw_cells[row][column])
+    for row, _, span in cell_masks:
+        patches[row].append(span)
     blank = {block.first for block in doc.blocks if block.kind == "blank"}
     result = []
     for row, raw in enumerate(doc.lines):
@@ -1135,13 +1176,18 @@ def mask_text(text, index_templates):
             start = max(start, b)
         pieces.append(raw[start:])
         result.append((row + 1, "".join(pieces)))
-    return result, regions, cells
+    return result, regions
 
 
 def text_changes(path, left, right, index_templates, manifest, findings, gated):
+    old_doc, new_doc = Markdown(left), Markdown(right)
     old_targets, new_targets = index_templates
-    old_lines, old_regions, old_cells = mask_text(left, {**new_targets, **old_targets})
-    new_lines, new_regions, new_cells = mask_text(right, {**old_targets, **new_targets})
+    targets = {**old_targets, **new_targets}
+    old_cells = resolved_cells(old_doc, targets)
+    new_cells = resolved_cells(new_doc, targets)
+    paired_cells = sorted(old_cells.keys() & new_cells.keys())
+    old_lines, old_regions = mask_text(old_doc, (old_cells[key] for key in paired_cells))
+    new_lines, new_regions = mask_text(new_doc, (new_cells[key] for key in paired_cells))
     if not (manifest.conversion and gated and path.endswith(".md")):
         for tag, first, last in line_edits(old_lines, new_lines):
             if not line_covered(tag, first, last, manifest.spans[path]):
@@ -1149,21 +1195,16 @@ def text_changes(path, left, right, index_templates, manifest, findings, gated):
     if manifest.regeneration or manifest.conversion:
         return
     named = manifest.named["template"]
-    for ident in sorted(set(old_regions) | set(new_regions)):
-        if ident in named:
-            continue
-        old = old_regions[ident]
-        new = new_regions[ident]
-        for rank in range(max(len(old), len(new))):
-            before = old[rank][0] if rank < len(old) else MISSING
-            after, line = new[rank] if rank < len(new) else (MISSING, 1)
+    for ident in sorted((old_regions.keys() & new_regions.keys()) - named):
+        for (before, _), (after, line) in zip(old_regions[ident], new_regions[ident]):
             if before != after:
                 findings.add("BUD-22", path, "uncovered region content change", line, ident=ident)
-    for ident in sorted(set(old_cells) | set(new_cells)):
-        before, _ = old_cells.get(ident, (MISSING, 1))
-        after, line = new_cells.get(ident, (MISSING, 1))
+    for key in paired_cells:
+        _, before, _ = old_cells[key]
+        row, after, _ = new_cells[key]
+        ident = targets[key]
         if before != after and ident not in named:
-            findings.add("BUD-22", path, "uncovered index cell change", line, ident=ident)
+            findings.add("BUD-22", path, "uncovered index cell change", row + 1, ident=ident)
 
 
 def same_json(left, right):
@@ -1288,6 +1329,7 @@ def correction(tree, base, cfg, config, files, manifest, changed):
     roles = {e["path"]: e["role"] for e in cfg["gated"]}
     index = cfg["index"]["path"]
     text_paths = set(roles) | set(cfg["exempt"]) | {index}
+    before_targets, after_targets = index_targets(base_data), index_targets(head_data)
     input_kinds = {f.key: kind for kind in EVIDENCE for f in files[kind] if f.key is not None}
     for path in sorted(changed):
         if path == config.key:
@@ -1301,8 +1343,7 @@ def correction(tree, base, cfg, config, files, manifest, changed):
             file = file_arg(tree.root, path)
             left = decode(base.read(file) or b"", path)
             right = decode(tree.read(file) or b"", path)
-            targets = ((index_targets(base_data, path), index_targets(head_data, path))
-                       if path == index else ({}, {}))
+            targets = before_targets.get(path, {}), after_targets.get(path, {})
             text_changes(path, left, right, targets, manifest, findings, path in roles)
         elif kind in LIST_KEYS:
             if not (kind == "templates" and manifest.conversion):
@@ -1341,8 +1382,8 @@ def budget_vectors():
     vector(11, classes(md("a <!--g:s-->ran on 12 rows<!--/g--> b", ("s",)), 6, hand=2, generated=4),
            classes(md("a <!--g:s--> 7 <!--/g--> b", ("s",)), 5, hand=2, marker=2, generated=1))
     example = "x\n\nt1\n\ny\n\nz"
-    before = mask_text(example, {})[0]
-    after = mask_text("x\n\ny\n\nz", {})[0]
+    before = mask_text(Markdown(example))[0]
+    after = mask_text(Markdown("x\n\ny\n\nz"))[0]
     vector(12, [line for line, _ in before] == [1, 3, 5, 7],
            list(line_edits(before, after)) == [("delete", 3, 3)], line_covered("delete", 3, 3, [(3, 3)]))
     sample = ("# T\n\n- a\n  b\n> c\n```\n| x |\n```\n| h |\n|---|\n| 1 |\n"
@@ -1360,12 +1401,12 @@ def budget_vectors():
 
     def quotes(text):
         document = Markdown(text)
-        return [q for block in document.blocks for scope, _ in document.scopes(block)
+        return [q for block in document.blocks for scope, _ in document.quote_scopes(block)
                 for q in quotation_spans(scope)]
 
     q = "\u201cA b.\u201d [signed:DOC:1]"
     vector(15, len(quotes(q + " and \u201cc\u201d")) == 1,
-           [span[3] for span in quotes("> \u201cA\n> b.\u201d [signed:DOC:1]")] == ["A b."],
+           [normalized(span[3]) for span in quotes("> \u201cA\n> b.\u201d [signed:DOC:1]")] == ["A b."],
            len(quotes("| " + q + " | \u201cA b.\u201d |")) == 1,
            not quotes("\u201cA \u201cb\u201d c.\u201d [signed:DOC:1]"),
            [span[3] for span in quotes('\u201cA "b" c.\u201d [signed:DOC:1]')] == ['A "b" c.'])
@@ -1389,6 +1430,104 @@ def budget_vectors():
            classes(md("x\u201d [signed:DOC:1] y", excerpts=("DOC:1",)), 3, hand=2, citation=1))
 
 
+    sample = ("<!-- gen:begin a -->\nx\n<!-- gen:begin b -->\n7\n<!-- gen:end b -->\n<!-- gen:end a -->\n"
+              "p <!--g:c-->1<!--g:d-->2<!--/g--> q<!--/g-->")
+    doc = Markdown(sample)
+    regions = markdown_regions(doc)[0]
+    vector(30, [(r.ident, r.first + 1, r.last + 1, r.contents) for r in regions]
+           == [("b", 3, 5, ("7",)), ("d", 7, 7, "2")],
+           [b.kind for b in doc.blocks] == ["marker", "paragraph", "marker", "paragraph",
+                                             "marker", "marker", "paragraph"],
+           classes(md(sample, ("a", "b", "c", "d")), 21, marker=16, generated=1, hand=4))
+    # Trailing separators do not prevent recognition; a prefix defect does
+    # not undo the extent or cause a nested inline marker to be scanned.
+    doc = Markdown("> <!-- gen:begin b --> \t\n<!--g:d-->9<!--/g-->\n<!-- gen:end b -->\t")
+    assert [(r.ident, r.contents) for r in markdown_regions(doc)[0]] == [("b", ("<!--g:d-->9<!--/g-->",))]
+
+    nested = "\u201cA \u201cb c.\u201d [signed:DOC:1] d\u201d e"
+    failed = "\u201cA b.\u201d x\n\u201cc d\ne [signed:DOC:1 f"
+    pointer = "\u201cA \u201cb\u201d c.\u201d [signed:DOC:1]"
+    cross = 'a \u201cB <!--g:t-->7<!--/g--> c.\u201d [signed:DOC:1]'
+    inside = '<!--g:t-->\u201cB.\u201d [signed:DOC:1]<!--/g-->'
+
+    def overlap(text):
+        spans = quotes(text)
+        regions = markdown_regions(Markdown(text))[0]
+        return len(spans) == len(regions) == 1 and spans[0][0] < regions[0].inline[3] and regions[0].inline[0] < spans[0][1]
+
+    vector(31, [normalized(span[3]) for span in quotes(nested)] == ['A "b c.'],
+           classes(md(nested, excerpts=("DOC:1",)), 6, quoted=4, hand=2),
+           not quotes(failed) and not list(signed_tokens(failed, [])),
+           not quotes(pointer) and [m[1] for m in signed_tokens(pointer, [])] == ["DOC:1"],
+           overlap(cross) and classes(md(cross, ("t",), ("DOC:1",)), 5, hand=1, quoted=3, generated=1),
+           overlap(inside) and classes(md(inside, ("t",), ("DOC:1",)), 2, generated=2))
+    assert not md("\u201cA [signed:DOC:9] b.\u201d [signed:DOC:1]", excerpts=("DOC:1",)).unknown
+    assert not md("<!-- gen:begin b -->\n\u201cA b.\u201d [signed:DOC:9]\n<!-- gen:end b -->", ("b",)).unknown
+    assert counted_paragraph("a <!--g:t--> x <!--/g--> b", 1, set()).classes == Counter(hand=5)
+
+    quote = md("a \u201cB c.\u201d [signed:DOC:9] d")
+    bare = md("a [signed:DOC:9] d")
+    inline = md("x <!--g:zz-->7 8<!--/g--> y")
+    block = md("<!-- gen:begin zz -->\n7 8\n<!-- gen:end zz -->")
+    prefixed = md("> a \u201cB\n> c.\u201d [signed:DOC:9] d")
+    vector(34, classes(quote, 5, hand=5) and quote.unknown == [(1, "DOC:9")],
+           classes(bare, 3, hand=2, citation=1) and bare.unknown == [(1, "DOC:9")],
+           classes(inline, 4, hand=4) and inline.unknown == [(1, "zz")],
+           classes(block, 10, hand=10) and block.unknown == [(1, "zz")],
+           classes(prefixed, 7, hand=5, markup=2) and prefixed.unknown == [(2, "DOC:9")])
+    malformed = md("<!--g:zz--> outside <!--g:t-->ok<!--/g-->\n<!--/g-->", ("t",))
+    assert classes(malformed, 4, marker=2, generated=1, hand=1) and not malformed.unknown
+
+    base_text = ("a\n<!-- gen:begin t -->\n1\n<!-- gen:end t -->\nb <!--g:u-->2<!--/g--> c\n"
+                 "d <!--g:u-->2<!--/g-->\ne")
+    head_text = ("a\n<!-- gen:begin t -->\n9\n<!-- gen:end t -->\nd <!--g:u-->5<!--/g-->\ne\n"
+                 "<!-- gen:begin t -->\n9\n<!-- gen:end t -->")
+    before, _ = mask_text(Markdown(base_text))
+    after, _ = mask_text(Markdown(head_text))
+    manifest = Manifest(False, False, False, defaultdict(list), defaultdict(set), [], "manifest.json")
+    found = Findings()
+    text_changes(path, base_text, head_text, ({}, {}), manifest, found, False)
+    record_changes = found.keys()
+    manifest.spans[path].extend(((5, 5), (7, 7)))
+    manifest.named["template"].update(("t", "u"))
+    clean = Findings()
+    text_changes(path, base_text, head_text, ({}, {}), manifest, clean, False)
+
+    index = "index.md"
+    left = "| id | n |\n|---|---|\n| k1 | 5 |"
+    right = left + "\n| k1 x | 6 |"
+    targets = {("k1", 1): "index-t"}
+    cells = Findings()
+    text_changes(index, left, right, (targets, targets), manifest, cells, False)
+    manifest.spans[index].append((4, 4))
+    text_changes(index, left, right, (targets, targets), manifest, clean, False)
+    vector(35, [i for i, _ in before] == [1, 2, 4, 5, 6, 7],
+           [i for i, _ in after] == [1, 2, 4, 5, 6, 7, 9],
+           record_changes == [("BUD-22", path, 5, 5, None), ("BUD-22", path, 7, 7, None),
+                              ("BUD-22", path, 2, 2, "t"), ("BUD-22", path, 5, 5, "u")],
+           cells.keys() == [("BUD-22", index, 3, 3, None)], not clean.items,
+           line_covered("insert", 7, 7, [(8, 8)]), line_covered("insert", 3, 3, [(3, 3)]))
+
+    # With a unique target on both sides, mask the whole last cell even
+    # without a closing pipe. Name the change from head, then from base.
+    open_left = "| id | n |\n|---|---|\n| k1 | 5  "
+    open_right = "| id | n |\n|---|---|\n| k1 | 6 "
+    new_targets = {("k1", 1): "index-head"}
+    for current, ident in ((new_targets, "index-head"), ({}, "index-t")):
+        found = Findings()
+        text_changes(index, open_left, open_right, (targets, current), manifest, found, False)
+        assert found.keys() == [("BUD-22", index, 3, 3, ident)]
+
+
+    base = md("a b c d").hand_tokens
+    left = "a x c y b".split()
+    right = "b a c".split()
+    missing_left = list(unmatched(base, md("\n".join(left)).hand_tokens))
+    missing_right = list(unmatched(base, md("\n".join(right)).hand_tokens))
+    vector(36, missing_left[0] == 2, [left[i - 1] for i in missing_left] == ["x", "y", "b"],
+           missing_right[0] == 2, [right[i - 1] for i in missing_right] == ["a"])
+
+
 def budget_parser():
     parser = parser_for(TOOL, "Count package words, check committed text or audit a correction.",
                         ("check", "report", "correction"))
@@ -1410,8 +1549,6 @@ def execute(args, note_):
     tree = Tree(root)
     config = config_file(root, args)
     head_cfg = validate_config(json_data(decode(config.read(), config.label), config.label))
-    head_files = evidence_files(root, head_cfg, args, args.strict, note_)
-    require_files(head_files)
     if args.mode == "correction":
         require(args.manifest and (args.base or args.base_dir), "correction needs --manifest and --base or --base-dir")
         if args.base is not None:
@@ -1421,10 +1558,14 @@ def execute(args, note_):
             require(base_dir.is_dir(), "base directory does not exist")
             base = DirectoryBase(root, base_dir)
         cfg = validate_config(json_data(decode(base.read(config, False), config.label), config.label))
-        files = evidence_files(root, cfg, args, False, None)
+        files = evidence_files(root, cfg, args, args.strict, note_)
+        require_files(files)
         manifest = read_manifest(read_bytes(Path(args.manifest), args.manifest), args.manifest.replace("\\", "/"), cfg)
-        findings, report, unplaced = correction(tree, base, cfg, config, files, manifest, base.changed())
-        return findings, report, None if manifest.deletion else unplaced
+        inputs = [config] + [file for group in files.values() for file in group]
+        external = [file for file in inputs if file.key is None]
+        return correction(tree, base, cfg, config, files, manifest, base.changed(external))
+    head_files = evidence_files(root, head_cfg, args, args.strict, note_)
+    require_files(head_files)
     data = load_data(tree, head_files)
     report, counts, locks, missing = aggregate(tree, head_cfg, data)
     if args.mode == "report":
@@ -1657,6 +1798,92 @@ def git_fixture(temp):
         raise AssertionError("dirty git worktree was accepted")
 
 
+def captured_cli(args):
+    out, err = io.StringIO(), io.StringIO()
+    with redirect_stdout(out), redirect_stderr(err):
+        code = main(args)
+    return code, [json.loads(line) for line in out.getvalue().splitlines()], err.getvalue()
+
+
+def finding_keys(findings):
+    return [(f["rule"], f["path"], f["line"], f["end_line"], f["id"]) for f in findings]
+
+
+def correction_config_fixtures(temp):
+    cfg = fixture_config()
+    doc = cfg["gated"][0]["path"]
+    cfg["gated"] = cfg["gated"][:1]
+    cfg["evidence"] = dict.fromkeys(EVIDENCE)
+    base, root = temp / "base", temp / "head"
+    for tree in (base, root):
+        fixture_tree(tree, cfg, doc, "steady light\n")
+    put(temp, "manifest.json", fixture_manifest(doc))
+    args = ["correction", "--root", str(root), "--base-dir", str(base), "--format", "json",
+            "--manifest", str(temp / "manifest.json")]
+
+    assert captured_cli(args)[:2] == (0, [])
+    changed = dict(cfg, evidence=dict(cfg["evidence"], extract="missing.json"),
+                   budget=dict(cfg["budget"], package_max=0))
+    put(root, CONFIG, changed)
+    code, found, _ = captured_cli(args)
+    assert code == 1 and finding_keys(found) == [("BUD-26", CONFIG, 1, 1, None)]
+    put(root, CONFIG, cfg)
+    put(base, CONFIG, changed)
+    code, found, stderr = captured_cli(args)
+    assert (code, found) == (2, []) and "error: missing file missing.json" in stderr
+
+    put(base, CONFIG, {})
+    assert captured_cli(args)[:2] == (2, [])
+    (base / CONFIG).unlink()
+    assert captured_cli(args)[:2] == (2, [])
+    put(base, CONFIG, cfg)
+    put(root, CONFIG, {})
+    assert captured_cli(args)[:2] == (2, [])
+    put(root, CONFIG, cfg)
+
+    # The option values are outside the head root, even though they happen
+    # to lie under --base-dir. They are not base-only changes.
+    put(base, "opt-config.json", dict(cfg, budget=dict(cfg["budget"], package_max=3)))
+    put(base, "opt-claims.json", {"schema": 1, "prefix": "PB", "claims": [
+        {"id": "PB-0001", "status": "active", "assertion": "Steady.", "pointers": []},
+    ]})
+    opts = ["--config", str(base / "opt-config.json"), "--claims", str(base / "opt-claims.json")]
+    code, found, stderr = captured_cli(args + opts)
+    assert (code, found) == (0, []) and "3/3 words" in stderr
+
+
+def correction_scope_fixture(temp):
+    cfg = fixture_config()
+    cfg["gated"] = cfg["gated"][:4]
+    cfg["evidence"] = dict.fromkeys(EVIDENCE)
+    one, two, mixed, removed = (entry["path"] for entry in cfg["gated"])
+    base, root = temp / "base", temp / "head"
+    for tree in (base, root):
+        old = tree == base
+        fixture_tree(tree, cfg, one, "a b c d spare" if old else "a\nx\nc\ny\nb")
+        put(tree, two, "a b c d" if old else "b\na\nc")
+        put(tree, mixed, "[signed:DOC:9]\n~~~\na\u00a0b")
+    put(base, removed, "removed text")
+    manifest = fixture_manifest(one)
+    manifest["scope"] = "conversion"
+    command = ["--root", str(root), "--format", "json"]
+    args = ["correction"] + command + ["--base-dir", str(base), "--manifest", str(temp / "manifest.json")]
+    for deletion_only in (False, True):
+        manifest["deletion_only"] = deletion_only
+        put(temp, "manifest.json", manifest)
+        code, found, stderr = captured_cli(args)
+        expected = sorted([("BUD-25", one, 2, 2, None), ("BUD-25", two, 2, 2, None)]) if deletion_only else []
+        assert code == int(deletion_only) and finding_keys(found) == expected
+        assert "4 unplaced head token(s)" in stderr
+
+    # The same file conditions are real findings in check, not correction.
+    code, found, _ = captured_cli(["check"] + command)
+    assert code == 1 and set(finding_keys(found)) == {
+        ("BUD-05", removed, 1, 1, None), ("BUD-06", mixed, 1, 1, "DOC:9"),
+        ("LEX-90", mixed, 2, 2, None), ("HYG-04", mixed, 3, 3, None),
+    }
+
+
 def self_test():
     budget_vectors()
     with tempfile.TemporaryDirectory() as directory:
@@ -1670,6 +1897,8 @@ def self_test():
         for case in ("inline", "block", "index", "assessment", "term", "conversion"):
             correction_detail_pair(temp / case, case)
         git_fixture(temp)
+        correction_config_fixtures(temp / "config")
+        correction_scope_fixture(temp / "modes")
     return 0
 
 
