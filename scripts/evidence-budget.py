@@ -1,0 +1,1707 @@
+#!/usr/bin/env python3
+"""Read-only phase-1 evidence audit."""
+
+import sys
+
+sys.dont_write_bytecode = True
+
+import argparse
+import json
+import re
+import tempfile
+import bisect
+import difflib
+import subprocess
+from collections import defaultdict
+from collections import Counter
+from dataclasses import dataclass
+from pathlib import Path, PurePosixPath, PureWindowsPath
+
+
+SEP = " \t\n\v\f\r"
+WORD = re.compile(r"[^ \t\n\v\f\r]+")
+EDGE = "()[]{},.;:!?\"'*_`\u2018\u2019\u201c\u201d"
+CLAIM = re.compile(r"\[claim:([A-Z]{2,4}-[0-9]{4})\]")
+SIGNED = re.compile(r"\[signed:([A-Z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*:[0-9]+(?:-[0-9]+)?(?:#[a-z0-9]+)?)\]")
+PREFIX = re.compile(r"[ >]*")
+LIST = re.compile(r"(?:[-*+]|[0-9]+[.)]) +")
+HEADING = re.compile(r"#{1,6} ")
+FENCE = re.compile(r"`{3,}|~{3,}")
+MARKER = re.compile(r"<!-- gen:(begin|end) ([a-z][a-z0-9-]*) -->")
+INLINE = re.compile(r"<!--g:([a-z][a-z0-9-]*)-->([^\n]*?)<!--/g-->")
+PIPES = re.compile(r"(?<!\\)\|")
+SEPARATOR_CELL = re.compile(r"[-: ]*")
+TOOL = "evidence-budget"
+CONFIG = "formal/evidence/parallel_backend/config.json"
+EVIDENCE = ("claims", "excerpts", "templates", "extract")
+LINE_RANGE = re.compile(r"([0-9]+)(?:-([0-9]+))?")
+LOCK_KEYS = ('  "assessment": ', '    "assessment": ')
+
+
+class InputError(Exception):
+    pass
+
+
+def require(test, message):
+    if not test:
+        raise InputError(message)
+
+
+def physical(text):
+    lines = text.split("\n")
+    if text.endswith("\n"):
+        lines.pop()
+    return [line[:-1] if line.endswith("\r") else line for line in lines]
+
+
+def decode(data, label):
+    try:
+        return data.decode("utf-8")
+    except UnicodeError:
+        raise InputError("invalid UTF-8 in " + label) from None
+
+
+def bad_constant(_):
+    raise ValueError("not a JSON value")
+
+
+def parse_json(text):
+    return json.loads(text, parse_constant=bad_constant)
+
+
+def json_data(text, label):
+    try:
+        return parse_json(text)
+    except (ValueError, RecursionError):
+        raise InputError("invalid JSON in " + label) from None
+
+
+def read_bytes(path, label, absent=False):
+    try:
+        return path.read_bytes()
+    except FileNotFoundError:
+        if absent:
+            return None
+        raise InputError("missing file " + label) from None
+    except (OSError, ValueError):
+        raise InputError("cannot read " + label) from None
+
+
+def strings(value):
+    return isinstance(value, list) and all(isinstance(item, str) for item in value)
+
+
+def relative_path(value):
+    return (isinstance(value, str) and bool(value) and "\x00" not in value
+            and not PurePosixPath(value).is_absolute() and not PureWindowsPath(value).drive
+            and not PureWindowsPath(value).root and ".." not in PurePosixPath(value).parts
+            and ".." not in PureWindowsPath(value).parts)
+
+
+def span_lines(value):
+    match = LINE_RANGE.fullmatch(value)
+    if match:
+        first = int(match[1])
+        last = int(match[2]) if match[2] is not None else first
+        if 1 <= first <= last:
+            return first, last
+    return None
+
+
+def integer(value):
+    return type(value) is int and value >= 0
+
+
+def exact(obj, keys):
+    return isinstance(obj, dict) and set(obj) == set(keys.split())
+
+
+def validate_config(cfg):
+    def valid(test, key):
+        require(test, "invalid config field " + key)
+
+    def fields(obj, keys, key):
+        valid(exact(obj, keys), key)
+        return obj
+
+    fields(cfg, "schema package gated exempt records evidence index budget limits patterns pointers quotation", "root")
+    valid(type(cfg["schema"]) is int and cfg["schema"] == 1, "schema")
+    valid(relative_path(cfg["package"]), "package")
+    gated = cfg["gated"]
+    valid(isinstance(gated, list), "gated")
+    for entry in gated:
+        fields(entry, "path role", "gated")
+        valid(relative_path(entry["path"]) and entry["role"] in ("narrative", "procedure", "record", "lock"),
+              "gated")
+    valid(len({entry["path"] for entry in gated}) == len(gated), "gated")
+    valid(strings(cfg["exempt"]) and all(map(relative_path, cfg["exempt"])), "exempt")
+    records = fields(cfg["records"], "lock results sensitivity", "records")
+    valid(all(map(relative_path, records.values())), "records")
+    evidence = fields(cfg["evidence"], "claims excerpts templates extract", "evidence")
+    for key in ("claims", "templates", "extract"):
+        valid(evidence[key] is None or relative_path(evidence[key]), "evidence." + key)
+    excerpts = evidence["excerpts"]
+    valid(excerpts is None or (strings(excerpts) and all(map(relative_path, excerpts))), "evidence.excerpts")
+    index = fields(cfg["index"], "path link_suffix lock cell prefix", "index")
+    valid(relative_path(index["path"]) and relative_path(index["lock"]) and integer(index["cell"])
+          and isinstance(index["prefix"], str) and isinstance(index["link_suffix"], str), "index")
+    budget = fields(cfg["budget"],
+                    "status package_max file_max count_markup count_registry count_templates net_basis", "budget")
+    valid(budget["status"] in ("proposed", "confirmed") and budget["net_basis"] in ("all", "budget")
+          and integer(budget["package_max"]) and isinstance(budget["file_max"], dict)
+          and all(relative_path(k) and integer(v) for k, v in budget["file_max"].items())
+          and all(type(budget["count_" + k]) is bool for k in ("markup", "registry", "templates")), "budget")
+    limits = fields(cfg["limits"], "claim_max_words procedure_residual_max", "limits")
+    valid(all(map(integer, limits.values())), "limits")
+    pats = fields(cfg["patterns"], "quantifiers entities scope_window count_nouns count_window figure_nouns number_words",
+                  "patterns")
+    valid(all(strings(pats[k]) for k in ("quantifiers", "entities", "count_nouns", "figure_nouns"))
+          and integer(pats["scope_window"]) and integer(pats["count_window"])
+          and isinstance(pats["number_words"], dict) and all(map(integer, pats["number_words"].values())), "patterns")
+    pointers = fields(cfg["pointers"], "repo_targets excerpt_authorities number_authorities", "pointers")
+    valid(all(map(strings, pointers.values())), "pointers")
+    quotation = fields(cfg["quotation"], "quotable rule_authorities", "quotation")
+    quotable = fields(quotation["quotable"], "gated prompt", "quotation.quotable")
+    authorities = fields(quotation["rule_authorities"], "procedure assertion", "quotation.rule_authorities")
+    valid(all(map(strings, list(quotable.values()) + list(authorities.values()))), "quotation")
+    return cfg
+
+
+@dataclass(frozen=True)
+class File:
+    path: Path
+    label: str
+    key: object
+
+    def read(self, absent=False):
+        return read_bytes(self.path, self.label, absent)
+
+
+def file_arg(root, value, option=False):
+    path = Path(value) if option else root / value
+    try:
+        key = path.resolve().relative_to(root).as_posix()
+        return File(path, key, key)
+    except ValueError:
+        require(option, "root-relative path resolves outside root")
+        return File(path, value.replace("\\", "/"), None)
+
+
+def config_file(root, args):
+    return file_arg(root, args.config or CONFIG, args.config is not None)
+
+
+def evidence_files(root, cfg, args, strict, note):
+    result = {}
+    for key in EVIDENCE:
+        override = getattr(args, key)
+        value = override if override is not None else cfg["evidence"][key]
+        if value is None or value == []:
+            require(not strict, "null evidence entry " + key)
+            if note:
+                note("empty evidence entry " + key)
+            paths = []
+        else:
+            paths = value if key == "excerpts" else [value]
+        result[key] = [file_arg(root, path, override is not None) for path in paths]
+    return result
+
+
+def require_files(files):
+    for group in files.values():
+        for file in group:
+            require(file.path.exists(), "missing file " + file.label)
+            require(file.path.is_file(), "not a file " + file.label)
+
+
+def data_entries(value, key, label):
+    require(isinstance(value, dict) and isinstance(value.get(key), list)
+            and all(isinstance(entry, dict) for entry in value[key]), "invalid " + key + " in " + label)
+    return value[key]
+
+
+def string_field(entry, key, label):
+    value = entry.get(key)
+    require(isinstance(value, str), "invalid " + key + " in " + label)
+    return value
+
+
+class EntryLocations:
+    def __init__(self, text):
+        self.lines = physical(text)
+        self.ranks = Counter()
+        self.matches = {}
+
+    def line(self, value, key="id"):
+        if value is None:
+            return 1
+        target = '"' + key + '": "' + value + '"'
+        if target not in self.matches:
+            self.matches[target] = [number for number, line in enumerate(self.lines, 1)
+                                    for _ in range(line.count(target))]
+        rank = self.ranks[target] if key == "id" else 0
+        self.ranks[target] += 1
+        lines = self.matches[target]
+        return lines[rank] if rank < len(lines) else 1
+
+
+def assessment_lines(text):
+    lines = physical(text)
+    return [next((n for n, line in enumerate(lines, 1) if line.startswith(key)), 1) for key in LOCK_KEYS]
+
+
+def read_lock(text, label):
+    data = json_data(text, label)
+    require(isinstance(data, dict) and isinstance(data.get("last_full_qualification"), dict)
+            and isinstance(data.get("assessment"), str)
+            and isinstance(data["last_full_qualification"].get("assessment"), str)
+            and text == json.dumps(data, indent=2, sort_keys=True) + "\n", "invalid lock format in " + label)
+    return data, list(zip(assessment_lines(text), (data["assessment"], data["last_full_qualification"]["assessment"])))
+
+
+def reduced(word):
+    token = word.strip(EDGE)
+    if token.endswith(("'s", "\u2019s")):
+        token = token[:-2]
+    return token.lower()
+
+
+def quotation_spans(text):
+    """Yield (start, end, id, inner text); malformed quote pairs give no span."""
+    pos = 0
+    while True:
+        start = text.find("\u201c", pos)
+        if start < 0:
+            break
+        end = text.find("\u201d", start + 1)
+        if end < 0:
+            break
+        pos = end + 1
+        if text.find("\u201c", start + 1, end) >= 0:
+            continue
+        token = SIGNED.match(text, pos + len(text[pos:]) - len(text[pos:].lstrip(SEP)))
+        if token:
+            yield start, token.end(), token[1], text[start + 1:end]
+            pos = token.end()
+
+
+@dataclass
+class Block:
+    kind: str
+    first: int
+    last: int
+    depth: int
+
+
+class Markdown:
+    """One physical line index; scopes retain offsets into LEX-01 text."""
+
+    def __init__(self, text):
+        self.lines = physical(text)
+        self.prefixes = [PREFIX.match(line)[0] for line in self.lines]
+        self.bodies = [line[len(prefix):] for line, prefix in zip(self.lines, self.prefixes)]
+        self.starts = []
+        offset = 0
+        for line in self.lines:
+            self.starts.append(offset)
+            offset += len(line) + 1
+        self.blocks = []
+        self.markers = {}
+        self.cells = {}
+        self.raw_cells = {}
+        self.unclosed_fence = None
+        self._scan()
+
+    def _scan(self):
+        row = 0
+        while row < len(self.lines):
+            start = row
+            body = self.bodies[row]
+            depth = self.prefixes[row].count(">")
+            fence = FENCE.match(body)
+            marker = MARKER.fullmatch(body)
+            if fence:
+                kind = "fence"
+                row += 1
+                while row < len(self.lines) and not self.bodies[row].startswith(fence[0]):
+                    row += 1
+                if row == len(self.lines):
+                    self.unclosed_fence = start + 1
+                else:
+                    row += 1
+            else:
+                row += 1
+                if marker:
+                    kind = "marker"
+                    self.markers[start] = marker.groups()
+                elif HEADING.match(body):
+                    kind = "heading"
+                elif body.startswith("|"):
+                    kind = self._table(start, body)
+                elif not body:
+                    kind = "blank"
+                else:
+                    kind = "list" if LIST.match(body) else "paragraph"
+                    while row < len(self.lines) and self._continues(row, depth):
+                        row += 1
+            self.blocks.append(Block(kind, start, row, depth))
+
+    def _continues(self, row, depth):
+        body = self.bodies[row]
+        return (self.prefixes[row].count(">") == depth and body and not body.startswith("|")
+                and not (FENCE.match(body) or MARKER.fullmatch(body) or HEADING.match(body) or LIST.match(body)))
+
+    def _table(self, row, body):
+        end = len(body.rstrip(" "))
+        if end > 1 and body[end - 1] == "|" and body[end - 2] != "\\":
+            end -= 1
+        start = 1
+        cells, raw_cells = [], []
+        prefix = len(self.prefixes[row])
+        for stop in [m.start() for m in PIPES.finditer(body, start, end)] + [end]:
+            segment = body[start:stop]
+            lo = start + len(segment) - len(segment.lstrip(SEP))
+            hi = max(lo, start + len(segment.rstrip(SEP)))
+            cells.append((prefix + lo, prefix + hi))
+            raw_cells.append((prefix + start, prefix + stop))
+            start = stop + 1
+        self.cells[row] = cells
+        self.raw_cells[row] = raw_cells
+        if all(SEPARATOR_CELL.fullmatch(self.lines[row][lo:hi]) for lo, hi in cells):
+            if self.blocks and self.blocks[-1].kind == "body":
+                self.blocks[-1].kind = "header"
+            return "separator"
+        return "body"
+
+    def scopes(self, block):
+        if block.kind in ("fence", "marker", "blank"):
+            return
+        if block.kind in ("body", "header", "separator"):
+            row = block.first
+            for lo, hi in self.cells[row]:
+                yield self.lines[row][lo:hi], list(range(self.starts[row] + lo, self.starts[row] + hi))
+            return
+        parts = []
+        offsets = []
+        for row in range(block.first, block.last):
+            skip = len(self.prefixes[row])
+            leader = HEADING.match(self.bodies[row]) if block.kind == "heading" else LIST.match(self.bodies[row])
+            if leader:
+                skip += leader.end()
+            if parts:
+                offsets.append(self.starts[row] - 1)
+            parts.append(self.lines[row][skip:])
+            offsets.extend(range(self.starts[row] + skip, self.starts[row] + len(self.lines[row])))
+        yield " ".join(parts), offsets
+
+
+class Parser(argparse.ArgumentParser):
+    def error(self, message):
+        raise InputError(message)
+
+
+def parser_for(tool, description, modes):
+    parser = Parser(prog=tool, description=description, allow_abbrev=False)
+    parser.add_argument("mode", choices=modes, nargs="?")
+    parser.add_argument("--root", default=".", metavar="DIR", help="repository root (default: current directory)")
+    parser.add_argument("--config", metavar="FILE", help="override the root's evidence configuration")
+    parser.add_argument("--claims", metavar="FILE", help="override the claims registry")
+    parser.add_argument("--excerpts", metavar="FILE", action="append", help="override excerpt files (repeatable)")
+    parser.add_argument("--templates", metavar="FILE", help="override the template registry")
+    parser.add_argument("--extract", metavar="FILE", help="override the run extract")
+    parser.add_argument("--format", choices=("text", "json"), default="text", help="finding format (default: text)")
+    parser.add_argument("--strict", action="store_true", help="reject null evidence entries")
+    parser.add_argument("--self-test", action="store_true", help="run built-in conformance tests; takes no other arguments")
+    return parser
+
+
+def note(message):
+    print("[" + TOOL + "] " + message, file=sys.stderr)
+
+
+def one_line(text):
+    return text.replace("\r", "\\r").replace("\n", "\\n")
+
+
+class Findings:
+    def __init__(self):
+        self.items = []
+
+    def add(self, rule, path, message, line=1, end_line=None, ident=None):
+        self.items.append({
+            "class": finding_class(rule), "end_line": line if end_line is None else end_line,
+            "id": ident, "line": line, "message": message, "path": path, "rule": rule,
+            "tool": TOOL, "unit": None,
+        })
+
+    def keys(self):
+        return [(f["rule"], f["path"], f["line"], f["end_line"], f["id"]) for f in self.items]
+
+    def emit(self, fmt):
+        for finding in sorted(self.items, key=lambda f: (f["path"], f["line"], f["end_line"],
+                                                        f["rule"], f["id"] or "", f["message"])):
+            if fmt == "json":
+                print(json.dumps(finding, sort_keys=True))
+            else:
+                print(one_line("{path}:{line}: {rule} {message}".format(**finding)))
+        note(str(len(self.items)) + " finding(s)" if self.items else "clean")
+        return int(bool(self.items))
+
+
+def put(root, name, value):
+    path = root / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if isinstance(value, bytes):
+        path.write_bytes(value)
+    else:
+        text = value if isinstance(value, str) else json.dumps(value, indent=2) + "\n"
+        path.write_bytes(text.encode("utf-8"))
+
+
+def vector(number, *tests):
+    assert all(tests), "VEC-" + str(number)
+    print("self-test VEC-" + str(number) + ": PASS")
+
+
+def pair(rule, defective, clean, expected):
+    assert defective.keys() == [expected], (rule, defective.keys(), expected)
+    assert not clean.items, (rule, clean.keys())
+    print("self-test " + rule + ": positive PASS, negative PASS")
+
+
+def fixture_config():
+    return json.loads(r'''
+{
+  "schema": 1,
+  "package": "formal/parallel_backend",
+  "gated": [
+    {"path": "formal/parallel_backend/README.md", "role": "narrative"},
+    {"path": "formal/parallel_backend/REQUALIFICATION.md", "role": "procedure"},
+    {"path": "formal/parallel_backend/KIND-TABLE.md", "role": "record"},
+    {"path": "formal/parallel_backend/FORM-RECORDS.md", "role": "record"},
+    {"path": "formal/parallel_backend/RANKING-START-RETRY.md", "role": "record"},
+    {"path": "formal/parallel_backend/FIDELITY-I1A-L.md", "role": "record"},
+    {"path": "formal/parallel_backend/source.lock", "role": "lock"}
+  ],
+  "exempt": [
+    "formal/parallel_backend/variants/README.md",
+    "formal/parallel_backend/variants/OUTCOMES.md"
+  ],
+  "records": {
+    "lock": "formal/parallel_backend/source.lock",
+    "results": "formal/parallel_backend/expected/results.tsv",
+    "sensitivity": "formal/parallel_backend/sensitivity.txt"
+  },
+  "evidence": {
+    "claims": "formal/evidence/parallel_backend/claims.json",
+    "excerpts": ["formal/evidence/parallel_backend/excerpts.json"],
+    "templates": "formal/evidence/parallel_backend/templates.json",
+    "extract": "formal/evidence/parallel_backend/run-extract.json"
+  },
+  "index": {
+    "path": "formal/README.md",
+    "link_suffix": "/README.md",
+    "lock": "formal/{model}/source.lock",
+    "cell": 2,
+    "prefix": "{date}\uff1a{count} \u914d\u7f6e"
+  },
+  "budget": {
+    "status": "proposed",
+    "package_max": 9000,
+    "file_max": {"formal/parallel_backend/README.md": 3000},
+    "count_markup": false,
+    "count_registry": true,
+    "count_templates": true,
+    "net_basis": "all"
+  },
+  "limits": {"claim_max_words": 40, "procedure_residual_max": 4},
+  "patterns": {
+    "quantifiers": ["every", "each", "all", "any", "only", "no", "none", "except"],
+    "entities": ["scenario", "scenarios", "mutant", "mutants", "control", "controls", "configuration",
+                 "configurations", "record", "records"],
+    "scope_window": 4,
+    "count_nouns": ["scenario", "scenarios", "mutant", "mutants", "control", "controls", "configuration",
+                    "configurations", "record", "records", "state", "states", "anchor", "anchors", "pin", "pins",
+                    "witness", "witnesses", "step", "steps", "kill", "kills"],
+    "count_window": 3,
+    "figure_nouns": ["s", "ms", "seconds", "KiB", "MiB", "GiB", "job", "jobs", "worker", "workers", "hours"],
+    "number_words": {"zero": 0, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8,
+                     "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14,
+                     "fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18, "nineteen": 19, "twenty": 20,
+                     "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80,
+                     "ninety": 90, "hundred": 100, "thousand": 1000}
+  },
+  "pointers": {
+    "repo_targets": ["formal/parallel_backend/expected/*.tsv", "formal/parallel_backend/sensitivity.txt",
+                     "formal/parallel_backend/variants/manifest.json",
+                     "formal/parallel_backend/variants/OUTCOMES.md", "formal/parallel_backend/*.py",
+                     "formal/*/source.lock", "src/*", "test/*", "backport/*", "include/*", "scripts/*"],
+    "excerpt_authorities": ["user-signed", "owner-signed", "owner-accepted", "recorded", "record"],
+    "number_authorities": ["user-signed", "owner-signed", "record"]
+  },
+  "quotation": {
+    "quotable": {
+      "gated": ["user-signed", "owner-signed", "owner-accepted", "recorded", "record"],
+      "prompt": ["user-signed", "owner-signed", "owner-accepted", "recorded", "record", "finding"]
+    },
+    "rule_authorities": {
+      "procedure": ["user-signed", "owner-signed", "owner-accepted"],
+      "assertion": ["user-signed", "owner-signed"]
+    }
+  }
+}
+''')
+
+
+CLASSES = ("citation", "generated", "hand", "machine", "marker", "markup", "quoted")
+BUDGET_CLASSES = {"BUD-03", "BUD-04", "BUD-22", "BUD-23", "BUD-24"}
+TOOLS = tuple("scripts/evidence-" + name + ".py" for name in ("budget", "generate", "quotes", "registry"))
+MARKUP = re.compile(r"[|>#*+=~:-]+")
+ENUMERATOR = re.compile(r"[0-9]+[.)]")
+SUBSTITUTION = re.compile(r"\{\{[^{}]*\}\}")
+NESTED_MARKER = re.compile(r"<!--g:|<!--/g-->|<!-- gen:(?:begin|end) ")
+INVISIBLE = re.compile("[\ufeff\u00a0\u00ad\u1680\u2000-\u200f\u2028-\u202f\u205f-\u2064\u3000]")
+PRIVATE = re.compile("|".join((
+    re.escape("D:" + chr(92) + "Program"), re.escape("C:" + chr(92) + "Users"),
+    "/" + "data" + "/", "/" + "data" + "/projects", "/" + "home" + "/",
+    re.escape("." + "agents" + "/"), re.escape("." + "codex" + "/"),
+    "build" + "/review", r"(?:^|[^A-Za-z0-9_.-])" + "stage" + "3/",
+    "/" + "tmp" + "/",
+)))
+MISSING = object()
+
+
+def finding_class(rule):
+    return rule if rule in BUDGET_CLASSES else "support"
+
+
+@dataclass(frozen=True)
+class Region:
+    ident: str
+    first: int
+    last: int
+    contents: object
+    inline: object = None
+
+
+@dataclass
+class Count:
+    classes: Counter
+    words: int
+    hand_tokens: list
+    unknown: list
+    fence: object = None
+
+
+def classify(word, start, end, markers, generated, quoted, unknown, enum=False):
+    def overlap(spans):
+        return any(a < end and start < b for a, b in spans)
+
+    def covers(spans):
+        pos = start
+        for a, b in spans:
+            if b <= pos:
+                continue
+            if a > pos:
+                return False
+            pos = b
+            if pos >= end:
+                return True
+        return False
+
+    if overlap(unknown):
+        return "hand"
+    if covers(markers):
+        return "marker"
+    if overlap(generated) and covers(sorted(markers + generated)):
+        return "generated"
+    if overlap(quoted):
+        return "quoted"
+    citation = word.lstrip("(").rstrip(".,;:)")
+    if CLAIM.fullmatch(citation) or SIGNED.fullmatch(citation):
+        return "citation"
+    if MARKUP.fullmatch(word) or (enum and ENUMERATOR.fullmatch(word)):
+        return "markup"
+    return "hand"
+
+
+def counted_paragraph(text, line, excerpt_ids, template_ids=None):
+    quotes = list(quotation_spans(text))
+    known = [(a, b) for a, b, ident, _ in quotes if ident in excerpt_ids]
+    unknown = [(a, b) for a, b, ident, _ in quotes if ident not in excerpt_ids]
+    inline_markers, inline_content, unresolved = [], [], []
+    if template_ids is not None:
+        for region in INLINE.finditer(text):
+            if NESTED_MARKER.search(region[2]):
+                continue
+            if region[1] not in template_ids:
+                unknown.append(region.span())
+                unresolved.append((line, region[1]))
+                continue
+            a, b = region.span(2)
+            inline_markers.extend(((region.start(), a), (b, region.end())))
+            if a < b:
+                inline_content.append((a, b))
+    classes = Counter()
+    hand = []
+    for word in WORD.finditer(text):
+        kind = classify(word[0], *word.span(), inline_markers, inline_content, known, unknown,
+                        enum=word.start() == 0)
+        classes[kind] += 1
+        if kind == "hand":
+            token = reduced(word[0])
+            if token:
+                hand.append((token, line))
+    unresolved.extend((line, m[1]) for m in SIGNED.finditer(text) if m[1] not in excerpt_ids)
+    return Count(classes, sum(classes.values()), hand, unresolved)
+
+
+def block_regions(doc):
+    """Only paired, non-nested, equally prefixed and non-fenced regions."""
+    fence_rows = {row for block in doc.blocks if block.kind == "fence" for row in range(block.first, block.last)}
+    pending = []
+    invalid = False
+    for row, (kind, ident) in doc.markers.items():
+        if kind == "begin":
+            if pending:
+                invalid = True
+            else:
+                invalid = False
+            pending.append((row, ident))
+        elif pending:
+            start, opening = pending.pop()
+            if (not pending and not invalid and opening == ident and doc.prefixes[start] == doc.prefixes[row]
+                    and not any(r in fence_rows for r in range(start + 1, row))):
+                yield Region(ident, start, row, tuple(doc.lines[start + 1:row]))
+
+
+def inline_regions(doc, text, offsets):
+    for match in INLINE.finditer(text):
+        if NESTED_MARKER.search(match[2]):
+            continue
+        lo, hi = offsets[match.start()], offsets[match.end() - 1] + 1
+        row = bisect.bisect_right(doc.starts, lo) - 1
+        if hi > doc.starts[row] + len(doc.lines[row]):
+            continue
+        # Group 2 can be empty: translate its ends from the match's start,
+        # now that the entire match is known to lie on one physical line.
+        a, b = (lo + i - match.start() for i in match.span(2))
+        yield Region(match[1], row, row, match[2], (lo, a, b, hi))
+
+
+def region_list(doc):
+    regions = list(block_regions(doc))
+    for block in doc.blocks:
+        for text, offsets in doc.scopes(block):
+            regions.extend(inline_regions(doc, text, offsets))
+    return sorted(regions, key=lambda r: (r.first, r.inline[0] if r.inline else -1))
+
+
+def count_markdown(text, template_ids, excerpt_ids):
+    doc = Markdown(text)
+    regions = region_list(doc)
+    blocks_by_row = {row: b.kind for b in doc.blocks for row in range(b.first, b.last)}
+    block_content = {}
+    inline_markers, inline_content, unknown_spans, quotes_by_row = (defaultdict(list) for _ in range(4))
+    unknown_ids = []
+    for region in regions:
+        known = region.ident in template_ids
+        if not known:
+            unknown_ids.append((region.first + 1, region.ident))
+        if region.inline:
+            lo, a, b, hi = region.inline
+            if known:
+                inline_markers[region.first].extend(((lo, a), (b, hi)))
+                if a < b:
+                    inline_content[region.first].append((a, b))
+            else:
+                unknown_spans[region.first].append((lo, hi))
+        else:
+            for row in range(region.first + int(known), region.last + int(not known)):
+                block_content[row] = "generated" if known else "hand"
+
+    for block in doc.blocks:
+        for scope, offsets in doc.scopes(block):
+            for a, b, ident, _ in quotation_spans(scope):
+                lo, hi = offsets[a], offsets[b - 1] + 1
+                first = bisect.bisect_right(doc.starts, lo) - 1
+                last = bisect.bisect_right(doc.starts, hi - 1) - 1
+                spans = quotes_by_row if ident in excerpt_ids else unknown_spans
+                for row in range(first, last + 1):
+                    spans[row].append((lo, hi))
+
+    classes = Counter()
+    hand = []
+    for row, raw in enumerate(doc.lines):
+        kind = blocks_by_row[row]
+        if kind != "fence":
+            unknown_ids.extend((row + 1, token[1]) for token in SIGNED.finditer(raw) if token[1] not in excerpt_ids)
+        prefix_end = len(doc.prefixes[row])
+        for word in WORD.finditer(raw):
+            if kind == "fence":
+                word_class = "hand"
+            elif row in block_content:
+                word_class = block_content[row]
+            elif kind == "marker":
+                word_class = "marker"
+            elif kind == "separator":
+                word_class = "markup"
+            else:
+                start, end = (doc.starts[row] + i for i in word.span())
+                word_class = classify(word[0], start, end, sorted(inline_markers.get(row, [])),
+                                      inline_content.get(row, []), quotes_by_row.get(row, []),
+                                      unknown_spans.get(row, []), word.start() == prefix_end)
+            classes[word_class] += 1
+            if word_class == "hand" and kind != "fence":
+                token = reduced(word[0])
+                if token:
+                    hand.append((token, row + 1))
+    return Count(classes, sum(classes.values()), hand, unknown_ids, doc.unclosed_fence)
+
+
+def count_lock(text, label, excerpt_ids):
+    data, assessments = read_lock(text, label)
+    line, paragraph = assessments[0]
+    result = counted_paragraph(paragraph, line, excerpt_ids)
+    raw_words = len(WORD.findall(text))
+    raw_line = physical(text)[line - 1]
+    start = len(LOCK_KEYS[0])
+    _, length = json.JSONDecoder().raw_decode(raw_line[start:])
+    replaced = sum(word.start() < start + length and start < word.end() for word in WORD.finditer(raw_line))
+    result.classes["machine"] = raw_words - replaced
+    result.words = raw_words
+    result.unknown.extend((assessments[1][0], token[1])
+                          for token in SIGNED.finditer(assessments[1][1]) if token[1] not in excerpt_ids)
+    return result, data, assessments
+
+
+@dataclass
+class JsonFile:
+    label: str
+    text: str
+    value: dict
+
+
+LIST_KEYS = {"claims": ("claims",), "templates": ("templates",), "excerpts": ("documents", "excerpts", "terms")}
+LOCATION_KEYS = {"claims": "claim", "templates": "template", "documents": "document", "excerpts": "excerpt", "terms": "term"}
+
+
+class Tree:
+    def __init__(self, root):
+        self.root = root
+
+    def read(self, file, absent=True):
+        return file.read(absent)
+
+    def paths(self, subdir):
+        return files_under(self.root, subdir)
+
+
+def files_under(root, subdir):
+    path = root / subdir
+    return {p.relative_to(root).as_posix() for p in path.rglob("*") if p.is_file()}
+
+
+def load_data(tree, files, correction=False):
+    data = {kind: {} for kind in LIST_KEYS}
+    for kind in LIST_KEYS:
+        for file in files[kind]:
+            raw = tree.read(file)
+            if raw is None:
+                continue
+            text = decode(raw, file.label)
+            value = json_data(text, file.label)
+            for key in LIST_KEYS[kind]:
+                # These lists are needed for entry-level correction diffs.
+                # Only claims, templates and excerpt ids affect a count.
+                if correction or key not in {"documents", "terms"}:
+                    data_entries(value, key, file.label)
+            data[kind][file.label] = JsonFile(file.label, text, value)
+    return data
+
+
+def entries(files, key):
+    for file in files.values():
+        for entry in file.value.get(key, []):
+            yield entry, file.label
+
+
+def active_claims(data):
+    for entry, label in entries(data["claims"], "claims"):
+        status = string_field(entry, "status", label)
+        if status == "active":
+            yield entry, label
+
+
+def aggregate(tree, cfg, data):
+    template_ids = {string_field(entry, "id", label) for entry, label in entries(data["templates"], "templates")}
+    excerpt_ids = {string_field(entry, "id", label) for entry, label in entries(data["excerpts"], "excerpts")}
+    counts, locks, missing = {}, {}, set()
+    for entry in cfg["gated"]:
+        path, role = entry["path"], entry["role"]
+        file = file_arg(tree.root, path)
+        raw = tree.read(file)
+        if raw is None:
+            result = Count(Counter(), 0, [], [])
+            missing.add(path)
+        else:
+            text = decode(raw, file.label)
+            if role == "lock":
+                result, value, assessments = count_lock(text, file.label, excerpt_ids)
+                locks[path] = (value, assessments)
+            else:
+                result = count_markdown(text, template_ids, excerpt_ids)
+        counts[path] = result
+    budget = cfg["budget"]
+    registry_words = 0
+    if budget["count_registry"]:
+        for entry, label in active_claims(data):
+            text = string_field(entry, "assertion", label)
+            registry_words += counted_paragraph(text, 1, excerpt_ids, template_ids).classes["hand"]
+    template_words = 0
+    if budget["count_templates"]:
+        template_words = sum(len(WORD.findall(SUBSTITUTION.sub("", string_field(entry, "text", label))))
+                             for entry, label in entries(data["templates"], "templates"))
+    total = sum(file_budget(c, budget) for c in counts.values()) + registry_words + template_words
+    net = total
+    if budget["net_basis"] == "all":
+        net = (sum(sum(c.classes.values()) - c.classes["machine"] for c in counts.values())
+               + registry_words + template_words)
+    report = {
+        "budget": {"budget_total": total, "net_total": net,
+                   "package_max": budget["package_max"], "status": budget["status"]},
+        "files": [{"classes": {k: c.classes[k] for k in CLASSES}, "path": p, "words": c.words}
+                  for p, c in counts.items()],
+        "registry": registry_words,
+        "template": template_words,
+    }
+    return report, counts, locks, missing
+
+
+def file_budget(count, budget):
+    return count.classes["hand"] + (count.classes["markup"] if budget["count_markup"] else 0)
+
+
+def ceiling_findings(cfg, label, report, counts, findings):
+    budget = cfg["budget"]
+    total = report["budget"]["budget_total"]
+    if total > budget["package_max"]:
+        findings.add("BUD-03", label, f"package word count {total} exceeds {budget['package_max']}")
+    for path, maximum in budget["file_max"].items():
+        if path in counts:
+            count = file_budget(counts[path], budget)
+            if count > maximum:
+                findings.add("BUD-04", path, f"file word count {count} exceeds {maximum}")
+
+
+def evidence_directory(cfg):
+    return "formal/evidence/" + PurePosixPath(cfg["package"]).name
+
+
+def hygiene(raw, path, findings, deny, *, cr=False, markdown=False, assessments=()):
+    text = decode(raw, path)
+    if cr and b"\r" in raw:
+        line = raw.count(b"\n", 0, raw.index(b"\r")) + 1
+        findings.add("HYG-03", path, "file contains a CR byte", line)
+    matched = set()
+    for line, original in list(enumerate(physical(text), 1)) + list(assessments):
+        if PRIVATE.search(original):
+            matched.add(("HYG-01", line, "local or review-archive path"))
+        if any(literal in original for literal in deny):
+            matched.add(("HYG-02", line, "denied literal"))
+    gated = list(enumerate(physical(text), 1)) if markdown else assessments
+    for line, original in gated:
+        if INVISIBLE.search(original):
+            matched.add(("HYG-04", line, "invisible character in gated text"))
+    for rule, line, message in sorted(matched):
+        findings.add(rule, path, message, line)
+
+
+def check_findings(tree, cfg, label, report, counts, locks, missing, deny):
+    findings = Findings()
+    ceiling_findings(cfg, label, report, counts, findings)
+    allowed = set(counts) | set(cfg["records"].values()) | set(cfg["exempt"])
+    ungated = {path for path in tree.paths(cfg["package"])
+               if path.endswith((".md", ".txt")) and path not in allowed}
+    for path in sorted(missing | ungated):
+        message = "gated file is missing" if path in missing else "package text file is not gated or exempt"
+        findings.add("BUD-05", path, message)
+    for path, count in counts.items():
+        for line, ident in count.unknown:
+            findings.add("BUD-06", path, "unknown template or excerpt id", line, ident=ident)
+        if count.fence:
+            findings.add("LEX-90", path, "unterminated fence", count.fence)
+
+    ev_files = tree.paths(evidence_directory(cfg))
+    index = cfg["index"]["path"]
+    roles = {entry["path"]: entry["role"] for entry in cfg["gated"]}
+    for path in sorted(set(counts) | {index} | ev_files | set(TOOLS)):
+        file = file_arg(tree.root, path)
+        raw = tree.read(file)
+        if raw is not None:
+            hygiene(raw, path, findings, deny, cr=path in counts or path == index or path in ev_files,
+                    markdown=path in roles and roles[path] != "lock" and path.endswith(".md"),
+                    assessments=locks[path][1] if path in locks else ())
+    return findings
+
+
+class GitTree(Tree):
+    def __init__(self, root, revision):
+        super().__init__(root)
+        require(not git(root, "status", "--porcelain", "--untracked-files=all", "--ignore-submodules=none"),
+                "correction requires a clean git worktree")
+        self.rev = decode(git(root, "rev-parse", "--verify", "--end-of-options", revision + "^{commit}"),
+                          "git revision").strip(SEP)
+        self.tracked = git_paths(git(root, "ls-tree", "-r", "--name-only", "-z", self.rev))
+        self.cache = {}
+
+    def read(self, file, absent=True):
+        if file.key is None:
+            return super().read(file, absent)
+        if file.key not in self.tracked:
+            if absent:
+                return None
+            raise InputError("missing base file " + file.label)
+        if file.key not in self.cache:
+            self.cache[file.key] = git(self.root, "show", self.rev + ":" + file.key)
+        return self.cache[file.key]
+
+    def changed(self):
+        return git_paths(git(self.root, "diff", "--name-only", "--no-renames", "--no-ext-diff",
+                             "--no-textconv", "-z", self.rev, "HEAD", "--"))
+
+
+def git(root, *args, fixture=False):
+    command = ["git", "--no-optional-locks", "-c", "core.fsmonitor=false"]
+    if fixture:
+        command += ["-c", "user.name=selftest", "-c", "user.email=selftest@example.invalid",
+                    "-c", "commit.gpgsign=false"]
+    try:
+        result = subprocess.run(command + list(args), cwd=root, capture_output=True, check=False)
+    except OSError:
+        raise InputError("cannot run git") from None
+    require(result.returncode == 0, "git " + args[0] + " failed")
+    return result.stdout
+
+
+def git_paths(raw):
+    return set(decode(raw, "git paths").split("\x00")) - {""}
+
+
+class DirectoryBase(Tree):
+    def __init__(self, head_root, base_root):
+        super().__init__(head_root)
+        self.base = base_root
+
+    def read(self, file, absent=True):
+        return (file_arg(self.base, file.key) if file.key is not None else file).read(absent)
+
+    def changed(self):
+        base = files_under(self.base, ".")
+        head = files_under(self.root, ".")
+        return (base ^ head) | {p for p in base & head if self.read(file_arg(self.root, p))
+                                != file_arg(self.root, p).read()}
+
+
+@dataclass
+class Manifest:
+    conversion: bool
+    regeneration: bool
+    deletion: bool
+    spans: dict
+    named: dict
+    other: list
+    path: str
+
+    def covers_path(self, path, cfg):
+        return any((path.startswith(p) if p.endswith("/") else path == p)
+                   for p in self.other if not protected(p, cfg))
+
+
+def read_manifest(raw, path, cfg):
+    data = json_data(decode(raw, path), path)
+    keys = set("schema correction scope allow_regeneration deletion_only findings other_paths".split())
+    # The optional "rules" value belongs exclusively to check-prompt (ER-15).
+    require(isinstance(data, dict) and set(data) - {"rules"} == keys, "invalid manifest keys")
+    require(type(data["schema"]) is int and data["schema"] == 1
+            and isinstance(data["correction"], str) and data["scope"] in ("correction", "conversion")
+            and type(data["allow_regeneration"]) is bool and type(data["deletion_only"]) is bool
+            and isinstance(data["findings"], list) and strings(data["other_paths"])
+            and all(map(relative_path, data["other_paths"])), "invalid manifest fields")
+    conversion = data["scope"] == "conversion"
+    require(not conversion or not data["other_paths"], "conversion manifest must have empty other_paths")
+    spans = defaultdict(list)
+    named = defaultdict(set)
+    text_paths = ({e["path"] for e in cfg["gated"] if e["role"] != "lock"}
+                  | {cfg["index"]["path"]} | set(cfg["exempt"]))
+    lock_paths = {e["path"] for e in cfg["gated"] if e["role"] == "lock"}
+    for finding in data["findings"]:
+        require(isinstance(finding, dict) and set(finding) - {"quote"} == {"id", "tier", "locations"}
+                and isinstance(finding["id"], str) and finding["tier"] in ("material", "editorial")
+                and isinstance(finding["locations"], list)
+                and ("quote" not in finding or isinstance(finding["quote"], str)), "invalid manifest finding")
+        for location in finding["locations"]:
+            if exact(location, "path lines"):
+                p, value = location["path"], location["lines"]
+                interval = span_lines(value) if isinstance(value, str) else None
+                require(isinstance(p, str) and p in text_paths and interval, "invalid manifest line location")
+                spans[p].append(interval)
+            elif exact(location, "path assessment"):
+                p = location["path"]
+                require(isinstance(p, str) and p in lock_paths and location["assessment"] is True,
+                        "invalid manifest assessment location")
+                named["assessment"].add(p)
+            else:
+                require(isinstance(location, dict) and len(location) == 1, "invalid manifest location")
+                kind, ident = next(iter(location.items()))
+                require(kind in LOCATION_KEYS.values() and isinstance(ident, str), "invalid manifest entry location")
+                named[kind].add(ident)
+    return Manifest(conversion, data["allow_regeneration"], data["deletion_only"], spans, named,
+                    data["other_paths"], path)
+
+
+def protected(path, cfg):
+    gated = {entry["path"] for entry in cfg["gated"]}
+    fixed = gated | set(TOOLS) | {cfg["index"]["path"]}
+    ev = evidence_directory(cfg) + "/"
+    pkg = cfg["package"].rstrip("/") + "/"
+    if path.endswith("/"):
+        return (any(p.startswith(path) for p in fixed | {ev, pkg}) or path.startswith((ev, pkg)))
+    return (path in fixed or path.startswith(ev)
+            or (path.startswith(pkg) and path.endswith((".md", ".txt"))
+                and path not in {cfg["records"]["results"], cfg["records"]["sensitivity"]}))
+
+
+def line_edits(base_lines, head_lines):
+    base = [text for _, text in base_lines]
+    head = [text for _, text in head_lines]
+    for tag, lo, hi, _, _ in difflib.SequenceMatcher(None, base, head, autojunk=False).get_opcodes():
+        if tag == "insert":
+            previous = base_lines[lo - 1][0] if lo else 0
+            yield tag, previous, previous
+        elif tag != "equal":
+            yield tag, base_lines[lo][0], base_lines[hi - 1][0]
+
+
+def line_covered(tag, first, last, ranges):
+    return any(low - 1 <= first <= high if tag == "insert" else low <= first and last <= high
+               for low, high in ranges)
+
+
+def index_targets(data, path):
+    targets = {}
+    for entry, label in entries(data["templates"], "templates"):
+        if entry.get("class") == "index":
+            target = entry.get("target")
+            require(isinstance(target, dict) and isinstance(target.get("path"), str)
+                    and isinstance(target.get("key"), str) and integer(target.get("cell")),
+                    "invalid index target in " + label)
+            if target["path"] == path:
+                targets[string_field(entry, "id", label)] = (target["key"], target["cell"])
+    return targets
+
+
+def mask_text(text, index_templates):
+    doc = Markdown(text)
+    patches = defaultdict(list)
+    removed = set()
+    regions = defaultdict(list)
+    cells = {}
+    for region in region_list(doc):
+        regions[region.ident].append((region.contents, region.first + 1))
+        if region.inline:
+            _, a, b, _ = region.inline
+            patches[region.first].append((a - doc.starts[region.first], b - doc.starts[region.first]))
+        else:
+            removed.update(range(region.first + 1, region.last))
+    for ident, (key, column) in index_templates.items():
+        rows = [b.first for b in doc.blocks if b.kind == "body"
+                and key in doc.lines[b.first][slice(*doc.cells[b.first][0])]]
+        if len(rows) == 1 and column < len(doc.cells[rows[0]]):
+            row = rows[0]
+            a, b = doc.cells[row][column]
+            cells[ident] = (doc.lines[row][a:b], row + 1)
+            patches[row].append(doc.raw_cells[row][column])
+    blank = {block.first for block in doc.blocks if block.kind == "blank"}
+    result = []
+    for row, raw in enumerate(doc.lines):
+        if row in removed or row in blank:
+            continue
+        start = 0
+        pieces = []
+        for a, b in sorted(patches.get(row, [])):
+            if start < a:
+                pieces.append(raw[start:a])
+            start = max(start, b)
+        pieces.append(raw[start:])
+        result.append((row + 1, "".join(pieces)))
+    return result, regions, cells
+
+
+def text_changes(path, left, right, index_templates, manifest, findings, gated):
+    old_targets, new_targets = index_templates
+    old_lines, old_regions, old_cells = mask_text(left, {**new_targets, **old_targets})
+    new_lines, new_regions, new_cells = mask_text(right, {**old_targets, **new_targets})
+    if not (manifest.conversion and gated and path.endswith(".md")):
+        for tag, first, last in line_edits(old_lines, new_lines):
+            if not line_covered(tag, first, last, manifest.spans[path]):
+                findings.add("BUD-22", path, "uncovered text " + tag, max(first, 1), max(last, 1))
+    if manifest.regeneration or manifest.conversion:
+        return
+    named = manifest.named["template"]
+    for ident in sorted(set(old_regions) | set(new_regions)):
+        if ident in named:
+            continue
+        old = old_regions[ident]
+        new = new_regions[ident]
+        for rank in range(max(len(old), len(new))):
+            before = old[rank][0] if rank < len(old) else MISSING
+            after, line = new[rank] if rank < len(new) else (MISSING, 1)
+            if before != after:
+                findings.add("BUD-22", path, "uncovered region content change", line, ident=ident)
+    for ident in sorted(set(old_cells) | set(new_cells)):
+        before, _ = old_cells.get(ident, (MISSING, 1))
+        after, line = new_cells.get(ident, (MISSING, 1))
+        if before != after and ident not in named:
+            findings.add("BUD-22", path, "uncovered index cell change", line, ident=ident)
+
+
+def same_json(left, right):
+    if left is MISSING or right is MISSING:
+        return left is right
+    return json.dumps(left, sort_keys=True) == json.dumps(right, sort_keys=True)
+
+
+def changed_keys(left, right):
+    for key in sorted(set(left) | set(right)):
+        before, after = left.get(key, MISSING), right.get(key, MISSING)
+        if not same_json(before, after):
+            yield key, before, after
+
+
+def lock_changes(path, before, after, manifest, findings):
+    left = before[0] if before else {}
+    right = after[0] if after else {}
+    locations = [line for line, _ in after[1]] if after else [1, 1]
+
+    def assessment(line):
+        if not manifest.conversion and path not in manifest.named["assessment"]:
+            findings.add("BUD-22", path, "uncovered lock assessment change", line)
+
+    for key, old, new in changed_keys(left, right):
+        if key == "assessment":
+            assessment(locations[0])
+        elif key == "last_full_qualification":
+            for nested, _, _ in changed_keys({} if old is MISSING else old, {} if new is MISSING else new):
+                if nested == "assessment":
+                    assessment(locations[1])
+                elif not manifest.regeneration:
+                    findings.add("BUD-22", path, "uncovered last-full qualification key change")
+        elif not manifest.regeneration:
+            findings.add("BUD-22", path, "uncovered lock key change")
+
+
+def located_entries(file, key, locations):
+    result = defaultdict(list)
+    if file is None:
+        return result
+    id_key = "term" if key == "terms" else "id"
+    for entry in data_entries(file.value, key, file.label):
+        ident = string_field(entry, id_key, file.label)
+        result[ident].append((entry, locations.line(ident, id_key) if locations else 1))
+    return result
+
+
+def data_changes(path, kind, left, right, manifest, findings):
+    left_obj, right_obj = (left.value if left else {}), (right.value if right else {})
+    for key, _, _ in changed_keys(left_obj, right_obj):
+        if key not in LIST_KEYS[kind]:
+            findings.add("BUD-22", path, "uncovered change outside entry lists")
+    locations = EntryLocations(right.text) if right else None
+    for key in LIST_KEYS[kind]:
+        old = located_entries(left, key, None)
+        new = located_entries(right, key, locations)
+        for ident in sorted(set(old) | set(new)):
+            if ident in manifest.named[LOCATION_KEYS[key]]:
+                continue
+            for rank in range(max(len(old[ident]), len(new[ident]))):
+                before = old[ident][rank][0] if rank < len(old[ident]) else MISSING
+                after, line = new[ident][rank] if rank < len(new[ident]) else (MISSING, 1)
+                if not same_json(before, after):
+                    findings.add("BUD-22", path, "uncovered evidence entry change", line, ident=ident)
+
+
+def unmatched(base, head):
+    available = defaultdict(list)
+    for index, (token, _) in enumerate(base):
+        available[token].append(index)
+    previous = -1
+    for token, line in head:
+        offsets = available.get(token, ())
+        index = bisect.bisect_right(offsets, previous)
+        if index == len(offsets):
+            yield line
+        else:
+            previous = offsets[index]
+
+
+def claim_changes(base_data, head_data, files, findings):
+    base = [(entry, label) for entry, label in active_claims(base_data)]
+    head = [(entry, label) for entry, label in active_claims(head_data)]
+    if len(head) > len(base):
+        findings.add("BUD-24", files["claims"][0].label, "active registry entries increased")
+    old = {string_field(entry, "id", label): string_field(entry, "assertion", label) for entry, label in base}
+    for file in head_data["claims"].values():
+        locations = EntryLocations(file.text)
+        for entry in file.value["claims"]:
+            ident = string_field(entry, "id", file.label)
+            line = locations.line(ident)
+            if entry["status"] == "active" and ident in old and string_field(entry, "assertion", file.label) != old[ident]:
+                findings.add("BUD-27", file.label, "active claim assertion was rewritten", line, ident=ident)
+
+
+def correction(tree, base, cfg, config, files, manifest, changed):
+    base_data = load_data(base, files, correction=True)
+    head_data = load_data(tree, files, correction=True)
+    old_report, old_counts, old_locks, _ = aggregate(base, cfg, base_data)
+    report, counts, locks, _ = aggregate(tree, cfg, head_data)
+    findings = Findings()
+    ceiling_findings(cfg, config.label, report, counts, findings)
+    if base.read(config, False) != tree.read(config):
+        findings.add("BUD-26", config.label, "configuration changed")
+    for path in manifest.other:
+        if protected(path, cfg):
+            findings.add("BUD-26", manifest.path, "protected other_paths entry " + json.dumps(path))
+    if report["budget"]["net_total"] > old_report["budget"]["net_total"]:
+        findings.add("BUD-23", config.label, "net package word count increased")
+    for path in cfg["exempt"]:
+        file = file_arg(tree.root, path)
+        if len(WORD.findall(decode(tree.read(file) or b"", path))) > len(WORD.findall(decode(base.read(file) or b"", path))):
+            findings.add("BUD-23", path, "exempt file word count increased")
+    unplaced = 0
+    for path, count in counts.items():
+        missed = list(unmatched(old_counts[path].hand_tokens, count.hand_tokens))
+        unplaced += len(missed)
+        if missed and manifest.deletion:
+            findings.add("BUD-25", path, "hand-written token was added or reordered", missed[0])
+    claim_changes(base_data, head_data, files, findings)
+    roles = {e["path"]: e["role"] for e in cfg["gated"]}
+    index = cfg["index"]["path"]
+    text_paths = set(roles) | set(cfg["exempt"]) | {index}
+    input_kinds = {f.key: kind for kind in EVIDENCE for f in files[kind] if f.key is not None}
+    for path in sorted(changed):
+        if path == config.key:
+            continue
+        kind = input_kinds.get(path)
+        if manifest.conversion and kind in {"claims", "excerpts", "extract"}:
+            findings.add("BUD-26", path, "conversion changed a protected evidence file")
+        elif roles.get(path) == "lock":
+            lock_changes(path, old_locks.get(path), locks.get(path), manifest, findings)
+        elif path in text_paths:
+            file = file_arg(tree.root, path)
+            left = decode(base.read(file) or b"", path)
+            right = decode(tree.read(file) or b"", path)
+            targets = ((index_targets(base_data, path), index_targets(head_data, path))
+                       if path == index else ({}, {}))
+            text_changes(path, left, right, targets, manifest, findings, path in roles)
+        elif kind in LIST_KEYS:
+            if not (kind == "templates" and manifest.conversion):
+                data_changes(path, kind, base_data[kind].get(path), head_data[kind].get(path), manifest, findings)
+        elif kind == "extract":
+            if not manifest.regeneration:
+                findings.add("BUD-22", path, "uncovered run extract change")
+        elif not manifest.covers_path(path, cfg):
+            findings.add("BUD-22", path, "uncovered path change")
+    return findings, report, unplaced
+
+
+def budget_vectors():
+    def md(text, templates=(), excerpts=()):
+        return count_markdown(text, set(templates), set(excerpts))
+
+    def classes(result, total, **expected):
+        return result.words == total and result.classes == Counter(expected)
+
+    vector(1, classes(md("| a | b-c | 54 |"), 7, markup=4, hand=3))
+    vector(2, classes(md("3. **Model.** Run it."), 4, markup=1, hand=3))
+    vector(3, classes(md("- see [claim:PB-0001], \u201cA b.\u201d [signed:DOC:1] ok", excerpts=("DOC:1",)),
+                      7, markup=1, hand=2, citation=1, quoted=3))
+    vector(4, classes(md("x <!--g:n-->114<!--/g--> y(<!--g:m-->2<!--/g-->)z", ("n", "m")),
+                      3, hand=2, generated=1))
+    path = "check.md"
+    findings = Findings()
+    hygiene("a\u00a0b c".encode("utf-8"), path, findings, (), markdown=True)
+    vector(5, md("a\u00a0b c").words == 2, findings.keys() == [("HYG-04", path, 1, 1, None)])
+
+    base = list(enumerate(["a", "b", "c", "d"], 1))
+    head = list(enumerate(["a", "B", "c", "x", "d"], 1))
+    vector(10, list(line_edits(base, head)) == [("replace", 2, 2), ("insert", 3, 3)],
+           line_covered("replace", 2, 2, [(2, 2)]), not line_covered("insert", 3, 3, [(2, 2)]),
+           line_covered("insert", 3, 3, [(2, 3)]), line_covered("insert", 3, 3, [(4, 4)]))
+    vector(11, classes(md("a <!--g:s-->ran on 12 rows<!--/g--> b", ("s",)), 6, hand=2, generated=4),
+           classes(md("a <!--g:s--> 7 <!--/g--> b", ("s",)), 5, hand=2, marker=2, generated=1))
+    example = "x\n\nt1\n\ny\n\nz"
+    before = mask_text(example, {})[0]
+    after = mask_text("x\n\ny\n\nz", {})[0]
+    vector(12, [line for line, _ in before] == [1, 3, 5, 7],
+           list(line_edits(before, after)) == [("delete", 3, 3)], line_covered("delete", 3, 3, [(3, 3)]))
+    sample = ("# T\n\n- a\n  b\n> c\n```\n| x |\n```\n| h |\n|---|\n| 1 |\n"
+              "<!-- gen:begin t1 -->\n7\n<!-- gen:end t1 -->")
+    doc = Markdown(sample)
+    vector(13, [(b.kind, b.first + 1, b.last) for b in doc.blocks]
+           == [("heading", 1, 1), ("blank", 2, 2), ("list", 3, 4), ("paragraph", 5, 5),
+               ("fence", 6, 8), ("header", 9, 9), ("separator", 10, 10), ("body", 11, 11),
+               ("marker", 12, 12), ("paragraph", 13, 13), ("marker", 14, 14)],
+           doc.blocks[3].depth == 1, list(block_regions(doc))[0].contents == ("7",))
+    findings = Findings()
+    hygiene(b"a b\r\nc\r\n", path, findings, (), cr=True)
+    vector(14, physical("a b\r\nc\r\n") == ["a b", "c"], md("a b\r\nc\r\n").words == 3,
+           findings.keys() == [("HYG-03", path, 1, 1, None)])
+
+    def quotes(text):
+        document = Markdown(text)
+        return [q for block in document.blocks for scope, _ in document.scopes(block)
+                for q in quotation_spans(scope)]
+
+    q = "\u201cA b.\u201d [signed:DOC:1]"
+    vector(15, len(quotes(q + " and \u201cc\u201d")) == 1,
+           [span[3] for span in quotes("> \u201cA\n> b.\u201d [signed:DOC:1]")] == ["A b."],
+           len(quotes("| " + q + " | \u201cA b.\u201d |")) == 1,
+           not quotes("\u201cA \u201cb\u201d c.\u201d [signed:DOC:1]"),
+           [span[3] for span in quotes('\u201cA "b" c.\u201d [signed:DOC:1]')] == ['A "b" c.'])
+    base = md("a b c d").hand_tokens
+    vector(20, list(unmatched(base, md("a c d").hand_tokens)) == [],
+           list(unmatched(base, md("a c\nb").hand_tokens)) == [2],
+           list(unmatched(base, md("A, c.\ne").hand_tokens)) == [2])
+    lock = ('{\n  "assessment": "a \\u201cq.\\u201d [signed:DOC:1] b",\n  "last_full_qualification": {\n'
+            '    "assessment": "a \\u201cq.\\u201d [signed:DOC:1] b",\n    "tier": "full"\n  },\n  "tier": "full"\n}\n')
+    result, _, paragraphs = count_lock(lock, "source.lock", {"DOC:1"})
+    vector(23, [line for line, _ in paragraphs] == [2, 4], classes(result, 19, machine=15, hand=2, quoted=2))
+    sample = "> <!-- gen:begin t1 -->\n> 7\n> <!-- gen:end t1 -->"
+    doc = Markdown(sample)
+    vector(27, [b.kind for b in doc.blocks] == ["marker", "paragraph", "marker"], doc.blocks[1].depth == 1,
+           doc.prefixes[0] == "> ", list(block_regions(doc))[0].contents == ("> 7",),
+           classes(md(sample, ("t1",)), 12, marker=10, generated=2),
+           Markdown("- <!-- gen:begin t1 -->").blocks[0].kind == "list",
+           classes(md("- <!-- gen:begin t1 -->"), 5, markup=2, hand=3))
+    vector(28, not any(quotes(s) for s in ("a\u201d b", "a \u201cb c", "x\u201d [signed:DOC:1] y")),
+           classes(md("a\u201d b"), 2, hand=2), classes(md("a \u201cb c"), 3, hand=3),
+           classes(md("x\u201d [signed:DOC:1] y", excerpts=("DOC:1",)), 3, hand=2, citation=1))
+
+
+def budget_parser():
+    parser = parser_for(TOOL, "Count package words, check committed text or audit a correction.",
+                        ("check", "report", "correction"))
+    parser.add_argument("--deny-file", metavar="FILE", help="check: one literal per line to deny")
+    parser.add_argument("--manifest", metavar="FILE", help="correction: authorized findings and locations")
+    bases = parser.add_mutually_exclusive_group()
+    bases.add_argument("--base", metavar="REV", help="correction: base commit in a clean git tree")
+    bases.add_argument("--base-dir", metavar="DIR", help="correction: base directory without git")
+    return parser
+
+
+def execute(args, note_):
+    require(args.mode is not None, "a mode is required")
+    require(args.mode == "check" or args.deny_file is None, "--deny-file requires check")
+    require(args.mode == "correction" or not any((args.manifest, args.base, args.base_dir)),
+            "--manifest and base options require correction")
+    root = Path(args.root).resolve()
+    require(root.is_dir(), "root is not a directory")
+    tree = Tree(root)
+    config = config_file(root, args)
+    head_cfg = validate_config(json_data(decode(config.read(), config.label), config.label))
+    head_files = evidence_files(root, head_cfg, args, args.strict, note_)
+    require_files(head_files)
+    if args.mode == "correction":
+        require(args.manifest and (args.base or args.base_dir), "correction needs --manifest and --base or --base-dir")
+        if args.base is not None:
+            base = GitTree(root, args.base)
+        else:
+            base_dir = Path(args.base_dir).resolve()
+            require(base_dir.is_dir(), "base directory does not exist")
+            base = DirectoryBase(root, base_dir)
+        cfg = validate_config(json_data(decode(base.read(config, False), config.label), config.label))
+        files = evidence_files(root, cfg, args, False, None)
+        manifest = read_manifest(read_bytes(Path(args.manifest), args.manifest), args.manifest.replace("\\", "/"), cfg)
+        findings, report, unplaced = correction(tree, base, cfg, config, files, manifest, base.changed())
+        return findings, report, None if manifest.deletion else unplaced
+    data = load_data(tree, head_files)
+    report, counts, locks, missing = aggregate(tree, head_cfg, data)
+    if args.mode == "report":
+        return Findings(), report, None
+    if args.deny_file is None:
+        if note_:
+            note_("HYG-02 skipped without --deny-file")
+        deny = ()
+    else:
+        deny = tuple(line for line in physical(decode(read_bytes(Path(args.deny_file), args.deny_file),
+                                                      args.deny_file)) if line)
+    return check_findings(tree, head_cfg, config.label, report, counts, locks, missing, deny), report, None
+
+
+def fixture_tree(root, cfg, doc, markdown, claims=()):
+    put(root, CONFIG, cfg)
+    put(root, doc, markdown)
+    if cfg["evidence"]["claims"]:
+        put(root, cfg["evidence"]["claims"], {"schema": 1, "prefix": "PB", "claims": list(claims)})
+    if cfg["evidence"]["templates"]:
+        put(root, cfg["evidence"]["templates"],
+            {"schema": 1, "templates": [{"id": "n", "class": "count", "paths": [doc], "text": "{{ count() }}"}]})
+
+
+def fixture_manifest(doc):
+    return {"schema": 1, "correction": "proof-01", "scope": "correction", "allow_regeneration": False,
+            "deletion_only": False, "findings": [{"id": "proof", "tier": "editorial", "quote": "DOC:1",
+                                                 "locations": [{"path": doc, "lines": "1-2"}]}],
+            "other_paths": [], "rules": {"ignored": True}}
+
+
+def budget_pair(temp, rule):
+    parser = budget_parser()
+    cfg = fixture_config()
+    doc = cfg["gated"][0]["path"]
+    claims_path = cfg["evidence"]["claims"]
+    templates_path = cfg["evidence"]["templates"]
+    cfg["gated"] = cfg["gated"][:1]
+    cfg["evidence"] = dict.fromkeys(EVIDENCE)
+    cfg["exempt"] = []
+    path = doc
+    ident = None
+    line = 1
+    expected_rule = rule.split("/")[0]
+    correction_rule = rule in {"BUD-22", "BUD-23", "BUD-23/exempt", "BUD-24", "BUD-25", "BUD-26", "BUD-27"}
+    if rule == "HYG-02":
+        put(temp, "deny.txt", "blocked-fixture-word\n")
+    if rule == "BUD-03":
+        path = CONFIG
+    if rule == "BUD-23":
+        path = CONFIG
+    if rule == "BUD-24":
+        path = claims_path
+    if rule == "BUD-26":
+        path = str(temp / "manifest.json")
+    if rule == "BUD-27":
+        path, line, ident = claims_path, 6, "PB-0001"
+    if rule == "BUD-06":
+        ident = "m"
+    if rule == "BUD-05/ungated":
+        path = cfg["package"] + "/extra.md"
+    if rule == "BUD-23/exempt":
+        path = cfg["package"] + "/exempt.md"
+
+    def run(bad):
+        suffix = "bad" if bad else "clean"
+        root = temp / ("head-" + suffix)
+        base = temp / ("base-" + suffix)
+        args = ["--root", str(root)]
+        manifest = fixture_manifest(doc)
+        before = head = "green light\n"
+        claim = {"id": "PB-0001", "status": "active", "assertion": "The light is green.", "pointers": []}
+        before_claims = head_claims = (claim,)
+        if rule == "BUD-03":
+            cfg["budget"]["package_max"] = 1
+            head = "green light\n" if bad else "green\n"
+        elif rule == "BUD-04":
+            cfg["budget"]["file_max"][doc] = 1
+            head = "green light\n" if bad else "green\n"
+        elif rule == "BUD-06":
+            cfg["evidence"]["templates"] = templates_path
+            head = "a <!--g:" + ("m" if bad else "n") + "-->7<!--/g--> light"
+        elif rule == "BUD-22":
+            before, head = "green\nsteady\n", "green\nbright\n"
+            manifest["findings"][0]["locations"] = [{"path": doc, "lines": "1" if bad else "2"}]
+        elif rule == "BUD-23":
+            head = "steady green light\n" if bad else "steady light\n"
+        elif rule == "BUD-24":
+            cfg["evidence"]["claims"] = claims_path
+            before_claims = ()
+            head_claims = (claim,) if bad else (dict(claim, status="retired"),)
+            # Reserve precisely the needed words by deleting them from the package.
+            before, head = "the light is green\n", ""
+            manifest["findings"][0]["locations"].append({"claim": "PB-0001"})
+        elif rule == "BUD-25":
+            before = "green steady light"
+            head = "green light steady" if bad else "green light"
+            manifest["deletion_only"] = True
+        elif rule == "BUD-26":
+            manifest["other_paths"] = [cfg["package"] + "/" if bad else cfg["records"]["sensitivity"]]
+        elif rule == "BUD-27":
+            cfg["evidence"]["claims"] = claims_path
+            head_claims = (dict(claim, assertion="The light is clear." if bad else claim["assertion"]),)
+            manifest["findings"][0]["locations"].append({"claim": "PB-0001"})
+        elif rule == "HYG-01":
+            head = "open " + ("/" + "tmp" + "/sample" if bad else "tmp/sample")
+        elif rule == "HYG-02":
+            args += ["--deny-file", str(temp / "deny.txt")]
+            head = "word blocked-fixture-word" if bad else "word allowed-fixture-word"
+        elif rule == "HYG-03":
+            head = b"signal\r\n" if bad else b"signal\n"
+        elif rule == "HYG-04":
+            head = "steady" + ("\u200c" if bad else " ") + "light"
+        elif rule == "LEX-90":
+            head = "```\nlight\n" + ("" if bad else "```\n")
+        elif rule == "BUD-23/exempt":
+            cfg["exempt"] = [path]
+        fixture_tree(root, cfg, doc, head, head_claims)
+        if rule == "BUD-05" and bad:
+            (root / doc).unlink()
+        if rule == "BUD-05/ungated":
+            put(root, path if bad else cfg["records"]["sensitivity"], "signal")
+        if not correction_rule:
+            return execute(parser.parse_args(["check"] + args), None)[0]
+        fixture_tree(base, cfg, doc, before, before_claims)
+        if rule == "BUD-23/exempt":
+            put(base, path, "dim light")
+            put(root, path, "still dim light" if bad else "bright light")
+            manifest["findings"][0]["locations"].append({"path": path, "lines": "1"})
+        put(temp, "manifest.json", manifest)
+        args += ["--base-dir", str(base), "--manifest", str(temp / "manifest.json")]
+        return execute(parser.parse_args(["correction"] + args), None)[0]
+
+    if rule == "BUD-22":
+        line = 2
+    return run(True), run(False), (expected_rule, path, line, line, ident)
+
+
+
+def correction_detail_pair(temp, case):
+    cfg = fixture_config()
+    doc, lock = cfg["gated"][0]["path"], cfg["records"]["lock"]
+    index = cfg["index"]["path"]
+    templates = cfg["evidence"]["templates"]
+    excerpts = cfg["evidence"]["excerpts"][0]
+    cfg["gated"] = [cfg["gated"][0], cfg["gated"][-1]]
+    cfg["evidence"].update(claims=None, extract=None)
+    head, base = temp / "head", temp / "base"
+    manifest = fixture_manifest(doc)
+    manifest["findings"][0]["locations"].clear()
+    location = None
+    rule = "BUD-22"
+    path, line, ident = doc, 1, None
+    for root in (base, head):
+        changed = root == head
+        old, new = "dim", "lit"
+        before = new if changed else old
+        body = "steady\n"
+        if case == "inline":
+            body = "arrow <!--g:n-->" + before + "<!--/g--> word\n"
+            ident, location = "n", {"template": "n"}
+        if case == "block":
+            body = "start\n\n> <!-- gen:begin n -->\n> " + before + "\n> <!-- gen:end n -->\n"
+            line, ident, location = 3, "n", {"template": "n"}
+        fixture_tree(root, cfg, doc, body)
+        put(root, lock, json.dumps({"assessment": "steady", "last_full_qualification":
+                                   {"assessment": before if case == "assessment" else "steady"}},
+                                  sort_keys=True, indent=2) + "\n")
+        data = {"schema": 1, "documents": [{"id": "DOC", "title": before if case == "conversion" else "Title"}],
+                "excerpts": [], "terms": [{"term": "signal", "excerpts": [before] if case == "term" else []}]}
+        put(root, excerpts, data)
+        if case == "index":
+            put(root, templates, {"schema": 1, "templates": [{"id": "index-probe", "class": "index",
+                "target": {"path": index, "key": "](orchard/README.md)", "cell": 2}, "text": "{{ lock:date }}"}]})
+            put(root, index, "| Model | Lane | Date |\n|---|---|---|\n"
+                             "| [Orchard](orchard/README.md) | synthetic | " + before + " |\n")
+            path, line, ident, location = index, 3, "index-probe", {"template": "index-probe"}
+        elif case == "term":
+            path, line, ident, location = excerpts, 12, "signal", {"term": "signal"}
+        elif case == "assessment":
+            path, line, location = lock, 4, {"path": lock, "assessment": True}
+        elif case == "conversion":
+            manifest["scope"] = "conversion"
+            rule, path = "BUD-26", excerpts
+
+    def run():
+        put(temp, "manifest.json", manifest)
+        args = budget_parser().parse_args(["correction", "--root", str(head), "--base-dir", str(base),
+                                           "--manifest", str(temp / "manifest.json")])
+        return execute(args, None)[0]
+
+    bad = run()
+    if case == "conversion":
+        manifest["scope"] = "correction"
+        location = {"document": "DOC"}
+    manifest["findings"][0]["locations"].append(location)
+    clean = run()
+    assert bad.keys() == [(rule, path, line, line, ident)] and not clean.items, (case, bad.keys(), clean.keys())
+
+
+def git_fixture(temp):
+    cfg = fixture_config()
+    doc = cfg["gated"][0]["path"]
+    cfg["gated"] = cfg["gated"][:1]
+    cfg["evidence"] = dict.fromkeys(EVIDENCE)
+    root = temp / "git"
+    fixture_tree(root, cfg, doc, "open\nsteady\n")
+    git(root, "init", "--quiet", "--template=", fixture=True)
+    git(root, "add", "--all", fixture=True)
+    git(root, "-c", "core.hooksPath=" + str(temp / "unused-hooks"), "commit", "--quiet", "-m", "base", fixture=True)
+    put(root, doc, "open\nbright\n")
+    git(root, "add", "--all", fixture=True)
+    git(root, "-c", "core.hooksPath=" + str(temp / "unused-hooks"), "commit", "--quiet", "-m", "head", fixture=True)
+    manifest = fixture_manifest(doc)
+    manifest["findings"][0]["locations"] = [{"path": doc, "lines": "1"}]
+    put(temp, "manifest.json", manifest)
+    args = budget_parser().parse_args(["correction", "--root", str(root), "--base", "HEAD~1",
+                                       "--manifest", str(temp / "manifest.json")])
+    result = execute(args, None)[0]
+    assert result.keys() == [("BUD-22", doc, 2, 2, None)], result.keys()
+    manifest["findings"][0]["locations"][0]["lines"] = "2"
+    put(temp, "manifest.json", manifest)
+    assert not execute(args, None)[0].items
+    put(root, "untracked", "light")
+    try:
+        execute(args, None)
+    except InputError as exc:
+        assert "clean git worktree" in str(exc)
+    else:
+        raise AssertionError("dirty git worktree was accepted")
+
+
+def self_test():
+    budget_vectors()
+    with tempfile.TemporaryDirectory() as directory:
+        temp = Path(directory)
+        for rule in ("BUD-03", "BUD-04", "BUD-05", "BUD-06", "BUD-22", "BUD-23", "BUD-24", "BUD-25",
+                     "BUD-26", "BUD-27", "HYG-01", "HYG-02", "HYG-03", "HYG-04", "LEX-90"):
+            pair(rule, *budget_pair(temp / rule, rule))
+        for rule in ("BUD-05/ungated", "BUD-23/exempt"):
+            bad, clean, expected = budget_pair(temp / rule, rule)
+            assert bad.keys() == [expected] and not clean.items, (rule, bad.keys(), clean.keys())
+        for case in ("inline", "block", "index", "assessment", "term", "conversion"):
+            correction_detail_pair(temp / case, case)
+        git_fixture(temp)
+    return 0
+
+
+def main(argv):
+    try:
+        if argv == ["--self-test"]:
+            try:
+                return self_test()
+            except (AssertionError, InputError, OSError) as exc:
+                note("self-test failed: " + str(exc))
+                return 1
+        require("--self-test" not in argv, "--self-test takes no other arguments")
+        args = budget_parser().parse_args(argv)
+        findings, report, unplaced = execute(args, note)
+        budget = report["budget"]
+        note(f"budget {budget['status']}: {budget['budget_total']}/{budget['package_max']} words"
+             f" (net {budget['net_total']})")
+        if unplaced is not None:
+            note(f"{unplaced} unplaced head token(s)")
+        if args.mode == "report":
+            print(json.dumps(report, sort_keys=True, indent=2))
+            note("clean")
+            return 0
+        return findings.emit(args.format)
+    except InputError as exc:
+        note("error: " + one_line(str(exc)))
+    except (OSError, UnicodeError, ValueError, RecursionError):
+        note("error: invalid or unreadable input")
+    return 2
+
+
+if __name__ == "__main__":
+    if hasattr(sys, "set_int_max_str_digits"):
+        sys.set_int_max_str_digits(0)
+    sys.exit(main(sys.argv[1:]))
