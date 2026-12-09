@@ -1,0 +1,30 @@
+--- a/src/std/parallel_scheduler/default_pool.cpp
++++ b/src/std/parallel_scheduler/default_pool.cpp
+@@ -130,6 +130,7 @@
+     std::mutex __mtx_;
+     std::condition_variable __cv_;
+     __queue __queue_;
++    const std::atomic<__phase_t>* __entry_phase_ = nullptr;
+ 
+     [[noreturn]] void __run(std::size_t __index) noexcept {
+         for (;;) {
+@@ -200,7 +201,10 @@
+     __pool_type* __core_ = nullptr;
+     alignas(__pool_type) unsigned char __core_storage_[sizeof(__pool_type)];
+ 
+-    static void __worker_main(__pool_type& __core, std::size_t __slot) noexcept { __core.__run(__slot); }
++    static void __worker_main(__pool_type& __core, std::size_t __slot) noexcept {
++        static_cast<void>(__core.__entry_phase_->load(std::memory_order_acquire));
++        __core.__run(__slot);
++    }
+ 
+     void __publish_ready(std::size_t __private) noexcept {
+         __workers_ = __private;
+@@ -234,6 +238,7 @@
+             }
+             if (__core_ == nullptr) {
+                 __core_ = __policy_.__make_core(__core_storage_);
++                __core_->__entry_phase_ = &__phase_;
+             }
+             while (__private != __target_) {
+                 __policy_.__launch(__slots_[__private], *__core_, __private, __worker_main);

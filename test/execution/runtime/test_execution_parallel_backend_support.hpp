@@ -2,15 +2,28 @@
 #define TEST_EXECUTION_PARALLEL_BACKEND_SUPPORT_HPP
 
 #include <cstddef>
+#include <cstdio>
+#include <cstdlib>
 #include <exception>
 #include <execution>
 #include <memory>
+#include <source_location>
+#include <string_view>
 
 namespace parallel_backend_test {
 
 namespace spi = std::execution::parallel_scheduler_replacement;
 using backend = spi::parallel_scheduler_backend;
 using proxy = spi::receiver_proxy;
+
+inline void require(bool test, std::string_view why,
+                    std::source_location at = std::source_location::current()) noexcept {
+    if (!test) {
+        std::fprintf(stderr, "%s:%u: %.*s\n", at.file_name(), at.line(),
+                     static_cast<int>(why.size()), why.data());
+        std::abort();
+    }
+}
 
 enum class phase { idle, attempting, ready };
 
@@ -46,6 +59,8 @@ std::size_t queued_records() noexcept;
 std::size_t block_size() noexcept;
 std::size_t block_alignment() noexcept;
 const void* slot_zero_address(std::size_t attempt) noexcept;
+const void* retained_slot_block() noexcept;
+void seed_slots_for_retry_control();
 void discard_slots_for_retry_control() noexcept;
 
 } // namespace parallel_backend_test

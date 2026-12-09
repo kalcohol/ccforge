@@ -1,0 +1,38 @@
+--- a/src/std/parallel_scheduler/default_pool.cpp
++++ b/src/std/parallel_scheduler/default_pool.cpp
+@@ -130,6 +130,7 @@
+     std::mutex __mtx_;
+     std::condition_variable __cv_;
+     __queue __queue_;
++    std::atomic<std::size_t> __dequeues_{0};
+ 
+     [[noreturn]] void __run(std::size_t __index) noexcept {
+         for (;;) {
+@@ -140,6 +141,7 @@
+                 _Policy::__observe_park(__index, false);
+             }
+             __record* const __rec = __queue_.__pop_front();
++            __dequeues_.fetch_add(1, std::memory_order_relaxed);
+             __lk.unlock();
+             __rec->__hdr_->__activate();
+         }
+@@ -310,9 +312,19 @@
+ 
+     void __publish(__pool_type& __core, __record* __first, __record* __last) noexcept {
+         std::unique_lock __lk{__core.__mtx_};
++        const bool __first_in_queue = __core.__queue_.__empty();
++        const auto __before = __core.__dequeues_.load(std::memory_order_relaxed);
+         __core.__queue_.__append(__first, __last);
+         __policy_.__on_publish();
+         __lk.unlock();
++        if (__first_in_queue) {
++            for (unsigned __spin = 0; __spin != 32; ++__spin) {
++                if (__core.__dequeues_.load(std::memory_order_relaxed) != __before) {
++                    break;
++                }
++                std::this_thread::yield();
++            }
++        }
+         __core.__cv_.notify_all();
+     }
+ 

@@ -200,6 +200,14 @@ foreach(row IN ITEMS start-first start-middle start-last start-persistent
     _forge_i1a_row(04 "${row}")
 endforeach()
 _forge_i1a_allocation_row(04 start-block)
+add_test(NAME execution_i1a_04_start-block-unrelated-array-control COMMAND "${CMAKE_COMMAND}"
+    "-DTEST_BINARY=$<TARGET_FILE:test_execution_parallel_backend>"
+    "-DTEST_ROW=start-block-unrelated-array-control" "-DCHILD_TIMEOUT=${_i1a_timeout}"
+    "-DEXPECT_FAILURE=retry did not allocate the slot block after its allocation failed"
+    "-DALLOW_ALLOCATION_SKIP=ON" -P "${_i1a_child}")
+set_tests_properties(execution_i1a_04_start-block-unrelated-array-control PROPERTIES TIMEOUT "${_i1a_outer_timeout}"
+    FAIL_REGULAR_EXPRESSION "${_i1a_diagnostic}" FIXTURES_REQUIRED "${_i1a_required}"
+    SKIP_REGULAR_EXPRESSION "I1a CTest skip: allocation replacements unavailable")
 add_test(NAME execution_i1a_04_start-retry-block-control COMMAND "${CMAKE_COMMAND}"
     "-DTEST_BINARY=$<TARGET_FILE:test_execution_parallel_backend>"
     "-DTEST_ROW=start-retry-block-control" "-DEXPECT_FAILURE=retry replaced the retained slot block"
@@ -221,6 +229,8 @@ foreach(row IN ITEMS destroy-value destroy-stopped destroy-retry destroy-nested)
 endforeach()
 _forge_i1a_allocation_row(05 destroy-external-spill)
 _forge_i1a_allocation_row(05 destroy-nested-spill)
+_forge_i1a_allocation_row(05 spill-one-shot)
+_forge_i1a_allocation_row(05 spill-one-shot-control)
 _forge_i1a_row(04 detach-retained)
 
 foreach(row IN ITEMS exit-atexit-cold exit-atexit-warm exit-destructor-cold exit-destructor-warm)

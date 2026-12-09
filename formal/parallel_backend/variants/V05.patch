@@ -1,0 +1,11 @@
+--- a/src/std/parallel_scheduler/default_pool.cpp
++++ b/src/std/parallel_scheduler/default_pool.cpp
+@@ -261,7 +261,7 @@
+         for (;;) {
+             __phase_t __seen = __phase_.load(std::memory_order_acquire);
+             if (__seen == __phase_t::__idle) {
+-                if (__phase_.compare_exchange_strong(__seen, __phase_t::__attempting, std::memory_order_acq_rel, std::memory_order_acquire)) {
++                if (__phase_.compare_exchange_weak(__seen, __phase_t::__attempting, std::memory_order_acq_rel, std::memory_order_acquire)) {
+                     return __attempt();
+                 }
+             }

@@ -2,7 +2,10 @@
 
 #include <cerrno>
 #include <chrono>
+#include <condition_variable>
 #include <functional>
+#include <mutex>
+#include <optional>
 #include <system_error>
 #ifdef __linux__
 #include <sys/resource.h>
@@ -105,11 +108,13 @@ void ordinary_fit_spill(bool measure) {
     const auto bytes = block_size();
     const auto allocations = allocation::aligned_calls.load();
     const auto frees = allocation::aligned_frees.load();
+    constexpr auto sentinel = std::byte{0xA5};
     for (unsigned which = 0; which != 4; ++which) {
         result held, out;
         job blocker{held}, work{out};
         gate park;
         blocker.poll_gate = &park;
+        blocker.bytes.fill(sentinel);
         submit(blocker);
         park.wait();
         const auto before = queued_records();
@@ -120,12 +125,26 @@ void ordinary_fit_spill(bool measure) {
         const auto span = which == 0 ? work.fit().first(bytes) :
                           which == 1 ? work.fit().subspan(1) :
                           which == 2 ? work.fit().first(bytes - 1) : std::span<std::byte>{};
+        work.bytes.fill(sentinel);
+        std::optional<allocation::probe> alloc;
         if (measure) {
-            allocation::probe alloc;
-            query()->schedule(work, span);
-            require(alloc.calls() == (spills ? 1u : 0u), "unexpected allocation on warm submitting thread");
-        } else {
-            query()->schedule(work, span);
+            alloc.emplace();
+        }
+        query()->schedule(work, span);
+        if (which == 1) {
+            // The only worker is still held. Check the prefix before the
+            // adjusted block's first aligned address can be touched by a worker.
+            void* aligned = span.data();
+            auto space = span.size();
+            require(std::align(block_alignment(), bytes, aligned, space) != nullptr,
+                    "fixture must be able to supply an adjusted fit");
+            for (const auto byte : span.first(span.size() - space)) {
+                require(byte == sentinel, "block placed before the aligned address");
+            }
+        }
+        if (alloc) {
+            require(alloc->calls() == (spills ? 1u : 0u), "unexpected allocation on warm submitting thread");
+            alloc.reset();
         }
         require(queued_records() == before + 1, "fit/spill submission must link exactly one record");
         park.release();
@@ -138,7 +157,7 @@ void ordinary_fit_spill(bool measure) {
         }
         if (spills) {
             for (const auto byte : work.bytes) {
-                require(byte == std::byte{}, "spill wrote to the short span");
+                require(byte == sentinel, "spill wrote to the short span");
             }
         }
     }
@@ -314,6 +333,9 @@ void slot_failure(std::size_t slot, bool always) {
     }
     require(state.cores == 1 && state.core_attempts == 1 && state.samples == 1,
             "sizing or constructed core lost between attempts");
+    if (!always) {
+        require(state.detach_attempts == state.started, "detach attempts differ from started workers");
+    }
 }
 
 void core_failure(std::size_t call) {
@@ -328,7 +350,12 @@ void bad_alloc(std::size_t, std::size_t call) {
     }
 }
 
-void failure_kind(std::string_view kind) {
+void require_retry_slot_block(std::size_t) {
+    require(allocation::probe::saw_slot_block(retained_slot_block()),
+            "retry did not allocate the slot block after its allocation failed");
+}
+
+void failure_kind(std::string_view kind, bool unrelated_array_control = false) {
     const bool in_core = kind == "core";
     const bool in_block = kind == "block";
     configure({.hc = two, .make_core = in_core ? core_failure : nullptr,
@@ -351,12 +378,53 @@ void failure_kind(std::string_view kind) {
     require(failed.current_phase == phase::idle && failed.publications == 0 && failed.started == 0 &&
             failed.core_attempts == (in_block ? 0u : 1u) && failed.cores == (!in_block && !in_core ? 1u : 0u) &&
             failed.launches == (!in_block && !in_core ? 1u : 0u), "fault reached wrong start operation");
-    submit(second);
+    if (in_block) {
+        // No worker was started. The retry's core seam runs after the
+        // allocation decision, before the engine can form a slot reference.
+        configure({.hc = two, .make_core = require_retry_slot_block});
+        if (unrelated_array_control) {
+            seed_slots_for_retry_control();
+        }
+        allocation::probe alloc{0, 0, allocation::probe_kind::slot_array};
+        if (unrelated_array_control) {
+            // Keep an observed but unrelated array live across the core seam.
+            void* const unrelated = ::operator new[](1);
+            require(alloc.saw_slot_block(unrelated), "retry control did not observe its unrelated array allocation");
+            submit(second);
+            ::operator delete[](unrelated);
+        } else {
+            submit(second);
+        }
+    } else {
+        submit(second);
+    }
     check_value(next, std::this_thread::get_id());
     const auto ready = inspect();
     require(ready.current_phase == phase::ready && ready.samples == 1 && ready.cores == 1 &&
             ready.core_attempts == (in_core ? 2u : 1u) && ready.workers == 2 && ready.publications == 1,
             "bad allocation retry did not recover");
+}
+
+// P6: 04_start-core ends by a named assertion at this deadline, before its CTest limit.
+constexpr auto start_core_deadline = 20s;
+
+void start_core() {
+    std::mutex lock;
+    std::condition_variable finished;
+    bool done = false;
+    std::thread watchdog([&] {
+        std::unique_lock guard{lock};
+        if (!finished.wait_for(guard, start_core_deadline, [&] { return done; })) {
+            require(false, "start retry did not finish before the row deadline");
+        }
+    });
+    failure_kind("core");
+    {
+        std::lock_guard guard{lock};
+        done = true;
+    }
+    finished.notify_one();
+    watchdog.join();
 }
 
 void detach_fault(std::size_t call) {
@@ -373,8 +441,9 @@ void detach() {
     check_value(out, std::this_thread::get_id());
     const auto state = inspect();
     require(state.current_phase == phase::ready && state.workers == 3 && state.launches == 3 &&
-            state.started == 3 && state.detach_attempts == 3 && state.publications == 1,
+            state.started == 3 && state.publications == 1,
             "detach failure stopped launching or discarded a live worker");
+    require(state.detach_attempts == state.started, "detach attempts differ from started workers");
 }
 
 std::error_code eagain() { return std::make_error_code(std::errc::resource_unavailable_try_again); }
@@ -682,6 +751,36 @@ void self_destroy(std::string_view kind) {
     }
 }
 
+void spill_one_shot(bool fail) {
+    start_one();
+    const auto caller = std::this_thread::get_id();
+    const auto publications = inspect().publications;
+    const auto frees = allocation::aligned_frees.load();
+    constexpr unsigned fault = 57;
+    result out;
+    job work{out};
+    const auto previous_handler = std::get_new_handler();
+    std::size_t attempts;
+    {
+        // The one-shot probe scopes a returning handler around the submission.
+        allocation::probe alloc{0, fail ? fault : 0u, allocation::probe_kind::spill_one_shot};
+        query()->schedule(work, {});
+        attempts = alloc.calls();
+    }
+    require(std::get_new_handler() == previous_handler, "spill probe did not restore the new-handler");
+    require(attempts == 1, "expected one aligned spill allocation attempt");
+    require(allocation::probe::new_handler_calls() == 0, "spill allocation called the new-handler");
+    if (fail) {
+        check_error(out, caller);
+        check_exception<allocation_fault>(out, [](const allocation_fault& error) { return error.payload == fault; });
+        require(inspect().publications == publications, "failed one-shot spill was published");
+    } else {
+        check_value(out, caller);
+        require(inspect().publications == publications + 1, "successful one-shot spill did not publish once");
+        require(out.freed_at_entry == frees + 1, "one-shot spill was not freed before terminal entry");
+    }
+}
+
 } // namespace
 } // namespace parallel_backend_test
 
@@ -691,10 +790,12 @@ int main(int argc, char** argv) {
     require_sanitizer_controls();
     std::string_view row{argv[1]};
     const bool alloc_exit = row.starts_with("exit-") && row.ends_with("-allocations");
+    const bool unrelated_array_control = row == "start-block-unrelated-array-control";
+    const bool spill_one_shot_row = row == "spill-one-shot" || row == "spill-one-shot-control";
     constexpr bool allocation_replacement = FORGE_I1A_TEST_REPLACE_NEW;
     if (!allocation_replacement && (alloc_exit || row == "ordinary-allocations" || row == "identity-cold" ||
-            row == "identity-warm" || row == "start-block" || row == "destroy-external-spill" ||
-            row == "destroy-nested-spill")) {
+            row == "identity-warm" || row == "start-block" || unrelated_array_control || row == "destroy-external-spill" ||
+            row == "destroy-nested-spill" || spill_one_shot_row)) {
         return allocation::skip();
     }
     if (row == "ordinary") ordinary();
@@ -713,7 +814,9 @@ int main(int argc, char** argv) {
     else if (row == "start-first" || row == "start-persistent") slot_failure(0, row == "start-persistent");
     else if (row == "start-middle") slot_failure(1, false);
     else if (row == "start-last") slot_failure(2, false);
-    else if (row == "start-core" || row == "start-block" || row == "start-bad-alloc") failure_kind(row.substr(6));
+    else if (row == "start-core") start_core();
+    else if (row == "start-block" || row == "start-bad-alloc") failure_kind(row.substr(6));
+    else if (unrelated_array_control) failure_kind("block", true);
     else if (row == "start-eagain" || row == "start-system-error") system_error(row == "start-eagain");
     else if (row == "start-zero" || row == "start-one") sizing(row == "start-zero");
     else if (row == "start-retry-waiters" || row == "start-retry-block-control") {
@@ -728,6 +831,7 @@ int main(int argc, char** argv) {
     }
 #endif
     else if (row == "detach-retained") detach();
+    else if (spill_one_shot_row) spill_one_shot(row == "spill-one-shot");
     else if (row.starts_with("destroy-")) self_destroy(row.substr(8));
     else {
         if (alloc_exit) row.remove_suffix(std::string_view{"-allocations"}.size());

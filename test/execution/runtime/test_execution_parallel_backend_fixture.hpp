@@ -9,22 +9,12 @@
 #include <cstdio>
 #include <cstdlib>
 #include <new>
-#include <source_location>
 #include <span>
 #include <string_view>
 #include <thread>
 #include <utility>
 
 namespace parallel_backend_test {
-
-inline void require(bool test, std::string_view why,
-                    std::source_location at = std::source_location::current()) noexcept {
-    if (!test) {
-        std::fprintf(stderr, "%s:%u: %.*s\n", at.file_name(), at.line(),
-                     static_cast<int>(why.size()), why.data());
-        std::abort();
-    }
-}
 
 template<class Predicate>
 void await(Predicate ready) noexcept {
@@ -119,20 +109,23 @@ inline int skip() {
     return skipped;
 }
 
+enum class probe_kind { all, slot_array, spill_one_shot };
+
 #if FORGE_I1A_TEST_REPLACE_NEW
 
 // One submitting thread at a time in these isolated rows. The probe selects
 // that thread and reads counters in static storage, including inside exit handlers.
 class probe {
 public:
-    explicit probe(unsigned fail = 0, unsigned fail_aligned = 0) noexcept;
+    explicit probe(unsigned fail = 0, unsigned fail_aligned = 0, probe_kind kind = probe_kind::all) noexcept;
     ~probe();
     probe(const probe&) = delete;
     probe& operator=(const probe&) = delete;
 
     std::size_t calls() const noexcept;
     unsigned remaining_fault() const noexcept;
-    bool saw_slot_block(const void*) const noexcept;
+    static bool saw_slot_block(const void*) noexcept;
+    static unsigned new_handler_calls() noexcept;
 };
 
 extern std::atomic<std::size_t> aligned_calls;
@@ -142,10 +135,11 @@ extern std::atomic<std::size_t> aligned_frees;
 // allocation rows are skipped explicitly before any probe is entered.
 class probe {
 public:
-    explicit probe(unsigned = 0, unsigned = 0) noexcept { std::abort(); }
+    explicit probe(unsigned = 0, unsigned = 0, probe_kind = probe_kind::all) noexcept { std::abort(); }
     std::size_t calls() const noexcept { return 0; }
     unsigned remaining_fault() const noexcept { return 0; }
-    bool saw_slot_block(const void*) const noexcept { return false; }
+    static bool saw_slot_block(const void*) noexcept { return false; }
+    static unsigned new_handler_calls() noexcept { return 0; }
 };
 inline constinit std::atomic<std::size_t> aligned_calls{0}, aligned_frees{0};
 #endif

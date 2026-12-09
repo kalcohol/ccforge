@@ -1,18 +1,18 @@
 {
-  "assessment": "PROVISIONAL candidate 1 (owner-authorized, not for landing). I1a only, 51 source anchors. T8 publication precedes wake and compare-and-clear; zero-worker retry retains completed state, worker entry uses launch arguments. T10 initializes one record before queue publication, unlocks before polling, retires once and copies terminal data, destroys the record/header and frees any spill before proxy entry. The publisher and completing worker only access immortal pool state after relinquishing operation access. The signed bulk behavior is explored but its five C++ anchors are deferred. Do not retain this lock in the accepted model update. See candidate fidelity and resource records.",
-  "checker_digest": "8a76866113441d677f958a9f794735acf786b453fb2311051c27da99952ed252",
-  "configuration_count": 6099,
-  "date": "2026-12-07",
-  "expected_digest": "ef20609965e1bc31db0212f761e6fc87e0871f6272736b7e6d016e19bb18c4a0",
+  "assessment": "I1a-L step 5 restricted fix pass, owner integration of both halves; provisional until I1b. Model half: N8 records the publishing unlock and requires the publisher's next backend action to issue its queue notify, keeping the wait-object and immediate-return checks; the catalogue mutant publisher_polls_before_notify (bounded V18 analogue) is added. The split allocator call is labelled at its entry and its resumption is not counted again; a reached-edge self-test control covers the split alloc_block entry, its resumption and the three retained hits. The A-5 admission exclusion saves and rejudges a replayable witness. Source stripping rejects physical newlines in ordinary literals and line splices; the owner extended the splice form to any space, tab, form feed, vertical tab or NUL between the backslash and the newline, the horizontal whitespace GCC and Clang accept, with self-tests. The pristine source passes all 74 source pins and each of the five FORM paired patches trips its pins. The expected records were updated by the model half's full run (17,751 configurations, 0 outcome errors); this full non-updating comparison passed. The 55 source anchors and the step set are unchanged (FIDELITY-I1A-L.md; the ranked retry in RANKING-START-RETRY.md; scope and residual duties in REQUALIFICATION.md). The library source and the shared engine are unchanged.",
+  "checker_digest": "df79e17d68fac6106fecb4c01a050fafb07cf2eeef9180a9ed115053bd090b80",
+  "configuration_count": 17751,
+  "date": "2026-12-08",
+  "expected_digest": "6bfd626494754b38b48e1483c1ffb291b4b24a718811c84d7b5786f1f5d28413",
   "last_full_qualification": {
-    "assessment": "PROVISIONAL candidate 1 (owner-authorized, not for landing). I1a only, 51 source anchors. T8 publication precedes wake and compare-and-clear; zero-worker retry retains completed state, worker entry uses launch arguments. T10 initializes one record before queue publication, unlocks before polling, retires once and copies terminal data, destroys the record/header and frees any spill before proxy entry. The publisher and completing worker only access immortal pool state after relinquishing operation access. The signed bulk behavior is explored but its five C++ anchors are deferred. Do not retain this lock in the accepted model update. See candidate fidelity and resource records.",
-    "checker_digest": "8a76866113441d677f958a9f794735acf786b453fb2311051c27da99952ed252",
-    "configuration_count": 6099,
-    "date": "2026-12-07",
-    "expected_digest": "ef20609965e1bc31db0212f761e6fc87e0871f6272736b7e6d016e19bb18c4a0",
+    "assessment": "I1a-L step 5 restricted fix pass, owner integration of both halves; provisional until I1b. Model half: N8 records the publishing unlock and requires the publisher's next backend action to issue its queue notify, keeping the wait-object and immediate-return checks; the catalogue mutant publisher_polls_before_notify (bounded V18 analogue) is added. The split allocator call is labelled at its entry and its resumption is not counted again; a reached-edge self-test control covers the split alloc_block entry, its resumption and the three retained hits. The A-5 admission exclusion saves and rejudges a replayable witness. Source stripping rejects physical newlines in ordinary literals and line splices; the owner extended the splice form to any space, tab, form feed, vertical tab or NUL between the backslash and the newline, the horizontal whitespace GCC and Clang accept, with self-tests. The pristine source passes all 74 source pins and each of the five FORM paired patches trips its pins. The expected records were updated by the model half's full run (17,751 configurations, 0 outcome errors); this full non-updating comparison passed. The 55 source anchors and the step set are unchanged (FIDELITY-I1A-L.md; the ranked retry in RANKING-START-RETRY.md; scope and residual duties in REQUALIFICATION.md). The library source and the shared engine are unchanged.",
+    "checker_digest": "df79e17d68fac6106fecb4c01a050fafb07cf2eeef9180a9ed115053bd090b80",
+    "configuration_count": 17751,
+    "date": "2026-12-08",
+    "expected_digest": "6bfd626494754b38b48e1483c1ffb291b4b24a718811c84d7b5786f1f5d28413",
     "outcome_summary": {
-      "fail": 1659,
-      "pass": 4440
+      "fail": 5826,
+      "pass": 11925
     },
     "python": "3.13.13",
     "source_digest": "02c09ec6671458a5bdf9eb1e200067b5e717f0efcdf68763db38a4d56c9f281f",
@@ -20,8 +20,8 @@
     "tier": "full"
   },
   "outcome_summary": {
-    "fail": 1659,
-    "pass": 4440
+    "fail": 5826,
+    "pass": 11925
   },
   "python": "3.13.13",
   "source": "src/std/parallel_scheduler/default_pool.cpp",

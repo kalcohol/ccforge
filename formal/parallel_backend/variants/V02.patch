@@ -1,0 +1,12 @@
+--- a/src/std/parallel_scheduler/default_pool.cpp
++++ b/src/std/parallel_scheduler/default_pool.cpp
+@@ -63,6 +63,9 @@
+ 
+     bool __poll() const noexcept {
+         const auto __tok = __r_->template try_query<std::inplace_stop_token>(std::get_stop_token);
++        if (__tok) {
++            (void)__tok->stop_requested();
++        }
+         return __tok && __tok->stop_requested();
+     }
+ 

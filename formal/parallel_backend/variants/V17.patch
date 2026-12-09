@@ -1,0 +1,11 @@
+--- a/src/std/parallel_scheduler/default_pool.cpp
++++ b/src/std/parallel_scheduler/default_pool.cpp
+@@ -122,7 +122,7 @@
+         return nullptr;
+     }
+     void* __base = __s.data();
+-    return std::align(alignof(__op_block), __bytes, __base, __space);
++    return __base;
+ }
+ 
+ template <class _Policy>

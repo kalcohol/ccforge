@@ -1,0 +1,121 @@
+# I1a-L step 1 · FORM review records (revision 2, for the owner's signature)
+
+Specification role, 2026-12-08; revised after Astra's review (r1 is `FORM-RECORDS.r1.md`). One record per FORM row of `KIND-TABLE.md`, with the fields S5 requires. Line numbers
+are those of `variants/input/default_pool.orig.cpp` (the frozen candidate). Pins are those of `SPEC-BPRIME-MODEL.md`
+section 8, counted on stripped text. Each paired patch survives all ten configurations of the final `variants/OUTCOMES.md`. The pins are accepted only
+under the stripper requirement of the kind table, section 7.
+
+A record does not claim the form is unobservable in general. It claims that on the I1a slice's inputs the paired
+patch changes no behaviour, names the rule the patch breaks, and names the pin that fails on it.
+
+## R1 · F1 · T10-16, J-T10-2: no write of the stopped mark on "no stop"
+
+- **Signed requirement.** T10-16: "Stop → the activation writes the stopped mark. No stop → nothing is written."
+  J-T10-2: the mark "has exactly two writers", each writing it before its own credit release.
+- **Enforcing expression and caller.** `__header::__run_claim_free` (72–76): `if (__poll()) { __set_stopped(); }`;
+  `__set_stopped` (69) is the only write of `__stopped_`. Caller: `__header::__activate` (83).
+- **Why the inputs mask the edit.** Argument E1: one record and one activation per operation (`__quota` 1). The
+  publishing invocation initialises the object to `false` when it constructs the block, before publication; the queue
+  mutex orders that before the sole worker activation. The object therefore holds `false` when V01 stores `false`;
+  the writer is the sole activation before its decrement, and the only reader, `__finish` (105), runs later on the
+  same thread.
+- **Paired patch and its violation.** V01: `const bool __s = __poll(); if (__s) { __set_stopped(); } else {
+  __stopped_ = __s; }`. The `else` branch is a third writer and writes on "no stop". Survives all ten configurations.
+- **Recheck trigger.** Any new read or write of `__stopped_`; any change to `__run_claim_free`, `__set_stopped` or
+  `__finish`; the first operation with more than one activation that reaches this path.
+- **Covering pins.** `__stopped_` 3 (V01: 3 → 4).
+
+## R2 · F2 · T10-15: one `stop_requested()` per poll
+
+- **Signed requirement.** T10 notation: "A poll is one evaluation of `r.try_query<inplace_stop_token>(get_stop_token)`
+  followed, if it yields a token, by `stop_requested()`"; T10-16: "No second poll and no second decision anywhere."
+- **Enforcing expression and caller.** `__header::__poll` (64–67): one `try_query` (65), then
+  `return __tok && __tok->stop_requested();` (66). Caller: `__run_claim_free` (73).
+- **Why the inputs mask the edit.** Argument E2: the added sample's result is discarded and feeds no decision, and
+  `stop_requested()` on a `std::inplace_stop_token` has no side effect and takes no lock. The returned value is the
+  second sample, taken inside the same poll; a poll's sample may legally fall at any instant between the query and
+  the return, so each result of V02 is a result of the original with its one sample at that instant. The receiver
+  sees one `try_query` either way.
+- **Paired patch and its violation.** V02 inserts `if (__tok) { (void)__tok->stop_requested(); }` before the return:
+  two samples in one poll, the first discarded. Survives all ten configurations.
+- **Recheck trigger.** Any change to `__poll`; a queried token type other than `std::inplace_stop_token`; any token
+  or query result kept beyond the poll expression.
+- **Covering pins.** `try_query` 1, `stop_requested` 1 (V02: 1 → 2), `(void)` 0 (V02: 0 → 1).
+
+## R3 · F4 · T10-29: one read-modify-write on the credit count
+
+- **Signed requirement.** T10-29: the activation "releases its credit with **one** atomic read-modify-write on the
+  credit count, `fetch_sub(1, acq_rel)` … The count is never loaded again by anyone."
+- **Enforcing expression and caller.** `__header::__retire` (78):
+  `return __credits_.fetch_sub(1, std::memory_order_acq_rel) == 1;`. Caller: `__activate` (84). The only other access
+  is the initialising store in `__prepare` (302).
+- **Why the inputs mask the edit.** Argument E3: a decrement by zero stores the value it read and its result is
+  discarded, so the count's values and the real decrement's result are unchanged, at every k. It is one more event in
+  the count's modification order. Its ordering is redundant on the correct path: correctness needs only edge E-2,
+  which the real decrements supply, and the same thread's real decrement follows at once with the same order; at
+  k = 1 the publishing thread initializes the count before publication, and only the sole activation's worker
+  touches it after publication.
+- **Paired patch and its violation.** V03 puts `(void)__credits_.fetch_sub(0, std::memory_order_acq_rel);` before the
+  real decrement: a second read-modify-write, and a second read of the count. Survives all ten configurations.
+- **Recheck trigger.** Any change to `__retire`; any new access to `__credits_`. The edit adds an acquire and a
+  release, so a recheck also asks whether a correct order elsewhere now depends on it.
+- **Covering pins.** `fetch_sub` 1 (V03: 1 → 2), `__credits_` 3 (3 → 4),
+  `fetch_sub(1, std::memory_order_acq_rel) == 1` 1, `(void)` 0 (0 → 1).
+
+## R4 · F5 · T10-29: the returned value is the only finality test (k = 1 only)
+
+- **Signed requirement.** T10-29: "The value it returns is the only finality test: the activation is final **iff the
+  result is 1**."
+- **Enforcing expression and caller.** `__header::__activate` (82–87): `if (__retire()) { __finish(); }`. Caller:
+  `__core::__run` (144), `__rec->__hdr_->__activate();`.
+- **Why the inputs mask the edit.** Argument E4: `__k` is `min(__quota, __workers)` with `__quota` 1 (285–287) and
+  at least one worker after a successful `__admit`, so one credit, one record, one activation, and its decrement
+  always returns 1. The branch is always taken.
+- **Paired patch and its violation.** V04: `(void)__retire(); __finish();`. Finality is decided by the kind of
+  operation and the result of the decrement is discarded. Survives all ten configurations.
+- **Recheck trigger.** Any source in which `__k` can exceed 1: I1b's first candidate. From then the row is OBS and
+  V04 is the positive control of its C++ row (S8); the model analogue `final_by_last_claim` already fails at k = 2.
+  Also any change to `__activate` or `__retire`.
+- **Covering pins.** `if (__retire())` 1 (V04: 1 → 0), line `if (__retire()) {` 1 (1 → 0), `(void)` 0 (0 → 1).
+
+## R5 · F18 · T8-59 and T8-39's worker clause: worker entry reads only its arguments
+
+- **Signed requirement.** T8-59: "Worker entry and the queue loop never read the phase, `W`, `w` or the unpublished
+  core pointer." T8-39: only the attempt owner "reads or writes the slot block, the unpublished core pointer and `w`".
+- **Enforcing expression and caller.** `__engine::__worker_main` (203):
+  `static void __worker_main(__pool_type& __core, std::size_t __slot) noexcept { __core.__run(__slot); }`, entered
+  through `::new (__where.__storage_) std::thread(__entry, std::ref(__pool), __index);` (172) from `__attempt` (239).
+  `struct __core` (129–147) has three members, the mutex, the condition variable and the queue, and no path to the
+  engine. `__run` (134–146) uses those members and makes two calls out: the static park observer
+  `_Policy::__observe_park(__index, …)` (138, 140) and the record's activation `__rec->__hdr_->__activate()` (144).
+  Neither is a direct read of engine start state by worker entry or the queue loop. The park observer is empty
+  in production. An activation may call a receiver which re-enters the backend after the queue unlock. That is a
+  separate publishing invocation, not a worker-entry read.
+- **Shape of the patch (the source excludes the edit as written).** V12 is the smallest restructuring that expresses
+  it: a member `const std::atomic<__phase_t>* __entry_phase_ = nullptr;` on `__core`, set by
+  `__core_->__entry_phase_ = &__phase_;` directly after `__make_core` returns, and a multi-line `__worker_main` that
+  executes `static_cast<void>(__core.__entry_phase_->load(std::memory_order_acquire));` before `__core.__run(__slot)`.
+- **Why the inputs mask the edit.** Argument E5: the attempt owner installs the pointer once, before launching
+  a worker over that core. The worker reads it after edge S-3 (with S-2 first when a new owner launches over the
+  retained core). The loaded value is discarded and a load writes nothing.
+- **Paired patch and its violation.** V12, as above: a worker-entry read of the phase, through an access path from
+  the core to engine state that the signed row excludes. Survives all ten configurations. The model sees this read only
+  inside the steps `step_worker` executes (S9; checklist CL-11).
+- **Recheck trigger.** Any access path from worker entry or `__core` to engine state: a new member of `__core`, a
+  changed signature or body of `__worker_main` or `__run`, a changed `std::thread` construction, a new use of
+  `__phase_`, `__workers_`, `__core_` or `__slots_`; any change to what the park observer or the record activation
+  can reach; any change to how the core is published to workers or to the engine's lifetime.
+- **Covering pins.** Group E: `.load(` 2, `->load(` 0 (V12: 0 → 1), `memory_order_acquire` 3 (3 → 4), `std::atomic<` 4
+  (4 → 5), `static_cast<void>` 0 (0 → 1), `__phase_` 19 (19 → 21), `__phase_.` 7, `__worker_main` 2, `__engine` 1,
+  `__run(` 2, `std::thread(` 1; lines: the one-line `__worker_main` (V12: 1 → 0), `[[noreturn]] void __run(std::size_t
+  __index) noexcept {`, the `std::thread` construction, `struct __core {`, `std::mutex __mtx_;`,
+  `std::condition_variable __cv_;`, `__queue __queue_;`. Group E pins the current members by line; a member added
+  elsewhere in `__core` is caught only by the tokens it uses, so the recheck trigger, not the pin, is the guard.
+
+## Not recorded here
+
+- **F7 (H3, V05)** is OBS by the owner's ruling. It has no FORM record; its pins are regression locks only.
+- **F14 (H7)** is OBS; its guarded edit is a limit under the equivalent-edit route, argument E6 of the kind table.
+- **F15 (H8)** is OBS; the no-reuse trace is a boundary of D3, not an equivalence.
+- The model's S9 is evidence for R5 only within the steps `step_worker` executes; the signed prohibition applies to
+  the C++ worker entry and queue loop as such.

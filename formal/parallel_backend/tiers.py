@@ -1,4 +1,4 @@
-"""Full cross product of mutants and scenarios in SC and SC-HB; stale baselines where flagged."""
+"""Full cross product of mutants and scenarios in SC and SC-HB; stale and stale + HB where flagged."""
 from .scenarios import SCENARIOS, CONTROL_SCENARIOS
 from .mutants import CATALOG, CONTROLS
 
@@ -10,7 +10,19 @@ QUICK_BASE = ('m01_ord_w1', 'm01_parked_w2', 'm02_un2_w2', 'm02_ch3_w2', 'm03_or
               'm04_handoff_reenter')
 
 
+FLAGS = ('stale', 'hb', 'heavy', 'stale_hb', 'only_stale', 'required_coverage_hb', 'drain')
+# The drain analysis (fair cycles, M-06) runs in the sc configuration of every scenario, base, mutants and
+# controls, except the largest graphs, which are flagged drain=False (scenarios.py).
+
+
+
 def modes(s, mutant=False):
+    # M-08 needs stale reads of the owner mark: stale modes only.
+    if ALL[s].get('only_stale'):
+        return ('sc_stale',) if mutant else ('sc_stale', 'sc_stale_hb')
+    # Small cases also run with stale reads and race checks together, base and mutants.
+    if ALL[s].get('stale_hb'):
+        return ('sc', 'sc_hb', 'sc_stale_hb') if mutant else ('sc', 'sc_hb', 'sc_stale', 'sc_stale_hb')
     # Fair-cycle scenarios have no clocks; the largest graphs run SC only and have gated HB siblings.
     if ALL[s].get('fair') or ALL[s].get('hb') is False:
         return ('sc',)
@@ -30,7 +42,8 @@ def task(s, m='sc', mut='', control=''):
 def full():
     rows = [task(s, m) for s in SCENARIOS for m in modes(s)]
     rows += [task(s, m, k) for k in CATALOG for s in SCENARIOS for m in modes(s, True)]
-    rows += [task(v['scen'], modes(v['scen'], True)[-1], control=k) for k, v in CONTROLS.items()]
+    rows += [task(v['scen'], v.get('mode') or modes(v['scen'], True)[1 if len(modes(v['scen'], True)) > 1 else 0], control=k)
+             for k, v in CONTROLS.items()]
     return rows
 
 
@@ -45,9 +58,13 @@ def select(tier):
 
 def configuration(t):
     from .model import Cfg
-    kw = {k: v for k, v in ALL[t['scen']].items() if k not in ('stale', 'hb', 'heavy')}
+    kw = {k: v for k, v in ALL[t['scen']].items() if k not in FLAGS}
     passing = not t['mut'] and (not t['control'] or not CONTROLS[t['control']]['fail'])
-    kw.update(name=t['name'], hb=t['model'] == 'sc_hb', stale=t['model'] == 'sc_stale', mut=t['mut'], control=t['control'],
+    hb = t['model'] in ('sc_hb', 'sc_stale_hb')
+    if hb:
+        kw['required_coverage'] = tuple(kw.get('required_coverage', ())) + tuple(ALL[t['scen']].get('required_coverage_hb', ()))
+    kw['fair'] = bool(kw.get('fair')) or (t['model'] == 'sc' and ALL[t['scen']].get('drain', True))
+    kw.update(name=t['name'], hb=hb, stale=t['model'] in ('sc_stale', 'sc_stale_hb'), mut=t['mut'], control=t['control'],
               assert_coverage=passing)
     return Cfg(**kw)
 

@@ -1,0 +1,15 @@
+--- a/src/std/parallel_scheduler/default_pool.cpp
++++ b/src/std/parallel_scheduler/default_pool.cpp
+@@ -289,7 +289,11 @@
+         void* __base = __fit(__s, __bytes);
+         const bool __spilled = __base == nullptr;
+         if (__spilled) {
+-            __base = ::operator new(__bytes, std::align_val_t{alignof(__op_block)});
++            try {
++                __base = ::operator new(__bytes, std::align_val_t{alignof(__op_block)});
++            } catch (...) {
++                __base = ::operator new(__bytes, std::align_val_t{alignof(__op_block)});
++            }
+         }
+         __header* const __hdr = __construct_block(__base, __k);
+         __record* const __rec = __hdr->__records_;

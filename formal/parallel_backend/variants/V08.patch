@@ -1,0 +1,10 @@
+--- a/src/std/parallel_scheduler/default_pool.cpp
++++ b/src/std/parallel_scheduler/default_pool.cpp
+@@ -230,6 +230,7 @@
+                 __target_ = __sample_target(__policy_);
+             }
+             if (__slots_ == nullptr) {
++                __slots_ = reinterpret_cast<__slot*>(alignof(__slot));
+                 __slots_ = __allocate_slots(__target_);
+             }
+             if (__core_ == nullptr) {

@@ -845,8 +845,29 @@ before returning, that the state is still live afterward, and that the
 cold handler makes its first real slot-block allocation. Worker launches
 are counted independently of the C++ runtime's own allocations. The allocation
 probe uses process-lifetime counters filtered to the submitting thread.
-The Linux
-sizing observation runs both natively and under one and two allowed CPUs
+
+The P3 retry row (`04_start-block`, D10) injects a first slot-allocation
+failure, then checks the engine's retained slot pointer at the retry's
+`make_core` seam, before the engine forms a slot reference. The pointer must
+fall inside an array allocation observed on the retrying thread. The new
+`04_start-block-unrelated-array-control` runs under the same allocation
+skip policy. It supplies a retained block from outside the probe and a live,
+unrelated array allocation inside it, and CTest requires the child to fail
+with `retry did not allocate the slot block after its allocation failed`.
+`04_start-retry-waiters` (D11) still checks legal reuse, and
+`04_start-retry-block-control` (D12) still requires its own child assertion.
+
+The P4 one-shot spill rows (`05_spill-one-shot` and
+`05_spill-one-shot-control`, D16 and D17) scope a nonallocating, returning
+new-handler around the submission and restore the previous handler. Both
+require zero handler calls on the frozen source. The failure row checks
+one attempted aligned allocation, the original exception exactly once on
+the submitting thread, and no publication. The successful control checks
+one allocation, one publication, and deallocation before terminal entry.
+V19 calls the handler and retries, so D16 must report
+`spill allocation attempted more than once` while D17 passes.
+
+The Linux sizing observation runs both natively and under one and two allowed CPUs
 with `taskset -c <cpu-list> <build>/test/execution/test_execution_parallel_backend exit-affinity-hc`
 inside the container. It compares the actual worker count to the host
 library's `hardware_concurrency()` and the floor of two. The Windows fixture
@@ -891,6 +912,42 @@ directory gate. The [parallel backend model](../formal/parallel_backend/README.m
 documents the applicable I1a step set and the provisional versus final
 qualification. The source lock covers every byte of the ordinary engine
 but checks no I1b bulk fragment at this boundary.
+
+At the I1a-08 boundary, the source lock check, the non-updating full model
+comparison, and the docs audit must all pass. The latest full qualification
+is recorded under `last_full_qualification` in
+[`source.lock`](../formal/parallel_backend/source.lock). Replay that run's saved
+witnesses with the explicit command at the end of the
+[model README's Running section](../formal/parallel_backend/README.md#running).
+
+```bash
+python3 -B formal/parallel_backend/check.py --check-source
+python3 -B formal/parallel_backend/check.py --tier full
+bash scripts/audit-docs-and-examples.sh
+```
+
+The [signed kind table](../formal/parallel_backend/KIND-TABLE.md) defines the
+evidence for each requirement. Its [frozen designation list](../formal/parallel_backend/KIND-TABLE.md#6-frozen-designation-list)
+records the CTest names, configurations and policies. Prepare and replay the
+tracked source variants V01–V19, V10b, and the V99 publication canary against
+the V00 pristine baseline with the commands for each configuration in the
+[variant runbook](../formal/parallel_backend/variants/README.md).
+
+```bash
+python3 -B scripts/replay-parallel-backend-variants.py prepare
+python3 -B scripts/replay-parallel-backend-variants.py run --source-root . --build-dir path/to/configured-build \
+    --output-dir build/i1a-variants/logs/replay-plain --all --regex '^execution_i1a_' --parallel 1 --build-jobs 4 \
+    --targets test_execution_parallel_backend test_execution_parallel_backend_static
+```
+
+Use `reclassify` to apply the current classifier to earlier replay directories.
+It reads their `results.json` and saved CTest logs and JUnit XML (when generated),
+prints changed classifications, and rewrites `results.json` and `matrix.md`
+without building or running any tests.
+
+```bash
+python3 -B scripts/replay-parallel-backend-variants.py reclassify build/i1a-variants/logs/replay-plain
+```
 
 ## Protocol model check（协议模型检验）
 

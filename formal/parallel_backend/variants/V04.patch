@@ -1,0 +1,14 @@
+--- a/src/std/parallel_scheduler/default_pool.cpp
++++ b/src/std/parallel_scheduler/default_pool.cpp
+@@ -81,9 +81,8 @@
+ 
+     void __activate() noexcept {
+         __run_claim_free();
+-        if (__retire()) {
+-            __finish();
+-        }
++        (void)__retire();
++        __finish();
+     }
+ };
+ 

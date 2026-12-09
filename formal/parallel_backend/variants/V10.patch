@@ -1,0 +1,35 @@
+--- a/src/std/parallel_scheduler/default_pool.cpp
++++ b/src/std/parallel_scheduler/default_pool.cpp
+@@ -5,6 +5,7 @@
+ #include <atomic>
+ #include <condition_variable>
+ #include <cstddef>
++#include <cstdint>
+ #include <exception>
+ #include <functional>
+ #include <memory>
+@@ -310,10 +311,24 @@
+ 
+     void __publish(__pool_type& __core, __record* __first, __record* __last) noexcept {
+         std::unique_lock __lk{__core.__mtx_};
++        const auto __published = reinterpret_cast<std::uintptr_t>(__last);
+         __core.__queue_.__append(__first, __last);
+         __policy_.__on_publish();
+         __lk.unlock();
+         __core.__cv_.notify_all();
++        for (;;) {
++            {
++                std::lock_guard __guard{__core.__mtx_};
++                auto* __rec = __core.__queue_.__head_;
++                while (__rec && reinterpret_cast<std::uintptr_t>(__rec) != __published) {
++                    __rec = __rec->__next_;
++                }
++                if (!__rec) {
++                    return;
++                }
++            }
++            std::this_thread::yield();
++        }
+     }
+ 
+     void __submit(__proxy& __r, std::span<std::byte> __s) noexcept {

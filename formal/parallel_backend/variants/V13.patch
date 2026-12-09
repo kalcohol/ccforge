@@ -1,0 +1,13 @@
+--- a/src/std/parallel_scheduler/default_pool.cpp
++++ b/src/std/parallel_scheduler/default_pool.cpp
+@@ -231,6 +231,10 @@
+             }
+             if (__slots_ == nullptr) {
+                 __slots_ = __allocate_slots(__target_);
++            } else {
++                while (__core_ == nullptr) {
++                    std::this_thread::yield();
++                }
+             }
+             if (__core_ == nullptr) {
+                 __core_ = __policy_.__make_core(__core_storage_);

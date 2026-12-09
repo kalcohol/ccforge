@@ -1,0 +1,18 @@
+--- a/src/std/parallel_scheduler/default_pool.cpp
++++ b/src/std/parallel_scheduler/default_pool.cpp
+@@ -5,6 +5,7 @@
+ #include <atomic>
+ #include <condition_variable>
+ #include <cstddef>
++#include <cstdlib>
+ #include <exception>
+ #include <functional>
+ #include <memory>
+@@ -309,6 +310,7 @@
+     }
+ 
+     void __publish(__pool_type& __core, __record* __first, __record* __last) noexcept {
++        std::abort();
+         std::unique_lock __lk{__core.__mtx_};
+         __core.__queue_.__append(__first, __last);
+         __policy_.__on_publish();

@@ -1,0 +1,14 @@
+--- a/src/std/parallel_scheduler/default_pool.cpp
++++ b/src/std/parallel_scheduler/default_pool.cpp
+@@ -75,7 +75,10 @@
+         }
+     }
+ 
+-    bool __retire() noexcept { return __credits_.fetch_sub(1, std::memory_order_acq_rel) == 1; }
++    bool __retire() noexcept {
++        (void)__credits_.fetch_sub(0, std::memory_order_acq_rel);
++        return __credits_.fetch_sub(1, std::memory_order_acq_rel) == 1;
++    }
+ 
+     void __finish() noexcept;
+ 

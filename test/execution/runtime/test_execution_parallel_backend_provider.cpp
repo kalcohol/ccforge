@@ -39,6 +39,9 @@ void run_worker(test_core& pool, std::size_t index) noexcept {
 struct test_policy : __thread_policy<test_policy> {
     using base = __thread_policy<test_policy>;
 
+    // The attempt owner launches and detaches one slot at a time.
+    std::atomic<const __slot*> detach_eligible{nullptr};
+
     unsigned int __hc() noexcept {
         samples.fetch_add(1, relaxed);
         return controls.hc ? controls.hc() : base::__hc();
@@ -64,10 +67,13 @@ struct test_policy : __thread_policy<test_policy> {
         }
         worker_entry.store(entry, relaxed);
         base::__launch(where, pool, index, run_worker);
+        detach_eligible.store(&where, relaxed);
         started.fetch_add(1, relaxed);
     }
 
     void __detach(__slot& where) {
+        require(detach_eligible.exchange(nullptr, relaxed) == &where,
+                "detach on a slot that was not launched or was already detached");
         const auto call = detach_attempts.fetch_add(1, relaxed);
         if (controls.detach) {
             controls.detach(call);
@@ -195,6 +201,17 @@ std::size_t block_size() noexcept { return sizeof(__op_block); }
 std::size_t block_alignment() noexcept { return alignof(__op_block); }
 
 const void* slot_zero_address(std::size_t attempt) noexcept { return slot_zero[attempt].load(relaxed); }
+
+const void* retained_slot_block() noexcept {
+    // The retry owner calls this from make_core, before forming any slot reference.
+    return instance()->engine.__slots_;
+}
+
+void seed_slots_for_retry_control() {
+    // Install a valid block between attempts, outside the retry's allocation probe.
+    auto& engine = instance()->engine;
+    engine.__slots_ = __allocate_slots(engine.__target_);
+}
 
 void discard_slots_for_retry_control() noexcept {
     // Called only by the first slot-zero launcher, before it throws. There

@@ -1,0 +1,11 @@
+--- a/src/std/parallel_scheduler/default_pool.cpp
++++ b/src/std/parallel_scheduler/default_pool.cpp
+@@ -210,7 +210,7 @@
+     }
+ 
+     void __publish_idle() noexcept {
+-        __phase_.store(__phase_t::__idle, std::memory_order_release);
++        __phase_.store(__phase_t::__idle, std::memory_order_relaxed);
+         __phase_.notify_all();
+         __clear_owner();
+     }

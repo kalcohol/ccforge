@@ -1,0 +1,11 @@
+--- a/src/std/parallel_scheduler/default_pool.cpp
++++ b/src/std/parallel_scheduler/default_pool.cpp
+@@ -118,7 +118,7 @@
+ 
+ void* __fit(std::span<std::byte> __s, std::size_t __bytes) noexcept {
+     auto __space = __s.size();
+-    if (__space < __bytes) {
++    if (__space <= __bytes) {
+         return nullptr;
+     }
+     void* __base = __s.data();
