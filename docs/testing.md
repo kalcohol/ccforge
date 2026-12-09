@@ -949,6 +949,23 @@ without building or running any tests.
 python3 -B scripts/replay-parallel-backend-variants.py reclassify build/i1a-variants/logs/replay-plain
 ```
 
+The model package's documents are under the phase-1 evidence regime. Four
+standard-library tools read the data in `formal/evidence/parallel_backend/`:
+`scripts/evidence-generate.py` (generated regions and the index cell),
+`scripts/evidence-quotes.py` (quotations of signed text),
+`scripts/evidence-registry.py` (the claim registry) and
+`scripts/evidence-budget.py` (word budget, per-correction checks and
+committed-text hygiene). The docs audit runs each tool's `--self-test` and
+`check --root . --strict`; the modes that read records or documents outside
+the repository take every such path as an argument (see each tool's `--help`).
+
+```bash
+for tool in evidence-generate evidence-quotes evidence-registry evidence-budget; do
+    python3 -I -B "scripts/${tool}.py" --self-test
+    python3 -I -B "scripts/${tool}.py" check --root . --strict
+done
+```
+
 ## Protocol model check（协议模型检验）
 
 [formal/](../formal/README.md) 保存不进入 CMake test build 的协议模型。

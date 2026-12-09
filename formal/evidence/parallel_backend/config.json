@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "package": "formal/parallel_backend",
+  "gated": [
+    {"path": "formal/parallel_backend/README.md", "role": "narrative"},
+    {"path": "formal/parallel_backend/REQUALIFICATION.md", "role": "procedure"},
+    {"path": "formal/parallel_backend/KIND-TABLE.md", "role": "record"},
+    {"path": "formal/parallel_backend/FORM-RECORDS.md", "role": "record"},
+    {"path": "formal/parallel_backend/RANKING-START-RETRY.md", "role": "record"},
+    {"path": "formal/parallel_backend/FIDELITY-I1A-L.md", "role": "record"},
+    {"path": "formal/parallel_backend/source.lock", "role": "lock"}
+  ],
+  "exempt": [
+    "formal/parallel_backend/variants/README.md",
+    "formal/parallel_backend/variants/OUTCOMES.md"
+  ],
+  "records": {
+    "lock": "formal/parallel_backend/source.lock",
+    "results": "formal/parallel_backend/expected/results.tsv",
+    "sensitivity": "formal/parallel_backend/sensitivity.txt"
+  },
+  "evidence": {
+    "claims": "formal/evidence/parallel_backend/claims.json",
+    "excerpts": ["formal/evidence/parallel_backend/excerpts.json"],
+    "templates": "formal/evidence/parallel_backend/templates.json",
+    "extract": "formal/evidence/parallel_backend/run-extract.json"
+  },
+  "index": {
+    "path": "formal/README.md",
+    "link_suffix": "/README.md",
+    "lock": "formal/{model}/source.lock",
+    "cell": 2,
+    "prefix": "{date}\uff1a{count} \u914d\u7f6e"
+  },
+  "budget": {
+    "status": "proposed",
+    "package_max": 9000,
+    "file_max": {"formal/parallel_backend/README.md": 3000},
+    "count_markup": false,
+    "count_registry": true,
+    "count_templates": true,
+    "net_basis": "all"
+  },
+  "limits": {"claim_max_words": 40, "procedure_residual_max": 4},
+  "patterns": {
+    "quantifiers": ["every", "each", "all", "any", "only", "no", "none", "except"],
+    "entities": ["scenario", "scenarios", "mutant", "mutants", "control", "controls", "configuration",
+                 "configurations", "record", "records"],
+    "scope_window": 4,
+    "count_nouns": ["scenario", "scenarios", "mutant", "mutants", "control", "controls", "configuration",
+                    "configurations", "record", "records", "state", "states", "anchor", "anchors", "pin", "pins",
+                    "witness", "witnesses", "step", "steps", "kill", "kills"],
+    "count_window": 3,
+    "figure_nouns": ["s", "ms", "seconds", "KiB", "MiB", "GiB", "job", "jobs", "worker", "workers", "hours"],
+    "number_words": {"zero": 0, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8,
+                     "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14,
+                     "fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18, "nineteen": 19, "twenty": 20,
+                     "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70, "eighty": 80,
+                     "ninety": 90, "hundred": 100, "thousand": 1000}
+  },
+  "pointers": {
+    "repo_targets": ["formal/parallel_backend/expected/*.tsv", "formal/parallel_backend/sensitivity.txt",
+                     "formal/parallel_backend/variants/manifest.json",
+                     "formal/parallel_backend/variants/OUTCOMES.md", "formal/parallel_backend/*.py",
+                     "formal/*/source.lock", "src/*", "test/*", "backport/*", "include/*", "scripts/*"],
+    "excerpt_authorities": ["user-signed", "owner-signed", "owner-accepted", "recorded", "record"],
+    "number_authorities": ["user-signed", "owner-signed", "record"]
+  },
+  "quotation": {
+    "quotable": {
+      "gated": ["user-signed", "owner-signed", "owner-accepted", "recorded", "record"],
+      "prompt": ["user-signed", "owner-signed", "owner-accepted", "recorded", "record", "finding"]
+    },
+    "rule_authorities": {
+      "procedure": ["user-signed", "owner-signed", "owner-accepted"],
+      "assertion": ["user-signed", "owner-signed"]
+    }
+  }
+}
