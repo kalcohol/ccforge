@@ -39,6 +39,7 @@ BLOCK_MARK = re.compile(r"<!-- gen:(begin|end) (" + TEMPLATE_ID + r") -->")
 INLINE_MARK = re.compile(r"<!--g:(" + TEMPLATE_ID + r")-->|<!--/g-->")
 CLAIM = re.compile(r"\[claim:([A-Z]{2,4}-[0-9]{4})\]")
 SIGNED = re.compile(r"\[signed:([A-Z][A-Za-z0-9]*(?:-[A-Za-z0-9]+)*:[0-9]+(?:-[0-9]+)?(?:#[a-z0-9]+)?)\]")
+QUOTE_EVENT = re.compile(r"\u201c|\u201d|\[signed:")
 QUOTES = str.maketrans("\u2018\u2019\u201c\u201d", "''\"\"")
 # The terminator group excludes any closing characters that follow it.
 TERMINATOR = re.compile(r"""([.?!])[)"'\u2019\u201d*_\`]*(?=[ \t\n\v\f\r]|$)""")
@@ -291,7 +292,7 @@ def blocks_for(lines):
             continue
         block = Block("paragraph", n, n, depth=depth)
         opening = FENCE.match(rest)
-        marker = BLOCK_MARK.fullmatch(rest)
+        marker = BLOCK_MARK.fullmatch(rest.rstrip(SEP))
         heading = HEADING.match(rest)
         item = LIST_MARK.match(rest)
         if opening:
@@ -339,6 +340,11 @@ class Scope:
                 return line
         return self.parts[-1][1]
 
+    def quotation_text(self):
+        # ER-24 joins the same parts with line breaks, not LEX-04's spaces.
+        # They have identical offsets, and neither includes the line prefixes.
+        return "\n".join(self.text[offset:offset + size] for offset, _, _, size in self.parts)
+
 
 def scopes_for(blocks, lines):
     for block in blocks:
@@ -359,24 +365,62 @@ def scopes_for(blocks, lines):
             yield Scope(" ".join(pieces), parts, heading=block.kind == "heading")
 
 
-def quotation_spans(txt):
-    # Invalid arrangements are not exemptions. QUO-04 belongs to another tool.
+@dataclass
+class QuoteScan:
+    spans: list = field(default_factory=list)
+    pointers: list = field(default_factory=list)
+    defects: list = field(default_factory=list)
+
+
+def scan_quotations(txt):
+    result = QuoteScan()
+    signed_tokens = []
+    opening = None
     pos = 0
     while True:
-        start = txt.find("\u201c", pos)
-        if start < 0:
+        event = QUOTE_EVENT.search(txt, pos)
+        if event is None:
             break
-        close = txt.find("\u201d", start + 1)
-        if close < 0:
-            break
-        after = close + 1
-        while after < len(txt) and txt[after] in SEP:
-            after += 1
-        signed = SIGNED.match(txt, after)
-        pos = close + 1
-        if signed and "\u201c" not in txt[start + 1:close]:
-            pos = signed.end()
-            yield start, pos
+        at = event.start()
+        pos = event.end()
+        if event.group() == "[signed:":
+            signed = SIGNED.match(txt, at)
+            if signed:
+                signed_tokens.append(signed.span())
+                pos = signed.end()
+            else:
+                result.defects.append(at)
+        elif event.group() == "\u201c":
+            if opening is None:
+                opening = at
+            else:
+                result.defects.append(at)
+        elif opening is None:
+            result.defects.append(at)
+        else:
+            after = pos
+            while after < len(txt) and txt[after] in SEP:
+                after += 1
+            signed = SIGNED.match(txt, after)
+            if signed:
+                pos = signed.end()
+                result.spans.append((opening, pos))
+            else:
+                result.defects.append(at)
+            opening = None
+    if opening is not None:
+        result.defects.append(opening)
+    # Tokens inside successful quotations are text. If the span never formed,
+    # the same tokens are pointers. Closing tokens were consumed by the scan.
+    span = iter(result.spans)
+    current = next(span, None)
+    for start, end in signed_tokens:
+        while current is not None and current[1] <= start:
+            current = next(span, None)
+        if current is None or start < current[0]:
+            result.pointers.append((start, end))
+    result.defects.sort()
+    return result
 
 
 def overlaps(a, b):
@@ -394,10 +438,8 @@ def merged_spans(spans):
 
 
 def exempt_spans(scope, quotes):
-    spans = [(a, b) for a, b, _ in scope.inline] + quotes
-    for regex in (CLAIM, SIGNED):
-        spans.extend(m.span() for m in regex.finditer(scope.text)
-                     if not any(overlaps(m.span(), prior) for prior in spans))
+    spans = [(a, b) for a, b, _ in scope.inline] + quotes.spans + quotes.pointers
+    spans.extend(m.span() for m in CLAIM.finditer(scope.text))
     return merged_spans(spans)
 
 
@@ -525,8 +567,8 @@ class Region:
     table: bool = False
     start: int = 0
     end: int = 0
-    defects: list = field(default_factory=list)
     bad_close: bool = False
+    quoted: bool = False
 
     def rendering(self, text):
         return text if self.inline else [self.prefix + line for line in text.split("\n")]
@@ -554,22 +596,25 @@ class Document:
 def pair_blocks(marker_lines, lines):
     regions = []
     strays = []
-    stack = []
+    pending = None
     for n in marker_lines:
         prefix = PREFIX.match(lines[n - 1]).group()
-        direction, name = BLOCK_MARK.fullmatch(lines[n - 1][len(prefix):]).groups()
+        rest = lines[n - 1][len(prefix):].rstrip(SEP)
+        direction, name = BLOCK_MARK.fullmatch(rest).groups()
+        if pending is not None:
+            first, opening_prefix, ident = pending
+            pending = None
+            if direction == "end" and name == ident:
+                regions.append(Region(name, first, n, lines[first:n - 1], opening_prefix,
+                                      bad_close=prefix != opening_prefix))
+                continue
+            strays.append((first, ident, "unpaired begin marker"))
         if direction == "begin":
-            stack.append((n, prefix, name, ["nested marker"] if stack else []))
-        elif stack and stack[-1][2] == name:
-            first, opening_prefix, _, defects = stack.pop()
-            if prefix != opening_prefix:
-                strays.append((n, name, "block marker prefixes differ"))
-            regions.append(Region(name, first, n, lines[first:n - 1], opening_prefix,
-                                  defects=defects, bad_close=prefix != opening_prefix))
+            pending = (n, prefix, name)
         else:
             strays.append((n, name, "unpaired end marker"))
-    for n, _, name, _ in stack:
-        strays.append((n, name, "unpaired begin marker"))
+    if pending is not None:
+        strays.append((pending[0], pending[2], "unpaired begin marker"))
     return regions, strays
 
 
@@ -577,52 +622,44 @@ def scan_inline(scope):
     regions = []
     strays = []
     for offset, n, col, length in scope.parts:
-        stack = []
+        opening = None
         for marker in INLINE_MARK.finditer(scope.text, offset, offset + length):
             ident = marker.group(1)
             if ident is not None:
-                stack.append((marker, bool(stack)))
-            elif stack:
-                opening, nested = stack.pop()
+                if opening is not None:
+                    strays.append((n, opening.group(1), "unpaired inline begin marker"))
+                opening = marker
+            elif opening is not None:
                 a, b = opening.start(), marker.end()
                 region = Region(opening.group(1), n, n, scope.text[opening.end():marker.start()],
                                 inline=True, table=scope.table, start=col + opening.end() - offset,
                                 end=col + marker.start() - offset)
-                if nested:
-                    region.defects.append("nested marker")
                 scope.inline.append((a, b, region))
                 regions.append(region)
+                opening = None
             else:
                 strays.append((n, None, "unpaired inline end marker"))
-        strays.extend((n, m.group(1), "unpaired inline begin marker") for m, _ in stack)
+        if opening is not None:
+            strays.append((n, opening.group(1), "unpaired inline begin marker"))
     return regions, strays
+
+
+def note_quotation_overlaps(scope, quotes):
+    for a, b, region in scope.inline:
+        region.quoted = any(overlaps((a, b), span) for span in quotes.spans)
 
 
 def markdown_markers(doc):
     block_regions, strays = pair_blocks((b.first for b in doc.blocks if b.kind == "marker"), doc.lines)
     doc.regions.extend(block_regions)
-    fence_lines = {n for b in doc.blocks if b.kind == "fence" for n in range(b.first, b.last + 1)}
     for region in block_regions:
         doc.hidden.update(range(region.line, region.end_line + 1))
-        if any(n in fence_lines for n in range(region.line + 1, region.end_line)):
-            region.defects.append("region overlaps a fence")
-    quoted_in = set()
     for scope in doc.scopes:
-        inside_block = scope.parts[0][1] in doc.hidden
+        if scope.parts[0][1] in doc.hidden:
+            continue
         inline, unpaired = scan_inline(scope)
         doc.regions.extend(inline)
         strays.extend(unpaired)
-        quotes = list(quotation_spans(scope.text))
-        if inside_block and quotes:
-            quoted_in.add(scope.parts[0][1])
-        for a, b, region in scope.inline:
-            if inside_block:
-                region.defects.append("nested marker")
-            if any(overlaps((a, b), span) for span in quotes):
-                region.defects.append("region overlaps a quotation")
-    for region in block_regions:
-        if any(region.line < n < region.end_line for n in quoted_in):
-            region.defects.append("region overlaps a quotation")
     return strays
 
 
@@ -635,12 +672,7 @@ def assessment_scope(text, key_line):
         offset += len(txt) + 1
     scope = Scope(text, parts)
     regions, strays = scan_inline(scope)
-    marker_lines = [n for n, line in enumerate(lines, 1) if BLOCK_MARK.fullmatch(line.lstrip(" >"))]
-    blocks, unpaired = pair_blocks(marker_lines, lines)
-    covered = [(parts[r.line - 1][0], parts[r.end_line - 1][0] + parts[r.end_line - 1][3]) for r in blocks]
-    return scope, [(key_line, r.id) for r in regions + blocks] + [
-        (key_line, ident) for _, ident, _ in strays + unpaired
-    ], covered
+    return scope, regions, strays
 
 
 def id_lines(source, entries):
@@ -852,14 +884,14 @@ def load_extract(ctx, lfq, rows):
     _, source = ref.read()
     try:
         value = read_json(source)
-    except ValueError:
+    except (ValueError, RecursionError):
         value = None
     is_obj = isinstance(value, dict)
     binding = value.get("binding") if is_obj else None
     records = value.get("records") if is_obj else None
     constants = value.get("constants") if is_obj else None
     run = value.get("run") if is_obj else None
-    valid_binding = keys(binding, BINDING) and natural(binding["configuration_count"]) and all(
+    valid_binding = keys(binding, BINDING) and type(binding["configuration_count"]) is int and all(
         is_str(v) for k, v in binding.items() if k != "configuration_count")
     valid_run = (keys(run, RUN) and (run["jobs"] is None or type(run["jobs"]) is int) and
                  (run["summary_sha256"] is None or is_str(run["summary_sha256"])) and all(
@@ -869,23 +901,22 @@ def load_extract(ctx, lfq, rows):
     valid = (keys(value, ("schema", "binding", "constants", "run", "fields", "records")) and
              json_equal(value["schema"], 1) and valid_fields and valid_binding and valid_run and
              valid_records and keys(constants, CONSTANTS) and all(type(v) is int for v in constants.values()))
-    tests = [(valid, "a: extract does not have the GEN-08 structure")]
-    if isinstance(binding, dict):
-        tests.extend((
-            (all(binding.get(k) == lfq[k] for k in DIGESTS), "b: extract digests differ from LFQ"),
-            (json_equal(binding.get("configuration_count"), lfq["configuration_count"]),
-             "c: extract count differs from LFQ"),
-        ))
-    if valid_records and valid_fields:
-        names = [row[0] for row in records]
-        tests.append((names == [r.name for r in rows], "d: extract names differ from results"))
-        results = {r.name: r for r in rows}
-        tests.append((all((v[5], v[6], v[7]) == (results[v[0]].status, results[v[0]].states, results[v[0]].transitions)
-                          for v in records if v[0] in results), "e: extract outcome, states or transitions differ"))
+    if not valid:
+        ctx.findings.add("GEN-11", ref, "a: extract does not have the GEN-08 structure")
+        return None
+    names = [row[0] for row in records]
+    results = {r.name: r for r in rows}
+    tests = (
+        (all(binding[k] == lfq[k] for k in DIGESTS), "b: extract digests differ from LFQ"),
+        (binding["configuration_count"] == lfq["configuration_count"], "c: extract count differs from LFQ"),
+        (names == [r.name for r in rows], "d: extract names differ from results"),
+        (all((v[5], v[6], v[7]) == (results[v[0]].status, results[v[0]].states, results[v[0]].transitions)
+             for v in records if v[0] in results), "e: extract outcome, states or transitions differ"),
+    )
     for passed, message in tests:
         if not passed:
             ctx.findings.add("GEN-11", ref, message)
-    return value if valid else None
+    return value
 
 
 KEY = r"[A-Za-z0-9_]+"
@@ -1068,10 +1099,10 @@ class Template:
     id: object
     cls: str
     line: int
-    paths: list = field(default_factory=list)
+    paths: object = None
     target: object = None
     rendered: object = None
-    hits: int = 0
+    target_hits: int = 0
     usable: bool = False
 
 
@@ -1082,7 +1113,7 @@ def read_templates(ctx, selectors):
     _, source = ref.read()
     try:
         value = read_json(source)
-    except ValueError:
+    except (ValueError, RecursionError):
         value = None
     if (not keys(value, ("schema", "templates")) or not json_equal(value["schema"], 1) or
             not isinstance(value["templates"], list)):
@@ -1094,6 +1125,14 @@ def read_templates(ctx, selectors):
     for entry, (ident, line) in zip(entries, id_lines(source, entries)):
         cls = entry.get("class") if isinstance(entry, dict) else None
         template = Template(ident, cls if enum(cls, CLASSES) else "support", line)
+        if isinstance(entry, dict):
+            if list_of(entry.get("paths"), repo_path):
+                template.paths = entry["paths"]
+            target = entry.get("target")
+            if (cls == "index" and keys(target, ("path", "key", "cell")) and
+                    target["path"] == ctx.config["index"]["path"] and nonempty(target["key"]) and
+                    natural(target["cell"])):
+                template.target = target
         templates.append(template)
 
         def report(rule, message):
@@ -1112,18 +1151,12 @@ def read_templates(ctx, selectors):
         if duplicate:
             report("GEN-14", "duplicate template id")
             continue
-        if cls == "index":
-            target = entry["target"]
-            if (not keys(target, ("path", "key", "cell")) or target["path"] != ctx.config["index"]["path"] or
-                    not nonempty(target["key"]) or not natural(target["cell"])):
-                report("GEN-14", "invalid index target")
-                continue
-            template.target = target
-        else:
-            if not list_of(entry["paths"], repo_path):
-                report("GEN-14", "invalid template paths")
-                continue
-            template.paths = entry["paths"]
+        if cls == "index" and template.target is None:
+            report("GEN-14", "invalid index target")
+            continue
+        if cls != "index" and template.paths is None:
+            report("GEN-14", "invalid template paths")
+            continue
         text = entry["text"]
         try:
             if any(x in text for x in ("\u201c", "\u201d", "[signed:", "<!--")):
@@ -1195,9 +1228,9 @@ def check_claims(ctx, selectors):
                 ctx.findings.add("GEN-17", ref, str(exc), line, ident=ident, classification="registry")
 
 
-def check_scope(ctx, ref, scope, suppressed=()):
-    spans = exempt_spans(scope, list(quotation_spans(scope.text)))
-    for text, placeholder, unit, first, last in sentences(scope, merged_spans([*spans, *suppressed])):
+def check_scope(ctx, ref, scope, quotes):
+    spans = exempt_spans(scope, quotes)
+    for text, placeholder, unit, first, last in sentences(scope, spans):
         tests = ctx.patterns.matches(text, placeholder)
         for clause, cls, matched in zip((30, 31, 32), ("scope", "count", "figure"), tests):
             if matched:
@@ -1205,14 +1238,44 @@ def check_scope(ctx, ref, scope, suppressed=()):
                                  first, last, classification=cls, unit=unit_hash(unit))
 
 
-def check_lock_text(ctx, ref, lock, source, templates):
+def report_stray_markers(ctx, ref, templates, strays):
+    for line, ident, defect in strays:
+        template = templates.get(ident)
+        ctx.findings.add("GEN-13", ref, defect, line, ident=ident,
+                         classification=template.cls if template is not None else "support")
+
+
+def report_region_defects(ctx, ref, region, template, in_lock=False):
+    cls = template.cls if template is not None else "support"
+
+    def report(message, line=region.line):
+        ctx.findings.add("GEN-13", ref, message, line, ident=region.id, classification=cls)
+
+    if region.bad_close:
+        report("block marker prefixes differ", region.end_line)
+    if template is None:
+        report("unknown template id")
+    else:
+        if template.paths is not None and ref.label not in template.paths:
+            report("region is outside template paths")
+        if cls == "index" or not region.inline and cls in ("figure", "count"):
+            report("marker form does not fit template class")
+    if in_lock:
+        report("region is in a lock assessment")
+    if region.quoted:
+        report("region overlaps a quotation")
+
+
+def check_lock_text(ctx, ref, lock, source, templates, region_paths):
     for text, key_line in assessments(ref, lock, source):
-        scope, regions, covered = assessment_scope(text, key_line)
-        for line, ident in regions:
-            template = templates.get(ident)
-            ctx.findings.add("GEN-13", ref, "marker in a lock assessment", line, ident=ident,
-                             classification=template.cls if template is not None else "support")
-        check_scope(ctx, ref, scope, covered)
+        scope, regions, strays = assessment_scope(text, key_line)
+        quotes = scan_quotations(scope.quotation_text())
+        note_quotation_overlaps(scope, quotes)
+        report_stray_markers(ctx, ref, templates, strays)
+        for region in regions:
+            region_paths[region.id].add(ref.label)
+            report_region_defects(ctx, ref, region, templates.get(region.id), in_lock=True)
+        check_scope(ctx, ref, scope, quotes)
 
 
 def check_index(ctx, doc):
@@ -1255,6 +1318,7 @@ class Edits:
     lines: dict = field(default_factory=lambda: defaultdict(list))
     blocks: list = field(default_factory=list)
     targeted: bool = False
+    unresolved: bool = False
 
     def apply(self):
         changed = self.doc.lines.copy()
@@ -1280,27 +1344,23 @@ def invalid_rendering(text, single_line, table):
     return None
 
 
-def check_markdown(ctx, doc, templates, edits, diffs):
-    for line, ident, defect in markdown_markers(doc):
-        template = templates.get(ident)
-        ctx.findings.add("GEN-13", doc.ref, defect, line, ident=ident,
-                         classification=template.cls if template is not None else "support")
+def check_markdown(ctx, doc, templates, edits, diffs, region_paths, form_rules):
+    report_stray_markers(ctx, doc.ref, templates, markdown_markers(doc))
+    for scope in doc.scopes:
+        if scope.parts[0][1] not in doc.hidden:
+            quotes = scan_quotations(scope.quotation_text())
+            note_quotation_overlaps(scope, quotes)
+            if form_rules:
+                check_scope(ctx, doc.ref, scope, quotes)
+
     for region in doc.regions:
+        region_paths[region.id].add(doc.ref.label)
         template = templates.get(region.id)
-        cls = template.cls if template is not None else "support"
-        defects = list(region.defects)
-        if template is None:
-            defects.append("unknown template id")
-        else:
-            template.hits += 1
-            if template.usable and (doc.ref.label not in template.paths or not doc.ref.label.endswith(".md")):
-                defects.append("region is outside template paths")
-            if cls == "index" or not region.inline and cls in ("figure", "count"):
-                defects.append("marker form does not fit template class")
-        if defects:
-            ctx.findings.add("GEN-13", doc.ref, "; ".join(defects), region.line, ident=region.id, classification=cls)
+        report_region_defects(ctx, doc.ref, region, template)
+        if template is None or not template.usable or region.bad_close or template.cls == "index":
             continue
-        if region.bad_close or not template.usable:
+        cls = template.cls
+        if doc.ref.label not in template.paths or not region.inline and cls in ("figure", "count"):
             continue
         edits.targeted = True
         if template.rendered is None:
@@ -1323,33 +1383,30 @@ def check_markdown(ctx, doc, templates, edits, diffs):
         elif expected != region.actual:
             edits.blocks.append((region.line, region.end_line - 1, expected))
 
-    for scope in doc.scopes:
-        if scope.parts[0][1] not in doc.hidden:
-            check_scope(ctx, doc.ref, scope)
-
-
 def check_targets(ctx, doc, templates, edits):
     for template in templates:
-        if not template.usable or template.cls != "index":
+        if template.target is None:
             continue
         target = template.target
         rows = [b for b in doc.blocks if b.kind == "body" and target["key"] in b.cells[0].text]
-        template.hits = len(rows)
+        template.target_hits = len(rows)
         if len(rows) != 1:
+            edits.unresolved = True
             ctx.findings.add("GEN-20", doc.ref, "index row target is not unique", ident=template.id,
                              classification="index")
             continue
         row = rows[0]
+        if target["cell"] >= len(row.cells):
+            edits.unresolved = True
+            ctx.findings.add("GEN-20", doc.ref, "index target cell is missing", row.first, ident=template.id,
+                             classification="index")
+            continue
         edits.targeted = True
         if template.rendered is None:
             continue
         error = invalid_rendering(template.rendered, True, True)
         if error:
             ctx.findings.add("GEN-14", ctx.evidence["templates"], error, template.line, ident=template.id,
-                             classification="index")
-            continue
-        if target["cell"] >= len(row.cells):
-            ctx.findings.add("GEN-20", doc.ref, "index target cell is missing", row.first, ident=template.id,
                              classification="index")
             continue
         cell = row.cells[target["cell"]]
@@ -1385,6 +1442,7 @@ def audit(ctx, preview=None):
     check_claims(ctx, selectors)
     diffs = []
     edits = {}
+    region_paths = defaultdict(set)
 
     for item in ctx.config["gated"]:
         ref = ctx.repo_ref(item["path"])
@@ -1392,25 +1450,28 @@ def audit(ctx, preview=None):
             continue
         if item["role"] == "lock":
             data, text = (lock, lock_text) if ref.label == ctx.records["lock"].label else read_lock(ref)
-            check_lock_text(ctx, ref, data, text, known)
+            check_lock_text(ctx, ref, data, text, known, region_paths)
             continue
         doc = Document.read(ref, preview.get(ref.label))
         edit = Edits(doc)
         edits[ref.label] = edit
-        check_markdown(ctx, doc, known, edit, diffs)
+        check_markdown(ctx, doc, known, edit, diffs, region_paths, form_rules=True)
 
     index = ctx.repo_ref(ctx.config["index"]["path"])
-    doc = Document.read(index, preview.get(index.label) if index.exists() else "")
     if index.label in edits:
         edit = edits[index.label]
+        doc = edit.doc
     else:
+        doc = Document.read(index, preview.get(index.label) if index.exists() else "")
         edit = Edits(doc)
         edits[index.label] = edit
+        check_markdown(ctx, doc, known, edit, diffs, region_paths, form_rules=False)
     check_targets(ctx, doc, templates, edit)
     check_index(ctx, doc)
 
     for t in templates:
-        if t.usable and not t.hits:
+        if (t.target is not None and not t.target_hits or t.paths is not None and t.id is not None and
+                re.fullmatch(TEMPLATE_ID, t.id) and not region_paths[t.id].intersection(t.paths)):
             ctx.findings.add("GEN-14", ctx.evidence["templates"], "template has no region or target hit",
                              t.line, ident=t.id, classification=t.cls)
     return edits, diffs
@@ -1466,7 +1527,7 @@ def write_regions(ctx, edits):
         if edit.targeted and b"\r" in edit.doc.raw:
             raise InputError(f"{edit.doc.ref.label}: CR in generation target")
     blocking = {"GEN-10", "GEN-11", "GEN-13", "GEN-14", "GEN-15", "GEN-18"}
-    if any(f.rule in blocking for f in ctx.findings):
+    if any(f.rule in blocking for f in ctx.findings) or any(edit.unresolved for edit in edits.values()):
         return finish(ctx.findings, ctx.args.format)
     updates = {}
     for label, edit in edits.items():
@@ -2044,14 +2105,20 @@ def vector_tests(parent):
     vector(14, lines == ["a b", "c"] and sum(len(WORD.findall(line)) for line in lines) == 3)
 
     def quotations(text):
-        return [(first, last, norm(scope.text[a + 1:scope.text.index("\u201d", a)]))
-                for scope in parsed(text).scopes for a, b in quotation_spans(scope.text)
-                for first, last in [(scope.line_at(a), scope.line_at(b - 1))]]
+        found = []
+        for scope in parsed(text).scopes:
+            scan_text = scope.quotation_text()
+            for a, b in scan_quotations(scan_text).spans:
+                found.append((scope.line_at(a), scope.line_at(b - 1), norm(scan_text[a + 1:scan_text.index("\u201d", a)])))
+        return found
 
+    broken = "\u201cA \u201cb\u201d c.\u201d [signed:DOC:1]"
+    broken_scan = scan_quotations(broken)
     vector(15, quotations("\u201cA b.\u201d [signed:DOC:1] and \u201cc\u201d") == [(1, 1, "A b.")] and
            quotations("> \u201cA\n> b.\u201d [signed:DOC:1]") == [(1, 2, "A b.")] and
            quotations("| \u201cA b.\u201d [signed:DOC:1] | \u201cA b.\u201d |") == [(1, 1, "A b.")] and
-           quotations("\u201cA \u201cb\u201d c.\u201d [signed:DOC:1]") == [] and
+           not broken_scan.spans and broken_scan.defects == [3, 5, 9] and
+           broken_scan.pointers == [SIGNED.search(broken).span()] and
            quotations('\u201cA "b" c.\u201d [signed:DOC:1]') == [(1, 1, 'A "b" c.')])
     vector(16, match_group(
         ["took 7,304.5 s", "peak 12 MiB", "digest 0a1b2c3d4e5f", "ran 1:02:03 hours"],
@@ -2063,7 +2130,9 @@ def vector_tests(parent):
         markdown_markers(doc)
         results = []
         for scope in doc.scopes:
-            spans = exempt_spans(scope, list(quotation_spans(scope.text)))
+            if scope.parts[0][1] in doc.hidden:
+                continue
+            spans = exempt_spans(scope, scan_quotations(scope.quotation_text()))
             for masked, ph, unit, _, _ in sentences(scope, spans):
                 results.append((patterns.matches(masked, ph), unit_hash(unit)))
         return results
@@ -2119,13 +2188,13 @@ def vector_tests(parent):
     lock, source = read_lock(ref)
     aa = list(assessments(ref, lock, source))
     assess_words = WORD.findall(aa[0][0])
-    assess_quotes = list(quotation_spans(aa[0][0]))
+    assess_quotes = scan_quotations(aa[0][0]).spans
     quoted_words = sum(any(overlaps(m.span(), span) for span in assess_quotes) for m in WORD.finditer(aa[0][0]))
     raw_words = WORD.findall(sample)
     raw_assessment_words = WORD.findall(sample.splitlines()[1].split(": ", 1)[1])
     vector(23, quoted_words == 2 and len(assess_words) - quoted_words == 2 and
            len(raw_words) - len(raw_assessment_words) == 15 and aa == [("a \u201cq.\u201d [signed:DOC:1] b", 2), ("a \u201cq.\u201d [signed:DOC:1] b", 4)] and
-           len(WORD.findall(sample)) == 19 and all(len(list(quotation_spans(text))) == 1 for text, _ in aa))
+           len(WORD.findall(sample)) == 19 and all(len(scan_quotations(text).spans) == 1 for text, _ in aa))
 
     sample = "See \u201cA b. C d.\u201d [signed:DOC:1]. Every red record passed."
     vector(26, form_results(sample) == [((False, False, False), "f985cbc35fabbb01"),
@@ -2169,8 +2238,67 @@ def vector_tests(parent):
     misses = ("a\u201d b", "a \u201cb c", sample)
     vector(28, all(not quotations(s) for s in misses) and
            [len(WORD.findall(s)) for s in misses] == [2, 3, 3] and
-           exempt_spans(scope, []) == [SIGNED.search(sample).span()])
-    return 17
+           exempt_spans(scope, scan_quotations(sample)) == [SIGNED.search(sample).span()])
+
+    fixture = Fixture(parent, "VEC-30")
+    sample = ("<!-- gen:begin a -->\nx\n<!-- gen:begin b -->\n7\n<!-- gen:end b -->\n"
+              "<!-- gen:end a -->\np <!--g:c-->1<!--g:d-->2<!--/g--> q<!--/g-->\n")
+    fixture.put(TEST_DOC, sample)
+    fixture.lock.update(b=7, d=2)
+    fixture.put_json(TEST_LOCK, fixture.lock, True)
+    fixture.templates(test_template(ident="a"), test_template("{{ lock:b }}", "b"),
+                      test_template(ident="c"), test_template("{{ lock:d }}", "d", "figure"))
+    findings = expect_fixture(fixture, [
+        ("GEN-14", TEST_TEMPLATES, 5, 5, "a"), ("GEN-14", TEST_TEMPLATES, 21, 21, "c"),
+        ("GEN-13", TEST_DOC, 1, 1, "a"), ("GEN-13", TEST_DOC, 6, 6, "a"),
+        ("GEN-13", TEST_DOC, 7, 7, None), ("GEN-13", TEST_DOC, 7, 7, "c"),
+    ])
+    doc = parsed(sample)
+    strays = markdown_markers(doc)
+    shape = [(b.kind, b.first, b.last) for b in doc.blocks]
+    all_words = len(WORD.findall(sample))
+    marker_words = sum(len(WORD.findall(doc.lines[b.first - 1])) for b in doc.blocks if b.kind == "marker")
+    generated_words = sum(len(WORD.findall(doc.lines[n - 1])) for r in doc.regions if not r.inline
+                          for n in range(r.line + 1, r.end_line))
+    vector(30, len(strays) == 4 and all("unpaired" in f["message"] for f in findings if f["rule"] == "GEN-13") and
+           [(r.id, r.line, r.end_line, r.actual) for r in doc.regions] == [("b", 3, 5, ["7"]), ("d", 7, 7, "2")] and
+           shape == [(k, n, n) for n, k in enumerate(
+               ("marker", "paragraph", "marker", "paragraph", "marker", "marker", "paragraph"), 1)] and
+           4 in doc.hidden and (all_words, marker_words, generated_words, all_words - marker_words - generated_words)
+           == (21, 16, 1, 4))
+
+    sample = "\u201cA \u201cb c.\u201d [signed:DOC:1] d\u201d e"
+    scan = scan_quotations(sample)
+    quoted_words = sum(overlaps(m.span(), scan.spans[0]) for m in WORD.finditer(sample))
+    verify(quotations(sample) == [(1, 1, 'A "b c.')] and not scan.pointers and scan.defects == [3, 26] and
+           (len(WORD.findall(sample)), quoted_words) == (6, 4), "VEC-31: recover to form a span")
+    sample = "\u201cA b.\u201d x\n\u201cc d\ne [signed:DOC:1 f"
+    scope = parsed(sample).scopes[0]
+    scan = scan_quotations(scope.quotation_text())
+    verify(not scan.spans and not scan.pointers and [scope.line_at(i) for i in scan.defects] == [1, 2, 3],
+           "VEC-31: close, unmatched opener, and malformed token")
+
+    fixture = Fixture(parent, "VEC-31")
+    fixture.templates(test_template("{{ lock:chosen }}", "t", "figure"))
+    for rendered, sample in (
+        ("7", "a \u201cB <!--g:t-->7<!--/g--> c.\u201d [signed:DOC:1]"),
+        ("\u201cB.\u201d [signed:DOC:1]", "<!--g:t-->\u201cB.\u201d [signed:DOC:1]<!--/g-->"),
+    ):
+        fixture.lock["chosen"] = rendered
+        fixture.put_json(TEST_LOCK, fixture.lock, True)
+        fixture.put(TEST_DOC, sample + "\n")
+        findings = expect_fixture(fixture, ("GEN-13", TEST_DOC, 1, 1, "t"))
+        doc = parsed(sample)
+        markdown_markers(doc)
+        scope = doc.scopes[0]
+        scan = scan_quotations(scope.quotation_text())
+        a, b, _ = scope.inline[0]
+        verify(len(scan.spans) == len(scope.inline) == 1 and overlaps((a, b), scan.spans[0]) and
+               exempt_spans(scope, scan) == [(min(a, scan.spans[0][0]), max(b, scan.spans[0][1]))] and
+               findings[0]["message"] == "region overlaps a quotation", "VEC-31: overlap and placeholder union")
+    vector(31, not broken_scan.spans and broken_scan.defects == [3, 5, 9] and
+           broken_scan.pointers == [SIGNED.search(broken).span()])
+    return 19
 
 
 def interface_tests(parent):
@@ -2232,6 +2360,145 @@ def interface_tests(parent):
                 del sys.modules[name]
 
 
+def round_three_tests(parent):
+    fixture = Fixture(parent, "ER-19")
+    fixture.lock["configuration_count"] = 2
+    fixture.lock["outcome_summary"] = {"fail": 2, "pass": 0}
+    fixture.lock["last_full_qualification"].update(configuration_count=2, outcome_summary={"fail": 2, "pass": 0})
+    fixture.put_json(TEST_LOCK, fixture.lock, True)
+    fixture.put(TEST_INDEX, TEST_HEADER + TEST_ROW.replace("\uff1a1 ", "\uff1a2 "))
+    fixture.cfg["evidence"]["extract"] = None
+    fixture.put_json(CONFIG_PATH, fixture.cfg)
+    fixture.put(TEST_RESULTS, "\t".join(TSV) + "\n"
+                "m1.s1.sc\t7\t9\t1\tdefect:1\ta\nm2.s1.sc\t7\t9\t1\tdefect:1\tb\n")
+    fixture.put(TEST_SENSITIVITY, "m1.s1.sc\nm2.s1.sc\n")
+    expect_fixture(fixture)
+    for names in ("m1.s1.sc\nm1.s1.sc\nm2.s1.sc\n", "m2.s1.sc\nm1.s1.sc\n"):
+        fixture.put(TEST_SENSITIVITY, names)
+        findings = expect_fixture(fixture, ("GEN-10", TEST_LOCK, 1, 1, None))
+        verify(findings[0]["message"].startswith("d:"), "ER-19: one finding for the sequence")
+    print("self-test ER-19: PASS")
+
+    fixture = Fixture(parent, "ER-20")
+    fixture.templates(test_template())
+    fixture.put(TEST_DOC, "<!-- gen:begin t1 -->\t \n1\n<!-- gen:end t1 -->\v\f\n")
+    fixture.claims({"id": "PB-0001", "status": "active", "assertion": "<!--g:unknown-->",
+                    "pointers": [{"kind": "run", "selector": "count()", "expect": 1}]})
+    expect_fixture(fixture)
+    fixture.put(TEST_DOC, "| <!--g:t1--> | <!--/g--> | <!--g:t1-->1<!--/g--> |\n")
+    expect_fixture(fixture, [("GEN-13", TEST_DOC, 1, 1, None), ("GEN-13", TEST_DOC, 1, 1, "t1")])
+    fixture.put(TEST_DOC, "A note.\n")
+    fixture.templates(test_template(paths=[TEST_LOCK]))
+    fixture.lock["assessment"] = ("<!-- gen:begin z -->\n<!--g:t1-->\u201cB.\u201d [signed:DOC:1]<!--/g-->\n"
+                                  "<!-- gen:end z -->")
+    fixture.lock["last_full_qualification"]["assessment"] = "<!--/g-->"
+    fixture.put_json(TEST_LOCK, fixture.lock, True)
+    findings = expect_fixture(fixture, [("GEN-13", TEST_LOCK, 2, 2, "t1"), ("GEN-13", TEST_LOCK, 2, 2, "t1"),
+                                        ("GEN-13", TEST_LOCK, 8, 8, None)])
+    verify({f["message"] for f in findings[:2]} == {"region is in a lock assessment", "region overlaps a quotation"},
+           "ER-20: one finding per clause, with the lock's key line")
+    fixture.put(TEST_INDEX, TEST_HEADER + TEST_ROW + "Every record passed. <!--g:unknown-->7<!--/g-->\n")
+    expect_fixture(fixture, [("GEN-13", TEST_INDEX, 4, 4, "unknown"), ("GEN-13", TEST_LOCK, 2, 2, "t1"),
+                             ("GEN-13", TEST_LOCK, 2, 2, "t1"), ("GEN-13", TEST_LOCK, 8, 8, None)])
+    print("self-test ER-20: PASS")
+
+    fixture = Fixture(parent, "ER-21")
+    fixture.templates(test_template("{{ count() | code }}", "f", "figure"),
+                      test_template("{{ lock:configuration_count }}", "c", "count"))
+    fixture.put(TEST_DOC, "Filed <!--g:f-->`1`<!--/g--> and <!--g:c-->1<!--/g-->.\n")
+    expect_fixture(fixture)
+    print("self-test ER-21: PASS")
+
+    fixture = Fixture(parent, "ER-22")
+    index = test_template(ident="idx", cls="index", target={"path": TEST_INDEX, "key": "ledger", "cell": 2})
+    fixture.templates(index)
+    no_hit = ("GEN-14", TEST_TEMPLATES, 5, 5, "idx")
+    (fixture.root / TEST_INDEX).unlink()
+    missing = [("GEN-20", TEST_INDEX, 1, 1, "idx"), no_hit]
+    expect_fixture(fixture, missing)
+    expect_fixture(fixture, missing, "write")
+    for content, line in ((TEST_HEADER + "| ledger |\n| ledger |\n", 1), (TEST_HEADER + "| ledger |\n", 3)):
+        fixture.put(TEST_INDEX, content)
+        expected = ("GEN-20", TEST_INDEX, line, line, "idx")
+        expect_fixture(fixture, expected)
+        expect_fixture(fixture, expected, "write")
+        verify((fixture.root / TEST_INDEX).read_bytes() == content.encode("utf-8"), "ER-22: refusing write")
+    fixture.templates(index, test_template())
+    fixture.put(TEST_DOC, "<!--g:t1-->old<!--/g-->\n")
+    expect_fixture(fixture, [("GEN-20", TEST_INDEX, 3, 3, "idx"), ("GEN-12", TEST_DOC, 1, 1, "t1")], "write")
+    verify((fixture.root / TEST_DOC).read_bytes() == b"<!--g:t1-->old<!--/g-->\n", "ER-22: no other file changed")
+    fixture.templates(test_template(cls="figure", paths=[TEST_INDEX]))
+    fixture.put(TEST_DOC, "<!-- gen:begin t1 -->\n<!--g:ignored-->\u201cB.\u201d [signed:DOC:1]<!--/g-->\n"
+                "<!-- gen:end t1 -->\n")
+    shape_defect = ("GEN-13", TEST_DOC, 1, 1, "t1")
+    expect_fixture(fixture, [("GEN-14", TEST_TEMPLATES, 5, 5, "t1"), shape_defect, shape_defect])
+    fixture.templates(test_template(cls="figure"))
+    expect_fixture(fixture, shape_defect)
+    print("self-test ER-22: PASS")
+
+    fixture = Fixture(parent, "ER-23")
+    valid = (fixture.root / TEST_EXTRACT).read_bytes().decode("utf-8")
+    fixture.put(TEST_EXTRACT, json.dumps(read_json(valid), separators=(",", ":")))
+    expect_fixture(fixture)
+    expected = ("GEN-11", TEST_EXTRACT, 1, 1, None)
+    for path in (("schema",), ("binding", "configuration_count"), ("constants", "anchors"),
+                 ("run", "jobs"), ("run", "wall_seconds"), ("run", "max_worker_rss_kib")):
+        data = read_json(valid)
+        obj = data if len(path) == 1 else data[path[0]]
+        obj[path[-1]] = True
+        fixture.put_json(TEST_EXTRACT, data)
+        findings = expect_fixture(fixture, expected)
+        verify(findings[0]["message"].startswith("a:"), f"ER-23: reject a boolean at {path}")
+    fixture.put(TEST_EXTRACT, "not JSON")
+    expect_fixture(fixture, expected)
+    data = read_json(valid)
+    data["binding"].update(checker_digest="other", configuration_count=7)
+    data["records"][0][6] += 1
+    data["records"].append(VECTOR_RECORDS[1])
+    fixture.put_json(TEST_EXTRACT, data)
+    findings = expect_fixture(fixture, [expected] * 4)
+    verify([f["message"][0] for f in findings] == list("bcde"), "ER-23: well-typed binding mismatches")
+    data["run"]["jobs"] = True
+    data["binding"]["journal_sha256"] = False
+    fixture.put_json(TEST_EXTRACT, data)
+    fixture.templates(test_template())
+    fixture.claims({"id": "PB-0001", "status": "active", "assertion": "The entry is present.",
+                    "pointers": [{"kind": "run", "selector": "count()", "expect": 1}]})
+    fixture.put(TEST_DOC, "<!--g:t1-->1<!--/g-->\n")
+    findings = expect_fixture(fixture, [("GEN-17", TEST_CLAIMS, 6, 6, "PB-0001"), expected,
+                                        ("GEN-15", TEST_TEMPLATES, 5, 5, "t1")])
+    verify(findings[1]["message"].startswith("a:") and all("needs an extract" in findings[i]["message"] for i in (0, 2)),
+           "ER-23: malformed extract suppresses (b) to (e) and is absent from evaluation")
+    print("self-test ER-23: PASS")
+
+    fixture = Fixture(parent, "ER-24")
+    # A block's quote depth must remain constant, although its prefix can vary.
+    sample = "> Left \u201cB [signed:DOC:2]\n   >c.\u201d\n  > [signed:DOC:1] [signed:DOC:3]"
+    doc = Document.read(FileRef(fixture.root / TEST_DOC, TEST_DOC), sample)
+    scope = doc.scopes[0]
+    txt = scope.quotation_text()
+    quotes = scan_quotations(txt)
+    verify(txt == "Left \u201cB [signed:DOC:2]\nc.\u201d\n[signed:DOC:1] [signed:DOC:3]" and
+           [txt[a:b] for a, b in quotes.spans] == ["\u201cB [signed:DOC:2]\nc.\u201d\n[signed:DOC:1]"] and
+           [txt[a:b] for a, b in quotes.pointers] == ["[signed:DOC:3]"] and not quotes.defects,
+           "ER-24: span excludes later prefixes and inner token is quoted text")
+    print("self-test ER-24: PASS")
+
+    fixture = Fixture(parent, "ER-29")
+    entry = test_template()
+    fixture.put(TEST_DOC, "<!--g:t1-->1<!--/g-->\n")
+    data = {"templates": [entry], "schema": 1}
+    fixture.put(TEST_TEMPLATES, json.dumps(data, indent="\t", sort_keys=True).replace("\n", "\r\n") + "\r\n")
+    expect_fixture(fixture)
+    fixture.put(TEST_TEMPLATES, json.dumps(data, separators=(",", ":")))
+    expect_fixture(fixture)
+    entry["text"] = "not a substitution"
+    fixture.put(TEST_TEMPLATES, json.dumps(data, separators=(",", ":")))
+    expect_fixture(fixture, ("GEN-14", TEST_TEMPLATES, 1, 1, "t1"))
+    print("self-test ER-29: PASS")
+    return 7
+
+
 def self_test():
     try:
         with tempfile.TemporaryDirectory() as tmp:
@@ -2239,10 +2506,11 @@ def self_test():
             rule_fixtures(parent)
             count = vector_tests(parent)
             interface_tests(parent)
+            regressions = round_three_tests(parent)
     except (AssertionError, InputError) as exc:
         note(f"self-test FAIL: {exc}")
         return 1
-    print(f"self-test: {count} vectors, 14 planted fixtures and 14 clean near misses")
+    print(f"self-test: {count} vectors, 14 planted fixtures and 14 clean near misses, {regressions} erratum groups")
     return 0
 
 
