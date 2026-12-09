@@ -260,6 +260,7 @@ class Block:
     parts: list = field(default_factory=list)
     cells: list = field(default_factory=list)
     depth: int = 0
+    unterminated: bool = False
 
 
 def table_cells(line, prefix):
@@ -288,6 +289,7 @@ def blocks_for(lines):
         if fence is not None:
             blocks[-1].last = n
             if rest.startswith(fence):
+                blocks[-1].unterminated = False
                 fence = None
             continue
         block = Block("paragraph", n, n, depth=depth)
@@ -297,6 +299,7 @@ def blocks_for(lines):
         item = LIST_MARK.match(rest)
         if opening:
             block.kind = "fence"
+            block.unterminated = True
             fence = opening.group()
         elif marker:
             block.kind = "marker"
@@ -569,6 +572,7 @@ class Region:
     end: int = 0
     bad_close: bool = False
     quoted: bool = False
+    fenced: bool = False
 
     def rendering(self, text):
         return text if self.inline else [self.prefix + line for line in text.split("\n")]
@@ -652,8 +656,10 @@ def note_quotation_overlaps(scope, quotes):
 def markdown_markers(doc):
     block_regions, strays = pair_blocks((b.first for b in doc.blocks if b.kind == "marker"), doc.lines)
     doc.regions.extend(block_regions)
+    fence_lines = {n for b in doc.blocks if b.kind == "fence" for n in range(b.first, b.last + 1)}
     for region in block_regions:
         doc.hidden.update(range(region.line, region.end_line + 1))
+        region.fenced = any(n in fence_lines for n in range(region.line + 1, region.end_line))
     for scope in doc.scopes:
         if scope.parts[0][1] in doc.hidden:
             continue
@@ -664,13 +670,18 @@ def markdown_markers(doc):
 
 
 def assessment_scope(text, key_line):
-    lines = text.split("\n")
+    pieces = []
     parts = []
     offset = 0
-    for txt in lines:
-        parts.append((offset, key_line, 0, len(txt)))
+    for line in split_lines(text):
+        col = PREFIX.match(line).end()
+        txt = line[col:]
+        if not txt:
+            continue
+        pieces.append(txt)
+        parts.append((offset, key_line, col, len(txt)))
         offset += len(txt) + 1
-    scope = Scope(text, parts)
+    scope = Scope(" ".join(pieces), parts)
     regions, strays = scan_inline(scope)
     return scope, regions, strays
 
@@ -1103,7 +1114,28 @@ class Template:
     target: object = None
     rendered: object = None
     target_hits: int = 0
-    usable: bool = False
+    has_block: bool = False
+    parsed_text: bool = False
+
+
+def check_requirements(selectors, raw, report):
+    try:
+        if not isinstance(raw, list):
+            raise ParseError("require is not a list")
+        parsed = []
+        for req in raw:
+            if not keys(req, ("selector", "equals")):
+                raise ParseError("invalid require entry")
+            parsed.append((selectors.parse(req["selector"]), req["equals"]))
+    except ParseError as exc:
+        report("GEN-14", str(exc))
+        return
+    try:
+        for selector, equals in parsed:
+            if not json_equal(selectors.evaluate(selector), equals):
+                raise EvaluationError("template requirement is false")
+    except EvaluationError as exc:
+        report("GEN-15", str(exc))
 
 
 def read_templates(ctx, selectors):
@@ -1120,6 +1152,7 @@ def read_templates(ctx, selectors):
         ctx.findings.add("GEN-14", ref, "invalid template file")
         return []
     entries = value["templates"]
+    id_counts = Counter(entry["id"] for entry in entries if isinstance(entry, dict) and is_str(entry.get("id")))
     templates = []
     seen = set()
     for entry, (ident, line) in zip(entries, id_lines(source, entries)):
@@ -1144,8 +1177,7 @@ def read_templates(ctx, selectors):
         if valid_id:
             seen.add(ident)
         if (not isinstance(entry, dict) or not required <= entry.keys() <= required | {"require"} or
-                not valid_id or not enum(cls, CLASSES) or not is_str(entry["text"]) or
-                not isinstance(entry.get("require", []), list)):
+                not valid_id or not enum(cls, CLASSES) or not is_str(entry["text"])):
             report("GEN-14", "invalid template entry" + (" and duplicate id" if duplicate else ""))
             continue
         if duplicate:
@@ -1158,36 +1190,34 @@ def read_templates(ctx, selectors):
             report("GEN-14", "invalid template paths")
             continue
         text = entry["text"]
+        check_requirements(selectors, entry.get("require", []), report)
+        forbidden = any(x in text for x in ("\u201c", "\u201d", "[signed:", "<!--"))
+        if forbidden:
+            report("GEN-14", "template text contains forbidden markup")
         try:
-            if any(x in text for x in ("\u201c", "\u201d", "[signed:", "<!--")):
-                raise ParseError("template text contains forbidden markup")
             parts = list(template_parts(text))
-            if not parts:
-                raise ParseError("template has no substitution")
-            literal, _ = mask(text, [(a, b) for a, b, _ in parts], "")
-            if cls in ("count", "figure") and (len(parts) != 1 or WORD.search(literal)):
-                raise ParseError("figure and count templates need one substitution and no literal word")
             selectors_and_formats = [substitution(src, selectors) for _, _, src in parts]
-            requirements = []
-            for req in entry.get("require", []):
-                if not keys(req, ("selector", "equals")):
-                    raise ParseError("invalid require entry")
-                requirements.append((selectors.parse(req["selector"]), req["equals"]))
         except ParseError as exc:
             report("GEN-14", str(exc))
             continue
+        template.parsed_text = True
+        if not forbidden:
+            if not parts:
+                report("GEN-14", "template has no substitution")
+            elif cls in ("count", "figure"):
+                literal, _ = mask(text, [(a, b) for a, b, _ in parts], "")
+                if len(parts) != 1 or WORD.search(literal):
+                    report("GEN-14", "figure and count templates need one substitution and no literal word")
 
-        template.usable = True
         masked, _ = mask(text, [(a, b) for a, b, _ in parts], " 0 ")
         ph = placeholder_for(masked)
         masked, _ = mask(masked, [m.span() for m in CLAIM.finditer(masked)], ph)
         if any(ctx.patterns.matches(masked[a:b], ph, quantifier_only=True)[0]
                for a, b in sentence_bounds(masked, False, ph)):
             report("GEN-18", "template contains a quantifier scope statement")
+        if id_counts[ident] != 1:
+            continue
         try:
-            for selector, equals in requirements:
-                if not json_equal(selectors.evaluate(selector), equals):
-                    raise EvaluationError("template requirement is false")
             pos = 0
             chunks = []
             for (start, end, _), (selector, fmt) in zip(parts, selectors_and_formats):
@@ -1262,19 +1292,20 @@ def report_region_defects(ctx, ref, region, template, in_lock=False):
             report("marker form does not fit template class")
     if in_lock:
         report("region is in a lock assessment")
+    if region.fenced:
+        report("block region contains a fence")
     if region.quoted:
         report("region overlaps a quotation")
 
 
-def check_lock_text(ctx, ref, lock, source, templates, region_paths):
+def check_lock_text(ctx, ref, lock, source, templates, diffs, region_paths):
     for text, key_line in assessments(ref, lock, source):
         scope, regions, strays = assessment_scope(text, key_line)
         quotes = scan_quotations(scope.quotation_text())
         note_quotation_overlaps(scope, quotes)
         report_stray_markers(ctx, ref, templates, strays)
         for region in regions:
-            region_paths[region.id].add(ref.label)
-            report_region_defects(ctx, ref, region, templates.get(region.id), in_lock=True)
+            check_region(ctx, ref, region, templates.get(region.id), diffs, region_paths)
         check_scope(ctx, ref, scope, quotes)
 
 
@@ -1344,6 +1375,44 @@ def invalid_rendering(text, single_line, table):
     return None
 
 
+def check_region(ctx, ref, region, template, diffs, region_paths, edits=None):
+    region_paths[region.id].add(ref.label)
+    report_region_defects(ctx, ref, region, template, in_lock=edits is None)
+    if template is None:
+        return
+    if not region.inline:
+        template.has_block = True
+    cls = template.cls
+    target = (edits is not None and template.parsed_text and not region.bad_close and cls != "index" and
+              ref.label in template.paths and (region.inline or cls == "scope"))
+    if target:
+        edits.targeted = True
+    if template.rendered is None:
+        return
+
+    error = invalid_rendering(template.rendered, region.inline, region.table)
+    if error:
+        ctx.findings.add("GEN-14", ctx.evidence["templates"], error, template.line,
+                         ident=template.id, classification=cls)
+    expected = region.rendering(template.rendered)
+    mismatch = expected != region.actual
+    if mismatch:
+        ctx.findings.add("GEN-12", ref, "region differs from rendering", region.line, region.end_line,
+                         ident=region.id, classification=cls)
+        actual_lines = [region.actual] if region.inline else region.actual
+        expected_lines = expected.split("\n") if region.inline else expected
+        diffs.append((ref.label, region.line, region.id, expected_lines, actual_lines))
+
+    # Checking applies to every region. Editing still needs an eligible
+    # Markdown region and is refused by write if any blocking finding exists.
+    if not target or error or not mismatch:
+        return
+    if region.inline:
+        edits.lines[region.line].append((region.start, region.end, expected))
+    else:
+        edits.blocks.append((region.line, region.end_line - 1, expected))
+
+
 def check_markdown(ctx, doc, templates, edits, diffs, region_paths, form_rules):
     report_stray_markers(ctx, doc.ref, templates, markdown_markers(doc))
     for scope in doc.scopes:
@@ -1354,34 +1423,8 @@ def check_markdown(ctx, doc, templates, edits, diffs, region_paths, form_rules):
                 check_scope(ctx, doc.ref, scope, quotes)
 
     for region in doc.regions:
-        region_paths[region.id].add(doc.ref.label)
-        template = templates.get(region.id)
-        report_region_defects(ctx, doc.ref, region, template)
-        if template is None or not template.usable or region.bad_close or template.cls == "index":
-            continue
-        cls = template.cls
-        if doc.ref.label not in template.paths or not region.inline and cls in ("figure", "count"):
-            continue
-        edits.targeted = True
-        if template.rendered is None:
-            continue
-        error = invalid_rendering(template.rendered, region.inline, region.table)
-        if error:
-            ctx.findings.add("GEN-14", ctx.evidence["templates"], error, template.line,
-                             ident=template.id, classification=cls)
-            continue
-        expected = region.rendering(template.rendered)
-        if expected != region.actual:
-            ctx.findings.add("GEN-12", doc.ref, "region differs from rendering", region.line, region.end_line,
-                             ident=region.id, classification=cls)
-            actual_lines = [region.actual] if region.inline else region.actual
-            expected_lines = [expected] if region.inline else expected
-            diffs.append((doc.ref.label, region.line, region.id, expected_lines, actual_lines))
-        if region.inline:
-            if expected != region.actual:
-                edits.lines[region.line].append((region.start, region.end, expected))
-        elif expected != region.actual:
-            edits.blocks.append((region.line, region.end_line - 1, expected))
+        check_region(ctx, doc.ref, region, templates.get(region.id), diffs, region_paths, edits)
+
 
 def check_targets(ctx, doc, templates, edits):
     for template in templates:
@@ -1450,7 +1493,7 @@ def audit(ctx, preview=None):
             continue
         if item["role"] == "lock":
             data, text = (lock, lock_text) if ref.label == ctx.records["lock"].label else read_lock(ref)
-            check_lock_text(ctx, ref, data, text, known, region_paths)
+            check_lock_text(ctx, ref, data, text, known, diffs, region_paths)
             continue
         doc = Document.read(ref, preview.get(ref.label))
         edit = Edits(doc)
@@ -1473,6 +1516,10 @@ def audit(ctx, preview=None):
         if (t.target is not None and not t.target_hits or t.paths is not None and t.id is not None and
                 re.fullmatch(TEMPLATE_ID, t.id) and not region_paths[t.id].intersection(t.paths)):
             ctx.findings.add("GEN-14", ctx.evidence["templates"], "template has no region or target hit",
+                             t.line, ident=t.id, classification=t.cls)
+        if (t.has_block and t.rendered is not None and
+                any(FENCE.match(line.lstrip(" >")) for line in t.rendered.split("\n"))):
+            ctx.findings.add("GEN-14", ctx.evidence["templates"], "block rendering contains a fence line",
                              t.line, ident=t.id, classification=t.cls)
     return edits, diffs
 
@@ -2219,7 +2266,7 @@ def vector_tests(parent):
     fixture.put(TEST_DOC, sample.replace("> 7", ">7"))
     expect_fixture(fixture, ("GEN-12", TEST_DOC, 1, 3, "t1"))
     fixture.put(TEST_DOC, f"{opening}\n7\n{closing[2:]}\n")
-    expect_fixture(fixture, ("GEN-13", TEST_DOC, 3, 3, "t1"))
+    expect_fixture(fixture, [("GEN-12", TEST_DOC, 1, 3, "t1"), ("GEN-13", TEST_DOC, 3, 3, "t1")])
     fixture.put(TEST_DOC, sample)
     fixture.lock["assessment"] = "a\nb"
     fixture.put_json(TEST_LOCK, fixture.lock, True)
@@ -2393,13 +2440,13 @@ def round_three_tests(parent):
                                   "<!-- gen:end z -->")
     fixture.lock["last_full_qualification"]["assessment"] = "<!--/g-->"
     fixture.put_json(TEST_LOCK, fixture.lock, True)
-    findings = expect_fixture(fixture, [("GEN-13", TEST_LOCK, 2, 2, "t1"), ("GEN-13", TEST_LOCK, 2, 2, "t1"),
-                                        ("GEN-13", TEST_LOCK, 8, 8, None)])
-    verify({f["message"] for f in findings[:2]} == {"region is in a lock assessment", "region overlaps a quotation"},
+    lock_expected = [("GEN-12", TEST_LOCK, 2, 2, "t1"), ("GEN-13", TEST_LOCK, 2, 2, "t1"),
+                     ("GEN-13", TEST_LOCK, 2, 2, "t1"), ("GEN-13", TEST_LOCK, 8, 8, None)]
+    findings = expect_fixture(fixture, lock_expected)
+    verify({f["message"] for f in findings[1:3]} == {"region is in a lock assessment", "region overlaps a quotation"},
            "ER-20: one finding per clause, with the lock's key line")
     fixture.put(TEST_INDEX, TEST_HEADER + TEST_ROW + "Every record passed. <!--g:unknown-->7<!--/g-->\n")
-    expect_fixture(fixture, [("GEN-13", TEST_INDEX, 4, 4, "unknown"), ("GEN-13", TEST_LOCK, 2, 2, "t1"),
-                             ("GEN-13", TEST_LOCK, 2, 2, "t1"), ("GEN-13", TEST_LOCK, 8, 8, None)])
+    expect_fixture(fixture, [("GEN-13", TEST_INDEX, 4, 4, "unknown"), *lock_expected])
     print("self-test ER-20: PASS")
 
     fixture = Fixture(parent, "ER-21")
@@ -2431,9 +2478,10 @@ def round_three_tests(parent):
     fixture.put(TEST_DOC, "<!-- gen:begin t1 -->\n<!--g:ignored-->\u201cB.\u201d [signed:DOC:1]<!--/g-->\n"
                 "<!-- gen:end t1 -->\n")
     shape_defect = ("GEN-13", TEST_DOC, 1, 1, "t1")
-    expect_fixture(fixture, [("GEN-14", TEST_TEMPLATES, 5, 5, "t1"), shape_defect, shape_defect])
+    content_defect = ("GEN-12", TEST_DOC, 1, 3, "t1")
+    expect_fixture(fixture, [("GEN-14", TEST_TEMPLATES, 5, 5, "t1"), shape_defect, shape_defect, content_defect])
     fixture.templates(test_template(cls="figure"))
-    expect_fixture(fixture, shape_defect)
+    expect_fixture(fixture, [shape_defect, content_defect])
     print("self-test ER-22: PASS")
 
     fixture = Fixture(parent, "ER-23")
@@ -2492,11 +2540,217 @@ def round_three_tests(parent):
     expect_fixture(fixture)
     fixture.put(TEST_TEMPLATES, json.dumps(data, separators=(",", ":")))
     expect_fixture(fixture)
-    entry["text"] = "not a substitution"
+    entry["text"] = "{{ not-a-selector }}"
     fixture.put(TEST_TEMPLATES, json.dumps(data, separators=(",", ":")))
     expect_fixture(fixture, ("GEN-14", TEST_TEMPLATES, 1, 1, "t1"))
     print("self-test ER-29: PASS")
     return 7
+
+
+def round_four_vectors(parent):
+    fixture = Fixture(parent, "VEC-37")
+    opening, closing = "<!-- gen:begin a -->", "<!-- gen:end a -->"
+    sample = f"{opening}\nx\n```\n{closing}\n```\ny\n{closing}\n"
+    fixture.lock["chosen"] = "x"
+    fixture.put_json(TEST_LOCK, fixture.lock, True)
+    fixture.templates(test_template("{{ lock:chosen }}", "a"))
+    fixture.put(TEST_DOC, sample)
+    ref = FileRef(fixture.root / TEST_DOC, TEST_DOC)
+    doc = Document.read(ref)
+    strays = markdown_markers(doc)
+    verify(not strays and [(b.kind, b.first, b.last, b.unterminated) for b in doc.blocks] ==
+           [("marker", 1, 1, False), ("paragraph", 2, 2, False), ("fence", 3, 5, False),
+            ("paragraph", 6, 6, False), ("marker", 7, 7, False)] and
+           [(r.id, r.line, r.end_line, r.actual, r.fenced) for r in doc.regions] ==
+           [("a", 1, 7, ["x", "```", closing, "```", "y"], True)], "VEC-37: fence hides the inner end marker")
+    words = [len(WORD.findall(line)) for line in doc.lines]
+    verify((sum(words), words[0] + words[6], words[1] + words[5], sum(words[2:5])) == (16, 8, 2, 6),
+           "VEC-37: closed fence word counts")
+    fenced = [("GEN-13", TEST_DOC, 1, 1, "a"), ("GEN-12", TEST_DOC, 1, 7, "a")]
+    findings = expect_fixture(fixture, fenced)
+    verify(findings[0]["message"] == "block region contains a fence", "VEC-37: clause (c) only")
+    expect_fixture(fixture, fenced, "write")
+    verify(ref.path.read_bytes() == sample.encode("utf-8"), "ER-36: write refuses an existing fence")
+
+    fixture.put(TEST_DOC, f"{opening}\n```\n{closing}\n")
+    doc = Document.read(ref)
+    strays = markdown_markers(doc)
+    words = [len(WORD.findall(line)) for line in doc.lines]
+    verify([(b.kind, b.first, b.last, b.unterminated) for b in doc.blocks] ==
+           [("marker", 1, 1, False), ("fence", 2, 3, True)] and not doc.regions and
+           strays == [(1, "a", "unpaired begin marker")] and (sum(words), words[0], sum(words[1:])) == (9, 4, 5),
+           "VEC-37: unterminated fence leaves no region")
+    findings = expect_fixture(fixture, [("GEN-14", TEST_TEMPLATES, 5, 5, "a"), ("GEN-13", TEST_DOC, 1, 1, "a")])
+    verify(findings[1]["message"] == "unpaired begin marker", "VEC-37: clause (a) only")
+
+    safe_render = "p\n`` q\nq"
+    sample = f"{opening}\n{safe_render}\n{closing}\n"
+    fixture.put(TEST_DOC, sample)
+    fixture.lock["chosen"] = "p\n> ~~~~\nq"
+    fixture.put_json(TEST_LOCK, fixture.lock, True)
+    rejected = [("GEN-14", TEST_TEMPLATES, 5, 5, "a"), ("GEN-12", TEST_DOC, 1, 5, "a")]
+    findings = expect_fixture(fixture, rejected, "write")
+    verify(findings[0]["message"] == "block rendering contains a fence line" and
+           ref.path.read_bytes() == sample.encode("utf-8"), "VEC-37: write refuses a rendering with a fence")
+    fixture.lock["chosen"] = safe_render
+    fixture.put_json(TEST_LOCK, fixture.lock, True)
+    expect_fixture(fixture)
+    print("self-test VEC-37: PASS")
+
+    fixture = Fixture(parent, "VEC-38")
+    p, q = TEST_DOC, TEST_PACKAGE + "/Other.md"
+    fixture.cfg["gated"].append({"path": q, "role": "narrative"})
+    fixture.put_json(CONFIG_PATH, fixture.cfg)
+    fixture.lock["chosen"] = 7
+    fixture.put_json(TEST_LOCK, fixture.lock, True)
+    fixture.templates(test_template("{{ lock:chosen }}", "f", "figure"),
+                      test_template("{{ lock:chosen }}", "s"))
+    cases = [
+        (q, "a <!--g:f-->8<!--/g--> b", [("GEN-12", 1, 1, "f"), ("GEN-13", 1, 1, "f")], "outside template paths"),
+        (q, "a <!--g:f-->7<!--/g--> b", [("GEN-13", 1, 1, "f")], "outside template paths"),
+        (p, "<!-- gen:begin f -->\n8\n<!-- gen:end f -->",
+         [("GEN-13", 1, 1, "f"), ("GEN-12", 1, 3, "f")], "form does not fit"),
+        (p, "<!-- gen:begin f -->\n7\n<!-- gen:end f -->", [("GEN-13", 1, 1, "f")], "form does not fit"),
+        (p, "> <!-- gen:begin s -->\n> 7\n<!-- gen:end s -->", [("GEN-13", 3, 3, "s")], "prefixes differ"),
+        (p, "> <!-- gen:begin s -->\n7\n<!-- gen:end s -->",
+         [("GEN-12", 1, 3, "s"), ("GEN-13", 3, 3, "s")], "prefixes differ"),
+        (p, "a <!--g:zz-->8<!--/g--> b", [("GEN-13", 1, 1, "zz")], "unknown template id"),
+    ]
+    for path, content, expected, cause in cases:
+        fixture.put(q if path == p else p, "A note.\n")
+        fixture.put(path, content + "\n")
+        status, findings, err = fixture.invoke()
+        findings = [f for f in findings if f["message"] != "template has no region or target hit"]
+        verify(status == 1 and all(f["path"] == path for f in findings) and
+               [(f["rule"], f["line"], f["end_line"], f["id"]) for f in findings] == expected and
+               all(cause in f["message"] for f in findings if f["rule"] == "GEN-13"), f"VEC-38: {cause}; {err}")
+    print("self-test VEC-38: PASS")
+
+    fixture = Fixture(parent, "VEC-40")
+    sample = "a \u201cB\n> c.\u201d [signed:DOC:1] d\n  > e"
+    scope, regions, strays = assessment_scope(sample, 2)
+    txt = scope.quotation_text()
+    quotes = scan_quotations(txt)
+    verify(not regions and not strays and len(scope.parts) == 3 and len(quotes.spans) == 1 and
+           not quotes.defects and not quotes.pointers and
+           scope.text == "a \u201cB c.\u201d [signed:DOC:1] d e" and
+           txt == "a \u201cB\nc.\u201d [signed:DOC:1] d\ne", "VEC-40: assessment scope and quotation text")
+    a, b = quotes.spans[0]
+    verify(norm(txt[a + 1:txt.index("\u201d", a, b)]) == "B c.", "VEC-40: quote content")
+    words = defaultdict(list)
+    for line, (offset, _, col, _) in zip(split_lines(sample), scope.parts):
+        for m in WORD.finditer(line):
+            span = offset + m.start() - col, offset + m.end() - col
+            kind = "markup" if m.end() <= col else "quoted" if overlaps(span, (a, b)) else "hand"
+            words[kind].append(m.group())
+    verify(words == {"hand": ["a", "d", "e"], "quoted": ["\u201cB", "c.\u201d", "[signed:DOC:1]"], "markup": [">", ">"]}
+           and sum(map(len, words.values())) == 8, "VEC-40: a prefix word is not part of a quote")
+    fixture.lock["assessment"] = sample
+    fixture.put_json(TEST_LOCK, fixture.lock, True)
+    expect_fixture(fixture)
+
+    sample = "Every\n> red and blue big record passed."
+    scope, _, _ = assessment_scope(sample, 2)
+    units = list(sentences(scope))
+    verify(len(units) == 1 and units[0][2:] == ("Every red and blue big record passed.", 2, 2) and
+           Patterns(fixture.cfg["patterns"]).matches(units[0][0], units[0][1])[0],
+           "VEC-40: quote prefix does not count in the scope window")
+    fixture.lock["assessment"] = sample
+    fixture.put_json(TEST_LOCK, fixture.lock, True)
+    finding = expect_fixture(fixture, ("GEN-30", TEST_LOCK, 2, 2, None))[0]
+    verify(finding["unit"] == "c115a97d0fcb8682", "VEC-40: assessment unit hash")
+    print("self-test VEC-40: PASS")
+    return 3
+
+
+def round_four_tests(parent):
+    fixture = Fixture(parent, "ER-36")
+    opening, closing = "<!-- gen:begin a -->", "<!-- gen:end a -->"
+    two_fences = "```\n```\n~~~~\n~~~~"
+    fixture.put(TEST_DOC, f"{opening}\n{two_fences}\n{closing}\n")
+    unknown = ("GEN-13", TEST_DOC, 1, 1, "a")
+    findings = expect_fixture(fixture, [unknown, unknown])
+    verify({f["message"] for f in findings} == {"unknown template id", "block region contains a fence"},
+           "ER-36: one fence finding, independent of unknown id")
+    fixture.templates(test_template("{{ lock:chosen }}", "a"))
+    fixture.lock["chosen"] = two_fences
+    fixture.put_json(TEST_LOCK, fixture.lock, True)
+    fixture.put(TEST_DOC, (f"{opening}\n{two_fences}\n{closing}\n") * 2)
+    expect_fixture(fixture, [("GEN-14", TEST_TEMPLATES, 5, 5, "a"), unknown, ("GEN-13", TEST_DOC, 7, 7, "a")])
+    print("self-test ER-36: PASS")
+
+    fixture = Fixture(parent, "ER-37")
+    fixture.put(TEST_DOC, "<!--g:t1-->stale<!--/g-->\n")
+    mismatch = ("GEN-12", TEST_DOC, 1, 1, "t1")
+    template = ("GEN-14", TEST_TEMPLATES, 5, 5, "t1")
+    requirement = ("GEN-15", TEST_TEMPLATES, 5, 5, "t1")
+    quantifier = ("GEN-18", TEST_TEMPLATES, 5, 5, "t1")
+    for entry, finding in [
+        (test_template(require=False), template),
+        (test_template(require=[{"selector": "not-a-selector", "equals": 1}]), template),
+        (test_template(require=[{"selector": "run:jobs", "equals": 1}]), requirement),
+        (test_template(require=[{"selector": "count()", "equals": 2}]), requirement),
+        (test_template("literal"), template),
+        (test_template("Literal {{ count() }}", cls="figure"), template),
+        (test_template("{{ count() }} {{ count() }}", cls="count"), template),
+        (test_template("\u201c{{ count() }}\u201d"), template),
+        (test_template("Each {{ count() }} scenario"), quantifier),
+        (test_template("{{ count() }}\nmore"), template),
+    ]:
+        fixture.templates(entry)
+        expect_fixture(fixture, [finding, mismatch])
+    for entry, finding in [
+        (test_template(other_key="not allowed"), template),
+        ({**test_template(), "class": "other"}, template),
+        (test_template("{{ count(states=abc) }}"), template),
+        (test_template("{{ count() | missing }}"), template),
+        (test_template("{{ run:jobs }}"), requirement),
+    ]:
+        fixture.templates(entry)
+        expect_fixture(fixture, finding)
+    fixture.templates(test_template(), test_template())
+    expect_fixture(fixture, ("GEN-14", TEST_TEMPLATES, 13, 13, "t1"))
+    fixture.put(TEST_TEMPLATES, "not JSON")
+    expect_fixture(fixture, [("GEN-14", TEST_TEMPLATES, 1, 1, None), ("GEN-13", TEST_DOC, 1, 1, "t1")])
+    fixture.templates(test_template("{{ count() }}| extra"))
+    fixture.put(TEST_DOC, "| <!--g:t1-->stale<!--/g--> |\n")
+    expect_fixture(fixture, [template, mismatch])
+
+    fixture.templates(test_template("{{ lock:date }}\uff1a{{ count() }} \u914d\u7f6e", "idx", "index"))
+    fixture.put(TEST_DOC, "<!--g:idx-->stale<!--/g-->\n")
+    expect_fixture(fixture, [("GEN-12", TEST_DOC, 1, 1, "idx"), ("GEN-13", TEST_DOC, 1, 1, "idx")])
+    fixture.templates(test_template(paths=[TEST_LOCK]))
+    fixture.put(TEST_DOC, "A note.\n")
+    for value in ("stale", "1"):
+        fixture.lock["assessment"] = f"  > <!--g:t1-->{value}<!--/g-->"
+        fixture.put_json(TEST_LOCK, fixture.lock, True)
+        expected = [("GEN-13", TEST_LOCK, 2, 2, "t1")]
+        if value == "stale":
+            expected.insert(0, ("GEN-12", TEST_LOCK, 2, 2, "t1"))
+        expect_fixture(fixture, expected)
+    print("self-test ER-37: PASS")
+
+    fixture = Fixture(parent, "ER-39")
+    sample = "Seven\r\n  > quick blue pale states ran.\r\n  > \r\n"
+    fixture.lock["assessment"] = sample
+    fixture.put_json(TEST_LOCK, fixture.lock, True)
+    finding = expect_fixture(fixture, ("GEN-31", TEST_LOCK, 2, 2, None))[0]
+    verify(finding["unit"] == unit_hash("Seven quick blue pale states ran."),
+           "ER-39: no prefix in the count window or unit's text")
+    sample = ("  > 1. note\n    # T\n```\n| a | b |\n<!-- gen:begin z -->\n- words\n"
+              "<!-- gen:end z -->\n```\n  > \n")
+    scope, regions, strays = assessment_scope(sample, 2)
+    verify(not scope.heading and not scope.table and not regions and not strays and len(scope.parts) == 8 and
+           scope.text == "1. note # T ``` | a | b | <!-- gen:begin z --> - words <!-- gen:end z --> ```",
+           "ER-39: assessment is one paragraph without Markdown classification")
+    fixture.lock["assessment"] = sample
+    fixture.put_json(TEST_LOCK, fixture.lock, True)
+    expect_fixture(fixture)
+    fixture.lock["assessment"] = "> <!--g:t1-->\r\n > value<!--/g-->\r\n"
+    fixture.put_json(TEST_LOCK, fixture.lock, True)
+    expect_fixture(fixture, [("GEN-13", TEST_LOCK, 2, 2, None), ("GEN-13", TEST_LOCK, 2, 2, "t1")])
+    print("self-test ER-39: PASS")
+    return 3
 
 
 def self_test():
@@ -2507,6 +2761,8 @@ def self_test():
             count = vector_tests(parent)
             interface_tests(parent)
             regressions = round_three_tests(parent)
+            count += round_four_vectors(parent)
+            regressions += round_four_tests(parent)
     except (AssertionError, InputError) as exc:
         note(f"self-test FAIL: {exc}")
         return 1
