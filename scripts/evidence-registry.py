@@ -635,9 +635,14 @@ INVENTORY = [
     ("REG-01", "or: schema is not 1", "r005-bad", "r005-good"),
     ("REG-01", "or: a value has the wrong JSON type", "r006-bad", "r006-good"),
     ("REG-01", "or: a value has the wrong JSON type (null pointers value)", "r025-bad", "r025-good"),
-    ("REG-01", "or: a value has the wrong JSON type (null kind)", "r028-bad", "r028-good"),
-    ("REG-01", "or: a value has the wrong JSON type (list kind)", "r029-bad", "r029-good"),
-    ("REG-01", "or: a value has the wrong JSON type (selector plus integer expectation)", "r050-bad", "r050-good"),
+    ("REG-01", "or: the entry lacks pointers", "r024-bad", "r024-good"),
+    ("REG-01", "or: the entry lacks assertion", "r091-bad", "r091-good"),
+    ("REG-01", "or: a pointers element is not an object", "r092-bad", "r092-good"),
+    ("REG-01", "or: a repo pointer lacks path", "r093-bad", "r093-good"),
+    ("REG-01", "or: an excerpt pointer lacks excerpt", "r094-bad", "r094-good"),
+    ("REG-01", "or: a repo digest has the wrong type", "r095-bad", "r095-good"),
+    ("REG-01", "or: a repo path has the wrong type", "r096-bad", "r096-good"),
+    ("REG-01", "or: the entry lacks id", "r097-bad", "r097-good"),
     ("REG-01", "or: an object has a key outside its key set", "r007-bad", "r007-good"),
     ("REG-01", "or: an object has a key outside its key set (integer expectation)", "r052-bad", "r052-good"),
     ("REG-02", "or: id does not match ^<prefix>-[0-9]{4}$", "r008-bad", "r008-good"),
@@ -657,9 +662,10 @@ INVENTORY = [
     ("REG-05", "value: respectively", "r021-bad", "r021-good"),
     ("REG-05", "value: and/or", "r022-bad", "r022-good"),
     ("REG-06", "or: an active claim has no pointer", "r023-bad", "r023-good"),
-    ("REG-06", "or: an active claim has no pointer (missing key)", "r024-bad", "r024-good"),
     ("REG-06", "or: a pointer's kind is missing", "r026-bad", "r026-good"),
     ("REG-06", "or: a pointer's kind is not one of the three", "r027-bad", "r027-good"),
+    ("REG-06", "or: a pointer kind is null", "r028-bad", "r028-good"),
+    ("REG-06", "or: a pointer kind is a list", "r029-bad", "r029-good"),
     ("REG-07", "or: no lines+digest and no fragment", "r030-bad", "r030-good"),
     ("REG-07", "or: both locator forms", "r031-bad", "r031-good"),
     ("REG-07", "or: an absolute path", "r032-bad", "r032-good"),
@@ -672,6 +678,7 @@ INVENTORY = [
     ("REG-08", "or: id absent from the excerpt files", "r046-bad", "r046-good"),
     ("REG-08", "or: document authority is not in pointers.excerpt_authorities", "r047-bad", "r047-good"),
     ("REG-09", "or: lacks a non-empty selector string", "r049-bad", "r049-good"),
+    ("REG-09", "or: selector is not a string with integer expectation", "r050-bad", "r050-good"),
     ("REG-09", "or: lacks an expect key", "r048-bad", "r048-good"),
     ("REG-10", "or: each number token of a number-noun match", "r053-bad", "r053-good"),
     ("REG-10", "or: each part of each ratio token (denominator)", "r054-bad", "r054-good"),
@@ -722,10 +729,10 @@ REGRESSIONS = [
     ("r063-good", "REG-01/REG-12 extra field and vetoed role"),
     ("r064-bad", "REG-01/REG-12 locator type and vetoed role"),
     ("r064-good", "REG-01/REG-12 locator type and vetoed role"),
-    ("r083-bad", "REG-01/REG-07 null path and missing locator"),
-    ("r083-good", "REG-01/REG-07 null path and missing locator"),
-    ("r084-bad", "REG-01/REG-07 wrong lines type and absent file"),
-    ("r084-good", "REG-01/REG-07 wrong lines type and absent file"),
+    ("r083-bad", "ER-60 (c): null path withholds REG-07 for missing locator"),
+    ("r083-good", "ER-60 (c): null path withholds REG-07 for missing locator"),
+    ("r084-bad", "ER-60 (c): wrong lines type withholds REG-07 for absent file"),
+    ("r084-good", "ER-60 (c): wrong lines type withholds REG-07 for absent file"),
     ("r089-bad", "REG-07/REG-12 absolute path outside the root"),
     ("r089-good", "REG-07/REG-12 absolute path outside the root"),
     ("r090-bad", "REG-07/REG-12 parent path outside the root"),
@@ -736,6 +743,15 @@ REGRESSIONS = [
     ("ER-47 distinct link and target", "ER-47 and REG-13 do not coalesce different names"),
     ("ER-47 linked option", "ER-47 reports REG-01 under the lexical name of a linked option"),
     ("ER-47 gated index alias", "ER-47 visits a gated index once for REG-13"),
+    ("ER-60 one finding per entry", "REG-01 coalesces shape and pointer defects within one entry only"),
+    ("ER-60 missing list rules", "REG-05 continues when REG-10 and REG-17 cannot read a missing pointer list"),
+    ("ER-60 unknown pointer per occurrence", "REG-06 reports each unknown pointer and REG-01 skips its other keys"),
+    ("ER-60 gated lock ambiguous locator", "REG-07 reports both locators and REG-12 does not read cited lines"),
+    ("ER-61 floating config schema", "CLI-04 requires an integer literal for config schema"),
+    ("ER-61 exponent config schema", "CLI-04 requires an integer literal for config schema"),
+    ("ER-61 boolean config schema", "CLI-04 excludes booleans from integer fields"),
+    ("ER-61 string config schema", "CLI-04 excludes strings from integer fields"),
+    ("ER-61 float does not back a count", "REG-01 and REG-10 remain independent for a float expect"),
 ]
 
 
@@ -1133,40 +1149,36 @@ def valid_expect(value):
     return value is None or type(value) in (int, str, bool) or strings(value)
 
 
-def pointer_fields(pointer, retired):
-    """REG-01 checks shape and types. Resolution-specific holes have their own rules."""
+def pointer_fields(pointer):
+    """REG-01 owns only the fields not assigned to another REG rule."""
     if not isinstance(pointer, dict):
         return False
     kind = pointer.get("kind")
-    if "kind" in pointer and not isinstance(kind, str):
-        return False
-    if kind not in POINTER_KEYS:
-        return not retired and set(pointer) <= set().union(*POINTER_KEYS.values())
+    if not isinstance(kind, str) or kind not in POINTER_KEYS:
+        return True
     if set(pointer) - POINTER_KEYS[kind]:
         return False
     if kind == "repo":
-        if any(key in pointer and not isinstance(pointer[key], str) for key in ("path", "lines", "digest", "fragment")):
-            return False
-        if retired:
-            return (set(pointer) == {"kind", "path", "lines", "digest"}
-                    or set(pointer) == {"kind", "path", "fragment"})
-        return True
+        return isinstance(pointer.get("path"), str) and repo_locator_types(pointer)
     if kind == "run":
-        return (("selector" not in pointer or isinstance(pointer["selector"], str))
-                and ("expect" not in pointer or valid_expect(pointer["expect"]))
-                and (not retired or set(pointer) == POINTER_KEYS[kind]))
+        return "expect" not in pointer or valid_expect(pointer["expect"])
     return isinstance(pointer.get("excerpt"), str)
+
+
+def repo_locator_types(pointer):
+    return all(key not in pointer or isinstance(pointer[key], str) for key in ("lines", "digest", "fragment"))
 
 
 def check_repo(root, cfg, pointer, add):
     written = pointer.get("path")
+    if not isinstance(written, str):
+        return
     has_lines, has_digest, has_fragment = (key in pointer for key in ("lines", "digest", "fragment"))
     bad_locator = (has_lines or has_digest) == has_fragment or has_lines != has_digest
     path = entry_path(written)
-    banned = isinstance(written, str) and ".." in written.split("/")
+    banned = ".." in written.split("/")
     problem = ("repo pointer has no valid path and locator"
-               if bad_locator or "path" not in pointer or (isinstance(written, str) and (not path or banned))
-               else None)
+               if bad_locator or not path or banned else None)
 
     # The path-only clauses do not depend on locator validity.
     role = next((e["role"] for e in cfg["gated"] if e["path"] == path), None)
@@ -1175,12 +1187,13 @@ def check_repo(root, cfg, pointer, add):
         and any(fnmatch.fnmatchcase(path, pattern) for pattern in cfg["pointers"]["repo_targets"])))
     if isinstance(written, str) and not is_record:
         add("REG-12", "repo pointer does not name an allowed record")
+    if not repo_locator_types(pointer):
+        return  # REG-01 owns the type defect. Only REG-12's path clauses apply.
     if not path or banned:
         if problem:
             add("REG-07", problem)
         return
 
-    # A usable path must name a file even when the locator has the wrong type.
     target = file_arg(root, path)
     try:
         mode = target.path.stat().st_mode
@@ -1195,8 +1208,6 @@ def check_repo(root, cfg, pointer, add):
     if has_lines == has_fragment:
         return
     locator = pointer["lines"] if has_lines else pointer["fragment"]
-    if not isinstance(locator, str):
-        return  # REG-01 supplies the wrong-type finding.
     data = target.read()
     text = decode(data, target.label)
     lines = physical(text)
@@ -1230,7 +1241,7 @@ def check_repo(root, cfg, pointer, add):
         starters = ("//", "/*", "*")
     stripped = (line.strip(SEP) for line in lines[first - 1:last])
     blank_or_comment = all(not line or line.startswith(starters) for line in stripped)
-    key_lines = assessment_lines(text) if role == "lock" or path.endswith("/source.lock") else []
+    key_lines = assessment_lines(text) if role == "lock" else []
     if blank_or_comment or any(first <= line <= last
                                and lines[line - 1].startswith(LOCK_KEYS) for line in key_lines):
         add("REG-12", "repo pointer cites only blank or comment lines, or a lock assessment")
@@ -1238,12 +1249,11 @@ def check_repo(root, cfg, pointer, add):
 
 def check_claim(root, cfg, entry, excerpts, add):
     pointers = entry.get("pointers")
-    if not isinstance(pointers, list) or not pointers:
+    has_pointer_list = isinstance(pointers, list)
+    if has_pointer_list and not pointers:
         add("REG-06", "active claim has no pointer")
-    pointers = pointers if isinstance(pointers, list) else []
+    pointers = pointers if has_pointer_list else []
     for pointer in pointers:
-        if not pointer_fields(pointer, False):
-            add("REG-01", "pointer has a wrong type, missing field or unexpected key")
         if not isinstance(pointer, dict):
             continue
         kind = pointer.get("kind")
@@ -1274,7 +1284,7 @@ def check_claim(root, cfg, entry, excerpts, add):
     records = [p for p in pointers if isinstance(p, dict)]
     excerpt_ids = {p["excerpt"] for p in records
                    if p.get("kind") == "excerpt" and isinstance(p.get("excerpt"), str)}
-    if any(ident not in excerpt_ids for _, _, ident, _ in quotes):
+    if has_pointer_list and any(ident not in excerpt_ids for _, _, ident, _ in quotes):
         add("REG-17", "assertion quotes an excerpt it does not point at")
     pats = cfg["patterns"]
     needed = set()
@@ -1286,7 +1296,7 @@ def check_claim(root, cfg, entry, excerpts, add):
         needed.update(counts)
     if quantifier:
         add("REG-16", "assertion contains a scope quantifier")
-    if needed:
+    if has_pointer_list and needed:
         backed = {p["expect"] for p in records if p.get("kind") == "run" and type(p.get("expect")) is int}
         for ident in excerpt_ids:
             if ident in excerpts and excerpts[ident][1] in cfg["pointers"]["number_authorities"]:
@@ -1333,11 +1343,12 @@ def lint_claims(root, cfg, files, excerpts, findings):
             findings.add(rule, file.label, message, line, ident=ident)
 
         status = entry.get("status")
-        retired = status == "retired"
+        pointers = entry.get("pointers")
         if (ident is None or status not in ("active", "retired") or not isinstance(entry.get("assertion"), str)
-                or set(entry) - ENTRY_KEYS or ("pointers" in entry and not isinstance(entry["pointers"], list))
-                or (retired and "pointers" not in entry)):
+                or set(entry) != ENTRY_KEYS or not isinstance(pointers, list)):
             add("REG-01", "claim entry has a wrong type, missing field or unexpected key")
+        elif any(not pointer_fields(pointer) for pointer in pointers):
+            add("REG-01", "pointer has a wrong type, missing field or unexpected key")
         if ident is not None:
             if not id_pattern.fullmatch(ident) or ident in seen:
                 add("REG-02", "claim id has the wrong form or is repeated")
@@ -1346,10 +1357,6 @@ def lint_claims(root, cfg, files, excerpts, findings):
                     and ident != data["prefix"] + "-" + format(index, "04d")):
                 add("REG-03", "claim ids are not consecutive from 0001")
                 sequence_reported = True
-        if retired:
-            for pointer in entry["pointers"] if isinstance(entry.get("pointers"), list) else []:
-                if not pointer_fields(pointer, True):
-                    add("REG-01", "tombstone pointer has invalid fields")
         if status != "active":
             continue
         if ident is not None:
@@ -1688,11 +1695,10 @@ def registry_rule_fixtures(root):
         change([f("05", "combined")], {"assertion": "A lamp " + token + " glows."}, {"assertion": "A lamp glows."})
 
     change([f("06", "empty")], {"pointers": []})
-    twin([f("06", "empty")], {claims: document({k: v for k, v in claim().items() if k != "pointers"})})
-    change([f("01", "entry"), f("06", "empty")], {"pointers": None})
-    for pointer, related in (({}, []), ({"kind": "other"}, []), ({"kind": None}, [f("01", "pointer")]),
-                             ({"kind": []}, [f("01", "pointer")])):
-        change([*related, f("06", "kind")], {"pointers": [dict(pointer, selector="count()", expect=0)]})
+    twin([f("01", "entry")], {claims: document({k: v for k, v in claim().items() if k != "pointers"})})
+    change([f("01", "entry")], {"pointers": None})
+    for pointer in ({}, {"kind": "other"}, {"kind": None}, {"kind": []}):
+        change([f("06", "kind")], {"pointers": [dict(pointer, selector="count()", expect=0)]})
     clean_repo = repo(fragment="tally = 2")
     change([f("07", "locator")], {"pointers": [repo()]}, {"pointers": [clean_repo]})
     change([f("07", "locator")], {"pointers": [repo(lines="2", digest=digest("tally = 2\n")[:16], fragment="tally")]},
@@ -1725,8 +1731,8 @@ def registry_rule_fixtures(root):
     for bad in ("DOC:9", "FND:1"):
         change([f("08", "excerpt")], {"pointers": [excerpt(bad)]}, {"pointers": [excerpt()]})
     twin([f("09", "run")], {claims: document(claim(pointers=[{"kind": "run", "selector": "count()"}]))})
-    for selector, related in (("", []), (False, [f("01", "pointer")])):
-        change([f("09", "run"), *related], {"assertion": "Two records exist.", "pointers": [run_pointer(2, selector=selector)]},
+    for selector in ("", False):
+        change([f("09", "run")], {"assertion": "Two records exist.", "pointers": [run_pointer(2, selector=selector)]},
                {"assertion": "Two records exist.", "pointers": [run_pointer(2)]})
     change([f("01", "pointer"), f("09", "run")],
            {"assertion": "Two records exist.", "pointers": [{"kind": "run", "expect": 2, "note": "x"}]},
@@ -1804,10 +1810,10 @@ def registry_rule_fixtures(root):
     check_cli(args, fixture="ER-42 valid foreign data")
     put(foreign, templates, '{"schema":1,"templates":[],"templates":[]}')
     assert "error: invalid JSON" in check_cli(args, status=2, fixture="ER-42 invalid foreign data")
-    change([f("01", "pointer"), f("07", "locator")],
+    change([f("01", "pointer")],
            {"pointers": [repo(None)]}, {"pointers": [clean_repo]})
     absent = "scripts/probe-absent.py"
-    twin([f("01", "pointer"), f("07", "absent")],
+    twin([f("01", "pointer")],
          {claims: document(claim(pointers=[repo(absent, lines=1, digest="irrelevant")]))},
          {claims: document(claim(pointers=[repo(absent, fragment="ready")])), absent: "ready"})
 
@@ -1831,6 +1837,14 @@ def registry_rule_fixtures(root):
     for written in ("/" + "missing-record.py", "../record.py"):
         change([f("07", "locator"), f("12", "target")], {"pointers": [repo(written, fragment="tally")]},
                {"pointers": [clean_repo]})
+
+    twin([f("01", "entry")], {claims: document({k: v for k, v in claim().items() if k != "assertion"})})
+    change([f("01", "pointer")], {"pointers": [False]})
+    change([f("01", "pointer")], {"pointers": [{"kind": "repo", "fragment": "tally = 2"}]}, {"pointers": [clean_repo]})
+    change([f("01", "pointer")], {"pointers": [{"kind": "excerpt"}]}, {"pointers": [excerpt()]})
+    change([f("01", "pointer")], {"pointers": [dict(cited, digest=1)]}, {"pointers": [cited]})
+    change([f("01", "pointer")], {"pointers": [dict(clean_repo, path=None)]}, {"pointers": [clean_repo]})
+    twin([f("01", "entry", 1, None)], {claims: document({k: v for k, v in claim().items() if k != "id"})})
 
     return serial
 
@@ -2087,6 +2101,152 @@ def vector_53(root):
 
 
 
+def registry_round8b_vectors(root):
+    cfg = fixture_config()
+    round8_tree(root)
+    path = cfg["evidence"]["claims"]
+    doc = cfg["gated"][0]["path"]
+    lock = cfg["records"]["lock"]
+    args = ["check", "--root", str(root), "--strict", "--format", "json"]
+    run = {"kind": "run", "selector": "count()", "expect": 1}
+    entry = {"id": "PB-0001", "status": "active", "assertion": "Light glows.", "pointers": [run]}
+    entry_error = "claim entry has a wrong type, missing field or unexpected key"
+    pointer_error = "pointer has a wrong type, missing field or unexpected key"
+    kind_error = "missing or unknown pointer kind"
+    range_error = "repo pointer has a line range outside the file"
+    lock_error = "repo pointer cites only blank or comment lines, or a lock assessment"
+
+    def write(*rows):
+        put(root, path, '{"schema": 1,\n "prefix": "PB",\n "claims": [\n\n'
+            + ",\n".join(json.dumps(row) for row in rows) + "\n ]}\n")
+
+    def finding(rule, message, line=5, ident="PB-0001"):
+        return expected_finding("REG-" + rule, path, message, line, ident)
+
+    def check_row(name, row, *expected):
+        write(row)
+        check_cli(args, expected, fixture=name)
+
+    def without(row, key):
+        return {k: value for k, value in row.items() if k != key}
+
+    for row, expected in (
+        (without(entry, "pointers"), [finding("01", entry_error)]),
+        (dict(entry, pointers=[]), [finding("06", "active claim has no pointer")]),
+        (dict(entry, pointers={}, note="x"), [finding("01", entry_error)]),
+        (without(dict(entry, status="retired"), "pointers"), [finding("01", entry_error)]),
+        (dict(entry, status="retired", pointers=[without(run, "expect")]), []),
+        (dict(entry, status="retired", pointers=[{"kind": "wire"}]), []),
+    ):
+        check_row("VEC-57 entry shape", row, *expected)
+    vector(57, True)
+    write(dict(entry, assertion=False, note=1, pointers=[False, dict(run, expect=2.0)]),
+          dict(entry, id="PB-0002", pointers=[dict(run, note=1), {"kind": "excerpt"}]))
+    check_cli(args, [finding("01", entry_error), finding("01", pointer_error, 6, "PB-0002")],
+              fixture="ER-60 one finding per entry")
+    check_row("ER-60 missing list rules", without(dict(entry, assertion=
+              "Two scenarios and also \u201cA b.\u201d [signed:DOC:1]."), "pointers"),
+              finding("01", entry_error), finding("05", "assertion combines claims"))
+
+    first = dict(entry, status="retired")
+    second = dict(entry, id="PB-0002", pointers=[])
+    put(root, doc, "[claim:PB-0002]")
+    for row in (dict(second, status="Active"), dict(second, status=True), dict(second, status="withdrawn"),
+                without(second, "status")):
+        write(first, row)
+        check_cli(args, [finding("01", entry_error, 6, "PB-0002"), expected_finding(
+            "REG-13", doc, "citation does not name an active claim", ident="PB-0002")], fixture="VEC-58 inactive claim")
+    put(root, doc, "Quiet light.\n")
+    vector(58, True)
+
+    source = "scripts/measure.py"
+    code = "indicator = 7"
+    put(root, source, "# note\n" * 13 + code + "\n" + "# note\n" * 6)
+    repo = {"kind": "repo", "path": source}
+    line = dict(repo, lines="14", digest=digest(code + "\n")[:16])
+    line_cases = [(dict(line, lines=14), [finding("01", pointer_error)])]
+    line_cases += [(dict(line, lines=value), []) for value in ("14", "014")]
+    line_cases += [(dict(line, lines=value), [finding("07", range_error)])
+                   for value in ("14-", " 14", "14-9", "0", "+14", "fourteen")]
+    line_cases += [
+        (dict(repo, fragment=["x"]), [finding("01", pointer_error)]),
+        ({"kind": "excerpt", "excerpt": 7}, [finding("01", pointer_error)]),
+        (dict(run, selector=7), [finding("09", "run pointer needs a nonempty selector and an expect value")]),
+        (dict(run, selector=""), [finding("09", "run pointer needs a nonempty selector and an expect value")]),
+        (dict(line, digest="0" * 16, note=1),
+         [finding("01", pointer_error), finding("07", "repo pointer line digest differs")]),
+    ]
+    for pointer, expected in line_cases:
+        check_row("VEC-59 typed locator", dict(entry, pointers=[pointer]), *expected)
+    vector(59, True)
+
+    unknowns = ({"kind": "wire", "selector": 7, "zz": True}, {"path": source, "lines": 3},
+                {"kind": 3}, dict(repo, kind="Repo", fragment="q"))
+    for pointer in unknowns:
+        check_row("VEC-60 unknown kind", dict(entry, pointers=[pointer]), finding("06", kind_error))
+    check_row("ER-60 unknown pointer per occurrence", dict(entry, pointers=list(unknowns)),
+              *[finding("06", kind_error)] * len(unknowns))
+    vector(60, True)
+
+    put(root, CONFIG, dict(cfg, limits=dict(cfg["limits"], claim_max_words=4)))
+    quoted = {"kind": "excerpt", "excerpt": "DOC:1"}
+    put(root, cfg["evidence"]["excerpts"][0], {"schema": 1, "documents": [{"id": "DOC", "authority": "record"}],
+        "excerpts": [{"id": "DOC:1", "text": "Ab c."}], "terms": []})
+    word_cases = (
+        ("Kiln logs say plainly \u201cAb c.\u201d [signed:DOC:1].", 4, 7),
+        ("Kiln logs say (\u201cAb c.\u201d [signed:DOC:1]).", 3, 6),
+        ("Kiln logs say quite plainly \u201cAb c.\u201d [signed:DOC:1].", 5, 8),
+        ("Kiln logs say [claim:PB-0002] \u201cAb c.\u201d [signed:DOC:1].", 4, 7),
+        ("Kiln logs say plainly [signed:DOC:1].", 5, 5),
+        ("Kiln logs say so\u201cAb c.\u201d [signed:DOC:1].", 3, 6),
+    )
+    for text, count, total in word_cases:
+        assert assertion_sentences(text)[4] == count and len(WORD.findall(text)) == total, "VEC-61 words"
+        expected = [finding("04", "assertion is not one bounded sentence ending in a period")] if count > 4 else []
+        check_row("VEC-61 word cap", dict(entry, assertion=text, pointers=[quoted]), *expected)
+    vector(61, True)
+    put(root, CONFIG, cfg)
+
+    lock_value = {"assessment": "Top.", "date": "2031-03-04", "digest": "d", "format": "sample", "label": "L",
+                  "last_full_qualification": {"assessment": "Nested.", "tier": "full"},
+                  **{"value_" + str(i): i for i in range(20)}}
+    lock_text = json.dumps(lock_value, indent=2, sort_keys=True) + "\n"
+    lock_lines = lock_text.splitlines(keepends=True)
+    assert len(lock_lines) == 31 and assessment_lines(lock_text) == [2, 8], "VEC-62 key lines"
+    other_lock = "formal/other_model/source.lock"
+    put(root, lock, lock_text)
+    put(root, other_lock, lock_text)
+    for target, value, start, stop, expected in (
+        (lock, "2", 2, 2, [finding("12", lock_error)]), (lock, "8", 8, 8, [finding("12", lock_error)]),
+        (lock, "1-3", 1, 3, [finding("12", lock_error)]), (lock, "5", 5, 5, []),
+        (lock, "2-400", 2, 400, [finding("07", range_error)]), (other_lock, "2", 2, 2, []),
+    ):
+        pointer = {"kind": "repo", "path": target, "lines": value,
+                   "digest": digest("".join(lock_lines[start - 1:stop]))[:16]}
+        check_row("VEC-62 cited line", dict(entry, pointers=[pointer]), *expected)
+    pointer = {"kind": "repo", "path": lock, "lines": "2", "digest": digest(lock_lines[1])[:16], "fragment": "Top."}
+    check_row("ER-60 gated lock ambiguous locator", dict(entry, pointers=[pointer]),
+              finding("07", "repo pointer has no valid path and locator"))
+    vector(62, True)
+
+    for token, bad in (("3", False), ('"3"', False), ("true", False), ("null", False), ('["mc", "sc"]', False),
+                       ("3.0", True), ("3e0", True), ('{"n": 3}', True), ('["mc", 3]', True)):
+        # Keep the original JSON spelling, particularly the exponent.
+        write(dict(entry, pointers=[dict(run, expect="NUMBER")]))
+        raw = (root / path).read_text(encoding="utf-8")
+        put(root, path, raw.replace('"NUMBER"', token))
+        check_cli(args, [finding("01", pointer_error)] if bad else [], fixture="VEC-63 expect type")
+    vector(63, True)
+    check_row("ER-61 float does not back a count",
+              dict(entry, assertion="Three scenarios ran.", pointers=[dict(run, expect=3.0)]),
+              finding("01", pointer_error), finding("10", "assertion contains an unbacked number"))
+    write(entry)
+    plain = json.dumps(cfg, indent=2)
+    for kind, token in (("floating", "1.0"), ("exponent", "1e0"), ("boolean", "true"), ("string", '"1"')):
+        put(root, CONFIG, plain.replace('"schema": 1', '"schema": ' + token, 1))
+        check_cli(args, status=2, fixture="ER-61 " + kind + " config schema")
+
+
 def self_test():
     FIXTURE_RUNS.clear()
     VECTOR_RUNS.clear()
@@ -2108,6 +2268,7 @@ def self_test():
         vector_52(root / "overlap")
         vector_53(root / "missing-paths")
         vector_54(root / "index-braces")
+        registry_round8b_vectors(root / "round8b")
     verify_fixtures({"REG-" + format(i, "02d") for i in range(1, 18) if i != 11})
     return 0
 
