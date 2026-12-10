@@ -17,7 +17,7 @@ import posixpath
 import subprocess
 import unicodedata
 from collections import defaultdict
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -98,7 +98,7 @@ def read_bytes(path, label, absent=False):
     try:
         with open(path, "rb") as stream:
             return stream.read()
-    except FileNotFoundError:
+    except (FileNotFoundError, NotADirectoryError):
         if absent:
             return None
         raise InputError("missing file " + label) from None
@@ -149,6 +149,15 @@ def exact(obj, keys):
     return isinstance(obj, dict) and set(obj) == set(keys.split())
 
 
+def literal_model(text):
+    # str.replace makes one pass over literal markers, not format fields.
+    return text.replace("{model}", "m")
+
+
+def text_inputs(cfg):
+    return {item["path"] for item in cfg["gated"]} | set(cfg["exempt"]) | {cfg["index"]["path"]}
+
+
 def validate_config(cfg):
     def valid(test, key):
         require(test, "invalid config field " + key)
@@ -176,7 +185,7 @@ def validate_config(cfg):
     valid(excerpts is None or (strings(excerpts) and all(map(entry_path, excerpts))), "evidence.excerpts")
     index = fields(cfg["index"], "path link_suffix lock cell prefix", "index")
     valid(entry_path(index["path"]) and isinstance(index["lock"], str)
-          and entry_path(index["lock"].replace("{model}", "m")) and integer(index["cell"])
+          and entry_path(literal_model(index["lock"])) and integer(index["cell"])
           and isinstance(index["prefix"], str) and isinstance(index["link_suffix"], str), "index")
     budget = fields(cfg["budget"],
                     "status package_max file_max count_markup count_registry count_templates net_basis", "budget")
@@ -208,6 +217,10 @@ def validate_config(cfg):
     maxima = dict(zip(unique(budget["file_max"], "budget.file_max"), budget["file_max"].values()))
     normal_evidence = {key: entry_path(evidence[key]) for key in ("claims", "templates", "extract")}
     normal_evidence["excerpts"] = None if excerpts is None else unique(excerpts, "evidence.excerpts")
+    evidence_paths = {path for name, path in normal_evidence.items() if name != "excerpts" and path is not None}
+    evidence_paths.update(normal_evidence["excerpts"] or ())
+    valid(not evidence_paths.intersection(set(gate_paths) | set(exempt) | {entry_path(index["path"])}),
+          "evidence/text overlap")
     return dict(cfg, package=entry_path(cfg["package"]),
                 gated=[dict(entry, path=path) for entry, path in zip(gated, gate_paths)], exempt=exempt,
                 records={key: entry_path(value) for key, value in records.items()},
@@ -241,6 +254,16 @@ def file_arg(root, value, option=False):
 
 def config_file(root, args):
     return file_arg(root, CONFIG if args.config is None else args.config, args.config is not None)
+
+
+def check_evidence_options(root, cfg, args):
+    texts = text_inputs(cfg)
+    for kind in EVIDENCE:
+        values = getattr(args, kind)
+        if values is not None:
+            for value in values if kind == "excerpts" else (values,):
+                require(file_arg(root, value, True).key not in texts,
+                        "evidence option names a gated, exempt or index file")
 
 
 def evidence_files(root, cfg, args, strict, note):
@@ -568,10 +591,23 @@ def put(root, name, value):
 
 def vector(number, *tests):
     assert all(tests), "VEC-" + str(number)
+    VECTORS_PASSED.add(number)
     print("self-test VEC-" + str(number) + ": PASS")
 
 
-def cli_capture(argv):
+FIXTURE_RUNS = {}
+VECTOR_RUNS = Counter()
+VECTORS_PASSED = set()
+
+
+def cli_capture(argv, *, fixture=None, status=0, rule_ids=()):
+    name = fixture or "mode-" + argv[0]
+    marker = re.match(r"VEC-([0-9]+)(?: |$)", name)
+    if marker:
+        VECTOR_RUNS[int(marker[1])] += 1
+    else:
+        assert name not in FIXTURE_RUNS, ("fixture run twice", name)
+        FIXTURE_RUNS[name] = (status, frozenset(rule_ids))
     out, err = io.StringIO(), io.StringIO()
     with redirect_stdout(out), redirect_stderr(err):
         code = main(argv)
@@ -596,7 +632,9 @@ def check_cli(argv, expected=(), *, status=None, fixture=None, rules=None):
     label = fixture or ("mode-" + argv[0])
     ids = rules or ", ".join(sorted({row["rule"] for row in expected})) or "CLI-04"
     try:
-        code, raw, err = cli_capture(argv)
+        expected_code = int(bool(expected)) if status is None else status
+        code, raw, err = cli_capture(argv, fixture=label, status=expected_code,
+                                     rule_ids=(row["rule"] for row in expected))
     except Exception as exc:
         raise AssertionError(f"{ids} fixture {label}: {type(exc).__name__}") from None
     compare_fixture(label, ids, code, raw, int(bool(expected)) if status is None else status, expected_bytes(expected))
@@ -623,14 +661,16 @@ INVENTORY = [
     ("BUD-06", "or: signed token names an id absent from the excerpt files (active assertion)", "b015-bad", "b015-good"),
     ("BUD-06", "or: signed token names an id absent from the excerpt files (noncanonical path)", "b005-bad", "b005-good"),
     ("BUD-06", "or: signed token names an id absent from the excerpt files (registry switch off)", "b092-bad", "b092-good"),
+    ("BUD-06", "or: with a null template entry every region is undiscounted", "b113-bad", "b113-good"),
+    ("BUD-06", "or: without an excerpt file every signed id is unknown", "b114-bad", "b114-good"),
     ("BUD-22", "place: text file is gated Markdown", "b018-bad", "b018-good"),
     ("BUD-22", "place: text file is the index file", "b023-bad", "b023-good"),
     ("BUD-22", "place: text file is an exempt file", "b105-bad", "b105-good"),
     ("BUD-22", "or: replace covering base lines", "b018-bad", "b018-good"),
     ("BUD-22", "or: delete covering base lines", "b019-bad", "b019-good"),
     ("BUD-22", "or: insert after the kept base line", "b020-bad", "b020-good"),
-    ("BUD-22", "or: changed inline region content needs a location naming the template", "b021-bad", "b021-good"),
-    ("BUD-22", "or: changed block region content needs a location naming the template or allow_regeneration", "b022-bad", "b022-good"),
+    ("BUD-22", "or: changed region content is covered by a location naming its template", "b021-bad", "b021-good"),
+    ("BUD-22", "or: changed region content is covered by allow_regeneration", "b022-bad", "b022-good"),
     ("BUD-22", "or: changed index cell needs a location naming the index template", "b023-bad", "b023-good"),
     ("BUD-22", "or: changed index cell is covered by allow_regeneration", "b106-bad", "b106-good"),
     ("BUD-22", "place: the lock", "b024-bad", "b024-good"),
@@ -639,11 +679,14 @@ INVENTORY = [
     ("BUD-22", "or: any other changed lock key", "b026-bad", "b026-good"),
     ("BUD-22", "or: any other changed lock key (last-full qualification)", "b027-bad", "b027-good"),
     ("BUD-22", "place: claims.json", "b028-bad", "b028-good"),
+    ("BUD-22", "place: a claim entry in the entry list", "b028-bad", "b028-good"),
     ("BUD-22", "place: templates.json", "b029-bad", "b029-good"),
+    ("BUD-22", "place: a template entry in the entry list", "b029-bad", "b029-good"),
     ("BUD-22", "place: excerpt files", "b030-bad", "b030-good"),
     ("BUD-22", "or: an added evidence entry is not named", "b028-bad", "b028-good"),
     ("BUD-22", "or: a removed evidence entry is not named", "b029-bad", "b029-good"),
     ("BUD-22", "or: a changed evidence entry is not named", "b030-bad", "b030-good"),
+    ("BUD-22", "place: entries of the excerpt file named by document id", "b030-bad", "b030-good"),
     ("BUD-22", "place: entries of the excerpt file named by excerpt id", "b031-bad", "b031-good"),
     ("BUD-22", "place: entries of the excerpt file named by term", "b032-bad", "b032-good"),
     ("BUD-22", "or: a change outside the entry lists is never covered", "b033-bad", "b033-good"),
@@ -662,7 +705,6 @@ INVENTORY = [
     ("BUD-26", "clause: (a) the config differs between base and head", "b042-bad", "b042-good"),
     ("BUD-26", "clause: (b) other_paths names a protected path", "b093-bad", "b093-good"),
     ("BUD-26", "or: exact entry equals a gated path", "b093-bad", "b093-good"),
-    ("BUD-26", "or: exact entry equals a gated path (also Markdown)", "b043-bad", "b043-good"),
     ("BUD-26", "or: exact entry equals the index path", "b044-bad", "b044-good"),
     ("BUD-26", "or: exact entry starts with the EV directory and /", "b045-bad", "b045-good"),
     ("BUD-26", "value: exact entry under the package ending in .md", "b046-bad", "b046-good"),
@@ -681,11 +723,10 @@ INVENTORY = [
     ("BUD-26", "or: the package with / appended starts with the prefix entry", "b098-bad", "b098-good"),
     ("BUD-26", "or: the prefix entry starts with the EV directory and /", "b099-bad", "b099-good"),
     ("BUD-26", "or: the prefix entry starts with the package and /", "b100-bad", "b100-good"),
-    ("BUD-26", "or: prefix entry names the entire package", "b048-bad", "b048-good"),
-    ("BUD-26", "clause: (c) in conversion scope, a protected evidence file changed", "b053-bad", "b053-good"),
-    ("BUD-26", "value: a registry changed", "b053-bad", "b053-good"),
-    ("BUD-26", "value: an excerpt file changed", "b054-bad", "b054-good"),
-    ("BUD-26", "value: an extract file changed", "b055-bad", "b055-good"),
+    ("BUD-26", "clause: (c) in conversion scope, a protected evidence file changed", "b110-bad", "b110-good"),
+    ("BUD-26", "value: a registry changed", "b110-bad", "b110-good"),
+    ("BUD-26", "value: an excerpt file changed", "b111-bad", "b111-good"),
+    ("BUD-26", "value: an extract file changed", "b112-bad", "b112-good"),
     ("BUD-27", "whole: a claim active on both sides has a different assertion", "b056-bad", "b056-good"),
     ("HYG-01", "or: built-in pattern for a local absolute path (drive and program directory)", "b057-bad", "b057-good"),
     ("HYG-01", "or: built-in pattern for a local absolute path (drive and user directory)", "b058-bad", "b058-good"),
@@ -695,6 +736,7 @@ INVENTORY = [
     ("HYG-01", "or: built-in pattern for a local absolute path (agents directory)", "b062-bad", "b062-good"),
     ("HYG-01", "or: built-in pattern for a local absolute path (tool configuration directory)", "b063-bad", "b063-good"),
     ("HYG-01", "or: review-archive path (review build path)", "b064-bad", "b064-good"),
+    ("HYG-01", "value: review build directory without a suffix or trailing slash", "b115-bad", "b115-good"),
     ("HYG-01", "or: review-archive path (stage directory segment)", "b065-bad", "b065-good"),
     ("HYG-01", "or: local absolute path (temporary directory)", "b066-bad", "b066-good"),
     ("HYG-01", "place: raw lines of each file in scope", "b057-bad", "b057-good"),
@@ -718,43 +760,113 @@ INVENTORY = [
     ("HYG-04", "end: U+2064 (end of U+205F to U+2064)", "b082-bad", "b082-good"),
     ("HYG-04", "value: U+3000", "b083-bad", "b083-good"),
     ("HYG-04", "place: gated Markdown (noncanonical path)", "b004-bad", "b004-good"),
-    ("HYG-04", "place: gated Markdown (one finding per hit line)", "b085-bad", "b085-good"),
     ("HYG-04", "value: one of U+2000 to U+200F (interior U+200B)", "b077-bad", "b077-good"),
-    ("HYG-04", "place: gated Markdown (two characters on one line)", "b086-bad", "b086-good"),
     ("HYG-04", "place: first decoded assessment string (top-level)", "b087-bad", "b087-good"),
     ("HYG-04", "place: second decoded assessment string (last-full)", "b088-bad", "b088-good"),
-    ("LEX-90", "whole: an unterminated fence (backticks)", "b089-bad", "b089-good"),
-    ("LEX-90", "whole: an unterminated fence (tildes)", "b090-bad", "b090-good"),
+    ("LEX-90", "value: backtick fence is unterminated", "b089-bad", "b089-good"),
+    ("LEX-90", "value: tilde fence is unterminated", "b090-bad", "b090-good"),
+]
+
+
+REGRESSIONS = [
+    ("b043-bad", "BUD-26 (b) overlapping gated file and package Markdown predicates"),
+    ("b043-good", "BUD-26 (b) overlapping gated file and package Markdown predicates"),
+    ("b048-bad", "BUD-26 (b) overlapping package prefix predicates"),
+    ("b048-good", "BUD-26 (b) overlapping package prefix predicates"),
+    ("b053-bad", "BUD-26 (c)/BUD-22 uncovered registry change and different manifest scope"),
+    ("b053-good", "BUD-26 (c)/BUD-22 uncovered registry change and different manifest scope"),
+    ("b054-bad", "BUD-26 (c)/BUD-22 uncovered excerpt change and different manifest scope"),
+    ("b054-good", "BUD-26 (c)/BUD-22 uncovered excerpt change and different manifest scope"),
+    ("b055-bad", "BUD-26 (c)/BUD-22 uncovered extract change and different manifest scope"),
+    ("b055-good", "BUD-26 (c)/BUD-22 uncovered extract change and different manifest scope"),
+    ("b116-bad", "P2-15 BUD-22 other path for gated binary-suffix file"),
+    ("b116-good", "P2-15 BUD-22 other path for gated binary-suffix file"),
+    ("b117-bad", "P2-15 BUD-22 other path for gated .txt file"),
+    ("b117-good", "P2-15 BUD-22 other path for gated .txt file"),
+    ("B03 readable traversal 1", "CLI-04/ER-55: EV directory"),
+    ("B03 unreadable traversal 1", "CLI-04/ER-55: EV directory"),
+    ("B03 readable traversal 2", "CLI-04/ER-55: package directory"),
+    ("B03 unreadable traversal 2", "CLI-04/ER-55: package directory"),
+    ("B03 readable traversal 3", "CLI-04/ER-55: base directory"),
+    ("B03 unreadable traversal 3", "CLI-04/ER-55: base directory"),
+    ("ER-42 invalid borrowed claims", "ER-42 duplicate members in claims input are an input error"),
+    ("ER-42 valid borrowed claims", "ER-42 valid claims input remains accepted"),
+    ("ER-34 unchanged config", "ER-34 equal configs leave correction clean"),
+    ("ER-34 changed config", "ER-34/BUD-26 base config governs head evidence despite an incompatible head config"),
+    ("ER-34 missing file", "ER-34 tests effective base-config evidence entries at head"),
+    ("ER-34 invalid base config", "ER-34 validates the base config"),
+    ("ER-34 absent base config", "ER-34 requires a base config"),
+    ("ER-34 invalid head config", "ER-34 validates the head config even when the base config governs"),
+    ("ER-34 option outside root", "ER-34 external option inside the base tree is shared on both sides"),
+    ("ER-47 symlink gate", "ER-47 reads the gate through a link and reports BUD-06 under its path"),
+    ("ER-47 distinct link and target", "ER-47 tests both lexical paths for BUD-06"),
+    ("ER-53 report all off", "ER-53/BUD-08 reports unswitched class counts"),
+    ("ER-53 count switch all off", "ER-53/BUD-06 switches withhold no finding"),
+    ("ER-53 report all on", "ER-53/BUD-08 reports unswitched class counts"),
+    ("ER-53 count switch all on", "ER-53/BUD-06 switches withhold no finding"),
+    ("ER-53 report all registry", "ER-53/BUD-08 reports unswitched class counts"),
+    ("ER-53 count switch all registry", "ER-53/BUD-06 switches withhold no finding"),
+    ("ER-53 report all template", "ER-53/BUD-08 reports unswitched class counts"),
+    ("ER-53 count switch all template", "ER-53/BUD-06 switches withhold no finding"),
+    ("ER-53 report budget off", "ER-53/BUD-08 reports unswitched class counts"),
+    ("ER-53 count switch budget off", "ER-53/BUD-06 switches withhold no finding"),
+    ("ER-53 report budget on", "ER-53/BUD-08 reports unswitched class counts"),
+    ("ER-53 count switch budget on", "ER-53/BUD-06 switches withhold no finding"),
+    ("ER-53 report budget registry", "ER-53/BUD-08 reports unswitched class counts"),
+    ("ER-53 count switch budget registry", "ER-53/BUD-06 switches withhold no finding"),
+    ("ER-53 report budget template", "ER-53/BUD-08 reports unswitched class counts"),
+    ("ER-53 count switch budget template", "ER-53/BUD-06 switches withhold no finding"),
+    ("ER-55 Git tree directory", "ER-55/BUD-21 an exact base tree object is unreadable, not absent"),
+    ("ER-55 Git tree absent file", "ER-55/BUD-21 an unlisted base path remains absent"),
+    ("P2-09 external pair 1", "P2-09/ER-47/BUD-06 distinct excerpt identities with the same printable path"),
+    ("P2-09 external pair 2", "P2-09/ER-47/BUD-06 distinct excerpt identities with the same printable path"),
+    ("P2-09 external pair 3", "P2-09/ER-47/BUD-06 distinct excerpt identities with the same printable path"),
+    ("P2-09 external pair 4", "P2-09/ER-47/BUD-06 distinct excerpt identities with the same printable path"),
+    ("P2-09 inside and outside 1", "P2-09/ER-47/BUD-06 distinct excerpt identities with the same printable path"),
+    ("P2-09 inside and outside 2", "P2-09/ER-47/BUD-06 distinct excerpt identities with the same printable path"),
+    ("P2-09 inside and outside 3", "P2-09/ER-47/BUD-06 distinct excerpt identities with the same printable path"),
+    ("P2-09 inside and outside 4", "P2-09/ER-47/BUD-06 distinct excerpt identities with the same printable path"),
+    ("EXTRA3-20 label collision in correction 1", "EXTRA3-20/BUD-22 a change to the in-root excerpt survives the outside file with the same label"),
+    ("EXTRA3-20 label collision in correction 2", "EXTRA3-20/BUD-22 a change to the in-root excerpt survives the outside file with the same label"),
 ]
 
 
 class FixtureBook:
     def __init__(self, prefix):
         self.prefix = prefix
-        self.cases = {}
 
-    def run(self, serial, version, argv, expected, bad):
+    def run(self, serial, version, argv, expected, bad, vector_number=None):
         name = f"{self.prefix}{serial:03d}-{version}"
-        rules = {row["rule"] for row in bad}
-        assert name not in self.cases and bool(expected) == (version == "bad"), name
-        err = check_cli(argv, expected, fixture=name, rules=", ".join(sorted(rules)))
-        self.cases[name] = set(row["rule"] for row in expected)
-        return err
+        if vector_number is not None:
+            name = f"VEC-{vector_number} {name}"
+        assert bool(expected) == (version == "bad"), name
+        rules = ", ".join(sorted({row["rule"] for row in bad}))
+        return check_cli(argv, expected, fixture=name, rules=rules)
 
-    def verify(self, own):
-        assert {rule for rule, _, _, _ in INVENTORY} == own, "inventory misses or adds a rule"
-        used = set()
-        alternatives = set()
-        for rule, description, failure, twin in INVENTORY:
-            assert (rule, description) not in alternatives, (rule, description)
-            assert description.split(":", 1)[0] in {"clause", "or", "value", "end", "exempt", "place", "whole"}
-            assert failure != twin and rule in self.cases.get(failure, ()), (rule, description, failure)
-            assert twin in self.cases and not self.cases[twin], (rule, description, twin)
-            alternatives.add((rule, description))
-            used.update((failure, twin))
-        assert used == set(self.cases), ("unlisted fixture(s)", sorted(set(self.cases) - used))
-        for rule in sorted(own):
-            print("self-test " + rule + ": positive PASS, negative PASS")
+
+def verify_fixtures(own):
+    assert {rule for rule, _, _, _ in INVENTORY} == own, "inventory misses or adds a rule"
+    used = set()
+    alternatives = set()
+    for rule, description, failure, twin in INVENTORY:
+        assert (rule, description) not in alternatives, (rule, description)
+        assert description.split(":", 1)[0] in {"clause", "or", "value", "end", "exempt", "place", "whole"}
+        code, ids = FIXTURE_RUNS.get(failure, (None, ()))
+        assert failure != twin and code == 1 and rule in ids, (rule, description, failure)
+        assert FIXTURE_RUNS.get(twin) == (0, frozenset()), (rule, description, twin)
+        alternatives.add((rule, description))
+        used.update((failure, twin))
+    regressions = {name for name, _ in REGRESSIONS}
+    assert len(regressions) == len(REGRESSIONS), "duplicate regression name"
+    assert not used.intersection(regressions), ("fixture in both inventories", sorted(used & regressions))
+    assert regressions <= FIXTURE_RUNS.keys(), ("missing regression(s)", sorted(regressions - FIXTURE_RUNS.keys()))
+    assert used | regressions == FIXTURE_RUNS.keys(), (
+        "unlisted fixture(s)",
+        [(name, sorted(FIXTURE_RUNS[name][1])) for name in sorted(FIXTURE_RUNS.keys() - (used | regressions))],
+    )
+    assert VECTOR_RUNS.keys() <= VECTORS_PASSED, ("fixture has no passed vector", sorted(VECTOR_RUNS.keys() - VECTORS_PASSED))
+    for rule in sorted(own):
+        print("self-test " + rule + ": positive PASS, negative PASS")
 
 
 def expected_finding(rule, path, message, line=1, ident=None, end=None):
@@ -1179,10 +1291,8 @@ def files_under(root, subdir):
         path = pending.pop()
         try:
             members = os.scandir(path)
-        except FileNotFoundError:
-            if path == top:
-                return set()
-            raise InputError("cannot list " + path.relative_to(root).as_posix()) from None
+        except (FileNotFoundError, NotADirectoryError):
+            continue
         except OSError:
             raise InputError("cannot list " + path.relative_to(root).as_posix()) from None
         try:
@@ -1211,7 +1321,8 @@ def load_data(tree, files, correction=False):
                 # Only claims, templates and excerpt ids affect a count.
                 if correction or key not in {"documents", "terms"}:
                     data_entries(value, key, file.label)
-            data[kind][file.label] = JsonFile(file.label, text, value)
+            identity = file.key if file.key is not None else ("outside", *absolute_form(file.path))
+            data[kind][identity] = JsonFile(file.label, text, value)
     return data
 
 
@@ -1357,7 +1468,12 @@ class GitTree(Tree):
                 "correction requires a clean git worktree")
         self.rev = decode(git(root, "rev-parse", "--verify", "--end-of-options", revision + "^{commit}"),
                           "git revision").strip(SEP)
-        self.tracked = git_paths(git(root, "ls-tree", "-r", "--name-only", "-z", self.rev))
+        self.tracked = {}
+        listing = decode(git(root, "ls-tree", "-r", "-t", "-z", self.rev), "git tree")
+        for entry in listing.split("\x00"):
+            if entry:
+                fields, path = entry.split("\t", 1)
+                self.tracked[path] = fields.split(" ")[1]
         self.cache = {}
 
     def read(self, file, absent=True):
@@ -1367,6 +1483,7 @@ class GitTree(Tree):
             if absent:
                 return None
             raise InputError("missing base file " + file.label)
+        require(self.tracked[file.key] != "tree", "cannot read base file " + file.label)
         if file.key not in self.cache:
             self.cache[file.key] = git(self.root, "show", self.rev + ":" + file.key)
         return self.cache[file.key]
@@ -1426,6 +1543,11 @@ class Manifest:
                    for _, p in self.other if not protected(p, cfg))
 
 
+def correction_text_paths(cfg):
+    markdown = {e["path"] for e in cfg["gated"] if e["role"] != "lock" and e["path"].endswith(".md")}
+    return markdown | {cfg["index"]["path"]} | set(cfg["exempt"])
+
+
 def read_manifest(raw, path, cfg):
     data = json_data(decode(raw, path), path)
     keys = set("schema correction scope allow_regeneration deletion_only findings other_paths".split())
@@ -1444,8 +1566,7 @@ def read_manifest(raw, path, cfg):
     require(not conversion or not data["other_paths"], "conversion manifest must have empty other_paths")
     spans = defaultdict(list)
     named = defaultdict(set)
-    text_paths = ({e["path"] for e in cfg["gated"] if e["role"] != "lock" and e["path"].endswith(".md")}
-                  | {cfg["index"]["path"]} | set(cfg["exempt"]))
+    text_paths = correction_text_paths(cfg)
     lock_paths = {e["path"] for e in cfg["gated"] if e["role"] == "lock"}
     for finding in data["findings"]:
         require(isinstance(finding, dict) and set(finding) - {"quote"} == {"id", "tier", "locations"}
@@ -1710,7 +1831,7 @@ def correction(tree, base, cfg, config, files, manifest, changed):
     claim_changes(base_data, head_data, files, findings)
     roles = {e["path"]: e["role"] for e in cfg["gated"]}
     index = cfg["index"]["path"]
-    text_paths = set(roles) | set(cfg["exempt"]) | {index}
+    text_paths = correction_text_paths(cfg)
     before_targets, after_targets = index_targets(base_data, index), index_targets(head_data, index)
     input_kinds = {f.key: kind for kind in EVIDENCE for f in files[kind] if f.key is not None}
     for path in sorted(changed):
@@ -1931,6 +2052,7 @@ def execute(args, note_):
     tree = Tree(root)
     config = config_file(root, args)
     head_cfg = validate_config(json_data(decode(config.read(), config.label), config.label))
+    check_evidence_options(root, head_cfg, args)
     if args.mode == "correction":
         require(args.manifest and (args.base or args.base_dir), "correction needs --manifest and --base or --base-dir")
         if args.base is not None:
@@ -1940,6 +2062,7 @@ def execute(args, note_):
             require(base_dir.is_dir(), "base directory does not exist")
             base = DirectoryBase(root, base_dir)
         cfg = validate_config(json_data(decode(base.read(config, False), config.label), config.label))
+        check_evidence_options(root, cfg, args)
         files = evidence_files(root, cfg, args, args.strict, note_)
         require_files(files)
         manifest_file = file_arg(root, args.manifest, True)
@@ -2002,12 +2125,12 @@ def correction_config_fixtures(temp):
     assert "error: missing file missing.json" in check_cli(args, status=2, fixture="ER-34 missing file")
 
     put(base, CONFIG, {})
-    check_cli(args, status=2, fixture="ER-34 invalid config")
+    check_cli(args, status=2, fixture="ER-34 invalid base config")
     (base / CONFIG).unlink()
-    check_cli(args, status=2, fixture="ER-34 invalid config")
+    check_cli(args, status=2, fixture="ER-34 absent base config")
     put(base, CONFIG, cfg)
     put(root, CONFIG, {})
-    check_cli(args, status=2, fixture="ER-34 invalid config")
+    check_cli(args, status=2, fixture="ER-34 invalid head config")
     put(root, CONFIG, cfg)
 
     # The option values are outside the head root, even though they happen
@@ -2258,18 +2381,18 @@ def budget_rule_fixtures(root):
             if value is not None:
                 put(path, name, value)
 
-    def check_pair(expected, bad, good, *, deny=None):
+    def check_pair(expected, bad, good, *, deny=None, strict=True, vector_number=None):
         nonlocal serial
         serial += 1
         current = root / str(serial)
         for version, changes, findings in (("bad", bad, expected), ("good", good, [])):
             work = current / version
             write_tree(work, changes)
-            args = ["check", "--root", str(work), "--strict", "--format", "json"]
+            args = ["check", "--root", str(work), "--format", "json"] + (["--strict"] if strict else [])
             if deny is not None:
                 put(current, "deny.lst", deny)
                 args += ["--deny-file", str(current / "deny.lst")]
-            book.run(serial, version, args, findings, expected)
+            book.run(serial, version, args, findings, expected, vector_number)
 
     def manifest(*, locations=(), regeneration=False, deletion=False, other=(), conversion=False):
         return {"schema": 1, "correction": "fixture", "scope": "conversion" if conversion else "correction",
@@ -2305,7 +2428,7 @@ def budget_rule_fixtures(root):
     dotted = dict(cfg, gated=[dict(cfg["gated"][0], path="./" + doc), cfg["gated"][-1]])
     check_pair([f("BUD-04", doc, "file word count 2 exceeds 1")],
                {CONFIG: dict(dotted, budget=dict(cfg["budget"], file_max={"./" + doc: 1}, package_max=3))},
-               {CONFIG: dict(dotted, budget=dict(cfg["budget"], file_max={doc: 2}, package_max=3))})
+               {CONFIG: dict(dotted, budget=dict(cfg["budget"], file_max={"./" + doc: 2}, package_max=3))})
     check_pair([f("HYG-04", doc, invisible)], {CONFIG: dotted, doc: "a\u200bb"}, {CONFIG: dotted, doc: "a-b"})
     check_pair([f("BUD-06", doc, unknown, ident="DOC:9")],
                {CONFIG: dotted, doc: "[signed:DOC:9]"}, {CONFIG: dotted, doc: "DOC:9"})
@@ -2470,8 +2593,8 @@ def budget_rule_fixtures(root):
         check_pair([f("HYG-04", doc, invisible)], {doc: "a" + bad + "b"}, {doc: "a" + good + "b"})
     check_pair([f("HYG-04", doc, invisible, i) for i in range(1, 13)],
                {doc: "\n".join("a" + char + "b" for char in offending)},
-               {doc: "\n".join("a" + char + "b" for char in acceptable)})
-    check_pair([f("HYG-04", doc, invisible)], {doc: "a\u00a0b\u200bc"}, {doc: "a\u00a1b\u2010c"})
+               {doc: "\n".join("a" + char + "b" for char in acceptable)}, vector_number=46)
+    check_pair([f("HYG-04", doc, invisible)], {doc: "a\u00a0b\u200bc"}, {doc: "a\u00a1b\u2010c"}, vector_number=46)
     for line, values in ((2, {"top": "a\u00a0b"}), (4, {"nested": "a\u00a0b"})):
         check_pair([f("HYG-04", lock, invisible, line)], {lock: lock_text(**values)}, {lock: lock_text()})
     vector(46, len(offending) == len(acceptable) == 12)
@@ -2489,13 +2612,13 @@ def budget_rule_fixtures(root):
     put(root, "manifest.json", manifest())
     put(root, "deny.lst", "not-present\n")
     options = ["--root", str(right), "--strict", "--format", "json"]
-    for route, blocked, more in (
+    for i, (route, blocked, more) in enumerate((
         ("check", right / ev / "nested", ["--deny-file", str(root / "deny.lst")]),
         ("check", right / pkg / "inner", []),
         ("correction", left / "nested", ["--base-dir", str(left), "--manifest", str(root / "manifest.json")]),
-    ):
+    ), 1):
         args = [route] + options + more
-        check_cli(args)
+        check_cli(args, fixture=f"B03 readable traversal {i}")
 
         def inaccessible(path):
             if Path(path) == blocked:
@@ -2503,7 +2626,7 @@ def budget_rule_fixtures(root):
             return real_scandir(path)
 
         with patch.object(os, "scandir", inaccessible):
-            assert "error: cannot list" in check_cli(args, status=2)
+            assert "error: cannot list" in check_cli(args, status=2, fixture=f"B03 unreadable traversal {i}")
 
     # B05: a counterpart that exists at the same relative path is still
     # compared by bytes. An outside base-only option is covered separately.
@@ -2519,9 +2642,9 @@ def budget_rule_fixtures(root):
 
     # ER-42: all keys of non-owned evidence parse, even when not inspected.
     put(right, claim_path, '{"schema":1,"prefix":"PB","claims":[],"claims":[]}')
-    assert "error: invalid JSON" in check_cli(["check"] + options, status=2)
+    assert "error: invalid JSON" in check_cli(["check"] + options, status=2, fixture="ER-42 invalid borrowed claims")
     put(right, claim_path, claims())
-    check_cli(["check"] + options)
+    check_cli(["check"] + options, fixture="ER-42 valid borrowed claims")
 
     off = dict(cfg, budget=dict(cfg["budget"], count_registry=False))
     check_pair([f("BUD-06", claim_path, unknown, 6, "DOC:9")],
@@ -2560,14 +2683,39 @@ def budget_rule_fixtures(root):
     correction_pair([f("BUD-22", index, miss + "index cell change", 3, "index-fixture")], a, b, b,
                     good_manifest=manifest(regeneration=True))
     # BUD-25's permitted head forms: the same new word in hand prose is unplaced.
-    for visible in ("\u201cNovel.\u201d [signed:DOC:1]", "<!--g:known-->novel<!--/g-->", "[claim:PB-0001]"):
+    for plain, visible in (("Novel.", "\u201cNovel.\u201d [signed:DOC:1]"),
+                           ("novel", "<!--g:known-->novel<!--/g-->"), ("claim:PB-0001", "[claim:PB-0001]")):
         bypass = manifest(locations=[line_one], deletion=True)
         data = {template_path: templates(registered_template), excerpt_path: excerpt_data}
         correction_pair([f("BUD-25", doc, "hand-written token was added or reordered")],
-                        {**data, doc: "steady lights leave room"}, {**data, doc: "novel"},
+                        {**data, doc: "steady lights leave room"}, {**data, doc: plain},
                         {**data, doc: visible}, bypass, bypass)
-    book.verify({"BUD-03", "BUD-04", "BUD-05", "BUD-06", "BUD-22", "BUD-23", "BUD-24", "BUD-25",
-                 "BUD-26", "BUD-27", "HYG-01", "HYG-02", "HYG-03", "HYG-04", "LEX-90"})
+    for path, data, authorized in (
+        (claim_path, claims(claim(status="retired")), manifest(conversion=True, locations=[name])),
+        (excerpt_path, excerpts(documents=[{"id": "DOC"}]),
+         manifest(conversion=True, locations=[{"document": "DOC"}])),
+        (extract, {"schema": 1, "binding": "probe"}, manifest(conversion=True, regeneration=True)),
+    ):
+        correction_pair([f("BUD-26", path, "conversion changed a protected evidence file")],
+                        {}, {path: data}, {}, authorized, authorized)
+    no_templates = dict(cfg, evidence=dict(cfg["evidence"], templates=None))
+    no_excerpts = dict(cfg, evidence=dict(cfg["evidence"], excerpts=None))
+    check_pair([f("BUD-06", doc, unknown, ident="t")], {CONFIG: no_templates, doc: "<!--g:t-->7<!--/g-->"},
+               {CONFIG: no_templates, doc: "7"}, strict=False)
+    check_pair([f("BUD-06", doc, unknown, ident="DOC:9")], {CONFIG: no_excerpts, doc: "[signed:DOC:9]"},
+               {CONFIG: no_excerpts, doc: "DOC:9"}, strict=False)
+    check_pair([f("HYG-01", doc, "local or review-archive path")],
+               {doc: "Path " + "/".join(("build", "review"))}, {doc: "Path build"})
+
+    for ext in (".bin", ".txt"):
+        path = pkg + "/trace" + ext
+        adjusted = dict(cfg, gated=[*cfg["gated"], {"path": path, "role": "record"}])
+        template = templates(dict(registered_template, paths=[path]))
+        before = {CONFIG: adjusted, path: "one\ntwo\n<!--g:known-->a<!--/g-->", template_path: template}
+        after = dict(before)
+        after[path] = before[path].replace(">a<", ">b<")
+        regen = manifest(regeneration=True)
+        correction_pair([f("BUD-22", path, miss + "path change")], before, after, before, regen, regen)
     return serial
 
 
@@ -2620,12 +2768,11 @@ def vector_47(root):
             '{"assessment": "quiet", "last_full_qualification": {"assessment": "quiet"}}')
     key = cfg["records"]["lock"]
     fixture_files[key] = json.dumps(json.loads(fixture_files[key]), sort_keys=True, indent=2) + "\n"
-    is_budget = TOOL == "evidence-budget"
     manifest = root / "options" / "manifest.json"
-    if is_budget:
-        put(root / "options", "manifest.json",
-            {"schema": 1, "correction": "vector", "scope": "correction", "allow_regeneration": False,
-             "deletion_only": False, "findings": [], "other_paths": []})
+    put(root / "options", "manifest.json",
+        {"schema": 1, "correction": "vector", "scope": "correction", "allow_regeneration": False,
+         "deletion_only": False, "findings": [], "other_paths": []})
+
 
     def tree(work, value, paths=(), exempt=()):
         put(work, CONFIG, value)
@@ -2643,7 +2790,7 @@ def vector_47(root):
             args.extend(["--manifest", str(manifest), "--base-dir", str(work if base is None else base)])
         return args
 
-    modes = ("check", "report", "correction") if is_budget else ("check",)
+    modes = ("check", "report", "correction")
     for i, value in enumerate(bad):
         work = root / ("bad-" + str(i))
         tree(work, value, [a, b, v])
@@ -2655,20 +2802,12 @@ def vector_47(root):
         work = root / ("good-" + str(i))
         tree(work, value, paths, exempt)
         check_cli(invocation("check", work) + ["--strict"], fixture="VEC-47 config " + str(i + 15))
-        if is_budget:
-            code, output, _ = cli_capture(invocation("report", work) + ["--strict"])
-            assert code == 0 and [file["path"] for file in json.loads(output)["files"]] == paths, "VEC-47 report paths"
-            if i == 0:
-                put(work, a, "lamp " * 11)
-                check_cli(invocation("check", work),
-                          [expected_finding("BUD-04", a, "file word count 11 exceeds 10")], fixture="VEC-47 ceiling")
-        elif i in (0, 1, 2, 3):
-            for path in paths:
-                put(work, path, "[claim:PB-0009]\n")
-            check_cli(invocation("check", work), [
-                expected_finding("REG-13", path, "citation does not name an active claim", 1, "PB-0009")
-                for path in paths
-            ], fixture="VEC-47 citation paths")
+        code, output, _ = cli_capture(invocation("report", work) + ["--strict"], fixture="VEC-47 report paths")
+        assert code == 0 and [file["path"] for file in json.loads(output)["files"]] == paths, "VEC-47 report paths"
+        if i == 0:
+            put(work, a, "lamp " * 11)
+            check_cli(invocation("check", work),
+                      [expected_finding("BUD-04", a, "file word count 11 exceeds 10")], fixture="VEC-47 ceiling")
 
     work = root / "good-5"
     item = os.path.relpath(work / xfile)
@@ -2676,43 +2815,27 @@ def vector_47(root):
         args = invocation(mode, work)
         one = args + ["--excerpts", item]
         if mode == "report":
-            assert cli_capture(one)[0] == 0, "VEC-47 single report option"
+            assert cli_capture(one, fixture="VEC-47 single report option")[0] == 0, "VEC-47 single report option"
         else:
             check_cli(one, fixture="VEC-47 single option")
         for second in (item, "./" + item):
             check_cli(one + ["--excerpts", second], status=2, fixture="VEC-47 repeated option")
-    if is_budget:
-        check_cli(invocation("correction", work, root / "bad-1"), status=2, fixture="VEC-47 invalid base")
+    check_cli(invocation("correction", work, root / "bad-1"), status=2, fixture="VEC-47 invalid base")
 
     # Role paths and option paths remain lexical even when they name a link.
     work = root / "links"
     cfg_link = config([(a, "record")], [b], {})
     tree(work, cfg_link, [], [b])
     (work / a).symlink_to("b.md")
-    bad_text = "[signed:DOC:8]" if is_budget else "[claim:PB-0009]"
+    bad_text = "[signed:DOC:8]"
     put(work, b, bad_text)
     args = invocation("check", work)
     def named(path):
-        if is_budget:
-            return expected_finding("BUD-06", path, "unknown template or excerpt id", 1, "DOC:8")
-        return expected_finding("REG-13", path, "citation does not name an active claim", 1, "PB-0009")
+        return expected_finding("BUD-06", path, "unknown template or excerpt id", 1, "DOC:8")
 
     check_cli(args, [named(a)], fixture="ER-47 symlink gate")
     put(work, CONFIG, config([(a, "record"), (b, "record")], [], {}))
     check_cli(args, [named(a), named(b)], fixture="ER-47 distinct link and target")
-    if not is_budget:
-        ext = work / "linked-claims.json"
-        ext.symlink_to(e + "/claims.json")
-        put(work, e + "/claims.json", "not JSON")
-        check_cli(args + ["--claims", str(ext)], [
-            expected_finding("REG-01", "linked-claims.json", "claims file does not parse"), named(a), named(b)
-        ], fixture="ER-47 linked option")
-        # The gated/index union reads the same lexical file only once.
-        index = cfg["index"]["path"]
-        put(work, CONFIG, config([("./" + index, "record")], [], {}))
-        put(work, e + "/claims.json", claims)
-        put(work, index, "[claim:PB-0009]")
-        check_cli(args, [named(index)], fixture="ER-47 gated index alias")
     vector(47, len(bad) == 14 and len(good) == 6)
 
 
@@ -2795,23 +2918,290 @@ def report_switches_fixture(root):
     put(root, path, {"schema": 1, "templates": [{"id": "fixture", "text": "still {{ count() }} bright."}]})
     put(root, cfg["evidence"]["excerpts"][0], {"schema": 1, "documents": [], "excerpts": [], "terms": []})
     args = ["--root", str(root), "--format", "json"]
+    variants = (
+        ("off", False, False, False, 1, 2),
+        ("on", True, True, True, 5, 5),
+        ("registry", True, False, False, 2, 3),
+        ("template", False, True, False, 3, 4),
+    )
     for basis in ("all", "budget"):
-        for enabled in (False, True):
-            value = dict(cfg, budget=dict(cfg["budget"], net_basis=basis, count_registry=enabled,
-                                          count_templates=enabled, count_markup=enabled))
+        for label, reg, tmpl, markup, total, all_words in variants:
+            value = dict(cfg, budget=dict(cfg["budget"], net_basis=basis, count_registry=reg,
+                                          count_templates=tmpl, count_markup=markup))
             put(root, CONFIG, value)
-            code, output, _ = cli_capture(["report"] + args)
-            assert code == 0, "ER-53 report fixture"
-            report = json.loads(output)
-            assert (report["registry"], report["template"], report["files"][0]["classes"]["markup"]) == (1, 2, 1)
-            assert report["budget"]["budget_total"] == (5 if enabled else 1)
-            assert report["budget"]["net_total"] == (5 if enabled else (2 if basis == "all" else 1))
+            label = basis + " " + label
+            fixture = "ER-53 report " + label
+            code, output, _ = cli_capture(["report"] + args, fixture=fixture)
+            document = {
+                "budget": {"budget_total": total, "net_total": all_words if basis == "all" else total,
+                           "package_max": 9000, "status": "proposed"},
+                "files": [{"path": doc, "words": 2, "classes": {"citation": 0, "generated": 0, "hand": 1,
+                                                               "machine": 0, "marker": 0, "markup": 1, "quoted": 0}}],
+                "registry": 1, "template": 2,
+            }
+            expected = (json.dumps(document, indent=2, sort_keys=True) + "\n").encode("ascii")
+            compare_fixture(fixture, "ER-53", code, output, 0, expected)
             check_cli(["check"] + args, [expected_finding("BUD-06", cfg["evidence"]["claims"],
-                       "unknown template or excerpt id", 6, "DOC:9")], fixture="ER-53 count switch")
+                       "unknown template or excerpt id", 6, "DOC:9")], fixture="ER-53 count switch " + label)
+
+
+def round8_tree(root, cfg=None):
+    cfg = fixture_config() if cfg is None else cfg
+    defaults = fixture_config()
+    for entry in defaults["gated"]:
+        if entry["role"] == "lock":
+            canonical = {"assessment": "Quiet.", "last_full_qualification": {"assessment": "Quiet."}}
+            put(root, entry["path"], json.dumps(canonical, indent=2, sort_keys=True) + "\n")
+        else:
+            put(root, entry["path"], "Quiet.\n")
+    put(root, defaults["index"]["path"], "Index.\n")
+    evidence = defaults["evidence"]
+    put(root, evidence["claims"], {"schema": 1, "prefix": "PB", "claims": []})
+    put(root, evidence["excerpts"][0], {"schema": 1, "documents": [], "excerpts": [], "terms": []})
+    put(root, evidence["templates"], {"schema": 1, "templates": []})
+    put(root, evidence["extract"], {"schema": 1})
+    put(root, CONFIG, cfg)
+
+
+@contextmanager
+def fixture_cwd(root):
+    previous = Path.cwd()
+    os.chdir(root)
+    try:
+        yield
+    finally:
+        os.chdir(previous)
+
+
+def vector_52(root):
+    cfg = fixture_config()
+    evidence = cfg["evidence"]
+
+    def gate(path, role="record"):
+        return dict(cfg, gated=cfg["gated"] + [{"path": path, "role": role}])
+
+    bad = (gate(evidence["claims"]), gate("./" + evidence["templates"]), gate(evidence["extract"]),
+           dict(cfg, exempt=cfg["exempt"] + evidence["excerpts"]),
+           dict(cfg, index=dict(cfg["index"], path=evidence["templates"])))
+    good = (dict(gate(evidence["claims"]), evidence=dict(evidence, claims=None)),
+            gate(cfg["index"]["path"], "narrative"))
+    manifest = root / "manifest.json"
+    put(root, "manifest.json", fixture_manifest(cfg["gated"][0]["path"]))
+
+    def command(mode, tree):
+        args = [mode, "--root", str(tree), "--format", "json"]
+        if mode == "correction":
+            args.extend(["--base-dir", str(tree), "--manifest", str(manifest.absolute())])
+        return args
+
+    for i, config in enumerate(bad):
+        tree = root / f"bad-{i}"
+        round8_tree(tree, config)
+        for args in ("check", "report", "correction"):
+            check_cli(command(args, tree), status=2, fixture="VEC-52 config collision")
+    for i, config in enumerate(good):
+        tree = root / f"good-{i}"
+        round8_tree(tree, config)
+        check_cli(["check", "--root", str(tree), "--format", "json"], fixture="VEC-52 distinct data and text")
+
+    tree = root / "option"
+    round8_tree(tree)
+    put(tree, cfg["gated"][0]["path"], {"schema": 1, "prefix": "PB", "claims": []})
+    put(tree, cfg["index"]["path"], {"schema": 1, "templates": []})
+    put(tree, cfg["exempt"][0], {"schema": 1, "documents": [], "excerpts": [], "terms": []})
+    with fixture_cwd(tree):
+        for args in ("check", "report", "correction"):
+            args = command(args, ".")
+            for option, name in (
+                ("--claims", cfg["gated"][0]["path"]),
+                ("--templates", "./" + cfg["index"]["path"]),
+                ("--excerpts", "./" + cfg["exempt"][0]),
+                ("--extract", cfg["gated"][0]["path"]),
+            ):
+                check_cli(args + [option, name], status=2, fixture="VEC-52 effective overlap")
+    vector(52, len(bad) == 5 and len(good) == 2)
+
+
+def vector_54(root):
+    cfg = fixture_config()
+    round8_tree(root)
+    patterns = ("formal/{model}/rec{x}.lock", "formal/{model}/rec{.lock", "formal/{{model}}.lock",
+                "formal/{model}/{model}.lock", "formal/parallel_backend/source.lock")
+    for pattern in patterns:
+        put(root, CONFIG, dict(cfg, index=dict(cfg["index"], lock=pattern)))
+        check_cli(["check", "--root", str(root), "--strict", "--format", "json"], fixture="VEC-54 literal lock marker")
+    vector(54, len(patterns) == 5)
+
+
+
+def vector_53(root):
+    cfg = fixture_config()
+    doc = cfg["gated"][0]["path"]
+    claims = cfg["evidence"]["claims"]
+    paths = ("nodir/a.md", "leaf/a.md", "d.md", "dir.md")
+
+    def args(work, mode="check"):
+        return [mode, "--root", str(work), "--strict", "--format", "json"]
+
+    for i, path in enumerate(paths):
+        work = root / str(i)
+        extra = {"path": path, "role": "record"}
+        round8_tree(work, dict(cfg, gated=[*cfg["gated"], extra]))
+        if i == 1:
+            put(work, "leaf", "file")
+        elif i == 2:
+            (work / path).symlink_to("missing")
+        elif i == 3:
+            (work / path).mkdir()
+        reports = [] if i == 3 else [expected_finding("BUD-05", path, "gated file is missing")]
+        check_cli(args(work), reports, status=2 if i == 3 else 1, fixture="VEC-53 gate " + path)
+    code, output, _ = cli_capture(args(root / "0", "report"), fixture="VEC-53 absent gated report")
+    assert code == 0, "VEC-53 report exit status"
+    record = {"path": paths[0], "words": 0,
+              "classes": {"citation": 0, "generated": 0, "hand": 0, "machine": 0, "marker": 0, "markup": 0, "quoted": 0}}
+    assert json.loads(output)["files"][-1] == record, "VEC-53 report position and zeros"
+
+    work = root / "index"
+    alternate = dict(cfg, index=dict(cfg["index"], path="leaf/README.md"))
+    round8_tree(work, alternate)
+    put(work, "leaf", "file")
+    check_cli(args(work), fixture="VEC-53 absent index")
+    put(work, "scripts", "file")
+    check_cli(args(work), fixture="VEC-53 tool sources absent")
+    (work / "scripts").unlink()
+    source = work / "scripts/evidence-budget.py"
+    source.mkdir(parents=True)
+    check_cli(args(work), status=2, fixture="VEC-53 directory at tool source")
+    source.rmdir()
+
+    base, head = root / "base", root / "head"
+    alternative = dict(alternate, gated=[*cfg["gated"], {"path": "leaf/a.md", "role": "record"}])
+    for side in (base, head):
+        round8_tree(side, alternative)
+        put(side, "leaf", "file")
+    plan = root / "manifest.json"
+    put(root, "manifest.json", dict(fixture_manifest(doc), findings=[]))
+    correction = args(head, "correction") + ["--base-dir", str(base), "--manifest", str(plan)]
+    check_cli(correction, fixture="VEC-53 equal missing gates and index")
+    for side in (base, head):
+        put(side, CONFIG, cfg)
+    check_cli(correction, fixture="VEC-53 exempt absent on both sides")
+    exempt = cfg["exempt"][0]
+    put(base, exempt, "dim light\n")
+    check_cli(correction, [expected_finding("BUD-22", exempt, "uncovered text delete")],
+              fixture="VEC-53 exempt absent at head")
+    (head / claims).unlink()
+    (head / claims).mkdir()
+    for command in (args(head), args(head, "report"), correction):
+        check_cli(command, status=2, fixture="VEC-53 directory at evidence input")
+    vector(53, len(paths) == 4)
+
+
+def git_tree_directory_fixture(root):
+    cfg = fixture_config()
+    gate = "folder/item.md"
+    cfg["gated"] = [{"path": gate, "role": "record"}]
+    cfg["evidence"] = dict.fromkeys(EVIDENCE)
+    cfg["exempt"] = []
+    work = root / "head"
+    put(work, CONFIG, cfg)
+    put(root, "manifest.json", dict(fixture_manifest(gate), findings=[]))
+    args = ["correction", "--root", str(work), "--base", "ref", "--manifest", str(root / "manifest.json"),
+            "--format", "json"]
+    for directory in (False, True):
+        def git_fixture(_root, action, *params):
+            if action in ("status", "diff"):
+                return b""
+            if action == "rev-parse":
+                return b"commit\n"
+            if action == "ls-tree":
+                names = f"100644 blob sample\t{CONFIG}\x00"
+                if directory:
+                    names += f"040000 tree sample\t{gate}\x00"
+                return names.encode("ascii")
+            if action == "show" and params == ("commit:" + CONFIG,):
+                return (work / CONFIG).read_bytes()
+            raise AssertionError(("unexpected mocked git command", action, params))
+
+        label = "ER-55 Git tree directory" if directory else "ER-55 Git tree absent file"
+        with patch.dict(globals(), git=git_fixture):
+            check_cli(args, status=2 if directory else 0, fixture=label)
+
+
+def vector_56(root):
+    cfg = fixture_config()
+    claims = cfg["evidence"]["claims"]
+    base, head = root / "base", root / "head"
+    doc = cfg["gated"][0]["path"]
+    active = {"id": "PB-0001", "status": "active", "assertion": "Quiet.", "pointers": []}
+    retired = dict(active, id="PB-0002", status="retired")
+
+    def claim_list(*items):
+        return ('{\n  "schema": 1,\n  "prefix": "PB",\n  "claims": [\n'
+                + ",\n".join("    " + json.dumps(item) for item in items) + "\n  ]\n}\n")
+
+    for side, content in ((base, claim_list(active)), (head, claim_list(active, retired))):
+        round8_tree(side, cfg)
+        put(side, claims, content)
+    plan_path = root / "manifest.json"
+    for scope in ("conversion", "correction"):
+        for named in (False, True):
+            if scope == "conversion":
+                expected = [expected_finding("BUD-26", claims, "conversion changed a protected evidence file")]
+            elif not named:
+                expected = [expected_finding("BUD-22", claims, "uncovered evidence entry change", 6, "PB-0002")]
+            else:
+                expected = []
+            put(root, "manifest.json", dict(fixture_manifest(doc), scope=scope, findings=[
+                {"id": "case", "tier": "editorial", "locations": [{"claim": "PB-0002"}] if named else []}
+            ]))
+            check_cli(["correction", "--root", str(head), "--base-dir", str(base), "--manifest", str(plan_path),
+                       "--strict", "--format", "json"], expected, fixture="VEC-56 conversion and correction")
+    vector(56, True)
+
+
+def evidence_label_collision_fixture(root):
+    cfg = fixture_config()
+    doc = cfg["gated"][0]["path"]
+    cfg["gated"] = cfg["gated"][:1]
+    cfg["evidence"] = dict.fromkeys(EVIDENCE)
+    head, base = root / "head", root / "base"
+    empty = {"schema": 1, "documents": [], "excerpts": [], "terms": []}
+    known = dict(empty, excerpts=[{"id": "DOC:1", "text": "green"}])
+    absent = expected_finding("BUD-06", doc, "unknown template or excerpt id", 1, "DOC:1")
+    put(root, "ext/source\\excerpt.json", known)
+    put(root, "ext/source/excerpt.json", empty)
+    for side in (head, base):
+        fixture_tree(side, cfg, doc, "[signed:DOC:1]\n")
+        put(side, "sub/excerpts.json", known)
+    put(root, "sub/excerpts.json", empty)
+    put(root, "manifest.json", dict(fixture_manifest(doc), findings=[]))
+    with fixture_cwd(root):
+        options = ["--root", "head", "--format", "json"]
+        for descriptor, one, two in (
+            ("external pair", "ext/source\\excerpt.json", "ext/source/excerpt.json"),
+            ("inside and outside", "head/sub/excerpts.json", "sub/excerpts.json"),
+        ):
+            for i, values in enumerate(((one, two), (two, one), (one,), (two,)), 1):
+                argv = ["check"] + options
+                for value in values:
+                    argv.extend(["--excerpts", value])
+                check_cli(argv, [absent] if i == 4 else [], fixture=f"P2-09 {descriptor} {i}")
+
+        put(head, "sub/excerpts.json", dict(known, excerpts=[{"id": "DOC:1", "text": "blue"}]))
+        for i, pair in enumerate((("head/sub/excerpts.json", "sub/excerpts.json"),
+                                  ("sub/excerpts.json", "head/sub/excerpts.json")), 1):
+            argv = ["correction"] + options + ["--base-dir", "base", "--manifest", "manifest.json",
+                                               "--excerpts", pair[0], "--excerpts", pair[1]]
+            check_cli(argv, [expected_finding("BUD-22", "sub/excerpts.json", "uncovered evidence entry change", 6, "DOC:1")],
+                      fixture=f"EXTRA3-20 label collision in correction {i}")
 
 
 
 def self_test():
+    FIXTURE_RUNS.clear()
+    VECTOR_RUNS.clear()
+    VECTORS_PASSED.clear()
     # CLI-06: even the full correction suite must not start a subprocess.
     with patch.object(subprocess, "run", side_effect=AssertionError("self-test started a subprocess")):
         budget_vectors()
@@ -2826,9 +3216,17 @@ def self_test():
             vector_48()
             budget_vector_49(temp / "manifest-paths")
             report_switches_fixture(temp / "report-switches")
+            vector_52(temp / "overlap")
+            vector_53(temp / "missing-paths")
+            git_tree_directory_fixture(temp / "git-tree")
+            vector_54(temp / "index-braces")
+            vector_56(temp / "conversion")
+            evidence_label_collision_fixture(temp / "labels")
             budget_rule_fixtures(temp / "round5")
             correction_config_fixtures(temp / "config")
             correction_scope_fixture(temp / "modes")
+    verify_fixtures({"BUD-03", "BUD-04", "BUD-05", "BUD-06", "BUD-22", "BUD-23", "BUD-24", "BUD-25",
+                 "BUD-26", "BUD-27", "HYG-01", "HYG-02", "HYG-03", "HYG-04", "LEX-90"})
     return 0
 
 
@@ -2838,7 +3236,7 @@ def main(argv):
             try:
                 return self_test()
             except Exception as exc:
-                note("self-test failed: " + str(exc))
+                note("self-test failed: " + one_line(str(exc)))
                 return 1
         require("--self-test" not in argv, "--self-test takes no other arguments")
         args = budget_parser().parse_args(argv)
