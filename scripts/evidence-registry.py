@@ -214,9 +214,10 @@ def validate_config(cfg):
     maxima = dict(zip(unique(budget["file_max"], "budget.file_max"), budget["file_max"].values()))
     normal_evidence = {key: entry_path(evidence[key]) for key in ("claims", "templates", "extract")}
     normal_evidence["excerpts"] = None if excerpts is None else unique(excerpts, "evidence.excerpts")
-    evidence_paths = {path for name, path in normal_evidence.items() if name != "excerpts" and path is not None}
-    evidence_paths.update(normal_evidence["excerpts"] or ())
-    valid(not evidence_paths.intersection(set(gate_paths) | set(exempt) | {entry_path(index["path"])}),
+    evidence_paths = [path for name, path in normal_evidence.items() if name != "excerpts" and path is not None]
+    evidence_paths.extend(normal_evidence["excerpts"] or ())
+    valid(len(evidence_paths) == len(set(evidence_paths)), "evidence roles")
+    valid(not set(evidence_paths).intersection(set(gate_paths) | set(exempt) | {entry_path(index["path"])}),
           "evidence/text overlap")
     return dict(cfg, package=entry_path(cfg["package"]),
                 gated=[dict(entry, path=path) for entry, path in zip(gated, gate_paths)], exempt=exempt,
@@ -276,6 +277,8 @@ def evidence_files(root, cfg, args, strict, note):
         else:
             paths = value if key == "excerpts" else [value]
         result[key] = [file_arg(root, path, override is not None) for path in paths]
+    forms = [absolute_form(file.path) for group in result.values() for file in group]
+    require(len(forms) == len(set(forms)), "evidence entries name one file more than once")
     return result
 
 
@@ -612,7 +615,7 @@ def compare_fixture(fixture, rules, code, stdout, expected_code, wanted):
                              f"stdout {actual!r}, expected {wanted!r}")
 
 
-def check_cli(argv, expected=(), *, status=None, fixture=None, rules=None):
+def check_cli(argv, expected=(), *, status=None, fixture=None, rules=None, stderr_contains=None):
     label = fixture or ("mode-" + argv[0])
     ids = rules or ", ".join(sorted({row["rule"] for row in expected})) or "CLI-04"
     try:
@@ -622,7 +625,8 @@ def check_cli(argv, expected=(), *, status=None, fixture=None, rules=None):
     except Exception as exc:
         raise AssertionError(f"{ids} fixture {label}: {type(exc).__name__}") from None
     compare_fixture(label, ids, code, raw, int(bool(expected)) if status is None else status, expected_bytes(expected))
-    return err
+    if stderr_contains is not None and stderr_contains not in err:
+        raise AssertionError(f"{ids} fixture {label}: stderr lacks {stderr_contains!r}")
 
 
 # ER-48 inventory in rule-statement order. Independently ruled regressions
@@ -752,6 +756,14 @@ REGRESSIONS = [
     ("ER-61 boolean config schema", "CLI-04 excludes booleans from integer fields"),
     ("ER-61 string config schema", "CLI-04 excludes strings from integer fields"),
     ("ER-61 float does not back a count", "REG-01 and REG-10 remain independent for a float expect"),
+    ("ER-54 check overlap --templates", "ER-54 disallows using index text as templates data"),
+    ("ER-54 check overlap --excerpts", "ER-54 disallows using exempt text as excerpt data"),
+    ("ER-54 check overlap --extract", "ER-54 disallows using gated text as extract data"),
+    ("ER-70 parent-spelled lock fragment", "REG-07 spelling does not hide REG-12 on a lock key fragment"),
+    ("R4-09 code fragment without LF", "REG-12 accepts the earlier code fragment without its terminal LF"),
+    ("REG-10 recorded authority does not back numbers", "REG-10 uses number_authorities, not excerpt_authorities"),
+    ("REG-10 unpointed excerpt does not back numbers", "REG-10 ignores otherwise eligible unpointed excerpts"),
+    ("REG-10 pointed record backs numbers", "REG-10 accepts the count with both backing prerequisites met"),
 ]
 
 
@@ -1189,7 +1201,7 @@ def check_repo(root, cfg, pointer, add):
         add("REG-12", "repo pointer does not name an allowed record")
     if not repo_locator_types(pointer):
         return  # REG-01 owns the type defect. Only REG-12's path clauses apply.
-    if not path or banned:
+    if not path:
         if problem:
             add("REG-07", problem)
         return
@@ -1647,6 +1659,8 @@ def registry_rule_fixtures(root):
         nonlocal serial
         serial += 1
         for version, changes, findings in (("bad", bad, expected), ("good", good or {}, [])):
+            if vector_number == 42 and version == "good":
+                continue  # VEC-42 states only the repo-pointer runs.
             work = root / str(serial) / version
             values = changes(work) if callable(changes) else changes
             for path, value in {**common, **values}.items():
@@ -1726,7 +1740,7 @@ def registry_rule_fixtures(root):
         change([expected], {"pointers": [pointer]}, vector_number=42, **{source: text})
     # The newline is the last character of the comment and not part of the next line.
     change([f("12", "record")], {"pointers": [repo(fragment="# fixture note\n")]},
-           {"pointers": [clean_repo]})
+           {"pointers": [repo(fragment="tally = 2\n")]})
     change([f("07", "locator"), f("12", "record")], {"pointers": [repo(lines="1")]})
     for bad in ("DOC:9", "FND:1"):
         change([f("08", "excerpt")], {"pointers": [excerpt(bad)]}, {"pointers": [excerpt()]})
@@ -1809,7 +1823,7 @@ def registry_rule_fixtures(root):
     args = ["check", "--root", str(foreign), "--format", "json"]
     check_cli(args, fixture="ER-42 valid foreign data")
     put(foreign, templates, '{"schema":1,"templates":[],"templates":[]}')
-    assert "error: invalid JSON" in check_cli(args, status=2, fixture="ER-42 invalid foreign data")
+    check_cli(args, status=2, fixture="ER-42 invalid foreign data", stderr_contains="error: invalid JSON")
     change([f("01", "pointer")],
            {"pointers": [repo(None)]}, {"pointers": [clean_repo]})
     absent = "scripts/probe-absent.py"
@@ -1845,6 +1859,24 @@ def registry_rule_fixtures(root):
     change([f("01", "pointer")], {"pointers": [dict(cited, digest=1)]}, {"pointers": [cited]})
     change([f("01", "pointer")], {"pointers": [dict(clean_repo, path=None)]}, {"pointers": [clean_repo]})
     twin([f("01", "entry", 1, None)], {claims: document({k: v for k, v in claim().items() if k != "id"})})
+    control = root / "no-lf"
+    for path, value in {**common, claims: document(claim(pointers=[clean_repo]))}.items():
+        put(control, path, value)
+    check_cli(["check", "--root", str(control), "--format", "json"], fixture="R4-09 code fragment without LF")
+
+    for i, (authority, ident, expected, label) in enumerate((
+        ("recorded", "DOC:1", [f("10", "unbacked")], "REG-10 recorded authority does not back numbers"),
+        ("record", "DOC:2", [f("10", "unbacked")], "REG-10 unpointed excerpt does not back numbers"),
+        ("record", "DOC:1", [], "REG-10 pointed record backs numbers"),
+    )):
+        work = root / f"number-authority-{i}"
+        records = dict(excerpt_records_json, documents=[{"id": "DOC", "authority": authority}],
+                       excerpts=[{"id": "DOC:1", "text": "Count 2."}, {"id": "DOC:2", "text": "Quiet."}])
+        values = {**common, excerpts: records,
+                  claims: document(claim(assertion="Two records exist.", pointers=[excerpt(ident)]))}
+        for path, value in values.items():
+            put(work, path, value)
+        check_cli(["check", "--root", str(work), "--format", "json"], expected, fixture=label)
 
     return serial
 
@@ -2048,8 +2080,9 @@ def vector_52(root):
             ("--excerpts", "./" + cfg["exempt"][0]),
             ("--extract", cfg["gated"][0]["path"]),
         ):
-            check_cli(args + [option, name], status=2, fixture="VEC-52 effective overlap")
-    vector(52, len(bad) == 5 and len(good) == 2)
+            label = "VEC-52 effective overlap" if option == "--claims" else "ER-54 check overlap " + option
+            check_cli(args + [option, name], status=2, fixture=label)
+    vector(52, VECTOR_RUNS[52] == 8)
 
 
 def vector_54(root):
@@ -2099,6 +2132,13 @@ def vector_53(root):
         check_cli(args, [expected_finding("REG-07", claims, message, 6, "PB-0001")], fixture="VEC-53 pointer")
     vector(53, len(paths) == 4)
 
+
+
+def vector_lock_text():
+    value = {"assessment": "Top.", "date": "2031-03-04", "digest": "d", "format": "sample", "label": "L",
+             "last_full_qualification": {"assessment": "Nested.", "tier": "full"},
+             **{"value_" + str(i): i for i in range(20)}}
+    return json.dumps(value, indent=2, sort_keys=True) + "\n"
 
 
 def registry_round8b_vectors(root):
@@ -2207,10 +2247,7 @@ def registry_round8b_vectors(root):
     vector(61, True)
     put(root, CONFIG, cfg)
 
-    lock_value = {"assessment": "Top.", "date": "2031-03-04", "digest": "d", "format": "sample", "label": "L",
-                  "last_full_qualification": {"assessment": "Nested.", "tier": "full"},
-                  **{"value_" + str(i): i for i in range(20)}}
-    lock_text = json.dumps(lock_value, indent=2, sort_keys=True) + "\n"
+    lock_text = vector_lock_text()
     lock_lines = lock_text.splitlines(keepends=True)
     assert len(lock_lines) == 31 and assessment_lines(lock_text) == [2, 8], "VEC-62 key lines"
     other_lock = "formal/other_model/source.lock"
@@ -2247,6 +2284,99 @@ def registry_round8b_vectors(root):
         check_cli(args, status=2, fixture="ER-61 " + kind + " config schema")
 
 
+def vector_78(root):
+    cfg = fixture_config()
+    round8_tree(root)
+    claims = cfg["evidence"]["claims"]
+    code = "scripts/kiln.py"
+    lock = cfg["records"]["lock"]
+    narrative = cfg["gated"][0]["path"]
+    put(root, code, "# kiln remark\nwidth = 3\n")
+    text = vector_lock_text()
+    put(root, lock, text)
+    parts = text.splitlines(keepends=True)
+
+    def line(n):
+        return {"lines": str(n), "digest": hashlib.sha256(parts[n - 1].encode("utf-8")).hexdigest()[:16]}
+
+    def finding(rule, message):
+        return expected_finding(rule, claims, message, 6, "PB-0001")
+
+    spelling = finding("REG-07", "repo pointer has no valid path and locator")
+    allowed = finding("REG-12", "repo pointer does not name an allowed record")
+    cited = finding("REG-12", "repo pointer cites only blank or comment lines, or a lock assessment")
+
+    def run(path, locator, expected, fixture):
+        pointer = {"kind": "repo", "path": path, **locator}
+        entry = {"id": "PB-0001", "status": "active", "assertion": "A lamp glows.", "pointers": [pointer]}
+        put(root, claims, {"schema": 1, "prefix": "PB", "claims": [entry]})
+        check_cli(["check", "--root", str(root), "--strict", "--format", "json"], expected, fixture=fixture)
+
+    parent_lock = "formal/x/../" + lock.split("/", 1)[1]
+    parent_narrative = "formal/x/../" + narrative.split("/", 1)[1]
+    for path, locator, expected in (
+        (code, {"fragment": "# kiln remark"}, [cited]),
+        ("scripts/../" + code, {"fragment": "# kiln remark"}, [spelling, cited]),
+        ("scripts/../" + code, {"fragment": "width = 3"}, [spelling]),
+        (parent_lock, line(2), [spelling, cited]),
+        (parent_lock, line(5), [spelling]),
+        (parent_narrative, {"fragment": "Quiet."}, [spelling, allowed]),
+        ("scripts/../../" + code, {"fragment": "width = 3"}, [spelling, allowed]),
+    ):
+        run(path, locator, expected, "VEC-78 parent spelling")
+    run(parent_lock, {"fragment": '"assessment": "Top."'}, [spelling, cited], "ER-70 parent-spelled lock fragment")
+    vector(78, VECTOR_RUNS[78] == 7)
+
+
+def round9_evidence_tree(root):
+    """A VEC-79 baseline with the four data files valid and an empty bound run."""
+    cfg = fixture_config()
+    round8_tree(root, cfg)
+    digests = {"checker_digest": "1" * 64, "expected_digest": "2" * 64, "source_digest": "3" * 64}
+    fields = ("name kind who scenario mode outcome states transitions drain assert_coverage acyclic "
+              "livelock_checked first witnesses").split()
+    constants = dict.fromkeys(("anchors controls controls_declared_fail max_states mutants pins_count "
+                               "pins_line scenarios steps_i1a steps_i1b").split(), 0)
+    run = dict.fromkeys(("jobs", "max_worker_rss_kib", "summary_sha256", "wall_seconds"))
+    binding = dict(digests, configuration_count=0, journal_sha256="4" * 64)
+    extract = {"schema": 1, "binding": binding, "constants": constants, "run": run, "fields": fields, "records": []}
+    put(root, cfg["evidence"]["extract"], extract)
+    snapshot = dict(digests, assessment="Quiet.", configuration_count=0, date="2032-03-04",
+                    outcome_summary={"fail": 0, "pass": 0}, tier="full")
+    lock = dict(snapshot, last_full_qualification=snapshot)
+    put(root, cfg["records"]["lock"], json.dumps(lock, indent=2, sort_keys=True) + "\n")
+    put(root, cfg["records"]["results"], "name\tstates\ttransitions\tterminal_states\toutcome\tsemantic_sha256\n")
+    put(root, cfg["records"]["sensitivity"], "")
+    return cfg
+
+
+def vector_79(root):
+    cfg = round9_evidence_tree(root)
+    evidence = cfg["evidence"]
+    claims, templates = evidence["claims"], evidence["templates"]
+    args = ["check", "--root", ".", "--format", "json"]
+    with fixture_cwd(root):
+        for bindings in (dict(evidence, templates=claims), dict(evidence, extract="./" + claims),
+                         dict(evidence, excerpts=[*evidence["excerpts"], templates])):
+            put(root, CONFIG, dict(cfg, evidence=bindings))
+            check_cli(args, status=2, fixture="VEC-79 config roles",
+                      stderr_contains="error: invalid config field evidence roles")
+        valid = dict(evidence, templates=claims, claims=None)
+        put(root, CONFIG, dict(cfg, evidence=valid))
+        put(root, claims, {"schema": 1, "templates": []})
+        check_cli(args, fixture="VEC-79 null role")
+
+        round9_evidence_tree(root)
+        extra = "supplement.json"
+        put(root, extra, {"schema": 1, "prefix": "PB", "claims": [], "templates": []})
+        strict = args + ["--strict"]
+        check_cli(strict, fixture="VEC-79 argv premise")
+        for options in (["--templates", claims], ["--claims", extra, "--templates", "./" + extra]):
+            check_cli(strict + options, status=2, fixture="VEC-79 effective roles",
+                      stderr_contains="error: evidence entries name one file more than once")
+    vector(79, VECTOR_RUNS[79] == 7)
+
+
 def self_test():
     FIXTURE_RUNS.clear()
     VECTOR_RUNS.clear()
@@ -2259,7 +2389,7 @@ def self_test():
         lines, integers, text_form = common_round5_vectors()
         # The REG cases of VEC-42 are CLI fixtures in the rule suite.
         registry_rule_fixtures(root / "rules")
-        vector(42, *lines)
+        vector(42, *lines, VECTOR_RUNS[42] == 5)
         vector(43, *integers)
         vector(44, *text_form)
         vector_47(root / "paths")
@@ -2269,6 +2399,8 @@ def self_test():
         vector_53(root / "missing-paths")
         vector_54(root / "index-braces")
         registry_round8b_vectors(root / "round8b")
+        vector_78(root / "parent-path")
+        vector_79(root / "roles")
     verify_fixtures({"REG-" + format(i, "02d") for i in range(1, 18) if i != 11})
     return 0
 

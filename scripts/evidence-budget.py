@@ -217,9 +217,10 @@ def validate_config(cfg):
     maxima = dict(zip(unique(budget["file_max"], "budget.file_max"), budget["file_max"].values()))
     normal_evidence = {key: entry_path(evidence[key]) for key in ("claims", "templates", "extract")}
     normal_evidence["excerpts"] = None if excerpts is None else unique(excerpts, "evidence.excerpts")
-    evidence_paths = {path for name, path in normal_evidence.items() if name != "excerpts" and path is not None}
-    evidence_paths.update(normal_evidence["excerpts"] or ())
-    valid(not evidence_paths.intersection(set(gate_paths) | set(exempt) | {entry_path(index["path"])}),
+    evidence_paths = [path for name, path in normal_evidence.items() if name != "excerpts" and path is not None]
+    evidence_paths.extend(normal_evidence["excerpts"] or ())
+    valid(len(evidence_paths) == len(set(evidence_paths)), "evidence roles")
+    valid(not set(evidence_paths).intersection(set(gate_paths) | set(exempt) | {entry_path(index["path"])}),
           "evidence/text overlap")
     return dict(cfg, package=entry_path(cfg["package"]),
                 gated=[dict(entry, path=path) for entry, path in zip(gated, gate_paths)], exempt=exempt,
@@ -279,6 +280,8 @@ def evidence_files(root, cfg, args, strict, note):
         else:
             paths = value if key == "excerpts" else [value]
         result[key] = [file_arg(root, path, override is not None) for path in paths]
+    forms = [absolute_form(file.path) for group in result.values() for file in group]
+    require(len(forms) == len(set(forms)), "evidence entries name one file more than once")
     return result
 
 
@@ -628,7 +631,7 @@ def compare_fixture(fixture, rules, code, stdout, expected_code, wanted):
                              f"stdout {actual!r}, expected {wanted!r}")
 
 
-def check_cli(argv, expected=(), *, status=None, fixture=None, rules=None):
+def check_cli(argv, expected=(), *, status=None, fixture=None, rules=None, stderr_contains=None):
     label = fixture or ("mode-" + argv[0])
     ids = rules or ", ".join(sorted({row["rule"] for row in expected})) or "CLI-04"
     try:
@@ -638,7 +641,22 @@ def check_cli(argv, expected=(), *, status=None, fixture=None, rules=None):
     except Exception as exc:
         raise AssertionError(f"{ids} fixture {label}: {type(exc).__name__}") from None
     compare_fixture(label, ids, code, raw, int(bool(expected)) if status is None else status, expected_bytes(expected))
-    return err
+    if stderr_contains is not None and stderr_contains not in err:
+        raise AssertionError(f"{ids} fixture {label}: stderr lacks {stderr_contains!r}")
+
+
+def check_report(argv, fixture, expected, select=None):
+    try:
+        code, output, _ = cli_capture(argv, fixture=fixture)
+        if select is None:
+            wanted = (json.dumps(expected, indent=2, sort_keys=True) + "\n").encode("ascii")
+            compare_fixture(fixture, "BUD-08", code, output, 0, wanted)
+        else:
+            assert code == 0, f"exit {code}, expected 0"
+            actual = select(json.loads(output))
+            assert actual == expected, f"report value {actual!r}, expected {expected!r}"
+    except Exception as exc:
+        raise AssertionError(f"BUD-08 fixture {fixture}: {exc}") from None
 
 
 # ER-48 inventory in rule-statement order. Independently ruled regressions
@@ -850,6 +868,20 @@ REGRESSIONS = [
     ("ER-64 ungated package records", "BUD-06 ignores ungated records and other files under the package"),
     ("ER-64 gated index", "BUD-06 reads the index when a gate names it"),
     ("ER-64 template payload", "BUD-06 ignores the text of a template in the evidence file"),
+    ("ER-54 option --templates check", "ER-54 disallows index text as templates data in check"),
+    ("ER-54 option --excerpts check", "ER-54 disallows exempt text as excerpt data in check"),
+    ("ER-54 option --extract check", "ER-54 disallows gated text as extract data in check"),
+    ("ER-54 option --templates report", "ER-54 disallows index text as templates data in report"),
+    ("ER-54 option --excerpts report", "ER-54 disallows exempt text as excerpt data in report"),
+    ("ER-54 option --extract report", "ER-54 disallows gated text as extract data in report"),
+    ("ER-54 option --templates correction", "ER-54 disallows index text as templates data in correction"),
+    ("ER-54 option --excerpts correction", "ER-54 disallows exempt text as excerpt data in correction"),
+    ("ER-54 option --extract correction", "ER-54 disallows gated text as extract data in correction"),
+    ("R4-11 removed token leaves a subsequence", "BUD-25 still accepts the earlier deletion control"),
+    ("ER-71 duplicate role in base config", "ER-71 (g) applies to the correction base config"),
+    ("ER-71 duplicate role in head config", "ER-71 (g) applies to the correction head config"),
+    ("ER-71 governing base roles exclude head entries", "ER-34 and ER-71 select effective entries from the base config"),
+    ("ER-71 effective alias in base roles", "ER-34 and ER-71 reject a collision with a governing base entry"),
 ]
 
 
@@ -857,13 +889,13 @@ class FixtureBook:
     def __init__(self, prefix):
         self.prefix = prefix
 
-    def run(self, serial, version, argv, expected, bad, vector_number=None):
+    def run(self, serial, version, argv, expected, bad, vector_number=None, *, stderr_contains=None):
         name = f"{self.prefix}{serial:03d}-{version}"
         if vector_number is not None:
             name = f"VEC-{vector_number} {name}"
         assert bool(expected) == (version == "bad"), name
         rules = ", ".join(sorted({row["rule"] for row in bad}))
-        return check_cli(argv, expected, fixture=name, rules=rules)
+        return check_cli(argv, expected, fixture=name, rules=rules, stderr_contains=stderr_contains)
 
 
 def verify_fixtures(own):
@@ -2146,7 +2178,7 @@ def correction_config_fixtures(temp):
     check_cli(args, [expected_finding("BUD-26", CONFIG, "configuration changed")], fixture="ER-34 changed config")
     put(root, CONFIG, cfg)
     put(base, CONFIG, changed)
-    assert "error: missing file missing.json" in check_cli(args, status=2, fixture="ER-34 missing file")
+    check_cli(args, status=2, fixture="ER-34 missing file", stderr_contains="error: missing file missing.json")
 
     put(base, CONFIG, {})
     check_cli(args, status=2, fixture="ER-34 invalid base config")
@@ -2164,7 +2196,7 @@ def correction_config_fixtures(temp):
         {"id": "PB-0001", "status": "active", "assertion": "Steady.", "pointers": []},
     ]})
     opts = ["--config", str(base / "opt-config.json"), "--claims", str(base / "opt-claims.json")]
-    assert "3/3 words" in check_cli(args + opts, fixture="ER-34 option outside root")
+    check_cli(args + opts, fixture="ER-34 option outside root", stderr_contains="3/3 words")
 
 
 def correction_scope_fixture(temp):
@@ -2188,8 +2220,8 @@ def correction_scope_fixture(temp):
         put(temp, "manifest.json", manifest)
         expected = [expected_finding("BUD-25", path, "hand-written token was added or reordered", 2)
                     for path in (one, two)] if deletion_only else []
-        stderr = check_cli(args, expected, fixture="VEC-36 correction modes")
-        assert "4 unplaced head token(s)" in stderr
+        check_cli(args, expected, fixture="VEC-36 correction modes",
+                  stderr_contains="[evidence-budget] 4 unplaced head token(s)\n")
 
     # The same file conditions are real findings in check, not correction.
     check_cli(["check"] + command, [
@@ -2441,9 +2473,10 @@ def budget_rule_fixtures(root):
             args = ["correction", "--root", str(work), "--base-dir", str(before), "--strict", "--format", "json",
                     "--manifest", str(manifest_file)]
             findings = [dict(row, path=str(manifest_file)) if row["path"] == manifest_key else row for row in findings]
-            stderr = book.run(serial, version, args, findings, expected)
+            summary = None
             if token_count is not None:
-                assert str(token_count[version == "good"]) + " unplaced head token(s)" in stderr, stderr
+                summary = f"[evidence-budget] {token_count[version == 'good']} unplaced head token(s)\n"
+            book.run(serial, version, args, findings, expected, stderr_contains=summary)
 
     check_pair([f("BUD-03", CONFIG, "package word count 3 exceeds 2")],
                {CONFIG: dict(cfg, budget=dict(cfg["budget"], package_max=2))},
@@ -2568,7 +2601,14 @@ def budget_rule_fixtures(root):
                     {doc: "steady", claim_path: claims(claim(status="retired"))}, both, both)
     deletion = manifest(locations=[line_one], deletion=True)
     correction_pair([f("BUD-25", doc, "hand-written token was added or reordered")], {},
-                    {doc: "light steady"}, {doc: "light"}, deletion, deletion)
+                    {doc: "light steady\n"}, {doc: "steady light\n"}, deletion, deletion)
+    current = root / "subsequence"
+    write_tree(current / "base", {})
+    write_tree(current / "head", {doc: "light"})
+    put(current, "manifest.json", deletion)
+    check_cli(["correction", "--root", str(current / "head"), "--base-dir", str(current / "base"),
+               "--manifest", str(current / "manifest.json"), "--strict", "--format", "json"],
+              fixture="R4-11 removed token leaves a subsequence")
     for path, old, bad, good, coverage, line in (
         (lock, lock_text(top="alpha"), lock_text(top=">beta"), lock_text(top=">alpha"),
          {"path": lock, "assessment": True}, 2),
@@ -2653,7 +2693,7 @@ def budget_rule_fixtures(root):
             return real_scandir(path)
 
         with patch.object(os, "scandir", inaccessible):
-            assert "error: cannot list" in check_cli(args, status=2, fixture=f"B03 unreadable traversal {i}")
+            check_cli(args, status=2, fixture=f"B03 unreadable traversal {i}", stderr_contains="error: cannot list")
 
     # B05: a counterpart that exists at the same relative path is still
     # compared by bytes. An outside base-only option is covered separately.
@@ -2669,7 +2709,7 @@ def budget_rule_fixtures(root):
 
     # ER-42: all keys of non-owned evidence parse, even when not inspected.
     put(right, claim_path, '{"schema":1,"prefix":"PB","claims":[],"claims":[]}')
-    assert "error: invalid JSON" in check_cli(["check"] + options, status=2, fixture="ER-42 invalid borrowed claims")
+    check_cli(["check"] + options, status=2, fixture="ER-42 invalid borrowed claims", stderr_contains="error: invalid JSON")
     put(right, claim_path, claims())
     check_cli(["check"] + options, fixture="ER-42 valid borrowed claims")
 
@@ -2749,7 +2789,7 @@ def budget_rule_fixtures(root):
     plain_lock = json.loads(lock_text())
     for before, after in (({}, {"details": {"hint": 1}}), ({"details": {"hint": 1}}, {}),
                           ({"detail": ["amber", "yellow"]}, {"detail": ["red", "white"]}),
-                          ({"detail": []}, {"detail": {}})):
+                          ({}, {"detail": {}})):
         def with_keys(keys):
             return json.dumps(dict(plain_lock, **keys), indent=2, sort_keys=True) + "\n"
 
@@ -2841,8 +2881,8 @@ def vector_47(root):
         work = root / ("good-" + str(i))
         tree(work, value, paths, exempt)
         check_cli(invocation("check", work) + ["--strict"], fixture="VEC-47 config " + str(i + 15))
-        code, output, _ = cli_capture(invocation("report", work) + ["--strict"], fixture="VEC-47 report paths")
-        assert code == 0 and [file["path"] for file in json.loads(output)["files"]] == paths, "VEC-47 report paths"
+        check_report(invocation("report", work) + ["--strict"], "VEC-47 report paths", paths,
+                     select=lambda report: [file["path"] for file in report["files"]])
         if i == 0:
             put(work, a, "lamp " * 11)
             check_cli(invocation("check", work),
@@ -2854,7 +2894,7 @@ def vector_47(root):
         args = invocation(mode, work)
         one = args + ["--excerpts", item]
         if mode == "report":
-            assert cli_capture(one, fixture="VEC-47 single report option")[0] == 0, "VEC-47 single report option"
+            check_report(one, "VEC-47 single report option", True, select=lambda report: isinstance(report, dict))
         else:
             check_cli(one, fixture="VEC-47 single option")
         for second in (item, "./" + item):
@@ -2970,7 +3010,6 @@ def report_switches_fixture(root):
             put(root, CONFIG, value)
             label = basis + " " + label
             fixture = "ER-53 report " + label
-            code, output, _ = cli_capture(["report"] + args, fixture=fixture)
             document = {
                 "budget": {"budget_total": total, "net_total": all_words if basis == "all" else total,
                            "package_max": 9000, "status": "proposed"},
@@ -2978,8 +3017,7 @@ def report_switches_fixture(root):
                                                                "machine": 0, "marker": 0, "markup": 1, "quoted": 0}}],
                 "registry": 1, "template": 2,
             }
-            expected = (json.dumps(document, indent=2, sort_keys=True) + "\n").encode("ascii")
-            compare_fixture(fixture, "ER-53", code, output, 0, expected)
+            check_report(["report"] + args, fixture, document)
             check_cli(["check"] + args, fixture="ER-53 count switch " + label)
 
 
@@ -3048,16 +3086,17 @@ def vector_52(root):
     put(tree, cfg["index"]["path"], {"schema": 1, "templates": []})
     put(tree, cfg["exempt"][0], {"schema": 1, "documents": [], "excerpts": [], "terms": []})
     with fixture_cwd(tree):
-        for args in ("check", "report", "correction"):
-            args = command(args, ".")
+        for mode in ("check", "report", "correction"):
+            args = command(mode, ".")
             for option, name in (
                 ("--claims", cfg["gated"][0]["path"]),
                 ("--templates", "./" + cfg["index"]["path"]),
                 ("--excerpts", "./" + cfg["exempt"][0]),
                 ("--extract", cfg["gated"][0]["path"]),
             ):
-                check_cli(args + [option, name], status=2, fixture="VEC-52 effective overlap")
-    vector(52, len(bad) == 5 and len(good) == 2)
+                label = "VEC-52 effective overlap" if option == "--claims" else f"ER-54 option {option} {mode}"
+                check_cli(args + [option, name], status=2, fixture=label)
+    vector(52, VECTOR_RUNS[52] == 20)
 
 
 def vector_54(root):
@@ -3093,11 +3132,10 @@ def vector_53(root):
             (work / path).mkdir()
         reports = [] if i == 3 else [expected_finding("BUD-05", path, "gated file is missing")]
         check_cli(args(work), reports, status=2 if i == 3 else 1, fixture="VEC-53 gate " + path)
-    code, output, _ = cli_capture(args(root / "0", "report"), fixture="VEC-53 absent gated report")
-    assert code == 0, "VEC-53 report exit status"
     record = {"path": paths[0], "words": 0,
               "classes": {"citation": 0, "generated": 0, "hand": 0, "machine": 0, "marker": 0, "markup": 0, "quoted": 0}}
-    assert json.loads(output)["files"][-1] == record, "VEC-53 report position and zeros"
+    check_report(args(root / "0", "report"), "VEC-53 absent gated report", record,
+                 select=lambda report: report["files"][-1])
 
     work = root / "index"
     alternate = dict(cfg, index=dict(cfg["index"], path="leaf/README.md"))
@@ -3263,8 +3301,7 @@ def budget_round8b_vectors(root):
     entry_change = expected_finding("BUD-22", claims, "uncovered evidence entry change", 6, "PB-0002")
     head_claim(record)
     check_cli(correction_args, [entry_change], fixture="VEC-58 inactive correction entry")
-    code, output, _ = cli_capture(report_args, fixture="VEC-58 inactive registry report")
-    assert code == 0 and json.loads(output)["registry"] == 0, "VEC-58 inactive claims do not count"
+    check_report(report_args, "VEC-58 inactive registry report", 0, select=lambda report: report["registry"])
     vector(58, True)
     for name, row in (("boolean", dict(record, status=True)),
                       ("missing", {key: value for key, value in record.items() if key != "status"})):
@@ -3292,8 +3329,7 @@ def budget_round8b_vectors(root):
         ("{{ count(kind=base) }} {{ count(mode=sc) }}", 0),
     ):
         put(head, templates, {"schema": 1, "templates": [{"id": "tt", "text": text}]})
-        code, output, _ = cli_capture(report_args, fixture="VEC-71 template words")
-        assert code == 0 and json.loads(output)["template"] == wanted, "VEC-71 substitution deletion"
+        check_report(report_args, "VEC-71 template words", wanted, select=lambda report: report["template"])
     put(head, templates, {"schema": 1, "templates": []})
     vector(71, True)
 
@@ -3381,6 +3417,94 @@ def budget_round8b_vectors(root):
         check_cli(check, status=2, fixture="ER-61 " + kind + " config schema")
 
 
+def round9_evidence_tree(root):
+    """A VEC-79 baseline with the four data files valid and an empty bound run."""
+    cfg = fixture_config()
+    round8_tree(root, cfg)
+    digests = {"checker_digest": "1" * 64, "expected_digest": "2" * 64, "source_digest": "3" * 64}
+    fields = ("name kind who scenario mode outcome states transitions drain assert_coverage acyclic "
+              "livelock_checked first witnesses").split()
+    constants = dict.fromkeys(("anchors controls controls_declared_fail max_states mutants pins_count "
+                               "pins_line scenarios steps_i1a steps_i1b").split(), 0)
+    run = dict.fromkeys(("jobs", "max_worker_rss_kib", "summary_sha256", "wall_seconds"))
+    binding = dict(digests, configuration_count=0, journal_sha256="4" * 64)
+    extract = {"schema": 1, "binding": binding, "constants": constants, "run": run, "fields": fields, "records": []}
+    put(root, cfg["evidence"]["extract"], extract)
+    snapshot = dict(digests, assessment="Quiet.", configuration_count=0, date="2032-03-04",
+                    outcome_summary={"fail": 0, "pass": 0}, tier="full")
+    lock = dict(snapshot, last_full_qualification=snapshot)
+    put(root, cfg["records"]["lock"], json.dumps(lock, indent=2, sort_keys=True) + "\n")
+    put(root, cfg["records"]["results"], "name\tstates\ttransitions\tterminal_states\toutcome\tsemantic_sha256\n")
+    put(root, cfg["records"]["sensitivity"], "")
+    return cfg
+
+
+def vector_79(root):
+    base, head = root / "base", root / "head"
+    cfg = round9_evidence_tree(head)
+    round9_evidence_tree(base)
+    document = cfg["gated"][0]["path"]
+    manifest_path = root / "manifest.json"
+    evidence = cfg["evidence"]
+    claims, templates = evidence["claims"], evidence["templates"]
+    plan = fixture_manifest(document)
+    argv_modes = ("check", "report", "correction", "conversion")
+    config_error = "error: invalid config field evidence roles"
+    options_error = "error: evidence entries name one file more than once"
+
+    def invocation(mode):
+        verb = "correction" if mode == "conversion" else mode
+        args = [verb, "--root", ".", "--format", "json"]
+        if verb == "correction":
+            args += ["--base-dir", str(base), "--manifest", str(manifest_path)]
+            put(root, "manifest.json", dict(plan, scope=mode))
+        return args
+
+    def clean(args, label):
+        if args[0] == "report":
+            check_report(args, label, True, select=lambda report: isinstance(report, dict))
+        else:
+            check_cli(args, fixture=label)
+
+    invalid = (dict(evidence, templates=claims), dict(evidence, extract="./" + claims),
+               dict(evidence, excerpts=[*evidence["excerpts"], templates]))
+    with fixture_cwd(head):
+        for bindings in invalid:
+            for tree in (base, head):
+                put(tree, CONFIG, dict(cfg, evidence=bindings))
+            for mode in argv_modes:
+                check_cli(invocation(mode), status=2, fixture="VEC-79 config roles", stderr_contains=config_error)
+        for tree in (base, head):
+            put(tree, CONFIG, dict(cfg, evidence=dict(evidence, templates=claims, claims=None)))
+            put(tree, claims, {"schema": 1, "templates": []})
+        for mode in argv_modes:
+            clean(invocation(mode), "VEC-79 null role")
+
+        extra = "supplement.json"
+        for tree in (base, head):
+            round9_evidence_tree(tree)
+            put(tree, extra, {"schema": 1, "prefix": "PB", "claims": [], "templates": []})
+        for mode in argv_modes:
+            strict = invocation(mode) + ["--strict"]
+            clean(strict, "VEC-79 argv premise")
+            for options in (["--templates", claims], ["--claims", extra, "--templates", "./" + extra]):
+                check_cli(strict + options, status=2, fixture="VEC-79 effective roles", stderr_contains=options_error)
+
+        for side, other in ((base, head), (head, base)):
+            put(other, CONFIG, cfg)
+            put(side, CONFIG, dict(cfg, evidence=invalid[2]))
+            check_cli(invocation("correction"), status=2, fixture=f"ER-71 duplicate role in {side.name} config",
+                      stderr_contains=config_error)
+        put(head, CONFIG, dict(cfg, evidence=dict(evidence, claims=extra)))
+        args = invocation("correction")
+        check_cli(args + ["--templates", extra],
+                  [expected_finding("BUD-26", CONFIG, "configuration changed")],
+                  fixture="ER-71 governing base roles exclude head entries")
+        check_cli(args + ["--templates", claims], status=2, fixture="ER-71 effective alias in base roles",
+                  stderr_contains=options_error)
+    vector(79, VECTOR_RUNS[79] == 28)
+
+
 def self_test():
     FIXTURE_RUNS.clear()
     VECTOR_RUNS.clear()
@@ -3409,6 +3533,7 @@ def self_test():
             correction_config_fixtures(temp / "config")
             correction_scope_fixture(temp / "modes")
             budget_round8b_vectors(temp / "round8b")
+            vector_79(temp / "roles")
     verify_fixtures({"BUD-03", "BUD-04", "BUD-05", "BUD-06", "BUD-22", "BUD-23", "BUD-24", "BUD-25",
                  "BUD-26", "BUD-27", "HYG-01", "HYG-02", "HYG-03", "HYG-04", "LEX-90"})
     return 0
