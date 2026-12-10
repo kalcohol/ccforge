@@ -786,6 +786,9 @@ INVENTORY = [
     ("HYG-04", "place: second decoded assessment string (last-full)", "b088-bad", "b088-good"),
     ("LEX-90", "value: backtick fence is unterminated", "b089-bad", "b089-good"),
     ("LEX-90", "value: tilde fence is unterminated", "b090-bad", "b090-good"),
+    ("LEX-90", "place: gated narrative", "b089-bad", "b089-good"),
+    ("LEX-90", "place: gated procedure", "b123-bad", "b123-good"),
+    ("LEX-90", "place: gated text without a Markdown suffix", "b124-bad", "b124-good"),
 ]
 
 
@@ -882,6 +885,11 @@ REGRESSIONS = [
     ("ER-71 duplicate role in head config", "ER-71 (g) applies to the correction head config"),
     ("ER-71 governing base roles exclude head entries", "ER-34 and ER-71 select effective entries from the base config"),
     ("ER-71 effective alias in base roles", "ER-34 and ER-71 reject a collision with a governing base entry"),
+    ("ER-74 lock assessments", "LEX-90 scans neither decoded lock assessment"),
+    ("ER-74 ungated records path", "LEX-90 skips an ungated records path"),
+    ("ER-74 other package file", "BUD-05 does not bring an ungated package file into LEX-90"),
+    ("ER-74 evidence directory", "hygiene reads evidence files without evaluating LEX-90"),
+    ("ER-74 tool source", "hygiene reads tool sources without evaluating LEX-90"),
 ]
 
 
@@ -2391,6 +2399,7 @@ def budget_rule_fixtures(root):
     """Exercise rule alternatives through the complete serialized CLI result."""
     cfg = fixture_config()
     doc, lock = cfg["gated"][0]["path"], cfg["records"]["lock"]
+    procedure = next(entry for entry in cfg["gated"] if entry["role"] == "procedure")
     cfg["gated"] = [cfg["gated"][0], cfg["gated"][-1]]
     claim_path = cfg["evidence"]["claims"]
     excerpt_path = cfg["evidence"]["excerpts"][0]
@@ -2795,6 +2804,12 @@ def budget_rule_fixtures(root):
 
         correction_pair([f("BUD-22", lock, miss + "lock key change")], {lock: with_keys(before)},
                         {lock: with_keys(after)}, {lock: with_keys(before)})
+    for entry in (procedure, {"path": pkg + "/notes.txt", "role": "record"}):
+        path = entry["path"]
+        adjusted = dict(cfg, gated=[*cfg["gated"], entry])
+        check_pair([f("LEX-90", path, "unterminated fence", 2)],
+                   {CONFIG: adjusted, path: "x\n```\n"},
+                   {CONFIG: adjusted, path: "x\n```\n```\n"})
     return serial
 
 
@@ -3505,6 +3520,45 @@ def vector_79(root):
     vector(79, VECTOR_RUNS[79] == 28)
 
 
+def vector_81(root):
+    cfg = fixture_config()
+    index = cfg["index"]["path"]
+    fence = "x\n```\n"
+    record = cfg["package"] + "/KIND-TABLE.md"
+    for n, (path, gate_index, found) in enumerate((
+        (record, False, True),
+        (index, False, False),
+        (cfg["exempt"][0], False, False),
+        (index, True, True),
+    )):
+        work = root / str(n)
+        config = dict(cfg, gated=[*cfg["gated"], {"path": index, "role": "record"}]) if gate_index else cfg
+        round8_tree(work, config)
+        put(work, path, fence)
+        expected = [expected_finding("LEX-90", path, "unterminated fence", 2)] if found else []
+        check_cli(["check", "--root", str(work), "--strict", "--format", "json"],
+                  expected, fixture="VEC-81 fence scope")
+    vector(81, VECTOR_RUNS[81] == 4)
+
+    # The remaining exclusions have no failing LEX-90 result to enroll.
+    lock = {"assessment": fence, "last_full_qualification": {"assessment": fence}}
+    stray = cfg["package"] + "/ungated.md"
+    evidence_dir = str(PurePosixPath(cfg["evidence"]["claims"]).parent)
+    for n, (name, path, text, expected) in enumerate((
+        ("lock assessments", cfg["records"]["lock"], json.dumps(lock, indent=2, sort_keys=True) + "\n", []),
+        ("ungated records path", cfg["records"]["sensitivity"], fence, []),
+        ("other package file", stray, fence,
+         [expected_finding("BUD-05", stray, "package text file is not gated or exempt")]),
+        ("evidence directory", evidence_dir + "/loose.md", fence, []),
+        ("tool source", "scripts/evidence-budget.py", fence, []),
+    )):
+        work = root / ("excluded-" + str(n))
+        round8_tree(work, cfg)
+        put(work, path, text)
+        check_cli(["check", "--root", str(work), "--strict", "--format", "json"],
+                  expected, fixture="ER-74 " + name)
+
+
 def self_test():
     FIXTURE_RUNS.clear()
     VECTOR_RUNS.clear()
@@ -3529,6 +3583,7 @@ def self_test():
             vector_54(temp / "index-braces")
             vector_56(temp / "conversion")
             evidence_label_collision_fixture(temp / "labels")
+            vector_81(temp / "fence-scope")
             budget_rule_fixtures(temp / "round5")
             correction_config_fixtures(temp / "config")
             correction_scope_fixture(temp / "modes")
