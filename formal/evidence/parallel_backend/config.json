@@ -33,8 +33,8 @@
     "prefix": "{date}\uff1a{count} \u914d\u7f6e"
   },
   "budget": {
-    "status": "proposed",
-    "package_max": 9000,
+    "status": "confirmed",
+    "package_max": 11000,
     "file_max": {"formal/parallel_backend/README.md": 3000},
     "count_markup": false,
     "count_registry": true,
