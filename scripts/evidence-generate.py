@@ -219,6 +219,10 @@ def text_paths(config):
             {normalized_path(config["index"]["path"])})
 
 
+def evidence_values(key, value):
+    return () if value is None else value if key == "excerpts" else (value,)
+
+
 def enum(value, choices):
     return is_str(value) and value in choices
 
@@ -268,9 +272,9 @@ def validate_config(config):
     need(len(file_max) == len(budget["file_max"]), "budget.file_max: duplicate path")
     need(not gated & exempt, "gated and exempt: shared path")
     need(len(set(excerpts)) == len(excerpts), "evidence.excerpts: duplicate path")
-    entry_paths = set(excerpts)
-    entry_paths.update(normalized_path(evidence[k]) for k in ("claims", "templates", "extract") if evidence[k] is not None)
-    need(not (entry_paths & text_paths(config)), "evidence and text: shared path")
+    entry_paths = [normalized_path(path) for key in EVIDENCE for path in evidence_values(key, evidence[key])]
+    need(not set(entry_paths) & text_paths(config), "evidence and text: shared path")
+    need(len(set(entry_paths)) == len(entry_paths), "evidence: shared path")
     limits = obj(config, "limits", ("claim_max_words", "procedure_residual_max"))
     need(all(natural(v) for v in limits.values()), "limits")
     lists = ("quantifiers", "entities", "count_nouns", "figure_nouns")
@@ -801,16 +805,20 @@ class Context:
         self.config = self.json_input(config)
         validate_config(self.config)
         paths = text_paths(self.config)
+        form = []
         for key in EVIDENCE:
             values = getattr(args, key)
-            if values is not None:
-                for value in values if key == "excerpts" else (values,):
-                    if self.path_under_root(value) in paths:
-                        raise InputError(f"--{key}: evidence option names a configured text file")
+            if values is None:
+                for path in evidence_values(key, self.config["evidence"][key]):
+                    form.append(self.root_form + tuple(normalized_path(path).split("/")))
+                continue
+            for value in evidence_values(key, values):
+                if self.path_under_root(value) in paths:
+                    raise InputError(f"--{key}: evidence option names a configured text file")
+                form.append(absolute_form(value))
+        if len(form) != len(set(form)):
+            raise InputError("effective evidence entries share a path")
         self.records = {k: self.repo_ref(v) for k, v in self.config["records"].items()}
-        self.model_locks = set()
-        if "{model}" not in self.config["index"]["lock"]:
-            self.model_locks.add(normalized_path(self.config["index"]["lock"]))
         self.findings = Findings()
         self.patterns = Patterns(self.config["patterns"])
         self.evidence = {}
@@ -1446,7 +1454,6 @@ def check_index(ctx, doc):
             seen_models.add(model)
             if model not in locks:
                 ref = ctx.repo_ref(index["lock"].replace("{model}", model))
-                ctx.model_locks.add(ref.label)
                 lock_data = read_lock(ref, optional=True)
                 locks[model] = lock_data[0] if lock_data is not None else None
             lock = locks[model]
@@ -1697,14 +1704,28 @@ def atomic_write(ref, content):
         raise InputError(f"{ref.label}: {reason or 'cannot write file'}") from None
 
 
+def index_lock_path(pattern, path):
+    def matches(model):
+        return normalized_path(pattern.replace("{model}", model)) == path
+
+    if matches("m"):
+        return True
+    if "{model}" not in pattern:
+        return False
+    # A surviving model spelling must be a substring of an ASCII model run.
+    return any(matches(run[i:j]) for run in re.findall(r"[A-Za-z0-9_]+", path)
+               for i in range(len(run)) for j in range(i + 1, len(run) + 1))
+
+
 def protected_write_path(ctx, path):
     parts = path.split("/")
     evidence_root = ("formal", "evidence", normalized_path(ctx.config["package"]).split("/")[-1])
     return (parts[:2] == ["formal", "engine"] or
             tuple(parts[:3]) == evidence_root or "expected" in parts[:-1] or
-            parts[-1] in ("sensitivity.txt", "source.lock") or path.endswith(".py") or path in ctx.model_locks or
+            parts[-1] in ("sensitivity.txt", "source.lock") or path.endswith(".py") or
             any(ref.label == path for ref in ctx.records.values()) or
-            any(item["role"] == "lock" and normalized_path(item["path"]) == path for item in ctx.config["gated"]))
+            any(item["role"] == "lock" and normalized_path(item["path"]) == path for item in ctx.config["gated"]) or
+            index_lock_path(ctx.config["index"]["lock"], path))
 
 
 def protect_write(ctx, ref):
@@ -2098,6 +2119,10 @@ def test_template(text="{{ count() }}", ident="t1", cls="scope", **overrides):
     return value
 
 
+class FixtureFailure(AssertionError):
+    pass
+
+
 class Fixture:
     runbook = None
 
@@ -2171,16 +2196,57 @@ def outcome(record):
                  "PLANNED = {'a': ('a | b | c', None)}\nI1A_SOURCE_STEPS = {'a'}\nI1B_SOURCE_STEPS = {'b'}\n")
         self.put("journal.jsonl", json.dumps(self.journal) + "\n")
 
-    def capture(self, mode="check", *args):
+    def check(self, condition, message):
+        if not condition:
+            name = self.run_name
+            if self.kind == "rule":
+                name += f" ({name.rsplit('-', 2)[0]})"
+            raise FixtureFailure(f"{name}: {message}")
+
+    def write_snapshot(self):
+        return {path.relative_to(self.root).as_posix(): path.read_bytes()
+                for path in self.root.rglob("*") if path.is_file()}
+
+    def capture(self, mode="check", *args, written=None):
         self.runs += 1
         self.run_name = f"{self.fixture_name}-{self.runs}" if self.kind == "regression" else self.fixture_name
         self.runbook.record(self.kind, self.run_name, self.vector)
         stdout, stderr = io.StringIO(), io.StringIO()
-        with redirect_stdout(stdout), redirect_stderr(stderr):
+
+        def output_bytes(path):
             try:
+                return path.read_bytes()
+            except (FileNotFoundError, NotADirectoryError):
+                return None
+            except IsADirectoryError:
+                return "directory"
+
+        try:
+            if mode == "write":
+                before = self.write_snapshot()
+            elif mode == "extract":
+                destination = Path(args[args.index("--out") + 1])
+                before = output_bytes(destination)
+            with redirect_stdout(stdout), redirect_stderr(stderr):
                 status = main([mode, "--root", str(self.root), "--format", "json", *args])
-            except Exception as exc:
-                raise AssertionError(f"{self.run_name}: {exc}") from None
+            if mode == "write":
+                expected = {**before, **(written or {})}
+                after = self.write_snapshot()
+                differences = [path for path in sorted(expected.keys() | after.keys())
+                               if expected.get(path) != after.get(path)]
+                self.check(not differences, f"write bytes differ for {differences}")
+            elif mode == "extract":
+                if self.kind == "regression" and status == 0:
+                    self.check(written is not None, "missing expected extract bytes")
+                if written is not None or status != 0:
+                    after = output_bytes(destination)
+                    self.check(after == (before if written is None else written),
+                               "extract bytes differ from the stated result" if written is not None else
+                               "a refused extract changed its destination")
+        except FixtureFailure:
+            raise
+        except Exception as exc:
+            self.check(False, str(exc))
         return status, stdout.getvalue().encode("utf-8"), stderr.getvalue()
 
     def regression_view(self, name):
@@ -2207,27 +2273,44 @@ def expected_stdout(expected):
     return "".join(json.dumps(row, sort_keys=True) + "\n" for row in expected_rows(expected)).encode("ascii")
 
 
+def expected_extract(fixture, *, journal=None, summary=None, rss=None, records=None, scenarios=1):
+    # Assert the byte layout from GEN-08 independently of extract_json.
+    if journal is None:
+        journal = fixture.root / "journal.jsonl"
+    lfq = fixture.lock["last_full_qualification"]
+    binding = {name: lfq[name] for name in ("checker_digest", "configuration_count", "expected_digest", "source_digest")}
+    binding["journal_sha256"] = hashlib.sha256(journal.read_bytes()).hexdigest()
+    constants = {"anchors": 2, "controls": 1, "controls_declared_fail": 1, "max_states": 90,
+                 "mutants": 1, "pins_count": 2, "pins_line": 1, "scenarios": scenarios, "steps_i1a": 1, "steps_i1b": 1}
+    run = {"jobs": None, "max_worker_rss_kib": None, "summary_sha256": None, "wall_seconds": None}
+    if summary is not None:
+        run.update(jobs=4, max_worker_rss_kib=rss, summary_sha256=hashlib.sha256(summary).hexdigest(), wall_seconds=2.5)
+    fields = ["name", "kind", "who", "scenario", "mode", "outcome", "states", "transitions", "drain",
+              "assert_coverage", "acyclic", "livelock_checked", "first", "witnesses"]
+    members = {"schema": 1, "binding": binding, "constants": constants, "run": run, "fields": fields}
+    head = "".join(f"  {json.dumps(key)}: {json.dumps(value, sort_keys=True)},\n" for key, value in members.items())
+    rows = ",\n".join("    " + json.dumps(row) for row in (fixture.records if records is None else records))
+    return ("{\n" + head + '  "records": [\n' + rows + ("\n" if rows else "") + "  ]\n}\n").encode("ascii")
+
+
 def matches_stdout(actual_status, actual_stdout, expected_status, expected_bytes):
     return actual_status == expected_status and actual_stdout == expected_bytes
 
 
-def expect_fixture(fixture, expected=None, mode="check", *args):
+def expect_fixture(fixture, expected=None, mode="check", *args, written=None):
     rules = ", ".join(row["rule"] for row in expected_rows(expected)) or "clean"
-    try:
-        status, stdout, err = fixture.capture(mode, *args)
-    except Exception as exc:
-        raise AssertionError(f"{fixture.run_name} ({rules}): {exc}") from None
+    status, stdout, err = fixture.capture(mode, *args, written=written)
     wanted = expected_stdout(expected)
-    verify(matches_stdout(status, stdout, 1 if wanted else 0, wanted),
-           f"{fixture.run_name} ({rules}): status {status}, stdout {stdout!r}, expected {wanted!r}; {err.strip()}")
+    fixture.check(matches_stdout(status, stdout, 1 if wanted else 0, wanted),
+                  f"({rules}) status {status}, stdout {stdout!r}, expected {wanted!r}; {err.strip()}")
     return expected_rows(expected)
 
 
 def expect_input_error(fixture, mode="check", args=(), message=None):
     status, stdout, err = fixture.capture(mode, *args)
-    verify(matches_stdout(status, stdout, 2, b"") and "[evidence-generate] error: " in err and
-           (message is None or message in err),
-           f"{fixture.run_name} (CLI-04): wanted exit 2 and empty stdout, got {status}, {stdout!r}; {err}")
+    fixture.check(matches_stdout(status, stdout, 2, b"") and "[evidence-generate] error: " in err and
+                  (message is None or message in err),
+                  f"(CLI-04) wanted exit 2 and empty stdout, got {status}, {stdout!r}; {err}")
 
 
 def expected_finding(rule, path, message, line=1, end=None, ident=None, cls="support", unit=None):
@@ -2604,6 +2687,8 @@ REGRESSIONS = [
     ('ER-61-values-1', 'GEN-15/17 equal floats with different spellings, even with a wrong REG-01 expect type'),
     ('ER-61-values-2', 'GEN-15/17 integer does not match an equal-magnitude float selector'),
     ('ER-61-values-3', 'GEN-15/17 null record field equals null'),
+    ('ER-61-values-4', 'ER-67 distinguishes unequal decimal values that parse as unequal floats'),
+    ('ER-61-values-5', 'ER-67 equal decimal values with different signs of zero'),
     ('ER-62-pairing-1', 'GEN-11(e) ignores matches to a duplicated extract name'),
     ('ER-62-pairing-2', 'GEN-11(e) ignores matches to a duplicated results name'),
     ('ER-62-pairing-3', 'GEN-11(e) gives one finding for multiple unique mismatches beside a duplicate'),
@@ -2612,6 +2697,11 @@ REGRESSIONS = [
     ('ER-62-index-3', 'GEN-21 one finding for a short row with two qualifying locks'),
     ('ER-62-index-4', 'GEN-21 one finding for a present cell failing against two locks'),
     ('ER-62-index-5', 'GEN-21 tests a later lock even if the earlier one passed'),
+    ('ER-68-record-lock-1', 'check leaves a gated record subject to GEN-12 despite its index lock path'),
+    ('ER-68-record-lock-2', 'write refuses a gated record lock with a trailing cancelled model component'),
+    ('ER-68-record-lock-3', 'write regenerates the same record when it has no lock path'),
+    ('ER-71-effective-1', 'an excerpt option cannot give the configured templates file a second role'),
+    ('ER-71-effective-2', 'replacing the configured templates entry frees its path for another role'),
 ]
 
 
@@ -2660,21 +2750,10 @@ class RulePairs:
                         "--out", (fixture.root / "out.json").as_posix())
             expected = findings(fixture) if callable(findings) else findings
             try:
-                expect_fixture(fixture, expected if failing else None, mode, *args)
+                written = expected_extract(fixture) if mode == "extract" and not failing else None
+                expect_fixture(fixture, expected if failing else None, mode, *args, written=written)
                 self.ran[fixture.root.name] = (rule, failing, {row["rule"] for row in expected_rows(expected)}
                                                if failing else set())
-                if mode == "extract":
-                    output = fixture.root / "out.json"
-                    verify(output.exists() != failing, "GEN-51: only a clean extract writes output")
-                    if not failing:
-                        result = read_json(output.read_text(encoding="utf-8"))
-                        binding = {key: fixture.lock[key] for key in (*DIGESTS, "configuration_count")}
-                        binding["journal_sha256"] = sha((fixture.root / "journal.jsonl").read_bytes())
-                        verify(result["binding"] == binding and result["records"] == fixture.records and
-                               result["fields"] == list(FIELDS) and result["run"] == dict.fromkeys(RUN) and
-                               result["constants"] == {"anchors": 2, "controls": 1, "controls_declared_fail": 1,
-                                                       "max_states": 90, "mutants": 1, "pins_count": 2, "pins_line": 1,
-                                                       "scenarios": 1, "steps_i1a": 1, "steps_i1b": 1}, "extract data")
             finally:
                 if mode == "extract":
                     clear_fake_modules()
@@ -3214,14 +3293,13 @@ def vector_tests(parent):
     fixture.lock["assessment"] = "a\nb"
     fixture.put_json(TEST_LOCK, fixture.lock, True)
     fixture.templates(test_template("{{ lock:assessment }}"))
-    expect_fixture(fixture, None, "write")
+    expect_fixture(fixture, None, "write", written={TEST_DOC: f"{opening}\n> a\n> b\n{closing}\n".encode("utf-8")})
     expect_fixture(fixture)
     vector(27, not strays and [(b.kind, b.depth) for b in doc.blocks] ==
            [("marker", 1), ("paragraph", 1), ("marker", 1)] and doc.regions[0].prefix == "> " and
            doc.regions[0].actual == ["> 7"] and len(WORD.findall(sample)) == 12 and
            sum(len(WORD.findall(doc.lines[b.first - 1])) for b in doc.blocks if b.kind == "marker") == 10 and
            sum(len(WORD.findall(txt)) for txt in doc.regions[0].actual) == 2 and
-           (fixture.root / TEST_DOC).read_bytes() == f"{opening}\n> a\n> b\n{closing}\n".encode("utf-8") and
            parsed("- <!-- gen:begin t1 -->").blocks[0].kind == "list")
     sample = "x\u201d [signed:DOC:1] y"
     scope = parsed(sample).scopes[0]
@@ -3299,32 +3377,27 @@ def interface_tests(parent):
            "LEX-10: punctuation-only clause mark")
     fixture.cfg["evidence"]["templates"] = "missing.json"
     fixture.put_json(CONFIG_PATH, fixture.cfg)
-    status, stdout, err = fixture.capture()
-    verify(status == 2 and not stdout and "error:" in err, "ER-02: named missing evidence")
+    expect_input_error(fixture, message="missing.json")
     fixture.cfg["evidence"]["templates"] = None
     fixture.put_json(CONFIG_PATH, fixture.cfg)
     expect_fixture(fixture)
-    status, stdout, _ = fixture.capture("check", "--strict")
-    verify(status == 2 and not stdout, "ER-02: strict null evidence")
+    expect_input_error(fixture, args=("--strict",), message="null evidence entry")
     fixture.cfg["evidence"]["templates"] = TEST_TEMPLATES
     fixture.put_json(CONFIG_PATH, fixture.cfg)
     fixture.templates(test_template("{{ count() }}"))
     fixture.put(TEST_DOC, "| A | <!--g:t1-->old<!--/g--> |\r\n")
     status, stdout, err = fixture.capture("check", "--diff")
-    verify(matches_stdout(status, stdout, 1, expected_stdout(expected_region())) and "-1\n+old\n" in err,
-           "GEN-41: expected-to-actual diff")
-    status, stdout, _ = fixture.capture("write")
-    verify(status == 2 and not stdout, "CLI-09: CR in write target")
+    fixture.check(matches_stdout(status, stdout, 1, expected_stdout(expected_region())) and "-1\n+old\n" in err,
+                  "GEN-41 expected-to-actual diff")
+    expect_input_error(fixture, "write", message="CR in generation target")
     fixture.put(TEST_DOC, "| A | <!--g:t1-->old<!--/g--> |\n")
-    expect_fixture(fixture, None, "write")
+    expect_fixture(fixture, None, "write", written={TEST_DOC: b"| A | <!--g:t1-->1<!--/g--> |\n"})
     expect_fixture(fixture)
-    verify((fixture.root / TEST_DOC).read_bytes() == b"| A | <!--g:t1-->1<!--/g--> |\n", "inline table edit")
     fixture.templates(test_template("{{ lock:date }}\uff1a{{ count() }} \u914d\u7f6e, archived", "idx", "index"))
     fixture.put(TEST_DOC, "An entry was filed.\n")
-    expect_fixture(fixture, None, "write")
+    index_bytes = (TEST_HEADER + TEST_ROW.replace(" |\n", ", archived |\n")).encode("utf-8")
+    expect_fixture(fixture, None, "write", written={TEST_INDEX: index_bytes})
     expect_fixture(fixture)
-    verify((fixture.root / TEST_INDEX).read_bytes() ==
-           (TEST_HEADER + TEST_ROW.replace(" |\n", ", archived |\n")).encode("utf-8"), "index cell edit")
 
     fixture.fake_modules()
     fixture.cfg["evidence"]["claims"] = "missing.json"
@@ -3336,17 +3409,13 @@ def interface_tests(parent):
         for rss in ("unavailable", "12.5 KiB"):
             sample = "prefix " + prefix + rss + "\u3002 suffix\n"
             fixture.put("summary.md", sample)
-            expect_fixture(fixture, None, "extract", *args)
-            actual = read_json((fixture.root / "out.json").read_text(encoding="utf-8"))["run"]
-            verify(actual == {"jobs": 4, "max_worker_rss_kib": None if rss == "unavailable" else 12.5,
-                              "summary_sha256": sha(sample.encode("utf-8")), "wall_seconds": 2.5}, "ER-14: summary")
-        original = (fixture.root / "out.json").read_bytes()
+            written = expected_extract(fixture, summary=sample.encode("utf-8"),
+                                       rss=None if rss == "unavailable" else 12.5)
+            expect_fixture(fixture, None, "extract", *args, written=written)
         for bad in ("no matching line", sample * 2, sample.replace("\uff1a1\uff1b", "\uff1a2\uff1b"),
                     sample.replace("2.5 s", ".. s")):
             fixture.put("summary.md", bad)
-            status, stdout, _ = fixture.capture("extract", *args)
-            verify(status == 2 and not stdout and (fixture.root / "out.json").read_bytes() == original,
-                   "ER-14: invalid summary must not write")
+            expect_input_error(fixture, "extract", args)
     finally:
         for name in list(sys.modules):
             if name.split(".")[0] in ("engine", "parallel_backend"):
@@ -3412,11 +3481,9 @@ def round_three_tests(parent):
         expected = expected_index("index row target is not unique" if line == 1 else "index target cell is missing", line)
         expect_fixture(fixture, expected)
         expect_fixture(fixture, expected, "write")
-        verify((fixture.root / TEST_INDEX).read_bytes() == content.encode("utf-8"), "ER-22: refusing write")
     fixture.templates(index, test_template())
     fixture.put(TEST_DOC, "<!--g:t1-->old<!--/g-->\n")
     expect_fixture(fixture, [expected_index("index target cell is missing"), expected_region()], "write")
-    verify((fixture.root / TEST_DOC).read_bytes() == b"<!--g:t1-->old<!--/g-->\n", "ER-22: no other file changed")
     fixture.templates(test_template(cls="figure", paths=[TEST_INDEX]))
     fixture.put(TEST_DOC, "<!-- gen:begin t1 -->\n<!--g:ignored-->\u201cB.\u201d [signed:DOC:1]<!--/g-->\n"
                 "<!-- gen:end t1 -->\n")
@@ -3510,7 +3577,6 @@ def round_four_vectors(parent):
     fenced = [expected_marker("block region contains a fence", ident="a"), expected_region(end=7, ident="a")]
     expect_fixture(fixture, fenced)
     expect_fixture(writes, fenced, "write")
-    verify(ref.path.read_bytes() == sample.encode("utf-8"), "ER-36: write refuses an existing fence")
 
     fixture.put(TEST_DOC, f"{opening}\n```\n{closing}\n")
     doc = Document.read(ref)
@@ -3531,7 +3597,6 @@ def round_four_vectors(parent):
     rejected = [expected_template("block rendering contains a fence line", ident="a"), expected_region(end=5, ident="a")]
     expect_fixture(fixture, rejected)
     expect_fixture(writes, rejected, "write")
-    verify(ref.path.read_bytes() == sample.encode("utf-8"), "VEC-37: write refuses a rendering with a fence")
     fixture.lock["chosen"] = safe_render
     fixture.put_json(TEST_LOCK, fixture.lock, True)
     expect_fixture(fixture)
@@ -3818,21 +3883,20 @@ def review_fixtures(parent):
         original = (fixture.root / name).read_text(encoding="utf-8")
         fixture.put(name, repeats)
         status, stdout, err = fixture.capture()
-        verify(status == 2 and not stdout and err.splitlines()[-1].startswith("[evidence-generate] error: "),
-               "ER-42: duplicate members in an input that the tool does not own")
+        fixture.check(matches_stdout(status, stdout, 2, b"") and
+                      err.rstrip("\n").split("\n")[-1].startswith("[evidence-generate] error: "),
+                      "ER-42 duplicate members in an input the tool does not own")
         fixture.put(name, original)
         expect_fixture(fixture)
 
     for directory in ("plain", "expected", "engine"):
-        fixture = Fixture(parent, "G02-" + directory)
+        fixture = Fixture(parent / directory, "G02-" + directory)
         fixture.fake_modules()
         journal = (fixture.root / "journal.jsonl").as_posix()
         out = (fixture.root / TEST_EXTRACT).as_posix()
         try:
-            expect_fixture(fixture, None, "extract", "--journal", journal, "--out", out)
-            data = read_json((fixture.root / TEST_EXTRACT).read_text(encoding="utf-8"))
-            verify(data["binding"]["journal_sha256"] == sha((fixture.root / "journal.jsonl").read_bytes()),
-                   "G02: extract is written even under a protected-looking ancestor")
+            expect_fixture(fixture, None, "extract", "--journal", journal, "--out", out,
+                           written=expected_extract(fixture))
         finally:
             clear_fake_modules()
 
@@ -3844,11 +3908,13 @@ def review_fixtures(parent):
         journal = (fixture.root / "journal.jsonl").as_posix()
         out = fixture.root / "out.json"
         try:
-            status, stdout, err = fixture.capture("extract", "--journal", journal, "--out", out.as_posix())
-            verify(not stdout and status == (0 if statement is None else 2) and out.exists() == (statement is None) and
-                   err == ("[evidence-generate] clean\n" if statement is None else
-                           "[evidence-generate] error: cannot import the model and runner from the root\n"),
-                   "G04: import failure is an input error with no traceback or output")
+            written = expected_extract(fixture) if statement is None else None
+            status, stdout, err = fixture.capture("extract", "--journal", journal, "--out", out.as_posix(),
+                                                  written=written)
+            fixture.check(not stdout and status == (0 if statement is None else 2) and
+                          err == ("[evidence-generate] clean\n" if statement is None else
+                                  "[evidence-generate] error: cannot import the model and runner from the root\n"),
+                          "G04 import failure is an input error with no traceback or output")
         finally:
             clear_fake_modules()
     return 4
@@ -3944,8 +4010,8 @@ def vec47(parent):
                 invalid += 1
                 for mode, args in modes:
                     status, stdout, err = fixture.capture(mode, *args)
-                    verify(matches_stdout(status, stdout, 2, b"") and "invalid config at " in err,
-                           f"VEC-47 config {i} ({mode}): invalid config expected")
+                    fixture.check(matches_stdout(status, stdout, 2, b"") and "invalid config at " in err,
+                                  f"config {i} ({mode}) should be invalid")
             else:
                 valid += 1
                 expect_fixture(fixture, [expected_finding("GEN-30", path, "hand-written scope statement",
@@ -3956,11 +4022,12 @@ def vec47(parent):
         os.chdir(fixture.root)
         try:
             for mode, args in modes:
-                expect_fixture(fixture, None, mode, *args, "--excerpts", "x.json")
+                written = expected_extract(fixture) if mode == "extract" else None
+                expect_fixture(fixture, None, mode, *args, "--excerpts", "x.json", written=written)
                 for second in ("x.json", "./x.json"):
                     status, stdout, err = fixture.capture(mode, *args, "--excerpts", "x.json", "--excerpts", second)
-                    verify(matches_stdout(status, stdout, 2, b"") and "duplicate --excerpts path" in err,
-                           f"VEC-47 argv ({mode}): repeat is a usage error")
+                    fixture.check(matches_stdout(status, stdout, 2, b"") and "duplicate --excerpts path" in err,
+                                  f"argv ({mode}) repeat is a usage error")
         finally:
             os.chdir(cwd)
     finally:
@@ -4013,8 +4080,6 @@ def vec49(parent):
         finding = expected_template("invalid index target", ident="idx", cls="index")
         expect_fixture(fixture if path == "formal/OTHER.md" else extra, finding)
         expect_fixture(extra, finding, "write")
-        verify((fixture.root / "formal/OTHER.md").read_bytes() == (TEST_HEADER + TEST_ROW).encode("utf-8"),
-               "VEC-49: an off-index file is not a target")
     literal = TEST_PACKAGE + "/q:a\\b.md"
     fixture.cfg["gated"].append({"path": literal, "role": "narrative"})
     fixture.put_json(CONFIG_PATH, fixture.cfg)
@@ -4095,16 +4160,13 @@ def round_seven_fixtures(parent):
                     fixture.put(TEST_DOC, "<!--g:t1-->old<!--/g-->\n")
                 fixture.put(target, contents)
                 fixture.put_json(CONFIG_PATH, fixture.cfg)
-                document = (fixture.root / TEST_DOC).read_bytes()
-                status, stdout, err = fixture.capture("write")
-                verify(matches_stdout(status, stdout, 2 if protected else 0, b""),
-                       f"{fixture.root.name}: ER-50 write status")
-                after = contents if protected or settled else contents.replace("old", "1")
-                verify((fixture.root / target).read_bytes() == after.encode("utf-8"),
-                       f"{fixture.root.name}: ER-50 write bytes")
                 if protected:
-                    verify("protected generation target" in err and (fixture.root / TEST_DOC).read_bytes() == document,
-                           f"{fixture.root.name}: ER-50 refuses before changing any file")
+                    expect_input_error(fixture, "write", message="protected generation target")
+                else:
+                    written = {target: contents.replace("old", "1").encode("utf-8")}
+                    if role == "index":
+                        written[TEST_DOC] = b"<!--g:t1-->1<!--/g-->\n"
+                    expect_fixture(fixture, None, "write", written=written)
 
     for case in ("missing-row", "extra-record", "missing-kind"):
         fixture = Fixture(parent, "GEN-51-" + case)
@@ -4118,10 +4180,9 @@ def round_seven_fixtures(parent):
         out = fixture.root / "out.json"
         args = ("--journal", journal, "--out", out.as_posix())
         try:
-            expect_fixture(fixture, None, "extract", *args)
+            expect_fixture(fixture, None, "extract", *args, written=expected_extract(fixture))
         finally:
             clear_fake_modules()
-        prior = out.read_bytes()
         if case == "missing-kind":
             del fixture.semantic["configuration"]["cfg"]
             fixture.results()
@@ -4138,7 +4199,6 @@ def round_seven_fixtures(parent):
         try:
             expect_fixture(fixture, [expected_finding("GEN-51", "journal.jsonl", message) for message in messages],
                            "extract", *args)
-            verify(out.read_bytes() == prior, f"GEN-51 {case}: a refusal leaves the extract untouched")
         finally:
             clear_fake_modules()
     return 2
@@ -4315,26 +4375,22 @@ def external_options_fixtures(parent):
     journal = external / "journal.jsonl"
     journal.write_bytes((fixture.root / "journal.jsonl").read_bytes())
     summary = external / "summary.md"
-    summary.write_text("\u914d\u7f6e\u6570\uff1a1\uff1bwall\uff1a2.5 s\uff1bworkers\uff1a4\uff1b"
-                       "\u6700\u5927 worker RSS\uff1aunavailable\u3002\n", encoding="utf-8")
+    sample = ("\u914d\u7f6e\u6570\uff1a1\uff1bwall\uff1a2.5 s\uff1bworkers\uff1a4\uff1b"
+              "\u6700\u5927 worker RSS\uff1aunavailable\u3002\n").encode("utf-8")
+    summary.write_bytes(sample)
     out = external / "out.json"
     args = ("--journal", journal.as_posix(), "--summary", summary.as_posix(), "--out", out.as_posix())
     # A bad output argument must not create the file under its stripped name.
     try:
         for suffix in ("/", "/."):
             expect_input_error(fixture, "extract", args[:-1] + (args[-1] + suffix,))
-            verify(not out.exists(), f"{fixture.run_name} (P2-04): wrote an output at a normalized path")
-        expect_fixture(fixture, None, "extract", *args)
-        prior = out.read_bytes()
-        data = json.loads(prior)
-        verify(data["records"] == VECTOR_RECORDS[:1] and data["run"]["jobs"] == 4,
-               f"{fixture.run_name} (GEN-50): extract did not match the input")
+        expect_fixture(fixture, None, "extract", *args,
+                       written=expected_extract(fixture, journal=journal, summary=sample))
         for index in (1, 3, 5):
             for suffix in ("/", "/."):
                 bad = list(args)
                 bad[index] += suffix
                 expect_input_error(fixture, "extract", bad)
-                verify(out.read_bytes() == prior, f"{fixture.run_name} (P2-04): changed output on input error")
     finally:
         clear_fake_modules()
 
@@ -4348,8 +4404,7 @@ def write_boundary_fixtures(parent):
     path.write_bytes(stale)
     finding = expected_region(cls="count")
     expect_fixture(fixture, finding)
-    expect_fixture(fixture, None, "write")
-    verify(path.read_bytes() == generated, f"{fixture.run_name} (GEN-40): regular-file control")
+    expect_fixture(fixture, None, "write", written={TEST_DOC: generated})
     for target in ("NOTES.md", "sub/NOTES.lock"):
         referent = path.parent / target
         referent.parent.mkdir(parents=True, exist_ok=True)
@@ -4357,9 +4412,8 @@ def write_boundary_fixtures(parent):
         path.unlink()
         path.symlink_to(target)
         expect_fixture(fixture, finding)
-        expect_fixture(fixture, None, "write")
-        verify(not path.is_symlink() and path.read_bytes() == generated and referent.read_bytes() == stale,
-               f"{fixture.run_name} (GEN-40): rename must replace the link, not its referent")
+        expect_fixture(fixture, None, "write", written={TEST_DOC: generated})
+        fixture.check(not path.is_symlink(), "GEN-40 rename must replace the link")
         expect_fixture(fixture)
 
     target = "formal/alias/NOTES.md"
@@ -4370,7 +4424,6 @@ def write_boundary_fixtures(parent):
     fixture.templates(test_template(paths=[TEST_DOC, target], cls="count"))
     expect_fixture(fixture, expected_region(cls="count", path=target))
     expect_input_error(fixture, "write", message="protected generation target")
-    verify((fixture.root / target).read_bytes() == stale, f"{fixture.run_name} (PLC-03): mutated engine through a link")
 
     fixture = Fixture(parent, "P2-06")
     for basename in ("TABLE.txt", "TABLE.lock", "source.lock"):
@@ -4387,12 +4440,8 @@ def write_boundary_fixtures(parent):
                                                   3, cls="index")])
         if basename == "source.lock":
             expect_input_error(fixture, "write", message="protected generation target")
-            verify((fixture.root / index).read_text(encoding="utf-8") == initial,
-                   f"{fixture.run_name} (PLC-03): source.lock changed")
         else:
-            expect_fixture(fixture, None, "write")
-            verify((fixture.root / index).read_text(encoding="utf-8") == TEST_HEADER + TEST_ROW,
-                   f"{fixture.run_name} (ER-50): ordinary index was not rewritten")
+            expect_fixture(fixture, None, "write", written={index: (TEST_HEADER + TEST_ROW).encode("utf-8")})
             expect_fixture(fixture)
 
 
@@ -4411,19 +4460,14 @@ def extract_scope_fixtures(parent):
             fixture.put("journal.jsonl", json.dumps(fixture.journal) + "\n")
             try:
                 if name == who + ".s1.sc":
-                    expect_fixture(fixture, None, "extract", *args)
-                    data = json.loads(out.read_bytes())
-                    verify(data["records"] == [[name, kind, who, "s1", "sc", "pass", 10, 12,
-                                                True, True, True, False, "", []]] and
-                           data["constants"]["scenarios"] == (1 if kind == "base" else 0),
-                           f"{fixture.run_name} (GEN-50): wrong scenario count or record")
-                    prior = out.read_bytes()
+                    records = [[name, kind, who, "s1", "sc", "pass", 10, 12, True, True, True, False, "", []]]
+                    expect_fixture(fixture, None, "extract", *args,
+                                   written=expected_extract(fixture, records=records, scenarios=int(kind == "base")))
                 else:
                     rows = [expected_finding("GEN-51", "journal.jsonl", "b: journal record failed authentication or projection")]
                     if kind == "base":
                         rows.append(expected_finding("GEN-51", "journal.jsonl", "c: cannot compute model constants"))
                     expect_fixture(fixture, rows, "extract", *args)
-                    verify(out.read_bytes() == prior, f"{fixture.run_name} (GEN-51): changed extract after refusal")
             finally:
                 clear_fake_modules()
 
@@ -4453,14 +4497,11 @@ def restored_coverage(parent):
     out = fixture.root / "out.json"
     args = ("--journal", (fixture.root / "journal.jsonl").as_posix(), "--out", out.as_posix())
     try:
-        expect_fixture(fixture, None, "extract", *args)
-        prior = out.read_bytes()
-        verify(json.loads(prior)["records"] == VECTOR_RECORDS[:1], f"{fixture.run_name} (GEN-50): valid projection")
+        expect_fixture(fixture, None, "extract", *args, written=expected_extract(fixture))
         contents = (fixture.root / TEST_RESULTS).read_text(encoding="ascii")
         fixture.put(TEST_RESULTS, contents.rsplit("\t", 1)[0] + "\t" + "0" * 64 + "\n")
         expect_fixture(fixture, expected_finding("GEN-51", "journal.jsonl",
                                                   "b: journal record failed authentication or projection"), "extract", *args)
-        verify(prior == out.read_bytes(), f"{fixture.run_name} (GEN-51): changed extract after refusal")
     finally:
         clear_fake_modules()
 
@@ -4589,6 +4630,9 @@ def vec63(parent):
     expect_comparison(other, "run:wall_seconds", "1e0", True)
     expect_comparison(other, "run:wall_seconds", "1", False)
     expect_comparison(other, "field(acyclic, base.k1.sc)", "null", True)
+    change_json(other, TEST_EXTRACT, lambda data: data["run"].update(wall_seconds=2.5, max_worker_rss_kib=0.0))
+    expect_comparison(other, "run:wall_seconds", "2.51", False)
+    expect_comparison(other, "run:max_worker_rss_kib", "-0.0", True)
 
     tally = {"hi": 4, "lo": 1}
     fixture.lock["tally"] = tally
@@ -4693,6 +4737,105 @@ def vec65(parent):
     print("self-test VEC-65: PASS")
 
 
+def vec76(parent):
+    fixture = appendix_fixture(parent, 76)
+    source = "<!--g:t1-->old<!--/g-->\n"
+    # A canonical lock is also readable as narrative, so the same input works
+    # when the index links the target and GEN-21 reads it for that link.
+    content = {"assessment": source.rstrip("\n"),
+               "last_full_qualification": {"date": "2032-05-06", "configuration_count": 1}}
+    generated = (b'{\n  "assessment": "<!--g:t1-->1<!--/g-->",\n  "last_full_qualification": {\n'
+                 b'    "configuration_count": 1,\n    "date": "2032-05-06"\n  }\n}\n')
+    # No index template, so a missing body row is immaterial to rendering.
+    fixture.templates(test_template())
+    for row in ("", TEST_ROW, TEST_ROW.replace("parallel_backend/README.md", "other/README.md")):
+        fixture.put(TEST_INDEX, TEST_HEADER + row)
+        for pattern, is_lock in (
+            ("formal/{model}/source.lock", False),
+            ("formal/{model}/README.md", True),
+            ("formal/parallel_backend/README.md", True),
+            ("formal/{model}/../parallel_backend/README.md", True),
+            ("formal/{model}_backend/README.md", True),
+            ("formal/parallel{model}/README.md", True),
+            ("{model}/parallel_backend/README.md", True),
+            ("formal/{model}/{model}.md", False),
+            ("formal/parallel-{model}/README.md", False),
+            ("formal/{model}{model}/README.md", False),
+        ):
+            fixture.put_json(TEST_DOC, content, True)
+            fixture.cfg["index"]["lock"] = pattern
+            fixture.put_json(CONFIG_PATH, fixture.cfg)
+            if is_lock:
+                expect_input_error(fixture, "write", message="protected generation target")
+            else:
+                expect_fixture(fixture, None, "write", written={TEST_DOC: generated})
+    print("self-test VEC-76: PASS")
+
+    other = fixture.regression_view("ER-68-record-lock")
+    other.cfg["gated"][0]["role"] = "record"
+    other.cfg["index"]["lock"] = TEST_DOC + "/{model}/.."
+    other.put_json(CONFIG_PATH, other.cfg)
+    other.put(TEST_INDEX, TEST_HEADER)
+    lock = {"assessment": source.rstrip("\n")}
+    other.put_json(TEST_DOC, lock, True)
+    expect_fixture(other, expected_region(2))
+    expect_input_error(other, "write", message="protected generation target")
+    other.cfg["index"]["lock"] = "formal/{model}/source.lock"
+    other.put_json(CONFIG_PATH, other.cfg)
+    expected = b'{\n  "assessment": "<!--g:t1-->1<!--/g-->"\n}\n'
+    expect_fixture(other, None, "write", written={TEST_DOC: expected})
+
+
+def vec79(parent):
+    fixture = appendix_fixture(parent, 79)
+    base = copy.deepcopy(fixture.cfg)
+    fixture.fake_modules()
+    journal = fixture.root / "journal.jsonl"
+    out = fixture.root / "out.json"
+    modes = (("check", ()), ("write", ()), ("extract", ("--journal", str(journal), "--out", str(out))))
+    cases = (
+        {"templates": TEST_CLAIMS},
+        {"extract": "./" + TEST_CLAIMS},
+        {"excerpts": [TEST_EV + "/excerpts.json", TEST_TEMPLATES]},
+        {"templates": TEST_CLAIMS, "claims": None},
+    )
+    try:
+        for change in cases:
+            cfg = copy.deepcopy(base)
+            cfg["evidence"].update(change)
+            fixture.put_json(CONFIG_PATH, cfg)
+            for mode, args in modes:
+                if "claims" not in change:
+                    expect_input_error(fixture, mode, args, "invalid config at evidence: shared path")
+                elif mode == "extract":
+                    expect_fixture(fixture, None, mode, *args, written=expected_extract(fixture))
+                else:
+                    expect_fixture(fixture, expected_finding("GEN-14", TEST_CLAIMS, "invalid template file"),
+                                   mode, *args)
+        fixture.put_json(CONFIG_PATH, base)
+        cwd = Path.cwd()
+        os.chdir(fixture.root)
+        try:
+            for mode, args in modes:
+                written = expected_extract(fixture) if mode == "extract" else None
+                expect_fixture(fixture, None, mode, *args, written=written)
+                for options in (("--templates", TEST_CLAIMS), ("--claims", "x.json", "--templates", "./x.json")):
+                    expect_input_error(fixture, mode, (*args, *options), "effective evidence entries share a path")
+
+            other = fixture.regression_view("ER-71-effective")
+            expect_input_error(other, args=("--excerpts", TEST_TEMPLATES),
+                               message="effective evidence entries share a path")
+            # The excerpt reader of this mode checks file presence, not excerpt data.
+            extra_templates = TEST_EV + "/new-templates.json"
+            other.put_json(extra_templates, {"schema": 1, "templates": []})
+            expect_fixture(other, None, "check", "--excerpts", TEST_TEMPLATES, "--templates", extra_templates)
+        finally:
+            os.chdir(cwd)
+    finally:
+        clear_fake_modules()
+    print("self-test VEC-79: PASS")
+
+
 def self_test():
     runs = FixtureRuns()
     Fixture.runbook = runs
@@ -4727,6 +4870,9 @@ def self_test():
             vec64(parent)
             vec65(parent)
             count += 4
+            vec76(parent)
+            vec79(parent)
+            count += 2
             rules = {"GEN-10", "GEN-11", "GEN-12", "GEN-13", "GEN-14", "GEN-15", "GEN-17", "GEN-18",
                      "GEN-20", "GEN-21", "GEN-30", "GEN-31", "GEN-32", "GEN-51"}
             inventory = pairs.verify_inventory(rules)
