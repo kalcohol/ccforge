@@ -1,9 +1,9 @@
 # I1a-L source fidelity assessment
 
 The frozen candidate's `src/std/parallel_scheduler/default_pool.cpp` has SHA-256
-`02c09ec6671458a5bdf9eb1e200067b5e717f0efcdf68763db38a4d56c9f281f`.
-This assessment reviews the statements between the 55 I1a anchors, not just the anchored
-expressions. There are 42 fragment-bearing I1a actions, with the five bulk actions deferred.
+<!--g:source-digest-->`02c09ec6671458a5bdf9eb1e200067b5e717f0efcdf68763db38a4d56c9f281f`<!--/g--> .
+This assessment reviews the statements between the <!--g:anchors-->55<!--/g--> I1a anchors, not just the anchored
+expressions. There are <!--g:steps-i1a-->42<!--/g--> fragment-bearing I1a actions, with the <!--g:steps-i1b-->5<!--/g--> bulk actions deferred.
 The source contains one-record ordinary publication only. The Part B′ observations change the
 bounded checker, not the source, anchors or step set.
 
@@ -64,7 +64,7 @@ bounded checker, not the source, anchors or step set.
 - In `__core::__run` the emptiness predicate is under the same mutex used for the head link.
   After the condition-variable wait returns with the lock held, the loop checks the predicate
   again, including after a spurious wake. A record is unlinked only on non-empty, oldest
-  first, with the tail reset when the last record is removed. Unlock precedes all record
+  first, with the tail reset when the last record is removed. Unlock precedes record
   activation, operation processing and terminal callbacks. Queue lock and phase waits are
   distinct from a publisher waiting for pool work.
 
@@ -87,4 +87,4 @@ bounded checker, not the source, anchors or step set.
 See [Requalification](REQUALIFICATION.md) for the form, observable duties and residuals.
 See [the start retry ranking](RANKING-START-RETRY.md) for the progress argument. The passing
 comparison and the fail-closed locators support this bounded mapping. They neither establish
-platform progress premises nor substitute for the signed kind table and lane replay.
+platform progress premises nor substitute for the signed kind table and lane replay. [claim:PB-0003]

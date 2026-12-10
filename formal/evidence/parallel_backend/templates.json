@@ -1,4 +1,88 @@
 {
   "schema": 1,
-  "templates": []
+  "templates": [
+    {
+      "id": "source-digest",
+      "class": "figure",
+      "paths": [
+        "formal/parallel_backend/FIDELITY-I1A-L.md"
+      ],
+      "text": "{{ lock:source_digest | code }}"
+    },
+    {
+      "id": "anchors",
+      "class": "figure",
+      "paths": [
+        "formal/parallel_backend/FIDELITY-I1A-L.md",
+        "formal/parallel_backend/README.md"
+      ],
+      "text": "{{ const:anchors }}"
+    },
+    {
+      "id": "steps-i1a",
+      "class": "figure",
+      "paths": [
+        "formal/parallel_backend/FIDELITY-I1A-L.md"
+      ],
+      "text": "{{ const:steps_i1a }}"
+    },
+    {
+      "id": "steps-i1b",
+      "class": "figure",
+      "paths": [
+        "formal/parallel_backend/FIDELITY-I1A-L.md",
+        "formal/parallel_backend/README.md"
+      ],
+      "text": "{{ const:steps_i1b }}"
+    },
+    {
+      "id": "base-drain-count",
+      "class": "count",
+      "paths": [
+        "formal/parallel_backend/KIND-TABLE.md",
+        "formal/parallel_backend/README.md"
+      ],
+      "text": "{{ count(kind=base,mode=sc,drain=true) }}"
+    },
+    {
+      "id": "max-states",
+      "class": "figure",
+      "paths": [
+        "formal/parallel_backend/README.md"
+      ],
+      "text": "{{ const:max_states | thousands }}"
+    },
+    {
+      "id": "drain-scope",
+      "class": "scope",
+      "paths": [
+        "formal/parallel_backend/README.md"
+      ],
+      "text": "{{ count(kind=base,mode=sc,drain=true) }} of {{ count(kind=base,mode=sc) }} base `sc` records, {{ count(kind=mutant,mode=sc,drain=true) | thousands }} of {{ count(kind=mutant,mode=sc) | thousands }} mutant `sc` records and {{ count(kind=control,mode=sc,drain=true) }} of {{ count(kind=control,mode=sc) }} control `sc` records.",
+      "require": [
+        {
+          "selector": "count(mode!=sc,drain=true)",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "id": "mutant-scope",
+      "class": "scope",
+      "paths": [
+        "formal/parallel_backend/README.md"
+      ],
+      "text": "Mutant records cover {{ distinct(scenario,kind=mutant,mode=sc) }} of {{ distinct(scenario,kind=base) }} scenarios in `sc`, {{ distinct(scenario,kind=mutant,mode=sc_hb) }} in `sc_hb`, {{ distinct(scenario,kind=mutant,mode=sc_stale_hb) }} in `sc_stale_hb` and {{ distinct(scenario,kind=mutant,mode=sc_stale) }} in `sc_stale`."
+    },
+    {
+      "id": "index-row",
+      "class": "index",
+      "target": {
+        "path": "formal/README.md",
+        "key": "](parallel_backend/README.md)",
+        "cell": 2
+      },
+      "text": "{{ lock:last_full_qualification.date }}\uff1a{{ lock:last_full_qualification.configuration_count | thousands }} \u914d\u7f6e"
+    }
+  ]
 }
