@@ -20,6 +20,7 @@ from bisect import bisect_right
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Optional
 
 TOOL = "evidence-quotes"
 CONFIG = "formal/evidence/parallel_backend/config.json"
@@ -829,7 +830,7 @@ class Document:
 @dataclass
 class Excerpt:
     ident: str
-    document: str
+    document: Optional[str]
     statement: str
     normalized: str
     redactions: list
@@ -847,11 +848,11 @@ class Registry:
         self.by_text = {}
         self.terms = []
         seen_docs, seen_excerpts = set(), set()
-        pending, pending_terms = [], []
+        pending_docs, pending, pending_terms = [], [], []
 
-        # Keep registration for check/prompt separate from eligibility for
-        # source verification (ER-63). A later duplicate does not taint
-        # the earlier entry that supplied the registered value.
+        # Count ids across the files that can register entries. ER-73 gives
+        # well-shaped entries a registration guarantee, separate from their
+        # eligibility for source verification under ER-63 (e).
         def entry_ids(items, locations):
             for obj in items:
                 ident = string_or_none(obj.get("id")) if isinstance(obj, dict) else None
@@ -888,83 +889,99 @@ class Registry:
                 kind: list(entry_ids(items, locations)) for kind, items in data.items()
                 if kind in ("documents", "excerpts")
             }
-            for line, ident, obj in ranked["documents"]:
-                repeated = report_repeat(seen_docs, ident, "document", path, line)
-                if not (
-                    keys(obj, "id title authority sha256 mutable aliases") and isinstance(ident, str)
-                    and re.fullmatch(DOC_ID, ident) and isinstance(obj["title"], str)
-                    and isinstance(obj["authority"], str) and obj["authority"] in AUTHORITY
-                    and isinstance(obj["sha256"], str) and re.fullmatch(r"[0-9a-fA-F]{64}", obj["sha256"])
-                    and type(obj["mutable"]) is bool and strings(obj["aliases"])
-                ):
-                    reporter.add("QUO-03", path, line, "invalid document entry", ident)
-                    continue
-                if ident in self.documents:
-                    continue
+            pending_docs.extend((path, line, ident, obj) for line, ident, obj in ranked["documents"])
+            pending.extend((path, line, ident, obj) for line, ident, obj in ranked["excerpts"])
+            for obj in data["terms"]:
+                term = string_or_none(obj.get("term")) if isinstance(obj, dict) else None
+                pending_terms.append((path, locations.term(term), term, obj))
+
+        doc_counts = Counter(ident for _, _, ident, _ in pending_docs if ident is not None)
+        excerpt_counts = Counter(ident for _, _, ident, _ in pending if ident is not None)
+        term_counts = Counter(term for _, _, term, _ in pending_terms if term is not None)
+        for path, line, ident, obj in pending_docs:
+            repeated = report_repeat(seen_docs, ident, "document", path, line)
+            shaped = (
+                ident is not None and isinstance(obj.get("title"), str) and isinstance(obj.get("authority"), str)
+                and isinstance(obj.get("sha256"), str) and type(obj.get("mutable")) is bool
+                and strings(obj.get("aliases"))
+            )
+            valid = (
+                shaped and keys(obj, "id title authority sha256 mutable aliases")
+                and re.fullmatch(DOC_ID, ident) and obj["authority"] in AUTHORITY
+                and re.fullmatch(r"[0-9a-fA-F]{64}", obj["sha256"])
+            )
+            if not valid:
+                reporter.add("QUO-03", path, line, "invalid document entry", ident)
+            if ident not in self.documents and (valid or (shaped and doc_counts[ident] == 1)):
                 self.documents[ident] = Document(
                     ident, obj["authority"], obj["sha256"].lower(), obj["mutable"], obj["aliases"], path, line,
-                    not repeated,
+                    bool(valid) and not repeated,
                 )
-            pending.extend((path, line, ident, obj) for line, ident, obj in ranked["excerpts"])
-            pending_terms.extend(
-                (path, locations.term(obj.get("term") if isinstance(obj, dict) else None), obj)
-                for obj in data["terms"]
-            )
+
         for path, line, ident, obj in pending:
             repeated = report_repeat(seen_excerpts, ident, "excerpt", path, line)
             span = CITED_LINES.fullmatch(ident) if isinstance(ident, str) else None
-            if not (
-                (keys(obj, "id statement text text_sha256") or keys(obj, "id statement text text_sha256 redactions"))
+            shaped = (
+                ident is not None and isinstance(obj.get("statement"), str)
+                and isinstance(obj.get("text"), str) and isinstance(obj.get("text_sha256"), str)
+            )
+            names = obj.get("redactions", []) if shaped else []
+            valid = (
+                shaped
+                and (keys(obj, "id statement text text_sha256") or keys(obj, "id statement text text_sha256 redactions"))
                 and span and obj["statement"] in ("normative", "descriptive")
-                and isinstance(obj["text"], str) and isinstance(obj["text_sha256"], str)
-                and strings(obj.get("redactions", []))
-            ):
+                and strings(names)
+            )
+            if not valid:
                 reporter.add("QUO-03", path, line, "invalid excerpt entry", ident)
+            preserve = shaped and excerpt_counts[ident] == 1
+            if ident in self.excerpts or not (valid or preserve):
                 continue
-            if ident in self.excerpts:
-                continue
-            doc, first, last = span.groups()
-            if doc not in self.documents:
-                reporter.add("QUO-03", path, line, "excerpt document is not registered", ident)
-                continue
+
+            doc, first, last = span.groups() if span else (None, "", None)
             normalized = normalize(obj["text"])
-            try:
-                digest = sha(normalized.encode("utf-8"))
-            except UnicodeError:
-                reporter.add("QUO-03", path, line, "excerpt text is not valid Unicode", ident)
-                continue
-            valid_digest = digest == obj["text_sha256"]
-            if not valid_digest:
-                reporter.add("QUO-03", path, line, "excerpt text digest differs", ident)
-            names = obj.get("redactions", [])
-            declared = set(names)
-            placeholders = set(REDACTION.findall(obj["text"]))
-            if declared != placeholders:
-                reporter.add("QUO-03", path, line, "redaction names do not match the placeholders", ident)
+            findings, usable = self.excerpt_findings(obj, doc, normalized, names) if valid else ([], False)
+            for message in findings:
+                reporter.add("QUO-03", path, line, message, ident)
+            if not (usable or preserve):
                 continue
             self.excerpts[ident] = Excerpt(
-                ident, doc, obj["statement"], normalized, names, first, last or first, path, line,
-                not repeated and valid_digest,
+                ident, doc, obj["statement"], normalized, names if strings(names) else [], first, last or first,
+                path, line, usable and not repeated and not findings,
             )
             if not for_verification:
                 self.by_text.setdefault(normalized, []).append(ident)
-        for path, line, obj in pending_terms:
-            ident = string_or_none(obj.get("term")) if isinstance(obj, dict) else None
-            if not (
-                keys(obj, "term excerpts") and ident is not None and strings(obj["excerpts"])
-            ):
+        for path, line, ident, obj in pending_terms:
+            shaped = ident is not None and strings(obj.get("excerpts"))
+            valid = shaped and keys(obj, "term excerpts")
+            if not valid:
                 reporter.add("QUO-03", path, line, "invalid term entry", ident)
             elif any(excerpt_id not in self.excerpts for excerpt_id in obj["excerpts"]):
                 reporter.add("QUO-03", path, line, "term refers to an unregistered excerpt", ident)
-            elif not for_verification:
-                term = ident
-                if len(WORDS.findall(term)) > 1:
-                    tokens = split_hyphens(term)
+                valid = False
+            if not for_verification and (valid or (shaped and term_counts[ident] == 1)):
+                if len(WORDS.findall(ident)) > 1:
+                    tokens = split_hyphens(ident)
                     if tokens:
                         self.terms.append((tokens, set(obj["excerpts"])))
         self.aliases = [] if for_verification else [
             tuple(split_hyphens(alias)) for doc in self.documents.values() for alias in doc.aliases
         ]
+
+    def excerpt_findings(self, obj, doc, normalized, names):
+        if doc not in self.documents:
+            return ["excerpt document is not registered"], False
+        try:
+            digest = sha(normalized.encode("utf-8"))
+        except UnicodeError:
+            return ["excerpt text is not valid Unicode"], False
+        findings = []
+        if digest != obj["text_sha256"]:
+            findings.append("excerpt text digest differs")
+        if set(names) != set(REDACTION.findall(obj["text"])):
+            findings.append("redaction names do not match the placeholders")
+            return findings, False
+        return findings, True
 
 
 def string_or_none(value):
@@ -1022,7 +1039,7 @@ class QuoteCheck:
             add("QUO-05", f"unknown excerpt {quote.ident}")
             return
         if quote.inner is not None:
-            document = self.registry.documents[excerpt.document]
+            document = self.registry.documents.get(excerpt.document)
             normalized = normalize(quote.inner)
             if normalized == excerpt.normalized:
                 self.verbatim.add(quote.ident)
@@ -1034,11 +1051,11 @@ class QuoteCheck:
                     add("QUO-06", f"quotation differs from {quote.ident}")
             allowed = self.config["quotation"]["rule_authorities"].get(context, ())
             if context != "prompt" and not (
-                excerpt.statement == "normative" and document.authority in allowed
+                excerpt.statement == "normative" and document is not None and document.authority in allowed
             ) and self.needs_generation(excerpt):
                 add("QUO-07", f"generate the scope, count or figure rather than quoting {quote.ident}")
             quotable = self.config["quotation"]["quotable"]["prompt" if context == "prompt" else "gated"]
-            if document.authority not in quotable:
+            if document is not None and document.authority not in quotable:
                 add("QUO-09", f"{document.authority} is not a permitted authority for {quote.ident} in this context")
 
     def check_block(self, path, scopes, first, last, kind, context):
@@ -1778,6 +1795,27 @@ def vector_checks(folder, fixtures):
     vector_source_bindings(fixtures, Path(folder))
     yield 77
     yield 79
+    vector_well_shaped_entries(fixtures)
+    yield 80
+
+
+def vector_well_shaped_entries(fixtures):
+    registry = fixture_registry([("DOC:3", "A b."), ("DOC:5", "C d."), ("NOD:2", "E f.")],
+                                authority="user-signed")
+    registry["excerpts"][0]["text_sha256"] = "0" * 64
+    registry_findings = [
+        test_hit("QUO-03", "DOC:3", 15, path="excerpts.json", message="excerpt text digest differs"),
+        test_hit("QUO-03", "NOD:2", 27, path="excerpts.json", message="excerpt document is not registered"),
+    ]
+    for text, findings in (
+        (quoted("A b.", "DOC:3"), []),
+        (quoted("X y.", "DOC:3"), [test_hit("QUO-06", "DOC:3")]),
+        (quoted("A b.", "DOC:5"), [test_hit("QUO-08", "DOC:5", message="quotation matches DOC:3, not DOC:5")]),
+        ("See [signed:DOC:3] for the count.", []),
+        (quoted("E f.", "NOD:2"), []),
+        (quoted("E f.", "NOD:4"), [test_hit("QUO-05", "NOD:4")]),
+    ):
+        fixtures.case(prose=text, registry=registry, expected=registry_findings + findings, vector=80)
 
 
 def finding_registry():
@@ -2442,6 +2480,10 @@ INVENTORY = [
     ("QUO-03", "or a term's excerpt does not exist", "registry-term.bad", "registry-term.ok"),
     ("QUO-03", "or placeholders are not exactly the names in redactions", "registry-redaction.bad",
      "registry-redaction.ok"),
+    ("QUO-03", "ER-73 excess key on a well-shaped document", "live-document-key.bad", "live-document-key.ok"),
+    ("QUO-03", "ER-73 excess key on a well-shaped excerpt", "live-excerpt-key.bad", "live-excerpt-key.ok"),
+    ("QUO-03", "ER-73 excess key on a well-shaped term", "live-term-key.bad", "live-term-key.ok"),
+    ("QUO-03", "ER-73 placeholder defect on a manifest-bound excerpt", "live-redactions.bad", "live-redactions.ok"),
     ("QUO-04", "or U+201C with no U+201D after it in its block", "unclosed.bad", "unclosed.ok"),
     ("QUO-04", "or U+201C inside an open quotation", "nested.bad", "nested.ok"),
     ("QUO-04", "or closing U+201D not followed by a token", "unbound-close.bad", "unbound-close.ok"),
@@ -2463,12 +2505,16 @@ INVENTORY = [
     ("QUO-07", "exempt normative under an allowed authority in assertion", "normative-assertion.bad",
      "normative-assertion.ok"),
     ("QUO-07", "exempt not applied to prompts", "generation-prompt.bad", "generation-prompt.ok"),
+    ("QUO-07", "ER-73 a bad statement is not normative", "live-statement.bad", "live-statement.ok"),
+    ("QUO-07", "ER-73 a missing document cannot exempt", "live-no-document.bad", "live-no-document.ok"),
+    ("QUO-07", "ER-73 a bad authority cannot exempt", "live-authority.bad", "live-authority.ok"),
     ("QUO-08", "whole differs but equals another registered excerpt", "misattributed.bad", "misattributed.ok"),
     ("QUO-09", "or not in quotation.quotable.gated", "authority-gated.bad", "authority-gated.ok"),
     ("QUO-09", "place gated files", "authority-gated.bad", "authority-gated.ok"),
     ("QUO-09", "place assertions", "authority-assertion.bad", "authority-assertion.ok"),
     ("QUO-09", "or not in quotation.quotable.prompt", "authority-prompt.bad", "authority-prompt.ok"),
     ("QUO-09", "place prompts", "authority-prompt.bad", "authority-prompt.ok"),
+    ("QUO-09", "ER-73 a well-shaped document's bad authority", "live-authority.bad", "live-authority.ok"),
     ("QUO-11", "value optional s on the last token", "term-s.bad", "term-s.ok"),
     ("QUO-11", "value optional es on the last token", "term-es.bad", "term-es.ok"),
     ("QUO-12", "or token signed", "attribution-signed.bad", "attribution-signed.ok"),
@@ -2639,6 +2685,16 @@ REGRESSIONS = [
     ("verify-shared-explicit-roles", "ER-71 duplicate explicit option paths are rejected without a config"),
     ("check-config-role-conflict-hidden-by-option", "ER-71 an override cannot cure an invalid check config"),
     ("check-prompt-config-role-conflict-hidden-by-option", "ER-71 an override cannot cure an invalid prompt config"),
+    ("live-term-key-used", "ER-73 an excess key does not remove a well-shaped term from matching"),
+    ("live-term-missing-excerpt", "ER-73 an unresolved reference does not remove a well-shaped term"),
+    ("live-term-syntax-exemption", "ER-73 a term's quotation exemption does not need a registered excerpt"),
+    ("live-document-alias", "ER-73 QUO-12 reads the aliases of a well-shaped document with its own finding"),
+    ("live-malformed-excerpt-id", "ER-73 a malformed excerpt id can still name the QUO-08 alternative"),
+    ("live-prompt-no-document", "ER-73 an excerpt without a document can satisfy both manifest entries"),
+    ("live-verify-bad-document", "ER-63 (e) skip source tests for a bad document and its dependent excerpt"),
+    ("live-ignore-defective-file", "ER-73 a file-level defect contributes no entries when counting ids"),
+    ("legacy-mixed-aliases", "ER-66 (c) preserve validation of an aliases list with a non-string element"),
+    ("legacy-mixed-term-excerpts", "ER-66 (c) preserve validation of a term's list with a non-string element"),
 ]
 
 
@@ -2708,8 +2764,47 @@ def registry_rule_checks(fixtures):
          "redaction names do not match the placeholders", 15, "DOC:1")
 
 
+def live_registry_rule_checks(fixtures):
+    def pair(stem, good, bad_registry, *findings):
+        fixtures.rule_pair("live-" + stem, findings, dict(good, registry=bad_registry), good)
+
+    text = "Two blue states persist."
+    registry = fixture_registry([("DOC:1", text)], terms=[{"term": "halt rule", "excerpts": ["DOC:1"]}])
+    doc, = registry["documents"]
+    excerpt, = registry["excerpts"]
+    good = {"prose": quoted(text), "role": "procedure", "registry": registry}
+    invalid_statement = test_hit("QUO-03", "DOC:1", 15, path="excerpts.json", message="invalid excerpt entry")
+    invalid_doc = test_hit("QUO-03", "DOC", 5, path="excerpts.json", message="invalid document entry")
+    generated = test_hit("QUO-07", "DOC:1")
+    pair("statement", good, dict(registry, excerpts=[dict(excerpt, statement="opinion")]),
+         invalid_statement, generated)
+    pair("authority", good, dict(registry, documents=[dict(doc, authority="unapproved")]), invalid_doc, generated,
+         test_hit("QUO-09", "DOC:1", message="unapproved is not a permitted authority for DOC:1 in this context"))
+    bad = dict(registry, excerpts=[dict(excerpt, id="NOD:1")], terms=[])
+    valid_docs = [doc, dict(doc, id="NOD")]
+    pair("no-document", dict(good, prose=quoted(text, "NOD:1"), registry=dict(bad, documents=valid_docs)), bad,
+         test_hit("QUO-03", "NOD:1", 15, path="excerpts.json", message="excerpt document is not registered"),
+         test_hit("QUO-07", "NOD:1"))
+    pair("document-key", good, dict(registry, documents=[dict(doc, note="extra")]), invalid_doc)
+    pair("excerpt-key", good, dict(registry, excerpts=[dict(excerpt, note="extra")]), invalid_statement)
+    term, = registry["terms"]
+    pair("term-key", dict(good, prose="Halt rule. " + quoted(text)), dict(registry, terms=[dict(term, note="extra")]),
+         test_hit("QUO-03", "halt rule", 23, path="excerpts.json", message="invalid term entry"))
+
+    text = "Painted [redacted:paint]."
+    registry = fixture_registry([("DOC:1", text)])
+    excerpt = registry["excerpts"][0]
+    excerpt["redactions"] = ["paint"]
+    prompt = {"mode": "check-prompt", "prose": quoted(text), "registry": registry,
+              "manifest": fixture_manifest(rules=["DOC:1"])}
+    pair("redactions", prompt, dict(registry, excerpts=[dict(excerpt, redactions=["shade"])]),
+         test_hit("QUO-03", "DOC:1", 15, path="excerpts.json",
+                  message="redaction names do not match the placeholders"))
+
+
 def rule_checks(fixtures):
     registry_rule_checks(fixtures)
+    live_registry_rule_checks(fixtures)
     exact = quoted("Paddles turn.")
 
     def prose(stem, rule, bad, good, ident=None, message=None, end=None, **kwargs):
@@ -3207,6 +3302,60 @@ def round_8b_checks(fixtures):
                   ])
 
 
+def live_registry_regressions(fixtures):
+    base = fixture_registry(terms=[{"term": "halt rule", "excerpts": ["DOC:9"]}])
+    term, = base["terms"]
+    bad_reference = test_hit("QUO-03", "halt rule", 23, path="excerpts.json",
+                             message="term refers to an unregistered excerpt")
+    fixtures.case(name="live-term-missing-excerpt", prose="The halt rule holds.", registry=base,
+                  expected=[bad_reference, test_hit("QUO-11")])
+    fixtures.case(name="live-term-syntax-exemption", prose="The halt rule holds. " + quoted("Paddles turn.", "DOC:9"),
+                  registry=base, expected=[bad_reference, test_hit("QUO-05", "DOC:9")])
+    term_registry = dict(base, terms=[dict(term, excerpts=["DOC:1"], note="extra")])
+    fixtures.case(name="live-term-key-used", prose="The halt rule holds.", registry=term_registry,
+                  expected=[test_hit("QUO-03", "halt rule", 23, path="excerpts.json", message="invalid term entry"),
+                            test_hit("QUO-11")])
+
+    base = fixture_registry(authority="unapproved", aliases=["MAP-X"])
+    bad_doc = test_hit("QUO-03", "DOC", 5, path="excerpts.json", message="invalid document entry")
+    fixtures.case(name="live-document-alias", prose="Consult MAP-X.md.", registry=base,
+                  expected=[bad_doc, test_hit("QUO-12")])
+    fixtures.case(name="live-verify-bad-document", mode="verify-excerpts", registry=base,
+                  sources={"DOC": "Not the same text.\n"}, expected=[bad_doc])
+
+    base = fixture_registry([("DOC", "Paddles turn."), ("DOC:2", "Sails rise.")])
+    fixtures.case(name="live-malformed-excerpt-id", prose=quoted("Paddles turn.", "DOC:2"), registry=base, expected=[
+        test_hit("QUO-03", "DOC", 15, path="excerpts.json", message="invalid excerpt entry"),
+        test_hit("QUO-08", "DOC:2", message="quotation matches DOC, not DOC:2"),
+    ])
+
+    base = fixture_registry([("NOD:1", "Paddles turn.")])
+    fixtures.case(name="live-prompt-no-document", mode="check-prompt", prose=quoted("Paddles turn.", "NOD:1"),
+                  registry=base, manifest=fixture_manifest(findings=[{"id": "FIX-1", "quote": "NOD:1"}],
+                                                           rules=["NOD:1"]), expected=[
+                      test_hit("QUO-03", "NOD:1", 15, path="excerpts.json",
+                               message="excerpt document is not registered"),
+                  ])
+
+    base = fixture_registry()
+    doc, = base["documents"]
+    excerpt, = base["excerpts"]
+    fixtures.case(name="live-ignore-defective-file", prose=quoted("Paddles turn."),
+                  registry=dict(base, excerpts=[dict(excerpt, statement="opinion")]),
+                  extra_registries=[dict(base, schema=2)], expected=[
+                      test_hit("QUO-03", "DOC:1", 15, path="excerpts.json", message="invalid excerpt entry"),
+                      test_hit("QUO-03", path="more-0.json", message="invalid excerpt registry structure or schema"),
+                  ])
+    fixtures.case(name="legacy-mixed-aliases",
+                  registry=dict(base, documents=[dict(doc, aliases=["MAP-X", 5])], excerpts=[]), expected=[
+                      test_hit("QUO-03", "DOC", 5, path="excerpts.json", message="invalid document entry"),
+                  ])
+    fixtures.case(name="legacy-mixed-term-excerpts",
+                  registry=dict(base, terms=[{"term": "halt rule", "excerpts": ["DOC:1", 5]}]), expected=[
+                      test_hit("QUO-03", "halt rule", 23, path="excerpts.json", message="invalid term entry"),
+                  ])
+
+
 def self_test(out, err):
     try:
         with tempfile.TemporaryDirectory() as folder:
@@ -3219,6 +3368,7 @@ def self_test(out, err):
             tools_review_checks(fixtures, folder)
             evidence_roles_checks(fixtures)
             round_8b_checks(fixtures)
+            live_registry_regressions(fixtures)
             check_inventory(fixtures.runs, vectors)
             for number in vectors:
                 print(f"self-test VEC-{number}: PASS", file=out)
