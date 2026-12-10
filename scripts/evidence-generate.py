@@ -185,7 +185,7 @@ def natural(value):
 
 
 def is_number(value):
-    return type(value) is int or type(value) is float and math.isfinite(value)
+    return type(value) in (int, float)
 
 
 def json_equal(a, b):
@@ -984,13 +984,16 @@ def load_extract(ctx, lfq, rows):
         ctx.findings.add("GEN-11", ref, "a: extract does not have the GEN-08 structure")
         return None
     names = [row[0] for row in records]
+    result_names = [r.name for r in rows]
+    record_counts, result_counts = Counter(names), Counter(result_names)
     results = {r.name: r for r in rows}
     tests = (
         (all(binding[k] == lfq[k] for k in DIGESTS), "b: extract digests differ from LFQ"),
         (binding["configuration_count"] == lfq["configuration_count"], "c: extract count differs from LFQ"),
-        (names == [r.name for r in rows], "d: extract names differ from results"),
+        (names == result_names, "d: extract names differ from results"),
         (all((v[5], v[6], v[7]) == (results[v[0]].status, results[v[0]].states, results[v[0]].transitions)
-             for v in records if v[0] in results), "e: extract outcome, states or transitions differ"),
+             for v in records if record_counts[v[0]] == result_counts[v[0]] == 1),
+         "e: extract outcome, states or transitions differ"),
     )
     for passed, message in tests:
         if not passed:
@@ -1089,6 +1092,8 @@ class Selectors:
                 value = value[k]
             if value is None:
                 raise EvaluationError("lock value is null")
+            if isinstance(value, dict):
+                raise EvaluationError("lock selector names an object")
             return value
         if self.extract is None:
             raise EvaluationError("selector needs an extract")
@@ -1351,7 +1356,8 @@ def check_claims(ctx, selectors):
     except (ValueError, TypeError, KeyError):
         raise InputError(f"{ref.label}: invalid claims data") from None
     for entry, (ident, line) in zip(entries, id_lines(source, entries)):
-        if entry.get("status") != "active":
+        status = entry.get("status")
+        if not is_str(status) or status != "active":
             continue
         pointers = entry.get("pointers", [])
         if not list_of(pointers, lambda p: isinstance(p, dict)):
@@ -1426,11 +1432,13 @@ def render_index_prefix(text, date, count):
 def check_index(ctx, doc):
     index = ctx.config["index"]
     pattern = re.compile(r"\]\(([A-Za-z0-9_]+)" + re.escape(index["link_suffix"]) + r"\)")
+    col = index["cell"]
     locks = {}
     for row in doc.blocks:
         if row.kind != "body":
             continue
         seen_models = set()
+        row_failure = None
         for match in pattern.finditer(row.cells[0].text):
             model = match.group(1)
             if model in seen_models:
@@ -1445,18 +1453,22 @@ def check_index(ctx, doc):
             if lock is None:
                 continue
             lfq = lock.get("last_full_qualification")
-            if lfq is None:
+            if lfq is not None and (not isinstance(lfq, dict) or not is_str(lfq.get("date")) or
+                                    not natural(lfq.get("configuration_count"))):
+                raise InputError(f"invalid index LFQ for {model}")
+            if col >= len(row.cells):
+                message = f"index cell is missing for {model}"
+            elif lfq is None:
                 message = f"index lock has no LFQ for {model}"
             else:
-                if (not isinstance(lfq, dict) or not is_str(lfq.get("date")) or
-                        not natural(lfq.get("configuration_count"))):
-                    raise InputError(f"invalid index LFQ for {model}")
                 expected = render_index_prefix(index["prefix"], lfq["date"], lfq["configuration_count"])
-                col = index["cell"]
-                if col < len(row.cells) and row.cells[col].text.startswith(expected):
+                if row.cells[col].text.startswith(expected):
                     continue
                 message = f"index cell does not start with the LFQ prefix for {model}"
-            ctx.findings.add("GEN-21", doc.ref, message, row.first, classification="index")
+            if row_failure is None:
+                row_failure = message
+        if row_failure is not None:
+            ctx.findings.add("GEN-21", doc.ref, row_failure, row.first, classification="index")
 
 
 @dataclass
@@ -1813,7 +1825,7 @@ def run_summary(ctx, count):
     try:
         total, wall, jobs = int(total), float(wall), int(jobs)
         rss = None if rss is None else float(rss)
-        if not is_number(wall) or rss is not None and not is_number(rss):
+        if not math.isfinite(wall) or rss is not None and not math.isfinite(rss):
             raise ValueError
     except ValueError:
         raise InputError(f"{ref.label}: invalid run summary number") from None
@@ -2349,6 +2361,7 @@ INVENTORY = [
     ('GEN-20', 'or: target cell text differs from rendering', 'GEN-20-2-defect', 'GEN-20-2-twin'),
     ('GEN-21', 'or: index cell does not start with its LFQ prefix', 'GEN-21-1-defect', 'GEN-21-1-twin'),
     ('GEN-21', 'or: lock has no LFQ', 'GEN-21-2-defect', 'GEN-21-2-twin'),
+    ('GEN-21', 'or: row has no index cell (ER-62)', 'GEN-21-3-defect', 'GEN-21-3-twin'),
     ('GEN-30', 'or: either form of LEX-10 (quantifier form)', 'GEN-30-1-defect', 'GEN-30-1-twin'),
     ('GEN-30', 'or: either form of LEX-10 (N-of-M form)', 'GEN-30-2-defect', 'GEN-30-2-twin'),
     ('GEN-31', 'whole: hand-written sentence matches LEX-11', 'GEN-31-1-defect', 'GEN-31-1-twin'),
@@ -2564,6 +2577,41 @@ REGRESSIONS = [
     ('GEN-17-value-2', 'GEN-17 same JSON type but wrong integer value'),
     ('GEN-51-stale-digest-1', 'GEN-50(b) authenticated journal control'),
     ('GEN-51-stale-digest-2', 'GEN-51(b) ordinary stale TSV digest without exception'),
+    ('ER-60-status-1', 'GEN-17 ignores a boolean status'),
+    ('ER-60-status-2', 'GEN-17 ignores an unrecognized string status'),
+    ('ER-60-status-3', 'GEN-17 ignores a missing status'),
+    ('ER-60-status-4', 'GEN-17 evaluates the same pointer with active status'),
+    ('ER-61-extract-types-1', 'GEN-11(a) admits integer and float run numbers'),
+    ('ER-61-extract-types-2', 'GEN-11(a) admits a numeric exponent in an unbounded number position'),
+    ('ER-61-extract-types-3', 'GEN-11(a) rejects a float schema'),
+    ('ER-61-extract-types-4', 'GEN-11(a) rejects an exponent-form schema'),
+    ('ER-61-extract-types-5', 'GEN-11(a) rejects a string schema'),
+    ('ER-61-extract-types-6', 'GEN-11(a) requires an integer binding count'),
+    ('ER-61-extract-types-7', 'GEN-11(a) requires integer constants'),
+    ('ER-61-extract-types-8', 'GEN-11(a) requires an integer job count'),
+    ('ER-61-extract-types-9', 'GEN-11(a) requires integer states'),
+    ('ER-61-extract-types-10', 'GEN-11(a) requires integer transitions'),
+    ('ER-61-config-schema-1', 'CLI-04 rejects a float config schema'),
+    ('ER-61-config-schema-2', 'CLI-04 rejects an exponent-form config schema'),
+    ('ER-61-config-schema-3', 'CLI-04 rejects a boolean config schema'),
+    ('ER-61-config-schema-4', 'CLI-04 rejects a string config schema'),
+    ('ER-61-config-schema-5', 'CLI-04 accepts an integer config schema'),
+    ('ER-61-template-schema-1', 'GEN-14 rejects a float template schema'),
+    ('ER-61-template-schema-2', 'GEN-14 rejects an exponent-form template schema'),
+    ('ER-61-template-schema-3', 'GEN-14 rejects a boolean template schema'),
+    ('ER-61-template-schema-4', 'GEN-14 rejects a string template schema'),
+    ('ER-61-template-schema-5', 'GEN-14 accepts an integer template schema'),
+    ('ER-61-values-1', 'GEN-15/17 equal floats with different spellings, even with a wrong REG-01 expect type'),
+    ('ER-61-values-2', 'GEN-15/17 integer does not match an equal-magnitude float selector'),
+    ('ER-61-values-3', 'GEN-15/17 null record field equals null'),
+    ('ER-62-pairing-1', 'GEN-11(e) ignores matches to a duplicated extract name'),
+    ('ER-62-pairing-2', 'GEN-11(e) ignores matches to a duplicated results name'),
+    ('ER-62-pairing-3', 'GEN-11(e) gives one finding for multiple unique mismatches beside a duplicate'),
+    ('ER-62-index-1', 'GEN-21 empty cell meets an empty prefix with an LFQ'),
+    ('ER-62-index-2', 'GEN-21 short row fails even without an LFQ'),
+    ('ER-62-index-3', 'GEN-21 one finding for a short row with two qualifying locks'),
+    ('ER-62-index-4', 'GEN-21 one finding for a present cell failing against two locks'),
+    ('ER-62-index-5', 'GEN-21 tests a later lock even if the earlier one passed'),
 ]
 
 
@@ -2916,6 +2964,15 @@ def text_rule_pairs(pairs):
                                 3, cls="index"))
     pairs.pair("GEN-21", alternate_index, lambda f: f.put_json("formal/m/source.lock", {}, True),
                expected_finding("GEN-21", TEST_INDEX, "index lock has no LFQ for m", 3, cls="index"))
+
+    def empty_index(f):
+        f.cfg["index"]["prefix"] = ""
+        f.put_json(CONFIG_PATH, f.cfg)
+        f.put(TEST_INDEX, TEST_HEADER + "| [PB](parallel_backend/README.md) | ready | |\n")
+
+    pairs.pair("GEN-21", empty_index,
+               lambda f: f.put(TEST_INDEX, TEST_HEADER + "| [PB](parallel_backend/README.md) | ready |\n"),
+               expected_finding("GEN-21", TEST_INDEX, "index cell is missing for parallel_backend", 3, cls="index"))
 
     def ratio_word(f):
         f.cfg["patterns"]["number_words"]["1/2"] = 1
@@ -4408,6 +4465,234 @@ def restored_coverage(parent):
         clear_fake_modules()
 
 
+def put_token_data(fixture, path, value, token):
+    fixture.put(path, json.dumps(value, indent=2).replace('"raw-token"', token) + "\n")
+
+
+def comparison_claim(selector, expect, status="active"):
+    return {"id": "PB-0002", "status": status, "assertion": "The ledger is ready.",
+            "pointers": [{"kind": "run", "selector": selector, "expect": expect}]}
+
+
+def comparison_pointer_finding(message="run pointer differs from its expectation"):
+    return expected_finding("GEN-17", TEST_CLAIMS, message, 6, ident="PB-0002", cls="registry")
+
+
+def vec58(parent):
+    fixture = Fixture(parent, "VEC-58", vector=58)
+    claim = comparison_claim("count()", 0, "Active")
+    fixture.claims(claim)
+    expect_fixture(fixture)
+
+    other = fixture.regression_view("ER-60-status")
+    for status in (True, "withdrawn"):
+        claim["status"] = status
+        other.claims(claim)
+        expect_fixture(other)
+    del claim["status"]
+    other.claims(claim)
+    expect_fixture(other)
+    claim["status"] = "active"
+    other.claims(claim)
+    expect_fixture(other, comparison_pointer_finding())
+    print("self-test VEC-58: PASS")
+
+
+def json_types_fixtures(parent):
+    fixture = Fixture(parent, "ER-61-extract-types")
+    original = json.loads((fixture.root / TEST_EXTRACT).read_bytes())
+    data = copy.deepcopy(original)
+    data["run"].update(jobs=1, wall_seconds="raw-token", max_worker_rss_kib=20)
+    put_token_data(fixture, TEST_EXTRACT, data, "1e0")
+    expect_fixture(fixture)
+    put_token_data(fixture, TEST_EXTRACT, data, "1e400")
+    expect_fixture(fixture)
+    structural = expected_finding("GEN-11", TEST_EXTRACT, "a: extract does not have the GEN-08 structure")
+    for path, token in (
+        (("schema",), "1.0"), (("schema",), "1e0"), (("schema",), '"1"'),
+        (("binding", "configuration_count"), "1.0"), (("constants", "anchors"), "1e0"),
+        (("run", "jobs"), "1.0"), (("records", 0, 6), "10.0"), (("records", 0, 7), "12e0"),
+    ):
+        data = copy.deepcopy(original)
+        member = data
+        for key in path[:-1]:
+            member = member[key]
+        member[path[-1]] = "raw-token"
+        put_token_data(fixture, TEST_EXTRACT, data, token)
+        expect_fixture(fixture, structural)
+
+    config = Fixture(parent, "ER-61-config-schema")
+    template = Fixture(parent, "ER-61-template-schema")
+    for token in ("1.0", "1e0", "true", '"1"', "1"):
+        put_token_data(config, CONFIG_PATH, dict(config.cfg, schema="raw-token"), token)
+        put_token_data(template, TEST_TEMPLATES, {"schema": "raw-token", "templates": []}, token)
+        if token == "1":
+            expect_fixture(config)
+            expect_fixture(template)
+        else:
+            expect_input_error(config, message="invalid config at schema")
+            expect_fixture(template, expected_finding("GEN-14", TEST_TEMPLATES, "invalid template file"))
+
+
+def write_passing_rows(fixture, records):
+    rows = [(row[0], row[6], row[7], 1, "pass", "d" * 64) for row in records]
+    fixture.put(TEST_RESULTS, "\t".join(TSV) + "\n" +
+                "".join("\t".join(map(str, row)) + "\n" for row in rows))
+    counts = {"configuration_count": len(rows), "outcome_summary": {"pass": len(rows), "fail": 0}}
+    fixture.lock.update(counts)
+    fixture.lock["last_full_qualification"].update(counts)
+    fixture.put_json(TEST_LOCK, fixture.lock, True)
+    fixture.put(TEST_INDEX, TEST_HEADER)
+
+
+def comparison_records(fixture, names):
+    records = []
+    for i, name in enumerate(names):
+        who, scenario, mode = name.split(".")
+        records.append([name, "base", who, scenario, mode, "pass", 40 + i, 70 + i,
+                        True, True, None, False, "", []])
+    write_passing_rows(fixture, records)
+    fixture.records = records
+    fixture.extract()
+    return records
+
+
+def expect_comparison(fixture, selector, token, matches):
+    entry = test_template(require=[{"selector": selector, "equals": "raw-token"}])
+    claim = comparison_claim(selector, "raw-token")
+    put_token_data(fixture, TEST_TEMPLATES, {"schema": 1, "templates": [entry]}, token)
+    put_token_data(fixture, TEST_CLAIMS, {"schema": 1, "prefix": "PB", "claims": [claim]}, token)
+    expect_fixture(fixture, None if matches else [
+        comparison_pointer_finding(), expected_template("template requirement is false", rule="GEN-15")])
+
+
+def vec63(parent):
+    fixture = Fixture(parent, "VEC-63", vector=63)
+    comparison_records(fixture, ("base.k0.mc", "base.k1.sc", "base.k2.sc"))
+    fixture.put(TEST_DOC, "<!--g:t1-->3<!--/g-->\n")
+    for selector, equal, unequal in (
+        ("count(outcome=fail)", "0", ("0.0", "0e0", "false", '"0"', "null")),
+        ("count()", "3", ("3.0", "3e0", '{"n": 3}', "{}")),
+        ("field(drain, base.k1.sc)", "true", ("1",)),
+        ("list(mode)", '["mc", "sc"]', ('["sc", "mc"]', '"mc, sc"')),
+    ):
+        expect_comparison(fixture, selector, equal, True)
+        for token in unequal:
+            expect_comparison(fixture, selector, token, False)
+
+    fixture.templates(test_template())
+    fixture.claims(comparison_claim("list(mode)", ["mc", 3]))
+    expect_fixture(fixture, comparison_pointer_finding())
+
+    other = fixture.regression_view("ER-61-values")
+    change_json(other, TEST_EXTRACT, lambda data: data["run"].update(wall_seconds=1.0))
+    expect_comparison(other, "run:wall_seconds", "1e0", True)
+    expect_comparison(other, "run:wall_seconds", "1", False)
+    expect_comparison(other, "field(acyclic, base.k1.sc)", "null", True)
+
+    tally = {"hi": 4, "lo": 1}
+    fixture.lock["tally"] = tally
+    fixture.put_json(TEST_LOCK, fixture.lock, True)
+    message = "lock selector names an object"
+    template_finding = expected_template(message, rule="GEN-15")
+    fixture.claims()
+    for suffix in ("", " | code"):
+        fixture.templates(test_template("{{ lock:tally" + suffix + " }}"))
+        expect_fixture(fixture, template_finding)
+    for operand in (tally, {}, None, 4):
+        fixture.templates(test_template(require=[{"selector": "lock:tally", "equals": operand}]))
+        fixture.claims(comparison_claim("lock:tally", operand))
+        expect_fixture(fixture, [comparison_pointer_finding(message), template_finding])
+    fixture.templates(test_template("{{ lock:tally.hi }}"))
+    fixture.claims(comparison_claim("lock:tally.lo", 1))
+    fixture.put(TEST_DOC, "<!--g:t1-->4<!--/g-->\n")
+    expect_fixture(fixture)
+    print("self-test VEC-63: PASS")
+
+
+def record_edits(record, states=None, transitions=None):
+    changed = record.copy()
+    if states is not None:
+        changed[6] = states
+    if transitions is not None:
+        changed[7] = transitions
+    return changed
+
+
+def vec64(parent):
+    fixture = Fixture(parent, "VEC-64", vector=64)
+    names = expected_finding("GEN-11", TEST_EXTRACT, "d: extract names differ from results")
+    values = expected_finding("GEN-11", TEST_EXTRACT, "e: extract outcome, states or transitions differ")
+    k1, k2, k3 = comparison_records(fixture, tuple(f"base.k{i}.sc" for i in (1, 2, 3)))
+    for records, expected in (
+        ([k1, k3], names), ([k1, record_edits(k3, states=43)], [names, values]),
+        ([k2, k1, k3], names), ([k1, record_edits(k2, transitions=77), k3], values),
+    ):
+        fixture.records = records
+        fixture.extract()
+        expect_fixture(fixture, expected)
+
+    other = fixture.regression_view("ER-62-pairing")
+    duplicate = record_edits(k1, states=99)
+    other.records = [k1, duplicate, k2, k3]
+    other.extract()
+    expect_fixture(other, names)
+
+    write_passing_rows(other, [k1, duplicate, k2, k3])
+    other.records = [k1, k2, k3]
+    other.extract()
+    expect_fixture(other, [names, expected_finding("GEN-10", TEST_LOCK,
+                                                   "c: results names are not strictly ascending")])
+
+    write_passing_rows(other, [k1, k2, k3])
+    other.records = [k1, duplicate, record_edits(k2, states=99), record_edits(k3, transitions=99)]
+    other.extract()
+    expect_fixture(other, [names, values])
+    print("self-test VEC-64: PASS")
+
+
+def vec65(parent):
+    fixture = Fixture(parent, "VEC-65", vector=65)
+    short = "| [q](q/README.md) | t |"
+    empty = "| [q](q/README.md) | t | |"
+    prefix = "2032-03-04\uff1a5,678 \u914d\u7f6e"
+    lock_path = "formal/q/source.lock"
+    lfq = {"last_full_qualification": {"date": "2032-03-04", "configuration_count": 5678}}
+    missing = expected_finding("GEN-21", TEST_INDEX, "index cell is missing for q", 3, cls="index")
+    different = expected_finding("GEN-21", TEST_INDEX, "index cell does not start with the LFQ prefix for q",
+                                 3, cls="index")
+    fixture.put_json(lock_path, lfq, True)
+    for row, expected in ((short, missing), (empty, different), (f"| [q](q/README.md) | t | {prefix} |", None)):
+        fixture.put(TEST_INDEX, TEST_HEADER + row + "\n")
+        expect_fixture(fixture, expected)
+    (fixture.root / lock_path).unlink()
+    fixture.put(TEST_INDEX, TEST_HEADER + short + "\n")
+    expect_fixture(fixture)
+
+    other = fixture.regression_view("ER-62-index")
+    other.cfg["index"]["prefix"] = ""
+    other.put_json(CONFIG_PATH, other.cfg)
+    other.put_json(lock_path, lfq, True)
+    other.put(TEST_INDEX, TEST_HEADER + empty + "\n")
+    expect_fixture(other)
+    other.put_json(lock_path, {}, True)
+    other.put(TEST_INDEX, TEST_HEADER + short + "\n")
+    expect_fixture(other, missing)
+    other.put_json("formal/r/source.lock", lfq, True)
+    linked = "| [q](q/README.md), [r](r/README.md) | t |"
+    other.put(TEST_INDEX, TEST_HEADER + linked + "\n")
+    expect_fixture(other, missing)
+    other.cfg["index"]["prefix"] = TEST_PREFIX
+    other.put_json(CONFIG_PATH, other.cfg)
+    other.put_json(lock_path, lfq, True)
+    other.put(TEST_INDEX, TEST_HEADER + linked + " old |\n")
+    expect_fixture(other, different)
+    other.put_json("formal/r/source.lock", {}, True)
+    other.put(TEST_INDEX, TEST_HEADER + linked + f" {prefix} |\n")
+    expect_fixture(other, expected_finding("GEN-21", TEST_INDEX, "index lock has no LFQ for r", 3, cls="index"))
+    print("self-test VEC-65: PASS")
+
+
 def self_test():
     runs = FixtureRuns()
     Fixture.runbook = runs
@@ -4436,6 +4721,12 @@ def self_test():
             write_boundary_fixtures(parent)
             extract_scope_fixtures(parent)
             restored_coverage(parent)
+            vec58(parent)
+            json_types_fixtures(parent)
+            vec63(parent)
+            vec64(parent)
+            vec65(parent)
+            count += 4
             rules = {"GEN-10", "GEN-11", "GEN-12", "GEN-13", "GEN-14", "GEN-15", "GEN-17", "GEN-18",
                      "GEN-20", "GEN-21", "GEN-30", "GEN-31", "GEN-32", "GEN-51"}
             inventory = pairs.verify_inventory(rules)
