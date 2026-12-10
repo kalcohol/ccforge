@@ -583,11 +583,15 @@ class Reporter:
         return int(bool(self.findings))
 
 
-def read_file(file, label):
+def read_file(file, label, *, absent_ok=False):
     try:
         with open(file, "rb") as reader:
             raw = reader.read()
         return raw, raw.decode("utf-8")
+    except (FileNotFoundError, NotADirectoryError) as exc:
+        if absent_ok:
+            return None
+        raise InputError(f"cannot read UTF-8 input {label!r}") from exc
     except (OSError, UnicodeError, ValueError) as exc:
         raise InputError(f"cannot read UTF-8 input {label!r}") from exc
 
@@ -640,6 +644,16 @@ def entry_path(value):
 
 def relative_path(value):
     return entry_path(value) is not None
+
+
+def text_paths(config):
+    return {entry["path"] for entry in config["gated"]} | set(config["exempt"]) | {config["index"]["path"]}
+
+
+def evidence_paths(name, entry):
+    if entry is None:
+        return ()
+    return entry if name == "excerpts" else (entry,)
 
 
 def load_config(file, label):
@@ -723,10 +737,20 @@ def load_config(file, label):
             else:
                 cfg["evidence"][name] = entry_path(path)
     index["path"] = entry_path(index["path"])
+    text = text_paths(cfg)
+    for name, entry in cfg["evidence"].items():
+        require(not text.intersection(evidence_paths(name, entry)), f"evidence.{name} (also a text path)")
     return cfg
 
 
 def effective_evidence(args, cfg, reporter):
+    text = text_paths(cfg)
+    for key in cfg["evidence"]:
+        for value in evidence_paths(key, getattr(args, key)):
+            parts = reporter.under_root(value)
+            if parts and "/".join(parts) in text:
+                raise InputError(f"--{key} names a gated, exempt or index file")
+
     result = {}
     for key, entry in cfg["evidence"].items():
         override = getattr(args, key)
@@ -741,7 +765,7 @@ def effective_evidence(args, cfg, reporter):
                 raise InputError(f"missing effective evidence entry {key}")
             reporter.notes.append(f"no {key} evidence")
         else:
-            for file in value if key == "excerpts" else (value,):
+            for file in evidence_paths(key, value):
                 if not os.path.isfile(reporter.input_path(file)):
                     raise InputError(f"missing evidence file {reporter.path(file)!r}")
         result[key] = value
@@ -1070,11 +1094,10 @@ def check_gated(checker, evidence):
     for entry in checker.config["gated"]:
         path = entry["path"]
         file = reporter.root / path
-        try:
-            file.stat()
-        except FileNotFoundError:
+        data = read_file(file, path, absent_ok=True)
+        if data is None:
             continue
-        _, text = read_file(file, path)
+        _, text = data
         if entry["role"] == "lock":
             for loc, assessment in lock_texts(text, path):
                 checker.check_string(path, assessment, loc, "lock")
@@ -1223,7 +1246,7 @@ def verify(args, reporter):
             reporter.add("QUO-31", doc.path, doc.line, "registered document has no source", doc.ident)
             continue
         file = sources[doc.ident]
-        raw, text = read_file(reporter.input_path(file), f"source for {doc.ident}")
+        raw, text = read_file(file, f"source for {doc.ident}")
         available[doc.ident] = lines_of(text)
         if not doc.mutable and sha(raw) != doc.digest:
             reporter.add("QUO-32", doc.path, doc.line, "source digest differs", doc.ident)
@@ -1612,6 +1635,7 @@ def vector_checks(folder, fixtures):
             mode="verify-excerpts", sources={"DOC": "\n".join(lines)},
             registry=fixture_registry([("DOC:1", excerpt)], mutable=True),
             expected=[("QUO-34", "excerpts.json", 15, 15, "DOC:1", f"excerpt text moved to source lines {span}")],
+            vector=32,
         )
         ensure(matches[0]["message"].endswith("source lines " + span), "first-ending, tightest relocation")
     yield 32
@@ -1634,7 +1658,7 @@ def vector_checks(folder, fixtures):
            [word for word, kind in zip(WORDS.findall(scope.raw), classes) if kind == "hand"] == ["a", "d", "e"],
            "word classes in the decoded assessment")
     ensure(scope.sentence_text() == 'a \u201cB c.\u201d [signed:DOC:1] d e', "assessment scope before LEX-14")
-    fixtures.case(prose=lock, role="lock", registry=fixture_registry([("DOC:1", "B c.")]))
+    fixtures.case(prose=lock, role="lock", registry=fixture_registry([("DOC:1", "B c.")]), vector=40)
     scope = Scope.json_paragraph("Every\n> red and blue big record passed.", key_line)
     items = list(sentences(scope, scan_scope(scope).placeholders()))
     ensure([(s.unit, s.first, s.last) for s in items] ==
@@ -1707,10 +1731,17 @@ def vector_checks(folder, fixtures):
         expected = [test_hit("QUO-05", "DOC:9")] if "DOC:9" in row else []
         if max(expected_counts) > 4:
             expected.append(test_hit("QUO-13", message="5 hand-written words exceed the procedure limit of 4"))
-        fixtures.case(prose=row, role="procedure", expected=expected)
-    for row in ("| a b c d [claim:PB-0001] |", "| x | [claim:PB-0001] a b c d |"):
-        fixtures.case(prose=row, role="procedure")
+        fixtures.case(prose=row, role="procedure", expected=expected, vector=50)
+    for name, row in (("table-spaced-tail", "| a b c d [claim:PB-0001] |"),
+                      ("table-spaced-middle", "| x | [claim:PB-0001] a b c d |")):
+        fixtures.case(prose=row, role="procedure", name=name)
     yield 50
+
+    vector_sources(fixtures, Path(folder))
+    yield 52
+    yield 53
+    yield 54
+    yield 55
 
 
 def fixture_lock(top, nested=""):
@@ -1722,14 +1753,11 @@ class Fixtures:
     def __init__(self, folder):
         self.folder = folder
         self.count = 0
-        self.cli_count = 0
-        self.rule_cases = {}
-        self.rule_suite = False
+        self.runs = []
 
     def case(self, *, mode="check", prose="", role="narrative", registry=None, extra_registries=(), claims=None,
              manifest=None, sources=None, redact=None, override=None, config_text=None, tail=(), expected=(),
-             status=None, use_source_map=False, label=None):
-        ensure(not self.rule_suite or label is not None, "unnamed fixture in rule coverage suite")
+             status=None, use_source_map=False, name=None, vector=None, related=()):
         self.count += 1
         root = self.folder / str(self.count)
         root.mkdir()
@@ -1768,36 +1796,43 @@ class Fixtures:
             file = put("prose.md", prose)
             if mode == "check-prompt":
                 argv += [file, "--manifest", put("manifest.json", fixture_manifest() if manifest is None else manifest)]
-        return self.cli(label or f"fixture {self.count}", argv + list(tail), expected, status)
+        return self.cli(name or f"fixture-{self.count}", argv + list(tail), expected, status,
+                        vector=vector, related=related)
 
-    def cli(self, label, argv, expected=(), status=None):
-        self.cli_count += 1
-        out, err = io.StringIO(), io.StringIO()
-        code = run(argv, out, err)
+    def cli(self, name, argv, expected=(), status=None, *, vector=None, related=()):
         target = int(bool(expected)) if status is None else status
-        ensure(code == target, f"{label}: expected status {target}, got {code}")
-        want = expected_stdout(fixture_finding(record) for record in expected)
-        actual = out.getvalue().encode("utf-8")
-        ensure(stdout_matches(actual, want), f"{label}: stdout differs from expected {want!r}")
-        if code == 2:
-            ensure(not actual and err.getvalue().startswith("[evidence-quotes] error: "), f"{label}: input-error streams")
-        else:
-            summary = f"{len(expected)} finding(s)" if expected else "clean"
-            ensure(err.getvalue().endswith(f"[evidence-quotes] {summary}\n"), f"{label}: missing summary")
-        return [json.loads(line) for line in actual.splitlines()], err.getvalue()
+        rules = tuple(record[0] for record in expected)
+        self.runs.append((name, vector, target, rules))
+        regression = dict(REGRESSIONS).get(name)
+        context = [f"VEC-{vector}"] if vector is not None else list(dict.fromkeys(related or rules))
+        if regression:
+            context.append(regression)
+        label = " ".join([name, *context])
+        try:
+            out, err = io.StringIO(), io.StringIO()
+            code = run(argv, out, err)
+            ensure(code == target, f"expected status {target}, got {code}")
+            want = expected_stdout(fixture_finding(record) for record in expected)
+            actual = out.getvalue().encode("utf-8")
+            ensure(stdout_matches(actual, want), f"stdout differs from expected {want!r}")
+            if code == 2:
+                ensure(not actual and err.getvalue().startswith("[evidence-quotes] error: "), "input-error streams")
+            else:
+                summary = f"{len(expected)} finding(s)" if expected else "clean"
+                ensure(err.getvalue().endswith(f"[evidence-quotes] {summary}\n"), "missing summary")
+            return [json.loads(line) for line in actual.splitlines()], err.getvalue()
+        except Exception as exc:
+            raise AssertionError(f"{label}: {exc}") from None
 
     def rule_pair(self, stem, expected, bad, good):
         rules = tuple(record[0] for record in expected)
         ensure(rules, f"{stem}: failing fixture has no expected rule")
         for suffix, findings, params in (("bad", expected, bad), ("ok", (), good)):
             name = f"{stem}.{suffix}"
-            label = f"{'/'.join(dict.fromkeys(rules))} {name}"
-            ensure(name not in self.rule_cases, f"{label}: duplicate fixture name")
             try:
-                self.case(expected=findings, label=label, **params)
-            except Exception as exc:
-                raise AssertionError(f"{label}: {exc}") from None
-            self.rule_cases[name] = (int(bool(findings)), tuple(record[0] for record in findings))
+                self.case(expected=findings, name=name, related=rules, **params)
+            except OSError as exc:
+                raise AssertionError(f"{name} {'/'.join(dict.fromkeys(rules))}: fixture setup failed") from exc
 
 
 def expected_stdout(findings):
@@ -1951,7 +1986,7 @@ def vector_paths(fixtures, folder):
         outputs = [test_hit("QUO-12", path=expand(path)) for path in (expected or ())]
         for strict in ([], ["--strict"]):
             fixtures.cli(f"VEC-47 config {n}{' strict' if strict else ''}", check_argv + strict,
-                         outputs, status=2 if expected is None else None)
+                         outputs, status=2 if expected is None else None, vector=47)
 
     put("config.json", base)
     example = os.path.relpath(root / e / "x.json")
@@ -1965,26 +2000,26 @@ def vector_paths(fixtures, folder):
         ["verify-excerpts", "--root", str(root), "--format", "json", "--source", "DOC=" + source],
     ):
         once = argv + ["--excerpts", example]
-        fixtures.cli(f"VEC-47 {argv[0]} single option", once)
+        fixtures.cli(f"VEC-47 {argv[0]} single option", once, vector=47)
         for option in (example, "./" + example):
-            fixtures.cli(f"VEC-47 {argv[0]} repeated option", once + ["--excerpts", option], status=2)
+            fixtures.cli(f"VEC-47 {argv[0]} repeated option", once + ["--excerpts", option], status=2, vector=47)
 
     # The two spellings are files even when one reads through a link to the other.
     (root / p / "link.md").symlink_to("a.md")
     base["gated"] = [{"path": p + "/" + name, "role": "record"} for name in ("link.md", "a.md")]
     put("config.json", base)
-    fixtures.cli("ER-47 gated link and target", check_argv,
+    fixtures.cli("gated-link-and-target", check_argv,
                  [test_hit("QUO-12", path=p + "/" + name) for name in ("a.md", "link.md")])
     base["gated"].pop()
     put("config.json", base)
-    fixtures.cli("ER-47 gated link alone", check_argv, [test_hit("QUO-12", path=p + "/link.md")])
+    fixtures.cli("gated-link", check_argv, [test_hit("QUO-12", path=p + "/link.md")])
     link = root / "alias.json"
     link.symlink_to(e + "/x.json")
     source_off = Path(source).parent / "not-a-directory" / ".." / "source.md"
-    fixtures.cli("ER-47 lexical options inside the root",
+    fixtures.cli("source-through-missing-component",
                  ["verify-excerpts", "--root", str(root), "--format", "json", "--excerpts", str(link),
-                  "--source", "DOC=" + str(source_off)])
-    fixtures.cli("ER-47 finding under the excerpt option's lexical path",
+                  "--source", "DOC=" + str(source_off)], status=2)
+    fixtures.cli("excerpt-link-location",
                  ["verify-excerpts", "--root", str(root), "--format", "json", "--excerpts", str(link),
                   "--source-map", put("map.json", {})], [test_hit("QUO-31", "DOC", 1, path="alias.json")])
     base = appendix()
@@ -1992,10 +2027,141 @@ def vector_paths(fixtures, folder):
     put(path_with_backslash, "")
     base["exempt"] = [path_with_backslash]
     put("config.json", base)
-    fixtures.cli("ER-47 backslash in an exempt name", check_argv)
+    fixtures.cli("backslash-exempt-name", check_argv)
     base["exempt"].append("./" + path_with_backslash)
     put("config.json", base)
-    fixtures.cli("ER-47 repeated exempt name with a backslash", check_argv, status=2)
+    fixtures.cli("backslash-exempt-repeat", check_argv, status=2)
+    vector_path_errata(fixtures, root, put, appendix, check_argv, prompt, manifest)
+
+
+def vector_path_errata(fixtures, root, put, appendix, check_argv, prompt, manifest):
+    p = "formal/parallel_backend"
+    e = "formal/evidence/parallel_backend"
+    index = "formal/README.md"
+    put(index, "Read the signed note.")
+    prompt_argv = ["check-prompt", *check_argv[1:], prompt, "--manifest", manifest]
+
+    def gate(config, path, role="record"):
+        config["gated"].append({"path": path, "role": role})
+
+    def config_runs(vector, name, config, status=0, expected=()):
+        put("config.json", config)
+        for argv in (check_argv, prompt_argv):
+            outputs = expected if argv[0] == "check" else ()
+            for strict in (False, True):
+                if strict and config["evidence"]["claims"] is None and status == 0:
+                    # ER-02, not (f), rejects the null entry in strict mode.
+                    wanted = 2
+                else:
+                    wanted = status if not outputs else 1
+                fixtures.cli(f"{name}-{argv[0]}-{'strict' if strict else 'ordinary'}",
+                             argv + (["--strict"] if strict else []),
+                             outputs if wanted == 1 else (), status=wanted, vector=vector)
+
+    count = Counter()
+    for n in range(7):
+        cfg = appendix()
+        if n < 3:
+            gate(cfg, (e + "/claims.json", "./" + e + "/templates.json", e + "/run-extract.json")[n])
+        elif n == 3:
+            cfg["exempt"].append(e + "/excerpts.json")
+        elif n == 4:
+            cfg["index"]["path"] = e + "/templates.json"
+        elif n == 5:
+            gate(cfg, e + "/claims.json")
+            cfg["evidence"]["claims"] = None
+        else:
+            gate(cfg, index, "narrative")
+        status = 2 if n < 5 else 0
+        count[status] += 1
+        expect = [test_hit("QUO-12", path=index)] if n == 6 else []
+        config_runs(52, f"config-{n + 1}", cfg, status, expect)
+    ensure(count == {2: 5, 0: 2}, "VEC-52 config outcomes")
+
+    put("config.json", appendix())
+    put(p + "/README.md", {"schema": 1, "prefix": "PB", "claims": []})
+    put(p + "/variants/README.md", "")
+    previous = os.getcwd()
+    try:
+        os.chdir(root)
+        fixtures.cli("gated-claims-option", check_argv + ["--claims", p + "/README.md"], status=2, vector=52)
+    finally:
+        os.chdir(previous)
+    for name, path in (
+        ("claims", f"{p}/unused/../README.md"),
+        ("excerpts", "./formal/README.md"),
+        ("templates", p + "/variants/./README.md"),
+        ("extract", p + "/REQUALIFICATION.md"),
+    ):
+        for argv in (check_argv, prompt_argv):
+            fixtures.cli(f"text-option-{name}-{argv[0]}", argv + ["--" + name, str(root / path)], status=2)
+
+    put("leaf", "")
+    (root / "d.md").symlink_to("gone.md")
+    (root / "dir.md").mkdir()
+    for name, status in (("nodir/a.md", 0), ("leaf/a.md", 0), ("d.md", 0), ("dir.md", 2)):
+        cfg = appendix()
+        gate(cfg, name)
+        # check-prompt does not open gated inputs.
+        put("config.json", cfg)
+        fixtures.cli(f"gated-{name}", check_argv, status=status, vector=53)
+    cfg = appendix()
+    cfg["index"]["path"] = "leaf/README.md"
+    config_runs(53, "absent-index", cfg)
+    cfg = appendix()
+    claims = root / cfg["evidence"]["claims"]
+    saved = claims.read_bytes()
+    claims.unlink()
+    claims.mkdir()
+    try:
+        config_runs(53, "directory-as-evidence", cfg, status=2)
+    finally:
+        claims.rmdir()
+        claims.write_bytes(saved)
+
+    for lock in (
+        "formal/{model}/rec{x}.lock",
+        "formal/{model}/rec{.lock",
+        "formal/{{model}}.lock",
+        "formal/{model}/{model}.lock",
+        "formal/parallel_backend/source.lock",
+    ):
+        cfg = appendix()
+        cfg["index"]["lock"] = lock
+        config_runs(54, lock, cfg)
+
+
+def vector_sources(fixtures, folder):
+    root = folder / "source-paths"
+    extra = root / "extra"
+    (extra / "sub").mkdir(parents=True)
+    (root / "doc.md").write_text("A different passage.\n", encoding="utf-8")
+    source = "The selected passage.\n"
+    (extra / "doc.md").write_text(source, encoding="utf-8")
+    registry = fixture_registry(source=source)
+    registry["excerpts"] = []
+    (root / "excerpts.json").write_text(json.dumps(registry, indent=2) + "\n", encoding="utf-8")
+    (root / "link").symlink_to("extra/sub", target_is_directory=True)
+    argv = ["verify-excerpts", "--root", str(root), "--format", "json", "--excerpts", "excerpts.json"]
+    mapped = argv + ["--source-map", "extra/map.json"]
+    bad_digest = [test_hit("QUO-32", "DOC", 5, path="excerpts.json")]
+
+    def set_map(value):
+        (extra / "map.json").write_text(json.dumps({"DOC": value}), encoding="utf-8")
+
+    previous = os.getcwd()
+    try:
+        os.chdir(root)
+        for value, expected in (("extra/doc.md", ()), ("doc.md", bad_digest), ("link/../doc.md", ())):
+            set_map(value)
+            fixtures.cli(f"source-map-{value}", mapped, expected, vector=55)
+            fixtures.cli(f"source-option-{value}", argv + ["--source", "DOC=" + value], expected, vector=55)
+        set_map("nofile.md")
+        fixtures.cli("source-map-absent", mapped, status=2, vector=55)
+        set_map("extra/doc.md/")
+        fixtures.cli("source-map-trailing-slash", mapped, status=2)
+    finally:
+        os.chdir(previous)
 
 
 # The clauses below are the alternatives in the rule statements, not in
@@ -2080,20 +2246,138 @@ OWNED_RULES = (
 )
 
 
-def check_inventory(cases):
+REGRESSIONS = [
+    ("gated-link-and-target", "ER-47 separate lexical gates even when they share a target"),
+    ("gated-link", "ER-47 read a gated link under its own path"),
+    ("source-through-missing-component", "ER-57 source paths do not reduce a missing directory and .."),
+    ("excerpt-link-location", "ER-47, CLI-11 report QUO-31 under the excerpt option's lexical path"),
+    ("backslash-exempt-name", "ER-47 a backslash in a config path is ordinary"),
+    ("backslash-exempt-repeat", "ER-47 (b) repeats of exempt names with backslashes"),
+    ("table-spaced-tail", "ER-51 trailing pipe kept apart from a citation"),
+    ("table-spaced-middle", "ER-51 interior pipe kept apart from a citation"),
+    ("text-option-claims-check", "ER-54 a claims option cannot name gated text"),
+    ("text-option-claims-check-prompt", "ER-54 check-prompt rejects a claims option naming gated text"),
+    ("text-option-excerpts-check", "ER-54 an excerpts option cannot name index text"),
+    ("text-option-excerpts-check-prompt", "ER-54 check-prompt rejects an excerpts option naming index text"),
+    ("text-option-templates-check", "ER-54 a templates option cannot name exempt text"),
+    ("text-option-templates-check-prompt", "ER-54 check-prompt rejects a templates option naming exempt text"),
+    ("text-option-extract-check", "ER-54 an extract option cannot name gated text"),
+    ("text-option-extract-check-prompt", "ER-54 check-prompt rejects an extract option naming gated text"),
+    ("source-map-trailing-slash", "ER-57 keep the trailing slash on a source path"),
+    ("inline-region-quote", "ER-24 an overlap alone does not make QUO-06"),
+    ("separate-quote-syntax-errors", "ER-24 QUO-04 recovers at block boundaries"),
+    ("fence-opaque", "CLI-08 fence content is neither quotation syntax nor markers"),
+    ("block-region-opaque", "ER-24 block-region content is not scanned"),
+    ("escaped-pipe-quotation", "LEX-09 and CLI-07 escaped pipe inside a table quotation"),
+    ("signed-extension-not-keyword", "QUO-12 .md stripping applies to aliases, not the keyword"),
+    ("prompt-shared-misattribution", "ER-15 one misquotation triggers QUO-08, QUO-22 and QUO-23"),
+    ("prompt-null-rules", "QUO-23 rules is not a list of strings"),
+    ("prompt-empty-findings", "QUO-20 the manifest must name a finding"),
+    ("prompt-numerical-finding", "QUO-20 prompt quotations may carry figures and finding authority"),
+    ("prompt-minimal-finding", "ER-27 minimal manifest finding is read without correction fields"),
+    ("prompt-minimal-unbound", "P2-12 preserve QUO-22 when quote and other unused keys are absent"),
+    ("prompt-minimal-empty", "P2-12 preserve QUO-22 for an empty quote and absent unused keys"),
+    ("non-null-absent-template", "ER-02 check fails on a named absent templates file"),
+    ("strict-null-evidence", "ER-02 strict rejects a null effective entry"),
+    ("missing-evidence-key", "ER-02 all evidence keys must be present"),
+    ("invalid-utf8", "LEX-01 undecodable input is an error"),
+    ("non-json-registry", "ER-42 owning tool reports malformed JSON at line 1"),
+    ("active-and-retired-assertions", "QUO-15 check active but not retired assertions"),
+    ("two-lock-assessments", "LEX-08 and CLI-11 test both decoded assessments at their key lines"),
+    ("invalid-lock-format", "LEX-08 a lock must use runner formatting"),
+    ("marker-pair-across-fence", "ER-20 match the next marker outside a fence even with a different prefix"),
+    ("mismatched-marker-id", "ER-20 an unpaired marker must not hide a pointer"),
+    ("marker-in-list-item", "ER-20 a marker after a list marker is ordinary text"),
+    ("assertion-markers-do-not-overlap", "ER-20 a marker in an assertion does not create an overlap"),
+    ("assertion-markers-do-not-mask", "ER-20 a marker in an assertion does not mask an attribution"),
+    ("assessment-marker-overlap", "ER-20 and ER-24 recognize inline overlaps in assessments"),
+    ("defective-marker-is-not-hand", "ER-20 and BUD-02 standalone defective inline marker is marker text, not hand"),
+    ("inline-marker-across-lines", "ER-20 inline markers cannot pair across lines"),
+    ("inline-marker-across-cells", "ER-20 inline markers cannot pair across cells"),
+    ("quotation-entirely-inline", "ER-24 report an overlap inside a generated region without losing the span"),
+    ("pointer-inside-inline", "ER-24 the quote scan can find a pointer inside an inline region"),
+    ("one-quote-two-inline-regions", "ER-24 one overlap finding per quotation span"),
+    ("inside-quote-not-pointer", "ER-24 a token inside a quotation is not a pointer"),
+    ("failed-quote-keeps-pointer", "ER-24 an unclosed quotation does not consume a pointer"),
+    ("prefixes-outside-procedure-quote", "ER-24 and ER-04 a blockquote prefix is not part of the quotation"),
+    ("normalized-excerpt-prefix", "ER-25 the normalized excerpt drops later prefixes before QUO-07"),
+    ("excerpt-syntax-not-masked", "ER-25 excerpt syntax is ordinary text for QUO-07"),
+    ("terms-do-not-cross-cells", "ER-26 no term or alias crosses a table cell boundary"),
+    ("row-exempt-by-syntax", "ER-26 a misquotation can exempt QUO-11 and QUO-12"),
+    ("row-multiple-unexempt-terms", "ER-26 unexempt terms produce one finding even if another is exempt"),
+    ("row-pointer-not-exemption", "ER-26 a pointer exempts neither QUO-11 nor QUO-12"),
+    ("row-claim-exempts", "ER-26 a syntactic claim citation exempts the entire row"),
+    ("row-claim-in-region-exempts", "ER-26 a claim regex match exempts the row even in an inline region"),
+    ("header-term-and-alias", "ER-26 a header row is checked for QUO-11/12 and not QUO-13"),
+    ("row-residual-count-one-finding", "ER-26 two high-count cells produce one QUO-13"),
+    ("prompt-unread-fields", "ER-27 manifest keys outside prompt scope are not validated"),
+    ("prompt-no-finding-id", "ER-27 missing finding id is an input error"),
+    ("prompt-empty-finding-id", "ER-27 empty finding id is an input error"),
+    ("prompt-number-finding-id", "ER-27 non-string finding id is an input error"),
+    ("prompt-non-string-quote", "ER-27 non-string quote is an input error"),
+    ("empty-and-unknown-quotes", "ER-27 distinct unquoted findings each produce QUO-22"),
+    ("missing-source-before-redactions", "ER-28 absent source binding suppresses redaction checks"),
+    ("multiple-missing-redactions", "ER-28 report QUO-35 once and skip text comparison"),
+    ("alternate-registry-format", "ER-29 formatting does not affect valid JSON"),
+    ("compact-id-line-fallback", "ER-29 missing literal ID text puts finding at line 1"),
+    ("decoded-lock-attributions", "ER-39 decode prefixes without moving the lock finding"),
+    ("decoded-assertion-attributions", "ER-39 decode prefixes without moving the assertion finding"),
+    ("decoded-nested-assessment-location", "ER-39 a quotation crossing decoded lines keeps its key location"),
+    ("decoded-assessment-not-markdown", "ER-39 do not treat decoded lines as Markdown blocks"),
+    ("decoded-inline-marker-across-lines", "ER-39 a marker cannot span decoded lines"),
+    ("owned-json-literal-repeat-bad", "ER-42 repeated JSON member with the same value is invalid"),
+    ("owned-json-literal-repeat-clean", "ER-42 clean control without the repeated member"),
+    ("owned-json-escaped-repeat-bad", "ER-42 repeated escaped JSON member is invalid"),
+    ("owned-json-escaped-repeat-clean", "ER-42 clean control without the escaped repeat"),
+    ("owned-json-nan-bad", "ER-42 NaN does not parse"),
+    ("owned-json-nan-clean", "ER-42 clean control without NaN"),
+    ("owned-json-infinity-bad", "ER-42 Infinity does not parse"),
+    ("owned-json-infinity-clean", "ER-42 clean control without Infinity"),
+    ("owned-json-negative-infinity-bad", "ER-42 -Infinity does not parse"),
+    ("owned-json-negative-infinity-clean", "ER-42 clean control without -Infinity"),
+    ("non-owned-json-repeat", "ER-42 repeated member of a non-owned input is exit 2"),
+    ("non-owned-json-unread", "ER-42 a unique extra field is still unread by the quotes tool"),
+    ("config-json-repeat", "ER-42 duplicate config key is exit 2"),
+    ("compact-config-json", "ER-42 compact JSON without duplicates is accepted"),
+    ("config-4301-digits", "ER-42 a valid limit beyond the interpreter default"),
+    ("config-4300-digits", "ER-42 adjacent control for the large valid limit"),
+    ("repeat-after-invalid-document", "QUO-03 a bad earlier document does not hide a repeated id"),
+    ("repeat-after-invalid-excerpt", "QUO-03 a bad earlier excerpt does not hide a repeated id"),
+    ("repeat-with-invalid-excerpt", "QUO-03 a repeated id does not hide an invalid statement"),
+    ("ungated-claim-two-pointers", "ER-54 separate QUO-05 occurrences still count on one assertion line"),
+    ("gated-claim-two-pointers", "ER-54 reject dual scans of a claims file"),
+    ("gated-claim-malformed-pointer", "ER-54 reject dual scans before QUO-04 syntax checks"),
+]
+
+
+def check_inventory(runs, vectors):
     named_rules, referenced, alternatives = set(), set(), set()
     for rule, alternative, bad, twin in INVENTORY:
         ensure((rule, alternative) not in alternatives, f"{rule} {alternative}: repeated inventory alternative")
         alternatives.add((rule, alternative))
         named_rules.add(rule)
         referenced.update((bad, twin))
+    regressions = {name for name, _ in REGRESSIONS}
+    ensure(len(regressions) == len(REGRESSIONS), "duplicate REGRESSIONS name")
+    ensure(referenced.isdisjoint(regressions),
+           f"names in both fixture lists: {sorted(referenced & regressions)}")
+    named = referenced | regressions
+    cases = {}
+    for name, vector, status, rules in runs:
+        if vector is not None:
+            ensure(vector in vectors and name not in named, f"{name}: invalid vector fixture declaration")
+            continue
+        ensure(name not in cases, f"{name}: fixture ran twice")
+        ensure(name in named, f"{name} {'/'.join(rules)}: fixture is not in INVENTORY or REGRESSIONS")
+        cases[name] = (status, rules)
+    for rule, alternative, bad, twin in INVENTORY:
         ensure(bad != twin and bad in cases and twin in cases,
                f"{rule} {alternative}: missing distinct fixtures {bad} and {twin}")
         status, findings = cases[bad]
         ensure(status == 1 and rule in findings, f"{rule} {bad}: failing fixture lacks the rule")
         ensure(cases[twin] == (0, ()), f"{rule} {twin}: twin is not a clean run")
     ensure(named_rules == set(OWNED_RULES), f"inventory has wrong rule set: {sorted(named_rules ^ set(OWNED_RULES))}")
-    ensure(referenced == cases.keys(), f"fixtures absent from the inventory: {sorted(cases.keys() - referenced)}")
+    ensure(named == cases.keys(), f"listed regression fixtures not run: {sorted(named - cases.keys())}")
 
 
 def registry_rule_checks(fixtures):
@@ -2239,10 +2523,14 @@ def rule_checks(fixtures):
               registry=fixture_registry([("DOC:1", "Paddles.")]) if name == "quoted" else None)
 
     prose("prompt-pointer", "QUO-22", "[signed:DOC:1]", exact, "FIX-1", mode="check-prompt")
-    for name, entry in (("unbound", {"id": "FIX-1"}), ("empty", {"id": "FIX-1", "quote": ""})):
+    good_manifest = fixture_manifest()
+    good_item, = good_manifest["findings"]
+    missing_quote = dict(good_item)
+    del missing_quote["quote"]
+    for name, entry in (("unbound", missing_quote), ("empty", dict(good_item, quote=""))):
         fixtures.rule_pair("prompt-" + name, [test_hit("QUO-22", "FIX-1")],
-                           {"mode": "check-prompt", "prose": exact, "manifest": fixture_manifest(findings=[entry])},
-                           {"mode": "check-prompt", "prose": exact})
+                           {"mode": "check-prompt", "prose": exact, "manifest": dict(good_manifest, findings=[entry])},
+                           {"mode": "check-prompt", "prose": exact, "manifest": good_manifest})
     rules = fixture_manifest(rules=["DOC:2", "DOC:2"])
     prose("prompt-rule", "QUO-23", exact, exact + " " + quoted("Sails rise.", "DOC:2"), "DOC:2",
           mode="check-prompt", manifest=rules, registry=two)
@@ -2295,47 +2583,58 @@ def interface_checks(fixtures):
         return fields if message is None else fields + (message,)
 
     text = "Paddles <!--g:x-->turn<!--/g-->."
-    fixtures.case(prose=quoted(text), registry=fixture_registry([("DOC:1", text)]),
+    fixtures.case(name="inline-region-quote", prose=quoted(text), registry=fixture_registry([("DOC:1", text)]),
                   expected=[hit("QUO-04", message="quotation overlaps a generated region")])
-    fixtures.case(prose="\u201cUnclosed\n\n\u201d [signed:DOC:1]\n[signed:bad]",
+    fixtures.case(name="separate-quote-syntax-errors", prose="\u201cUnclosed\n\n\u201d [signed:DOC:1]\n[signed:bad]",
                   expected=[hit("QUO-04", line=i, message=m) for i, m in (
                       (1, "opening mark without a closing mark"), (3, "closing mark without an opening mark"),
                       (4, "malformed signed token"),
                   )])
-    fixtures.case(prose="~~~\n\u201d [signed:MISSING:1]\n<!-- gen:begin x -->\n")
-    fixtures.case(prose="> <!-- gen:begin x -->\n> [signed:BAD:9] \u201d\n> <!-- gen:end x -->\n" + exact)
-    fixtures.case(prose="| " + quoted("A \\| B.") + " | other |", registry=fixture_registry([("DOC:1", "A | B.")]))
-    fixtures.case(prose="Consult signed.md for the draft.")
+    fixtures.case(name="fence-opaque", prose="~~~\n\u201d [signed:MISSING:1]\n<!-- gen:begin x -->\n")
+    fixtures.case(name="block-region-opaque",
+                  prose="> <!-- gen:begin x -->\n> [signed:BAD:9] \u201d\n> <!-- gen:end x -->\n" + exact)
+    fixtures.case(name="escaped-pipe-quotation", prose="| " + quoted("A \\| B.") + " | other |",
+                  registry=fixture_registry([("DOC:1", "A | B.")]))
+    fixtures.case(name="signed-extension-not-keyword", prose="Consult signed.md for the draft.")
     redactor = Redactor(["colour", "shade"], {"colour": ["ab"], "shade": ["bcd"]})
     ensure(redactor("abcd") == "a[redacted:shade]", "a longer redaction takes precedence across offsets")
     text = "\u201cSails rise.\u201d [signed:DOC:1]"
-    fixtures.case(mode="check-prompt", prose=text, registry=registry, manifest=fixture_manifest(rules=["DOC:1"]),
+    fixtures.case(name="prompt-shared-misattribution", mode="check-prompt", prose=text, registry=registry,
+                  manifest=fixture_manifest(rules=["DOC:1"]),
                   expected=[hit("QUO-08", "DOC:1", message="quotation matches DOC:2, not DOC:1"),
                             hit("QUO-22", "FIX-1"), hit("QUO-23", "DOC:1")])
-    fixtures.case(mode="check-prompt", prose=exact, manifest=fixture_manifest(rules=None), status=2)
-    fixtures.case(mode="check-prompt", prose=exact, manifest=fixture_manifest(findings=[]), status=2)
-    fixtures.case(mode="check-prompt", prose=quoted("Two bright scenarios."),
+    fixtures.case(name="prompt-null-rules", mode="check-prompt", prose=exact,
+                  manifest=fixture_manifest(rules=None), status=2)
+    fixtures.case(name="prompt-empty-findings", mode="check-prompt", prose=exact,
+                  manifest=fixture_manifest(findings=[]), status=2)
+    fixtures.case(name="prompt-numerical-finding", mode="check-prompt", prose=quoted("Two bright scenarios."),
                   registry=fixture_registry([("DOC:1", "Two bright scenarios.")], authority="finding"))
-    fixtures.case(mode="check-prompt", prose=exact, manifest=fixture_manifest(findings=[{"id": "FIX-2"}]),
+    fixtures.case(name="prompt-minimal-finding", mode="check-prompt", prose=exact,
+                  manifest=fixture_manifest(findings=[{"id": "FIX-2"}]),
                   expected=[hit("QUO-22", "FIX-2")])
-    fixtures.case(prose="[signed:ABSENT:1]",
+    for name, entry in (("minimal-unbound", {"id": "FIX-1"}), ("minimal-empty", {"id": "FIX-1", "quote": ""})):
+        fixtures.case(name=f"prompt-{name}", mode="check-prompt", prose=exact,
+                      manifest=fixture_manifest(findings=[entry]), expected=[hit("QUO-22", "FIX-1")])
+    fixtures.case(name="non-null-absent-template", prose="[signed:ABSENT:1]",
                   override=lambda c: c["evidence"].update(templates="absent.json"), status=2)
-    fixtures.case(prose="[signed:ABSENT:1]", tail=("--strict",), status=2)
-    fixtures.case(prose="[signed:ABSENT:1]", override=lambda c: c["evidence"].pop("extract"), status=2)
-    fixtures.case(prose=b"\xff", status=2)
-    fixtures.case(registry=b"not JSON",
+    fixtures.case(name="strict-null-evidence", prose="[signed:ABSENT:1]", tail=("--strict",), status=2)
+    fixtures.case(name="missing-evidence-key", prose="[signed:ABSENT:1]",
+                  override=lambda c: c["evidence"].pop("extract"), status=2)
+    fixtures.case(name="invalid-utf8", prose=b"\xff", status=2)
+    fixtures.case(name="non-json-registry", registry=b"not JSON",
                   expected=[hit("QUO-03", path="excerpts.json", message="invalid excerpt registry JSON")])
     fixtures.case(
+        name="active-and-retired-assertions",
         claims=[{"id": "PB-0001", "status": "active", "assertion": quoted("Paddles halt."), "pointers": []},
                 {"id": "PB-0002", "status": "retired", "assertion": "\u201d", "pointers": []}],
         expected=[hit("QUO-06", "DOC:1", 6, path="claims.json")],
     )
-    fixtures.case(prose=json.dumps({"assessment": "[signed:MISSING:1]",
+    fixtures.case(name="two-lock-assessments", prose=json.dumps({"assessment": "[signed:MISSING:1]",
                                    "last_full_qualification": {"assessment": "\u201d"}},
                                   indent=2, sort_keys=True) + "\n", role="lock",
                   expected=[hit("QUO-05", "MISSING:1", 2),
                             hit("QUO-04", line=4, message="closing mark without an opening mark")])
-    fixtures.case(prose='{"assessment":"[signed:MISSING:1]"}\n', role="lock", status=2)
+    fixtures.case(name="invalid-lock-format", prose='{"assessment":"[signed:MISSING:1]"}\n', role="lock", status=2)
 
 
 def round_three_checks(fixtures):
@@ -2348,32 +2647,36 @@ def round_three_checks(fixtures):
     claim = {"id": "PB-0001", "status": "active", "pointers": []}
 
     # ER-20: mismatched prefixes and intervening fences do not affect pairing.
-    fixtures.case(prose="> <!-- gen:begin x -->\t \n\u201d\n~~~\n<!-- gen:end x -->\n~~~\n"
+    fixtures.case(name="marker-pair-across-fence",
+                  prose="> <!-- gen:begin x -->\t \n\u201d\n~~~\n<!-- gen:end x -->\n~~~\n"
                         "[signed:MISSING:1]\n<!-- gen:end x -->\v\n" + exact)
-    fixtures.case(prose="<!-- gen:begin x -->\n[signed:MISSING:1]\n<!-- gen:end y -->",
+    fixtures.case(name="mismatched-marker-id", prose="<!-- gen:begin x -->\n[signed:MISSING:1]\n<!-- gen:end y -->",
                   expected=[hit("QUO-05", "MISSING:1", 2)])
-    fixtures.case(prose="- <!-- gen:begin x -->\n[signed:MISSING:1]\n<!-- gen:end x -->",
+    fixtures.case(name="marker-in-list-item", prose="- <!-- gen:begin x -->\n[signed:MISSING:1]\n<!-- gen:end x -->",
                   expected=[hit("QUO-05", "MISSING:1", 2)])
-    fixtures.case(claims=[dict(claim, assertion=marked)])
-    fixtures.case(claims=[dict(claim, assertion="<!--g:t--> owner-signed <!--/g-->")],
+    fixtures.case(name="assertion-markers-do-not-overlap", claims=[dict(claim, assertion=marked)])
+    fixtures.case(name="assertion-markers-do-not-mask", claims=[dict(claim, assertion="<!--g:t--> owner-signed <!--/g-->")],
                   expected=[hit("QUO-12", line=6, path="claims.json")])
-    fixtures.case(prose=json.dumps({"assessment": marked, "last_full_qualification": {"assessment": ""}},
+    fixtures.case(name="assessment-marker-overlap", prose=json.dumps(
+                       {"assessment": marked, "last_full_qualification": {"assessment": ""}},
                                   indent=2, sort_keys=True) + "\n", role="lock",
                   expected=[hit("QUO-04", line=2, message="quotation overlaps a generated region")])
-    fixtures.case(prose="Read <!----> <!--/g--> and stop.\n", role="procedure")
-    for text in ("<!--g:t-->\nowner-signed\n<!--/g-->", "| <!--g:t--> owner-signed | <!--/g--> |"):
-        fixtures.case(prose=text, expected=[hit("QUO-12", end=3 if "\n" in text else 1)])
+    fixtures.case(name="defective-marker-is-not-hand", prose="Read <!----> <!--/g--> and stop.\n", role="procedure")
+    for name, text in (("inline-marker-across-lines", "<!--g:t-->\nowner-signed\n<!--/g-->"),
+                       ("inline-marker-across-cells", "| <!--g:t--> owner-signed | <!--/g--> |")):
+        fixtures.case(name=name, prose=text, expected=[hit("QUO-12", end=3 if "\n" in text else 1)])
 
     # ER-24: overlaps preserve both spans, while prefixes stay outside them.
     overlap = hit("QUO-04", message="quotation overlaps a generated region")
-    fixtures.case(prose=marked, expected=[overlap])
-    fixtures.case(prose="<!--g:t-->[signed:MISSING:1]<!--/g-->",
+    fixtures.case(name="quotation-entirely-inline", prose=marked, expected=[overlap])
+    fixtures.case(name="pointer-inside-inline", prose="<!--g:t-->[signed:MISSING:1]<!--/g-->",
                   expected=[hit("QUO-05", "MISSING:1")])
     text = "Before <!--g:a-->A<!--/g--> and <!--g:b-->B<!--/g-->."
-    fixtures.case(prose=quoted(text), registry=fixture_registry([("DOC:1", text)]), expected=[overlap])
+    fixtures.case(name="one-quote-two-inline-regions", prose=quoted(text),
+                  registry=fixture_registry([("DOC:1", text)]), expected=[overlap])
     text = "Before. [signed:MISSING:1] After."
-    fixtures.case(prose=quoted(text), registry=fixture_registry([("DOC:1", text)]))
-    fixtures.case(prose="\u201cBefore. [signed:MISSING:1] After.",
+    fixtures.case(name="inside-quote-not-pointer", prose=quoted(text), registry=fixture_registry([("DOC:1", text)]))
+    fixtures.case(name="failed-quote-keeps-pointer", prose="\u201cBefore. [signed:MISSING:1] After.",
                   expected=[hit("QUO-04", message="opening mark without a closing mark"), hit("QUO-05", "MISSING:1")])
     block, = markdown_blocks(["> a \u201cPaddles", "> turn.\u201d [signed:DOC:1] b"])
     scope, = block.scopes()
@@ -2381,12 +2684,13 @@ def round_three_checks(fixtures):
     ensure(scan.quotes[0].inner == "Paddles\nturn." and
            Counter(scope_word_classes(scope, scan)) == {"markup": 2, "quoted": 3, "hand": 2},
            "quote preserves line breaks but does not cover later prefixes")
-    fixtures.case(prose="> a b \u201cPaddles\n> turn.\u201d\n> [signed:DOC:1] c d", role="procedure")
+    fixtures.case(name="prefixes-outside-procedure-quote",
+                  prose="> a b \u201cPaddles\n> turn.\u201d\n> [signed:DOC:1] c d", role="procedure")
 
     # ER-25: use N(text) as one paragraph, without recognizing exempt spans.
-    for text in ('Every\n> blue and green checked record persists.',
-                 '\u201c12 blue states persist.\u201d [signed:MISSING:1]'):
-        fixtures.case(prose=quoted(normalize(text)), registry=fixture_registry([("DOC:1", text)]),
+    for name, text in (("normalized-excerpt-prefix", 'Every\n> blue and green checked record persists.'),
+                       ("excerpt-syntax-not-masked", '\u201c12 blue states persist.\u201d [signed:MISSING:1]')):
+        fixtures.case(name=name, prose=quoted(normalize(text)), registry=fixture_registry([("DOC:1", text)]),
                       expected=[hit("QUO-07", "DOC:1")])
 
     # ER-26: token matching is cell-local, exemptions and counts are row-wide.
@@ -2395,28 +2699,38 @@ def round_three_checks(fixtures):
              {"term": "repair pin", "excerpts": ["DOC:2"]}]
     registry = fixture_registry([("DOC:1", "Paddles turn."), ("DOC:2", "Sails rise.")],
                                 aliases=["MAP-X"], terms=terms)
-    fixtures.case(prose="| safety | latch | MAP | X |", registry=registry)
-    fixtures.case(prose=f"| safety latch signed MAP-X | {quoted('Paddles stall.')} |", registry=registry,
+    fixtures.case(name="terms-do-not-cross-cells", prose="| safety | latch | MAP | X |", registry=registry)
+    fixtures.case(name="row-exempt-by-syntax", prose=f"| safety latch signed MAP-X | {quoted('Paddles stall.')} |",
+                  registry=registry,
                   expected=[hit("QUO-06", "DOC:1")])
-    fixtures.case(prose=f"| safety latch, spare wheel | repair pin | {exact} |", registry=registry,
+    fixtures.case(name="row-multiple-unexempt-terms", prose=f"| safety latch, spare wheel | repair pin | {exact} |",
+                  registry=registry,
                   expected=[hit("QUO-11")])
-    fixtures.case(prose="| safety latch signed MAP-X | [signed:DOC:1] |", registry=registry,
+    fixtures.case(name="row-pointer-not-exemption", prose="| safety latch signed MAP-X | [signed:DOC:1] |",
+                  registry=registry,
                   expected=[hit("QUO-11"), hit("QUO-12")])
-    fixtures.case(prose="| safety latch signed MAP-X | [claim:QQ-9876] |", registry=registry)
-    fixtures.case(prose="| safety latch signed MAP-X | <!--g:t-->[claim:QQ-9876]<!--/g--> |", registry=registry)
-    fixtures.case(prose="| Safety latch MAP-X is named here. | Right. |\n|---|---|", registry=registry,
+    fixtures.case(name="row-claim-exempts", prose="| safety latch signed MAP-X | [claim:QQ-9876] |", registry=registry)
+    fixtures.case(name="row-claim-in-region-exempts",
+                  prose="| safety latch signed MAP-X | <!--g:t-->[claim:QQ-9876]<!--/g--> |", registry=registry)
+    fixtures.case(name="header-term-and-alias", prose="| Safety latch MAP-X is named here. | Right. |\n|---|---|",
+                  registry=registry,
                   role="procedure", expected=[hit("QUO-11"), hit("QUO-12")])
-    fixtures.case(prose="| A blue sail hangs low. | A red boat sails east. |", role="procedure",
+    fixtures.case(name="row-residual-count-one-finding", prose="| A blue sail hangs low. | A red boat sails east. |",
+                  role="procedure",
                   expected=[hit("QUO-13", message="5 hand-written words exceed the procedure limit of 4")])
 
     # ER-27: malformed consumed fields are errors; unused fields are ignored.
-    fixtures.case(mode="check-prompt", prose=exact, manifest=fixture_manifest(
+    fixtures.case(name="prompt-unread-fields", mode="check-prompt", prose=exact, manifest=fixture_manifest(
         findings=[{"id": "PAINT", "quote": "DOC:1", "tier": 7, "locations": False}],
         scope=None, extra_key=["ignored"],
     ))
-    for findings in ([{}], [{"id": ""}], [{"id": 7}], [{"id": "PAINT", "quote": None}]):
-        fixtures.case(mode="check-prompt", prose=exact, manifest=fixture_manifest(findings=findings), status=2)
-    fixtures.case(mode="check-prompt", prose=exact, manifest=fixture_manifest(
+    for name, findings in (
+        ("no-finding-id", [{}]), ("empty-finding-id", [{"id": ""}]), ("number-finding-id", [{"id": 7}]),
+        ("non-string-quote", [{"id": "PAINT", "quote": None}]),
+    ):
+        fixtures.case(name=f"prompt-{name}", mode="check-prompt", prose=exact,
+                      manifest=fixture_manifest(findings=findings), status=2)
+    fixtures.case(name="empty-and-unknown-quotes", mode="check-prompt", prose=exact, manifest=fixture_manifest(
         findings=[{"id": "EMPTY", "quote": ""}, {"id": "UNKNOWN", "quote": "MISSING:1"}],
     ), expected=[hit("QUO-22", "EMPTY"), hit("QUO-22", "UNKNOWN")])
 
@@ -2424,9 +2738,9 @@ def round_three_checks(fixtures):
     source = {"DOC": "Painted riverblue and sandgold.\n"}
     redacted = fixture_registry([("DOC:1", "Painted [redacted:sea] and [redacted:land].")], source=source["DOC"])
     redacted["excerpts"][0]["redactions"] = ["sea", "land"]
-    fixtures.case(mode="verify-excerpts", registry=redacted,
+    fixtures.case(name="missing-source-before-redactions", mode="verify-excerpts", registry=redacted,
                   expected=[hit("QUO-31", "DOC", 5, path="excerpts.json")])
-    fixtures.case(mode="verify-excerpts", sources=source, registry=redacted,
+    fixtures.case(name="multiple-missing-redactions", mode="verify-excerpts", sources=source, registry=redacted,
                   expected=[hit("QUO-35", "DOC:1", 15, path="excerpts.json",
                                 message="redaction definitions missing for land, sea")])
     redact = Redactor(["shade"], {"shade": ["amber", "amber.\nclay"]})
@@ -2434,34 +2748,37 @@ def round_three_checks(fixtures):
            "a prefix-only match erased by longer redaction does not relocate")
 
     # ER-29: serialization is not a defect, but id locations remain textual.
-    fixtures.case(prose=exact, registry=json.dumps(registry, sort_keys=True, indent=4).replace("\n", "\r\n"))
+    fixtures.case(name="alternate-registry-format", prose=exact,
+                  registry=json.dumps(registry, sort_keys=True, indent=4).replace("\n", "\r\n"))
     registry["excerpts"][0]["text_sha256"] = "0" * 64
     compact = json.dumps(registry, sort_keys=True, indent=3, separators=(",", ":"))
-    fixtures.case(registry=compact,
+    fixtures.case(name="compact-id-line-fallback", registry=compact,
                   expected=[hit("QUO-03", "DOC:1", path="excerpts.json", message="excerpt text digest differs")])
 
 
 def round_four_checks(fixtures):
     registry = fixture_registry(aliases=["MAP-X"], terms=[{"term": "safety latch", "excerpts": ["DOC:1"]}])
     text = ">safety\r\n >>\r\n>latch\r\n>MAP-X.md\r\n"
-    fixtures.case(prose=fixture_lock(text), role="lock", registry=registry,
+    fixtures.case(name="decoded-lock-attributions", prose=fixture_lock(text), role="lock", registry=registry,
                   expected=[("QUO-11", "prose.md", 2, 2, None), ("QUO-12", "prose.md", 2, 2, None)])
-    fixtures.case(claims=[{"id": "PB-0001", "status": "active", "assertion": text, "pointers": []}],
+    fixtures.case(name="decoded-assertion-attributions",
+                  claims=[{"id": "PB-0001", "status": "active", "assertion": text, "pointers": []}],
                   registry=registry,
                   expected=[("QUO-11", "claims.json", 6, 6, None), ("QUO-12", "claims.json", 6, 6, None)])
 
     text = '>>\u201cPaddles\r\n>\r\n> turn.\u201d\r\n>[signed:MISSING:1]\r\n'
-    fixtures.case(prose=fixture_lock("", text), role="lock",
+    fixtures.case(name="decoded-nested-assessment-location", prose=fixture_lock("", text), role="lock",
                   expected=[("QUO-05", "prose.md", 4, 4, "MISSING:1")])
 
     text = "># Heading\r\n> - item\r\n> | cell |\r\n> ~~~\r\n> <!-- gen:begin t -->\r\n> >\r\n"
     scope = Scope.json_paragraph(text, 2)
     ensure(len(scope.starts) == 6 and scope.text == "# Heading\n- item\n| cell |\n~~~\n<!-- gen:begin t -->\n",
            "decoded lines keep their marks and drop one trailing CR")
-    fixtures.case(prose=fixture_lock(text + ">[signed:MISSING:1]\r\n> <!-- gen:end t -->"), role="lock",
+    fixtures.case(name="decoded-assessment-not-markdown",
+                  prose=fixture_lock(text + ">[signed:MISSING:1]\r\n> <!-- gen:end t -->"), role="lock",
                   expected=[("QUO-05", "prose.md", 2, 2, "MISSING:1")])
     text = "> <!--g:t-->\r\n>" + quoted("Paddles turn.") + "\r\n> <!--/g-->\r\n"
-    fixtures.case(prose=fixture_lock(text), role="lock")
+    fixtures.case(name="decoded-inline-marker-across-lines", prose=fixture_lock(text), role="lock")
 
 
 def tools_review_checks(fixtures, folder):
@@ -2469,36 +2786,41 @@ def tools_review_checks(fixtures, folder):
     # before emitting anything. Neither path treats an equal repeat as valid.
     clean = '{"schema":1,"documents":[],"excerpts":[],"terms":[]}'
     parse_finding = ("QUO-03", "excerpts.json", 1, 1, None, "invalid excerpt registry JSON")
-    for bad in (
-        clean.replace('"schema":1', '"schema":1,"schema":1'),
-        clean.replace('"schema":1', '"schema":1,"\\u0073chema":1'),
-        *(clean.replace('"schema":1', '"schema":' + constant) for constant in ("NaN", "Infinity", "-Infinity")),
+    for name, bad in (
+        ("literal-repeat", clean.replace('"schema":1', '"schema":1,"schema":1')),
+        ("escaped-repeat", clean.replace('"schema":1', '"schema":1,"\\u0073chema":1')),
+        *((name, clean.replace('"schema":1', '"schema":' + constant)) for name, constant in
+          (("nan", "NaN"), ("infinity", "Infinity"), ("negative-infinity", "-Infinity"))),
     ):
-        fixtures.case(registry=bad, expected=[parse_finding])
-        fixtures.case(registry=clean)
+        fixtures.case(name=f"owned-json-{name}-bad", registry=bad, expected=[parse_finding])
+        fixtures.case(name=f"owned-json-{name}-clean", registry=clean)
     claims = '{"schema":1,"claims":[],"unread":1}'
-    fixtures.case(claims=claims[:-1] + ',"unread":1}', status=2)
-    fixtures.case(claims=claims)
-    fixtures.case(config_text=lambda cfg: json.dumps(cfg).replace('"schema": 1', '"schema": 1,"schema": 1'),
+    fixtures.case(name="non-owned-json-repeat", claims=claims[:-1] + ',"unread":1}', status=2)
+    fixtures.case(name="non-owned-json-unread", claims=claims)
+    fixtures.case(name="config-json-repeat",
+                  config_text=lambda cfg: json.dumps(cfg).replace('"schema": 1', '"schema": 1,"schema": 1'),
                   status=2)
-    fixtures.case(config_text=json.dumps)
-    fixtures.case(override=lambda cfg: cfg["budget"].update(package_max=(10**4301 - 1) // 9))
-    fixtures.case(override=lambda cfg: cfg["budget"].update(package_max=(10**4300 - 1) // 9))
+    fixtures.case(name="compact-config-json", config_text=json.dumps)
+    fixtures.case(name="config-4301-digits", override=lambda cfg: cfg["budget"].update(package_max=(10**4301 - 1) // 9))
+    fixtures.case(name="config-4300-digits", override=lambda cfg: cfg["budget"].update(package_max=(10**4300 - 1) // 9))
 
     # Q02 integration controls: validation must remember malformed earlier
     # entries and still validate the shape of an invalid later repeat.
     base = fixture_registry()
     doc, = base["documents"]
     excerpt, = base["excerpts"]
-    fixtures.case(registry=dict(base, documents=[dict(doc, authority="unapproved"), doc]), expected=[
+    fixtures.case(name="repeat-after-invalid-document",
+                  registry=dict(base, documents=[dict(doc, authority="unapproved"), doc]), expected=[
         test_hit("QUO-03", "DOC", 5, path="excerpts.json", message="invalid document entry"),
         test_hit("QUO-03", "DOC", 13, path="excerpts.json", message="duplicate document id"),
     ])
-    fixtures.case(registry=dict(base, excerpts=[dict(excerpt, statement="opinion"), excerpt]), expected=[
+    fixtures.case(name="repeat-after-invalid-excerpt",
+                  registry=dict(base, excerpts=[dict(excerpt, statement="opinion"), excerpt]), expected=[
         test_hit("QUO-03", "DOC:1", 15, path="excerpts.json", message="invalid excerpt entry"),
         test_hit("QUO-03", "DOC:1", 21, path="excerpts.json", message="duplicate excerpt id"),
     ])
-    fixtures.case(registry=dict(base, excerpts=[excerpt, dict(excerpt, statement="opinion")]), expected=[
+    fixtures.case(name="repeat-with-invalid-excerpt",
+                  registry=dict(base, excerpts=[excerpt, dict(excerpt, statement="opinion")]), expected=[
         test_hit("QUO-03", "DOC:1", 21, path="excerpts.json", message="duplicate excerpt id"),
         test_hit("QUO-03", "DOC:1", 21, path="excerpts.json", message="invalid excerpt entry"),
     ])
@@ -2514,19 +2836,32 @@ def tools_review_checks(fixtures, folder):
            "text escapes CR and LF after sorting by the raw value")
 
 
+def evidence_roles_checks(fixtures):
+    claim = {"id": "PB-0001", "status": "active", "assertion": "Read [signed:DOC:9] and [signed:DOC:9].",
+             "pointers": []}
+    unknown = test_hit("QUO-05", "DOC:9", 6, path="claims.json")
+    fixtures.case(name="ungated-claim-two-pointers", claims=[claim], expected=[unknown, unknown])
+
+    def gate_claims(cfg):
+        cfg["gated"].append({"path": "./claims.json", "role": "record"})
+
+    fixtures.case(name="gated-claim-two-pointers", claims=[claim], override=gate_claims, status=2)
+    raw = '{"schema":1,"claims":[{"id":"PB-0001","status":"active","assertion":"Read [signed:bad."}]}'
+    fixtures.case(name="gated-claim-malformed-pointer", claims=raw, override=gate_claims, status=2)
+
+
 def self_test(out, err):
     try:
         with tempfile.TemporaryDirectory() as folder:
             fixtures = Fixtures(Path(folder))
             vectors = list(vector_checks(folder, fixtures))
-            fixtures.rule_suite = True
             rule_checks(fixtures)
-            check_inventory(fixtures.rule_cases)
-            fixtures.rule_suite = False
             interface_checks(fixtures)
             round_three_checks(fixtures)
             round_four_checks(fixtures)
             tools_review_checks(fixtures, folder)
+            evidence_roles_checks(fixtures)
+            check_inventory(fixtures.runs, vectors)
             for number in vectors:
                 print(f"self-test VEC-{number}: PASS", file=out)
             for rule in OWNED_RULES:
