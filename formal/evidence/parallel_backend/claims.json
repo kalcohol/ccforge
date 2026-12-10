@@ -1,5 +1,3843 @@
 {
   "schema": 1,
   "prefix": "PB",
-  "claims": []
+  "claims": [
+    {
+      "id": "PB-0001",
+      "status": "active",
+      "assertion": "The lock binds the model to the I1a source `src/std/parallel_scheduler/default_pool.cpp`.",
+      "pointers": [
+        {
+          "kind": "run",
+          "selector": "lock:source",
+          "expect": "src/std/parallel_scheduler/default_pool.cpp"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/check.py",
+          "fragment": "SOURCE = 'src/std/parallel_scheduler/default_pool.cpp'"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "SYN-r5:371#a"
+        }
+      ]
+    },
+    {
+      "id": "PB-0002",
+      "status": "active",
+      "assertion": "The I1a source check resolves none of the five source steps `rdcur`, `claim`, `exec`, `cancel` and `cancel_cas`.",
+      "pointers": [
+        {
+          "kind": "run",
+          "selector": "const:steps_i1b",
+          "expect": 5
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "I1B_SOURCE_STEPS = frozenset(('rdcur', 'claim', 'exec', 'cancel', 'cancel_cas'))"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/self_tests.py",
+          "fragment": "assert not any(' | ' in m.STEPS[action].lines for action in m.I1B_SOURCE_STEPS)"
+        }
+      ]
+    },
+    {
+      "id": "PB-0003",
+      "status": "active",
+      "assertion": "The source check uses its 55 anchors, 61 count pins and 13 line pins as fail-closed locators and regression locks on named source forms, not as evidence about unwritten edits.",
+      "pointers": [
+        {
+          "kind": "run",
+          "selector": "const:anchors",
+          "expect": 55
+        },
+        {
+          "kind": "run",
+          "selector": "const:pins_count",
+          "expect": 61
+        },
+        {
+          "kind": "run",
+          "selector": "const:pins_line",
+          "expect": 13
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/check.py",
+          "fragment": "source_pins.check(ROOT / SOURCE)"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/self_tests.py",
+          "fragment": "assert sum(m.STEPS[action].lines.count(' | ') for action in m.I1A_SOURCE_STEPS) == 55"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/source_pins.py",
+          "fragment": "raise ValueError('source pins: ' + '\\n'.join(issues))"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/source_pins.py",
+          "fragment": "assert len(COUNTS) == 61 and len(LINES) == len(set(LINES)) == 13"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:69#c6"
+        }
+      ]
+    },
+    {
+      "id": "PB-0004",
+      "status": "active",
+      "assertion": "`--check-source` resolves the references of the 42 I1a source steps.",
+      "pointers": [
+        {
+          "kind": "run",
+          "selector": "const:steps_i1a",
+          "expect": 42
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/check.py",
+          "fragment": "if action in model.I1A_SOURCE_STEPS:"
+        }
+      ]
+    },
+    {
+      "id": "PB-0005",
+      "status": "active",
+      "assertion": "Scenarios script at most three threads, three operations and three workers.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/scenarios.py",
+          "fragment": "'m06_nested_term_w3': dict(workers=3, hb=False, drain=False"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/scenarios.py",
+          "fragment": "'m08_identity_reuse_t1': dict(workers=1, target=1, prestart=False, only_stale=True, ident=(0, 1, 0),"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/scenarios.py",
+          "lines": "329",
+          "digest": "e3f275adf05fe248"
+        }
+      ]
+    },
+    {
+      "id": "PB-0006",
+      "status": "active",
+      "assertion": "The I1a source sets `__quota` to 1.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "src/std/parallel_scheduler/default_pool.cpp",
+          "fragment": "const std::size_t __quota = 1;"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:241#u"
+        }
+      ]
+    },
+    {
+      "id": "PB-0007",
+      "status": "active",
+      "assertion": "The lock records the source digest mode `sha256-crlf-to-lf-bytes-v4`.",
+      "pointers": [
+        {
+          "kind": "run",
+          "selector": "lock:source_digest_mode",
+          "expect": "sha256-crlf-to-lf-bytes-v4"
+        }
+      ]
+    },
+    {
+      "id": "PB-0008",
+      "status": "active",
+      "assertion": "Control `no_identity_reuse_edge` withholds the ordered thread-identity reuse edge of M-08 and fails with S5.",
+      "pointers": [
+        {
+          "kind": "run",
+          "selector": "field(first,no_identity_reuse_edge.x_identity_reuse_no_edge_t1.sc_stale)",
+          "expect": "S5"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "SYN-r5:418#a"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:154#c0"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:154#c2"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "if C.control != 'no_identity_reuse_edge':"
+        }
+      ]
+    },
+    {
+      "id": "PB-0009",
+      "status": "active",
+      "assertion": "Control `no_construction_handoff` withholds the construction edge S-3 and fails with HB.",
+      "pointers": [
+        {
+          "kind": "run",
+          "selector": "field(first,no_construction_handoff.m04_first_t2.sc_hb)",
+          "expect": "HB"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "if C.control != 'no_construction_handoff':"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "mem.acquire(w, t, w.spawn[op[1]])"
+        }
+      ]
+    },
+    {
+      "id": "PB-0010",
+      "status": "active",
+      "assertion": "Control `no_first_step` withholds premise A-1 and fails with R3.",
+      "pointers": [
+        {
+          "kind": "run",
+          "selector": "field(first,no_first_step.m01_ord_w1.sc_hb)",
+          "expect": "R3"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "T10-r3:151#a"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:148#c3"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "if C.control == 'no_first_step':"
+        }
+      ]
+    },
+    {
+      "id": "PB-0011",
+      "status": "active",
+      "assertion": "On the always-negative ordinary input, control `extra_poll_under_final_right` queries after the final decrement and fails with H3.",
+      "pointers": [
+        {
+          "kind": "run",
+          "selector": "field(first,extra_poll_under_final_right.m01_ord_w1.sc_hb)",
+          "expect": "H3"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "elif C.mut == 'cleanup_polls' or C.control == 'extra_poll_under_final_right':"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "prepend(w, t, ('poll', o, j, 'final', ctx))"
+        }
+      ]
+    },
+    {
+      "id": "PB-0012",
+      "status": "active",
+      "assertion": "Control `indivisible_first_registration`, with registration and first sample in one step, passes with `translated.registered_then_request_sampled_stopped_forwarder_overlaps_removal_returns_outward_stopped` in its forbidden coverage.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/scenarios.py",
+          "fragment": "forbidden_coverage=('translated.registered_then_request_sampled"
+        },
+        {
+          "kind": "run",
+          "selector": "field(outcome,indivisible_first_registration.x_translated_ord_indivisible_w1.sc_hb)",
+          "expect": "pass"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "if first and C.control.startswith('indivisible_first_registration'):"
+        }
+      ]
+    },
+    {
+      "id": "PB-0013",
+      "status": "active",
+      "assertion": "CH rejects an outward channel that differs from the committed backend channel.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'CH: the channel delivered outward differs from the committed backend channel (T10-35, T10-51)'"
+        }
+      ]
+    },
+    {
+      "id": "PB-0014",
+      "status": "active",
+      "assertion": "The model reduces the adapter's removal to the steps `dereg`, `dereg_wait` and `outward`.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "extra += (('dereg', o), ('dereg_wait', o), ('outward', o, channel))"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'dereg_wait': ('the frontend forwarder', False),"
+        }
+      ]
+    },
+    {
+      "id": "PB-0015",
+      "status": "active",
+      "assertion": "R3's rejection of a record stranded in the queue checks A-2 on graphs explored to completion.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "e.append('R3: a record is stranded in the queue')"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "T10-r3:154#a"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "T10-r3:154#b"
+        }
+      ]
+    },
+    {
+      "id": "PB-0016",
+      "status": "active",
+      "assertion": "Control `receiver_only_credit_chain` makes the decrement release-only, withholds the block and mark accesses from the race check, and fails with HB2 in `sc_hb`.",
+      "pointers": [
+        {
+          "kind": "run",
+          "selector": "field(first,receiver_only_credit_chain.m02_un2_w2.sc_hb)",
+          "expect": "HB2"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "if C.mut == 'retire_without_acquire' or C.control == 'receiver_only_credit_chain':"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "lines": "418-419",
+          "digest": "a2ec44796f532853"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "lines": "616-617",
+          "digest": "2392351272975421"
+        }
+      ]
+    },
+    {
+      "id": "PB-0017",
+      "status": "active",
+      "assertion": "Control `destroy_retained_on_failure` fails with D1 on `m04_core_transient` in `sc_hb`.",
+      "pointers": [
+        {
+          "kind": "run",
+          "selector": "field(first,destroy_retained_on_failure.m04_core_transient.sc_hb)",
+          "expect": "D1"
+        }
+      ]
+    },
+    {
+      "id": "PB-0018",
+      "status": "active",
+      "assertion": "Control `outside_contract_cx1` runs the dependency that row T8-56 describes and fails with R3.",
+      "pointers": [
+        {
+          "kind": "run",
+          "selector": "field(first,outside_contract_cx1.x_cx1_two_submitters_t2.sc)",
+          "expect": "R3"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "T8-r3:62#b"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "T8-r3:62#a"
+        }
+      ]
+    },
+    {
+      "id": "PB-0019",
+      "status": "active",
+      "assertion": "`self_tests.py` rejects an oracle helper call or a write of a protected oracle field under a mutant or control branch.",
+      "pointers": [
+        {
+          "kind": "excerpt",
+          "excerpt": "T10-r3:144#b"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/self_tests.py",
+          "fragment": "assert x.func.id not in m.ORACLE_HELPERS, (x.func.id, x.lineno)"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/self_tests.py",
+          "fragment": "assert x.args[1].value not in m.PROTECTED, (x.args[1].value, x.lineno)"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "PROTECTED = {'obligations', 'facts', 'wit', 'claims'"
+        }
+      ]
+    },
+    {
+      "id": "PB-0020",
+      "status": "active",
+      "assertion": "The guard over oracle writes in `self_tests.py` is syntactic.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/self_tests.py",
+          "fragment": "for x in under_variant(tree):"
+        }
+      ]
+    },
+    {
+      "id": "PB-0021",
+      "status": "active",
+      "assertion": "`self_tests.py` requires a mutant or control task to keep the operations, threads, faults and expectation of its input scenario.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/self_tests.py",
+          "fragment": "contract = ('ops', 'threads', 'expect', 'workers', 'target', 'prestart', 'faults', 'reenter', 'attempt_wait', 'ident')"
+        }
+      ]
+    },
+    {
+      "id": "PB-0022",
+      "status": "active",
+      "assertion": "A base or passing-control configuration asserts that no history earns a tag of its `forbidden_coverage`.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "earned = set(C.forbidden_coverage) & COV"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "if C.assert_coverage:"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/self_tests.py",
+          "fragment": "assert cfg.assert_coverage == (not t['mut'] and not (t['control'] and CONTROLS[t['control']]['fail'])), t['name']"
+        }
+      ]
+    },
+    {
+      "id": "PB-0023",
+      "status": "active",
+      "assertion": "The 5,826 names in `sensitivity.txt` are the 5,826 failing records of the lock-issuing run.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/sensitivity.txt",
+          "lines": "1-5830",
+          "digest": "d56cd3e51d7178ad"
+        },
+        {
+          "kind": "run",
+          "selector": "count(outcome=fail)",
+          "expect": 5826
+        }
+      ]
+    },
+    {
+      "id": "PB-0024",
+      "status": "active",
+      "assertion": "R1 rejects any access to an operation block outside its lifetime.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "error(w, 'R1: operation block accessed outside its lifetime')"
+        }
+      ]
+    },
+    {
+      "id": "PB-0025",
+      "status": "active",
+      "assertion": "R2 rejects a backend access to `r` or `s` after terminal entry.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'R2: r or s accessed after terminal entry'"
+        }
+      ]
+    },
+    {
+      "id": "PB-0026",
+      "status": "active",
+      "assertion": "H1 rejects an access to the block or `r` made without the publishing access before its unlock, a live record credit of the accessing activation, or the final activation's right before terminal entry.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'H1: block accessed with no record credit, publishing access or final right of this activation (T10-09/11/29/30)'"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'H1: r accessed with no record credit, publishing access or final right of this activation (T10-29/30/33)'"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "lines": "404-410",
+          "digest": "cbad2ba38b1bb1fa"
+        }
+      ]
+    },
+    {
+      "id": "PB-0027",
+      "status": "active",
+      "assertion": "Control `delayed_first_activation_access` fails with H1 when a worker holding record 1 accesses its finished record-0 activation.",
+      "pointers": [
+        {
+          "kind": "run",
+          "selector": "field(first,delayed_first_activation_access.m02_one_worker_two_records.sc_hb)",
+          "expect": "H1"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "if C.control == 'delayed_first_activation_access':"
+        }
+      ]
+    },
+    {
+      "id": "PB-0028",
+      "status": "active",
+      "assertion": "H2 rejects a dequeue by a thread that has an open publishing invocation.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'H2: record dequeued inside an open publishing invocation (T10-11, T10-13)'"
+        }
+      ]
+    },
+    {
+      "id": "PB-0029",
+      "status": "active",
+      "assertion": "In the HB modes, HB2 requires the last receiver access of a non-final activation to precede the final activation's cleanup on the recorded clocks.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "last receiver access is not ordered before the cleanup (E-3, E-5)"
+        }
+      ]
+    },
+    {
+      "id": "PB-0030",
+      "status": "active",
+      "assertion": "K1 rejects a credit count below zero.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'K1: credit count below zero'"
+        }
+      ]
+    },
+    {
+      "id": "PB-0031",
+      "status": "active",
+      "assertion": "At an end state R3 rejects a blocked thread, a lost wake or a stranded record.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'R3: a thread is blocked forever or a wake was lost'"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "e.append('R3: a record is stranded in the queue')"
+        }
+      ]
+    },
+    {
+      "id": "PB-0032",
+      "status": "active",
+      "assertion": "T2 requires every claimed interval to have been executed and to have returned before terminal entry.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'T2: terminal entered before every claimed interval was executed and returned'"
+        }
+      ]
+    },
+    {
+      "id": "PB-0033",
+      "status": "active",
+      "assertion": "T3 rejects a caller-side terminal after publication.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'T3: caller-side terminal after publication'"
+        }
+      ]
+    },
+    {
+      "id": "PB-0034",
+      "status": "active",
+      "assertion": "T5 rejects terminal entry while a credit is outstanding.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'T5: terminal entered while a credit is outstanding'"
+        }
+      ]
+    },
+    {
+      "id": "PB-0035",
+      "status": "active",
+      "assertion": "T7 rejects cleanup and terminal entry while a poll of the operation is open.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'T7: cleanup began while a poll of the operation is open (T10-64 b)'"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'T7: terminal entered while a poll of the operation is open (T10-64 b)'"
+        }
+      ]
+    },
+    {
+      "id": "PB-0036",
+      "status": "active",
+      "assertion": "X1 rejects a second claim of an index.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'X1: an index claimed twice'"
+        }
+      ]
+    },
+    {
+      "id": "PB-0037",
+      "status": "active",
+      "assertion": "C1 rejects a successful claim after a winning cancel.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'C1: claim succeeded after a successful cancel'"
+        }
+      ]
+    },
+    {
+      "id": "PB-0038",
+      "status": "active",
+      "assertion": "C4 requires a failed claim or cancel exchange to have observed a changed cursor.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'C4: a failed cursor exchange observed an unchanged cursor (T10-50)'"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'C4: a failed cancel exchange observed an unchanged cursor (T10-21, T10-50)'"
+        }
+      ]
+    },
+    {
+      "id": "PB-0039",
+      "status": "active",
+      "assertion": "CH accepts value when the claims reach `n` or the claim-free query saw no stop, stopped after one winning cancel or a stop seen by the dequeue poll, and error after a failure this submission observed.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'CH: value terminal although the cursor did not reach n by a claim'"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'CH: stopped terminal without exactly one winning cancel from b < n'"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'CH: error terminal without a failure observed by this submission, or the converse (T10-36, T8-13)'"
+        }
+      ]
+    },
+    {
+      "id": "PB-0040",
+      "status": "active",
+      "assertion": "For positive bulk, CH requires a value terminal to have executed every index exactly once and a stopped terminal to have executed exactly the intervals below the winning cancel.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'CH: value terminal without every index executed exactly once (T10-41)'"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'CH: stopped terminal whose executed intervals are not exactly [0, b) of the winning cancel (T10-23/42)'"
+        }
+      ]
+    },
+    {
+      "id": "PB-0041",
+      "status": "active",
+      "assertion": "CH requires the outward completion and a channel inside the scenario expectation.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'CH: terminal channel outside the scenario expectation'"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'CH: outward completion missing'"
+        }
+      ]
+    },
+    {
+      "id": "PB-0042",
+      "status": "active",
+      "assertion": "P1 rejects a partly linked batch visible with the queue mutex free.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'P1: a partly linked batch is visible with the queue mutex free (T10-09)'"
+        }
+      ]
+    },
+    {
+      "id": "PB-0043",
+      "status": "active",
+      "assertion": "W1 encodes T10-46 as a state invariant checked without fairness: “In every reachable state: **if the queue is nonempty, no thread holds the queue mutex and no publishing invocation owes its `notify_all`, then no worker is parked in the wait.**” [signed:T10-r3:40#a].",
+      "pointers": [
+        {
+          "kind": "excerpt",
+          "excerpt": "T10-r3:40#a"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "e.append('W1: queue nonempty, mutex free, no notify owed, a worker parked (T10-46)')"
+        }
+      ]
+    },
+    {
+      "id": "PB-0044",
+      "status": "active",
+      "assertion": "Q1 rejects a dequeue from an empty queue.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'Q1: dequeue from an empty queue'"
+        }
+      ]
+    },
+    {
+      "id": "PB-0045",
+      "status": "active",
+      "assertion": "S1 rejects sizing before READY is published.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'S1: submission proceeded before READY was published'"
+        }
+      ]
+    },
+    {
+      "id": "PB-0046",
+      "status": "active",
+      "assertion": "S5 rejects a re-entry error for a caller that does not own the attempt in progress, judged on the election record.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'S5: re-entry error for a caller that does not own the attempt in progress (T8-47, T8-55)'"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "if any(r[0] == t and r[2] == 0 for r in w.att):"
+        }
+      ]
+    },
+    {
+      "id": "PB-0047",
+      "status": "active",
+      "assertion": "N1 requires each attempt owner to store the phase, notify and compare-and-clear in that order, once each, with or without waiters.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'N1: %s outside the owner order store, notify, compare-and-clear of its own attempt (T8-13, T8-41)' % what"
+        }
+      ]
+    },
+    {
+      "id": "PB-0048",
+      "status": "active",
+      "assertion": "N2 rejects an observer error unless the submission's own faulted attempt finished its phase store, notify and compare-and-clear.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "observer error without this submission"
+        }
+      ]
+    },
+    {
+      "id": "PB-0049",
+      "status": "active",
+      "assertion": "N3 requires every attempt to be finished at the end.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'N3: an attempt ended without its store, notify, compare-and-clear and observer error (T8-13, T8-41)'"
+        }
+      ]
+    },
+    {
+      "id": "PB-0050",
+      "status": "active",
+      "assertion": "M1 requires the owner mark to be clear at the end when no attempt is in progress.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'M1: the owner mark is left set with no attempt in progress (T8-13, T8-38, T8-41)'"
+        }
+      ]
+    },
+    {
+      "id": "PB-0051",
+      "status": "active",
+      "assertion": "N5 requires a publishing invocation to issue its own queue notify before it returns.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'N5: a publishing invocation returned without its own queue notify (T10-11)'"
+        }
+      ]
+    },
+    {
+      "id": "PB-0052",
+      "status": "active",
+      "assertion": "H3 rejects a poll made without the polling activation's own live record credit, even under the final right.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'H3: poll without the live record credit of this activation (T10-16/17, T10-29)'"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "if not (0 <= j < len(w.cred[o]) and w.cred[o][j] == t):"
+        }
+      ]
+    },
+    {
+      "id": "PB-0053",
+      "status": "active",
+      "assertion": "PQ3 rejects a query entered while the activation's previous query is open, a completion that is not of its open query, and a decrement while a query is open.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'PQ3: a query entered while the previous query of the same activation is open (T10-15)'"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'PQ3: a query completed that is not the open query of this activation (T10-15)'"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'PQ3: retirement while a query of the same activation is open (T10-15, T10-29)'"
+        }
+      ]
+    },
+    {
+      "id": "PB-0054",
+      "status": "active",
+      "assertion": "PQ1 rejects, at query entry, a second query by a claim-free activation and a bulk query entered before the activation acted on its previous result.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'PQ1: a second query by a claim-free activation, or a query although the result of the previous '"
+        }
+      ]
+    },
+    {
+      "id": "PB-0055",
+      "status": "active",
+      "assertion": "PQ2 requires, at the decrement, a completed query, exactly one for a claim-free activation, and a bulk activation that acted on its last result.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'PQ2: retirement without a completed query, a claim-free retirement without exactly one, or a bulk '"
+        }
+      ]
+    },
+    {
+      "id": "PB-0056",
+      "status": "active",
+      "assertion": "PQ4 rejects a stopped mark by a claim-free activation whose single completed query did not return stop, and a decrement by an activation that decided stop without writing the mark.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'PQ4: stopped mark by a claim-free activation whose single completed query did not return stop (T10-16/17)'"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'PQ4: decrement by an activation that decided stop (its claim-free query returned stop, or it won '"
+        }
+      ]
+    },
+    {
+      "id": "PB-0057",
+      "status": "active",
+      "assertion": "PQ5 requires a cursor read to act on a fresh completed query that returned no stop and a cancel on one that returned stop, and a claim-free activation does neither.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'PQ5: %s by a claim-free activation (T10-16, T10-17)' % what"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'PQ5: %s that is not the action on a fresh completed query returning %s (T10-18)'"
+        }
+      ]
+    },
+    {
+      "id": "PB-0058",
+      "status": "active",
+      "assertion": "PQ6 rejects, at the return, a query of a token that returns without a sample or with a value other than its last sample.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'PQ6: a query returned something other than the report its own sample of the token gave, or '"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "if C.ops[o].get('token', 'none') != 'none' and sample != (o, bool(seen)):"
+        }
+      ]
+    },
+    {
+      "id": "PB-0059",
+      "status": "active",
+      "assertion": "OD1 requires the mark write and a cursor read or exchange to come from a thread holding a live record credit of the operation, before its own decrement.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'OD1: %s by a thread that holds no live record credit of the operation, so not before its own '"
+        }
+      ]
+    },
+    {
+      "id": "PB-0060",
+      "status": "active",
+      "assertion": "OD2 rejects any load of the credit count.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "error(w, 'OD2: the credit count was loaded (T10-29)')"
+        }
+      ]
+    },
+    {
+      "id": "PB-0061",
+      "status": "active",
+      "assertion": "OD3 requires the decrement that releases an activation's credit to be one read-modify-write with `acq_rel`.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'OD3: a credit released by something other than one atomic read-modify-write (T10-29)'"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'OD3: a credit released with a memory order other than acq_rel (T10-29)'"
+        }
+      ]
+    },
+    {
+      "id": "PB-0062",
+      "status": "active",
+      "assertion": "OD4 gives the cleanup and the terminal to an activation whose own read-modify-write returned 1.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'OD4: %s by an activation whose own decrement did not return 1 (T10-29)' % what"
+        }
+      ]
+    },
+    {
+      "id": "PB-0063",
+      "status": "active",
+      "assertion": "TK1 rejects a read of the stop state outside an open query of the reading thread's live activation.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'TK1: the stop state read outside an open query of the reading activation: a token kept past '"
+        }
+      ]
+    },
+    {
+      "id": "PB-0064",
+      "status": "active",
+      "assertion": "`self_tests.py` rejects a direct use of `o_cursor`, `o_credit`, `o_stop`, `PHASE` or `MARK` in `step_worker`.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/self_tests.py",
+          "fragment": "assert not (isinstance(x, ast.Name) and x.id in ('o_cursor', 'o_credit', 'o_stop', 'PHASE', 'MARK')), (x.id, x.lineno)"
+        }
+      ]
+    },
+    {
+      "id": "PB-0065",
+      "status": "active",
+      "assertion": "CH rejects a backend terminal whose channel differs from the stopped mark.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'CH: the channel of the backend terminal is not what the stopped mark says; the mark is the '"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "T10-r3:14"
+        }
+      ]
+    },
+    {
+      "id": "PB-0066",
+      "status": "active",
+      "assertion": "L2 rejects, in every state, a thread inside an open poll that holds the queue mutex.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "e.append('L2: the queue mutex is held by a thread inside an open poll (T10-15)')"
+        }
+      ]
+    },
+    {
+      "id": "PB-0067",
+      "status": "active",
+      "assertion": "W2 requires READY to imply that the published `W` equals the number of constructed workers.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "e.append('W2: published W differs from the number of constructed workers (T8-14, T8-41)')"
+        }
+      ]
+    },
+    {
+      "id": "PB-0068",
+      "status": "active",
+      "assertion": "W4 requires, in every state without an attempt in progress, the phase, `W`, the slots and the launcher calls that the last attempt's executed fault selects.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'W4: the stored phase is not the one selected by the executed fault and the constructed slots: %s '"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "lines": "2478-2496",
+          "digest": "dbab01e71b4cfff6"
+        },
+        {
+          "kind": "run",
+          "selector": "field(first,partial_ready_without_launcher_throw.m04_detach_then_launch_t2.sc_hb)",
+          "expect": "W4"
+        }
+      ]
+    },
+    {
+      "id": "PB-0069",
+      "status": "active",
+      "assertion": "S7 requires each start policy call to come from the owner of the attempt in progress with its mark installed, at most once per attempt, and T to be computed once per run.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'S7: a policy call outside the caller\\'s own attempt in progress (T8-11)'"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'S7: a step of the attempt without the owner\\'s attempting mark installed (T8-11, J-T8-6)'"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'S7: %s called twice in one attempt (T8-11, T8-14, T8-58)'"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "error(w, 'S7: T computed again (J-T8-1, T8-52)')"
+        }
+      ]
+    },
+    {
+      "id": "PB-0070",
+      "status": "active",
+      "assertion": "S7 requires T before any call that can fail, the slot block before the core, launchers in slot order after the core, and no launcher call after a policy call of the attempt threw.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'S7: %s, a step that can fail, before T was computed (T8-11, J-T8-1)'"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'S7: the core constructed before the slot block exists (T8-11)'"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'S7: the launcher called out of the order core, slot 0, 1, ... (T8-11)'"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'S7: the launcher called after a policy call of this attempt threw: launching stops (T8-13, T8-14)'"
+        }
+      ]
+    },
+    {
+      "id": "PB-0071",
+      "status": "active",
+      "assertion": "S8 requires the winning election to be an `acq_rel` read-modify-write.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "error(w, 'S8: the election is not an acq_rel read-modify-write on success (T8-11, J-T8-4)')"
+        }
+      ]
+    },
+    {
+      "id": "PB-0072",
+      "status": "active",
+      "assertion": "N7 requires the attempter's first T10 step to follow its phase store, wake and compare-and-clear.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'N7: the attempter proceeded to T10 before it finished its store, wake and compare-and-clear '"
+        }
+      ]
+    },
+    {
+      "id": "PB-0073",
+      "status": "active",
+      "assertion": "D3 requires a retained block or core to have completed construction at the step that reuses it.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'D3: a slot block whose allocation did not return is reused (J-T8-2, T8-45)'"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'D3: a core whose construction did not complete is reused (J-T8-2, T8-45)'"
+        }
+      ]
+    },
+    {
+      "id": "PB-0074",
+      "status": "active",
+      "assertion": "N6 requires, judged by its effect at the call, that the queue notify of a publishing invocation leaves no parked worker unnotified.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'N6: the notify of a publishing invocation left a parked worker unnotified: it is not '"
+        }
+      ]
+    },
+    {
+      "id": "PB-0075",
+      "status": "active",
+      "assertion": "N8 rejects a wait by the innermost open publishing invocation's own code on anything but the queue mutex or the start phase, and leaves a wait inside an unreturned foreign call unjudged.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'N8: a publishing invocation is waiting on something other than the queue mutex or the start phase '"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "if not s or not w.inv[t] or w.inv[t][-1][1]:"
+        }
+      ]
+    },
+    {
+      "id": "PB-0076",
+      "status": "active",
+      "assertion": "N8 requires the next backend step of a publishing invocation after its notify call to be its return.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'N8: a publishing invocation took a step after its notify that is not its return (T10-11, T10-13)'"
+        }
+      ]
+    },
+    {
+      "id": "PB-0077",
+      "status": "active",
+      "assertion": "N8 requires the publisher's next backend action after the publishing unlock to issue its queue notify.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'N8: the next backend action after the publishing unlock did not issue its queue notify '"
+        }
+      ]
+    },
+    {
+      "id": "PB-0078",
+      "status": "active",
+      "assertion": "Q2 requires the queue to match the oracle's link order after a link, and a dequeue to take the oldest linked record.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'Q2: a batch was not appended at the tail of the queue (T10-09)'"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'Q2: a record other than the oldest linked one was dequeued (T10-14)'"
+        }
+      ]
+    },
+    {
+      "id": "PB-0079",
+      "status": "active",
+      "assertion": "L2 restricts a thread holding the queue mutex to the steps of `UNDER_MUTEX`.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "UNDER_MUTEX = ('link', 'q_unlock', 'pred', 'take', 'wait', 'w_unlock')"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'L2: %s while holding the queue mutex (T10-01, T10-10)' % op[0]"
+        }
+      ]
+    },
+    {
+      "id": "PB-0080",
+      "status": "active",
+      "assertion": "R6 counts successful spill allocations and deallocations, rejects an allocation for a fitting block or a second allocation, and requires one of each for a spill and none for a fit.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "error(w, 'R6: an allocation for an operation whose block fits s (T10-04)')"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "error(w, 'R6: a second allocation for one operation (T10-05)')"
+        }
+      ]
+    },
+    {
+      "id": "PB-0081",
+      "status": "active",
+      "assertion": "S9 requires the steps of `step_worker` to touch no start state beyond their entry arguments and never to read the phase.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'S9: worker entry or the queue loop read the phase (T8-59)'"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/self_tests.py",
+          "fragment": "assert not (isinstance(x, ast.Attribute) and x.attr in ('W', 'wpriv', 'slots')), (x.attr, x.lineno)"
+        }
+      ]
+    },
+    {
+      "id": "PB-0082",
+      "status": "active",
+      "assertion": "W3 requires that a changed phase with no phase notify owed leaves no submitter parked on the old value.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "e.append('W3: phase changed, no notify owed, a submitter parked on the old value (T8-13/41/43)')"
+        }
+      ]
+    },
+    {
+      "id": "PB-0083",
+      "status": "active",
+      "assertion": "D1 rejects the lifetime end of retained start state.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "e.append('D1: destructor of retained, fully constructed pool state ran (T9-01)')"
+        }
+      ]
+    },
+    {
+      "id": "PB-0084",
+      "status": "active",
+      "assertion": "F1 rejects a forwarder still running at the outward completion.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "lines": "2308",
+          "digest": "7c4a73d800b9117d"
+        }
+      ]
+    },
+    {
+      "id": "PB-0085",
+      "status": "active",
+      "assertion": "In `sc_hb` and `sc_stale_hb` the race check rejects an unordered conflicting access to plain data or a lifetime.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/tiers.py",
+          "fragment": "hb = t['model'] in ('sc_hb', 'sc_stale_hb')"
+        },
+        {
+          "kind": "run",
+          "selector": "count(first=HB,mode=sc|sc_stale)",
+          "expect": 0
+        },
+        {
+          "kind": "run",
+          "selector": "count(first=HB,mode=sc_hb|sc_stale_hb)",
+          "expect": 101
+        }
+      ]
+    },
+    {
+      "id": "PB-0086",
+      "status": "active",
+      "assertion": "On analysed configurations L1 rejects a fair nonterminal cycle under premises A-1, A-3, A-4 and A-5 within the bounds of T10-65.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "e.append('L1: fair nonterminal cycle under A-1, A-3, A-4, A-5 (M-06)')"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/tiers.py",
+          "fragment": "kw['fair'] = bool(kw.get('fair')) or (t['model'] == 'sc' and ALL[t['scen']].get('drain', True))"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "T10-r3:83#a"
+        }
+      ]
+    },
+    {
+      "id": "PB-0087",
+      "status": "active",
+      "assertion": "The model does not judge an allocation attempt that throws or a second attempt after a throw.",
+      "pointers": [
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:79#c1"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "SPEC-r2:379#c1"
+        }
+      ]
+    },
+    {
+      "id": "PB-0088",
+      "status": "active",
+      "assertion": "The verifier's guarded H7 edit, a worker publisher's `notify_one` with exactly one parked unnotified peer, is recorded as a limit with covering invariant W1 and failing combined control `nested_notify_one`.",
+      "pointers": [
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:76#c4"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "T10-r3:144#a"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "SYN-r5:423-428#a"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:240#u"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:281-283#u"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "e.append('W1: queue nonempty, mutex free, no notify owed, a worker parked (T10-46)')"
+        }
+      ]
+    },
+    {
+      "id": "PB-0089",
+      "status": "active",
+      "assertion": "N8 leaves unjudged anything between a caller-side `set_error` and the return, the classifier's reading of `held` from the wait marker, and what a foreign call waits for.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "if not s or not w.inv[t] or w.inv[t][-1][1]:"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "SPEC-r2:382#c1"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:73#c1"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:73#c3"
+        }
+      ]
+    },
+    {
+      "id": "PB-0090",
+      "status": "active",
+      "assertion": "Outside the analysed configurations the comparison classifies no fair cycle.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/tiers.py",
+          "fragment": "kw['fair'] = bool(kw.get('fair')) or (t['model'] == 'sc' and ALL[t['scen']].get('drain', True))"
+        }
+      ]
+    },
+    {
+      "id": "PB-0091",
+      "status": "active",
+      "assertion": "A call-free branch of a `FOREIGN` action outside `RETAINED_CALLS` would be labelled by name alone.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "RETAINED_CALLS = ('sample_T', 'alloc_block', 'make_core')"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/self_tests.py",
+          "fragment": "for action in m.RETAINED_CALLS:"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "SPEC-r2:384#c1"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "SPEC-r2:384#c3"
+        }
+      ]
+    },
+    {
+      "id": "PB-0092",
+      "status": "active",
+      "assertion": "The model self-test requires a retained call to execute on the first attempt and not on a retained hit.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/self_tests.py",
+          "lines": "47-59",
+          "digest": "417530f27d2435a7"
+        }
+      ]
+    },
+    {
+      "id": "PB-0093",
+      "status": "active",
+      "assertion": "The run extract holds 0 records of `h6_peek_after_unlock`.",
+      "pointers": [
+        {
+          "kind": "run",
+          "selector": "count(who=h6_peek_after_unlock)",
+          "expect": 0
+        }
+      ]
+    },
+    {
+      "id": "PB-0094",
+      "status": "active",
+      "assertion": "Erratum E6 to the Part B′ specification records that HB kills the verifier's `h6_peek_after_unlock` in 21/146 configurations.",
+      "pointers": [
+        {
+          "kind": "excerpt",
+          "excerpt": "SPECE-r1:66"
+        }
+      ]
+    },
+    {
+      "id": "PB-0095",
+      "status": "active",
+      "assertion": "`m06_repeated_wake_w2` has an unbounded spurious-wake budget.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/scenarios.py",
+          "fragment": "'m06_repeated_wake_w2': dict(workers=2, spurious=-1, fair=True"
+        }
+      ]
+    },
+    {
+      "id": "PB-0096",
+      "status": "active",
+      "assertion": "`fair_analysis` computes recurrent sets without foreign-call edges and reports, unjudged, a cycle containing a foreign call with the tag `fair.scope.cycle_with_recurring_foreign_call_outside_T10-65`.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "comp = components(n, lambda v: [e[3] for e in edges[v] if not foreign(e)])"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "tags.add('fair.scope.cycle_with_recurring_foreign_call_outside_T10-65')"
+        },
+        {
+          "kind": "run",
+          "selector": "field(outcome,fair_spin_through_poll.x_fair_spin_through_poll.sc)",
+          "expect": "pass"
+        }
+      ]
+    },
+    {
+      "id": "PB-0097",
+      "status": "active",
+      "assertion": "For `sample_T`, `alloc_block` and `make_core` an edge counts as a foreign call when it grows the attempt's policy-call record.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "RETAINED_CALLS = ('sample_T', 'alloc_block', 'make_core')"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "return after.pol != before.pol"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/self_tests.py",
+          "fragment": "assert m.call_executed(action, empty, grown)"
+        }
+      ]
+    },
+    {
+      "id": "PB-0098",
+      "status": "active",
+      "assertion": "`judge` drops a set as `excluded_by_scheduling` when a thread that never steps there is `run` in every state.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "return 'excluded_by_scheduling', t, ()"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "lines": "2643-2646",
+          "digest": "77d3a24865df4ed6"
+        }
+      ]
+    },
+    {
+      "id": "PB-0099",
+      "status": "active",
+      "assertion": "When an acquisition enabled in a set is never taken and no thread acquires there, `judge` returns `excluded_by_admission`, encoding “A thread eligible to acquire the queue mutex eventually acquires it once contention ends.” [signed:T10-r3:153#a].",
+      "pointers": [
+        {
+          "kind": "excerpt",
+          "excerpt": "T10-r3:153#a"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "tag = 'mutex_contention_never_ends' if acquiring else 'excluded_by_admission'"
+        },
+        {
+          "kind": "run",
+          "selector": "count(witnesses=excluded_by_admission)",
+          "expect": 1
+        }
+      ]
+    },
+    {
+      "id": "PB-0100",
+      "status": "active",
+      "assertion": "When another thread acquires in a set where an enabled acquisition is never taken, `judge` returns `mutex_contention_never_ends` and the run is reported, not judged, because “Relying on A-5 to admit a particular acquirer requires that contention for that acquisition eventually ends.” [signed:T10-r3:83#b].",
+      "pointers": [
+        {
+          "kind": "excerpt",
+          "excerpt": "T10-r3:83#b"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "tag = 'mutex_contention_never_ends' if acquiring else 'excluded_by_admission'"
+        },
+        {
+          "kind": "run",
+          "selector": "count(witnesses=mutex_contention_never_ends)",
+          "expect": 114
+        }
+      ]
+    },
+    {
+      "id": "PB-0101",
+      "status": "active",
+      "assertion": "After `excluded_by_admission` or `mutex_contention_never_ends`, `fair_sets` removes the states in which the never-taken acquisition is enabled and judges the strongly connected sets of the remainder again.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "work.extend(strongly_connected(keep, [e for e in inner if e[0] not in gone and e[3] not in gone])[::-1])"
+        }
+      ]
+    },
+    {
+      "id": "PB-0102",
+      "status": "active",
+      "assertion": "The model does not assume strong fairness of the mutex.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "tag = 'mutex_contention_never_ends' if acquiring else 'excluded_by_admission'"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "T10-r3:83#c"
+        }
+      ]
+    },
+    {
+      "id": "PB-0103",
+      "status": "active",
+      "assertion": "L1 rejects every state of a set that `judge` returns as FAIR.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "bad.update(keys[v] for v in vs)"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "e.append('L1: fair nonterminal cycle under A-1, A-3, A-4, A-5 (M-06)')"
+        }
+      ]
+    },
+    {
+      "id": "PB-0104",
+      "status": "active",
+      "assertion": "A set with nothing pending is reported as `after_all_work_completed` and not judged.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "return 'after_all_work_completed', -1, ()"
+        }
+      ]
+    },
+    {
+      "id": "PB-0105",
+      "status": "active",
+      "assertion": "Control `predicate_respin_holding_mutex` fails with L1 and carries a FAIR and a `mutex_contention_never_ends` witness.",
+      "pointers": [
+        {
+          "kind": "run",
+          "selector": "field(first,predicate_respin_holding_mutex.x_fair_predicate_respin.sc)",
+          "expect": "L1"
+        },
+        {
+          "kind": "run",
+          "selector": "field(witnesses,predicate_respin_holding_mutex.x_fair_predicate_respin.sc)",
+          "expect": [
+            "FAIR",
+            "mutex_contention_never_ends"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "PB-0106",
+      "status": "active",
+      "assertion": "Control `fair_spin_idle_sleeper` fails with L1 and carries a FAIR and an `excluded_by_admission` witness.",
+      "pointers": [
+        {
+          "kind": "run",
+          "selector": "field(first,fair_spin_idle_sleeper.x_fair_spin_idle_sleeper.sc)",
+          "expect": "L1"
+        },
+        {
+          "kind": "run",
+          "selector": "field(witnesses,fair_spin_idle_sleeper.x_fair_spin_idle_sleeper.sc)",
+          "expect": [
+            "FAIR",
+            "excluded_by_admission"
+          ]
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "WRL-s5:88"
+        }
+      ]
+    },
+    {
+      "id": "PB-0107",
+      "status": "active",
+      "assertion": "The witness replay log of the step-5 lock-issuing run reports 134 saved witnesses replayed.",
+      "pointers": [
+        {
+          "kind": "excerpt",
+          "excerpt": "WRL-s5:135"
+        }
+      ]
+    },
+    {
+      "id": "PB-0108",
+      "status": "active",
+      "assertion": "`self_tests.round2` rejects a saved witness text whose choices were changed.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/self_tests.py",
+          "fragment": "raise AssertionError('a damaged witness replayed')"
+        }
+      ]
+    },
+    {
+      "id": "PB-0109",
+      "status": "active",
+      "assertion": "`self_tests.classifier` exercises the judgment, the refinement and the walk builder on hand-built graphs without exploration.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/self_tests.py",
+          "fragment": "assert run(ring, loop) == ([], ['mutex_contention_never_ends'])"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/self_tests.py",
+          "fragment": "fair = m.fair_sets(range(len(views)), edges, lambda v: views[v], lambda *r: seen.append(r[0]))"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/self_tests.py",
+          "fragment": "verdict, who, walk = m.judged_walk(list(range(len(views))), edges, lambda q: views[q])"
+        }
+      ]
+    },
+    {
+      "id": "PB-0110",
+      "status": "active",
+      "assertion": "In the post-fix replay, with each of V01 to V05, V10b, V12, V14 and V18 applied, no row fails on 10 of 10 configurations.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/variants/OUTCOMES.md",
+          "lines": "12-16",
+          "digest": "7ef917042fb61ec9"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/variants/OUTCOMES.md",
+          "lines": "22",
+          "digest": "a2e2db2fc906f7dd"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/variants/OUTCOMES.md",
+          "lines": "24",
+          "digest": "216886287b8bbd14"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/variants/OUTCOMES.md",
+          "lines": "26",
+          "digest": "b6a7cf0bb7884938"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/variants/OUTCOMES.md",
+          "lines": "29",
+          "digest": "434ef5930be387c7"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:10-12"
+        }
+      ]
+    },
+    {
+      "id": "PB-0111",
+      "status": "active",
+      "assertion": "In the post-fix replay, the designated row D1 fails by assertion under V15 on 10 of 10 configurations.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/variants/OUTCOMES.md",
+          "lines": "58",
+          "digest": "221ed60b3f6a7c8d"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:10-12"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:65#c4"
+        }
+      ]
+    },
+    {
+      "id": "PB-0112",
+      "status": "active",
+      "assertion": "In the post-fix replay, the designated row D19 fails by assertion under V13 on 10 of 10 configurations.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/variants/OUTCOMES.md",
+          "lines": "63",
+          "digest": "e8ae20e4e4042d65"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:10-12"
+        }
+      ]
+    },
+    {
+      "id": "PB-0113",
+      "status": "active",
+      "assertion": "In the post-fix replay, the designated rows D1, D4 and D5 fail by assertion under V06 on 10 of 10 configurations.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/variants/OUTCOMES.md",
+          "lines": "40-42",
+          "digest": "20f5bf5b36b7a45e"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:10-12"
+        }
+      ]
+    },
+    {
+      "id": "PB-0114",
+      "status": "active",
+      "assertion": "In the post-fix replay, the designated rows D5 to D8 fail by assertion under V07 on 10 of 10 configurations.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/variants/OUTCOMES.md",
+          "lines": "43-46",
+          "digest": "40e2c15b3f5a80cf"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:10-12"
+        }
+      ]
+    },
+    {
+      "id": "PB-0115",
+      "status": "active",
+      "assertion": "In the post-fix replay, the designated row D10 fails by assertion under V08 on 9 of 10 configurations and is skipped under tsan.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/variants/OUTCOMES.md",
+          "lines": "48",
+          "digest": "1f4656c3362e0d91"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:10-12"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:184#a"
+        }
+      ]
+    },
+    {
+      "id": "PB-0116",
+      "status": "active",
+      "assertion": "In the post-fix replay, the designated rows D14, D15 and D16 fail by assertion under V11 on 9 of 10 configurations and are skipped under tsan.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/variants/OUTCOMES.md",
+          "lines": "54-56",
+          "digest": "500cd017597b87bf"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:10-12"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:184#a"
+        }
+      ]
+    },
+    {
+      "id": "PB-0117",
+      "status": "active",
+      "assertion": "In the post-fix replay, the designated row D16 fails by assertion under V19 on 9 of 10 configurations and is skipped under tsan.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/variants/OUTCOMES.md",
+          "lines": "50",
+          "digest": "2ade8724995a5b13"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:10-12"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:184#a"
+        }
+      ]
+    },
+    {
+      "id": "PB-0118",
+      "status": "active",
+      "assertion": "In the post-fix replay, the designated rows D12 and D13 give a sanitizer report under V09 on tsan and pass on the other 9 of 10 configurations.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/variants/OUTCOMES.md",
+          "lines": "52-53",
+          "digest": "26549259c24abb90"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:184#a"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:10-12"
+        }
+      ]
+    },
+    {
+      "id": "PB-0119",
+      "status": "active",
+      "assertion": "In the post-fix replay, the designated row D3 fails by assertion under V16 on 9 of 10 configurations and is skipped under tsan.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/variants/OUTCOMES.md",
+          "lines": "59",
+          "digest": "e2fcfd0e211c548f"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:10-12"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:184#a"
+        }
+      ]
+    },
+    {
+      "id": "PB-0120",
+      "status": "active",
+      "assertion": "In the post-fix replay, the designated row D18 times out under V10 on 10 of 10 configurations.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/variants/OUTCOMES.md",
+          "lines": "62",
+          "digest": "26f131825ebb2bbc"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:10-12"
+        }
+      ]
+    },
+    {
+      "id": "PB-0121",
+      "status": "active",
+      "assertion": "In the post-fix replay, designated row D2 `01_ordinary-fit-spill` under V17 fails by assertion on 7 of 10 configurations, gives sanitizer reports under asan and gcc-undefined, named `G-U` in the kind table, and traps under zig.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/variants/OUTCOMES.md",
+          "lines": "60",
+          "digest": "a769070d85d31302"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "SPECE-r1:76-77"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:10-12"
+        }
+      ]
+    },
+    {
+      "id": "PB-0122",
+      "status": "active",
+      "assertion": "The parallel-backend CMake file sets the row timeout to 30 seconds, 31 under TSan, and the outer timeout of wrapped rows to 35 seconds, 36 under TSan.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "test/execution/parallel_backend.cmake",
+          "lines": "58-59",
+          "digest": "f8c37a524a4aca71"
+        },
+        {
+          "kind": "repo",
+          "path": "test/execution/parallel_backend.cmake",
+          "lines": "125-126",
+          "digest": "c1e1c2b4decc6de5"
+        },
+        {
+          "kind": "repo",
+          "path": "test/execution/parallel_backend.cmake",
+          "lines": "161-167",
+          "digest": "d07ece9e0eaada2b"
+        }
+      ]
+    },
+    {
+      "id": "PB-0123",
+      "status": "active",
+      "assertion": "The variant manifest lists V00 to V19, V10b and V99.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/variants/manifest.json",
+          "lines": "5-28",
+          "digest": "15a20170bbd2c6b0"
+        }
+      ]
+    },
+    {
+      "id": "PB-0124",
+      "status": "active",
+      "assertion": "The variant replay tool is `scripts/replay-parallel-backend-variants.py`.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "scripts/replay-parallel-backend-variants.py",
+          "fragment": "manifest = json.loads((VARIANTS / \"manifest.json\").read_text(encoding=\"utf-8\"))"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "SPECE-r1:87-89"
+        }
+      ]
+    },
+    {
+      "id": "PB-0125",
+      "status": "active",
+      "assertion": "`model.STEPS` carries `deferred to I1b` for the five I1b source steps.",
+      "pointers": [
+        {
+          "kind": "run",
+          "selector": "const:steps_i1b",
+          "expect": 5
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "return 'deferred to I1b: ' + action"
+        }
+      ]
+    },
+    {
+      "id": "PB-0126",
+      "status": "active",
+      "assertion": "`self_tests.py` requires `model.STEPS` and `model.PLANNED` to name the same steps.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/self_tests.py",
+          "fragment": "assert set(m.STEPS) == set(m.PLANNED)"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/self_tests.py",
+          "fragment": "assert all(' | ' in m.PLANNED[action][0] for action in m.I1B_SOURCE_STEPS)"
+        }
+      ]
+    },
+    {
+      "id": "PB-0127",
+      "status": "active",
+      "assertion": "`source_pins.COUNTS` holds the count pins that the kind table cites for F1, F2, F4, F5, F7, F14 and F19.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/source_pins.py",
+          "fragment": "'try_query': 1, 'stop_requested': 1, 'fetch_sub': 1, '__credits_': 3,"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/source_pins.py",
+          "fragment": "'compare_exchange_weak': 0, 'compare_exchange_strong': 2, '__phase_.store': 2,"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/source_pins.py",
+          "fragment": "'__phase_.load': 1, 'notify_one': 0, 'operator new': 1, '__detach(': 2, '__launch(': 2,"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/source_pins.py",
+          "fragment": "'__stopped_': 3, 'if (__retire())': 1, 'memory_order_release': 2, '__allocate_slots(': 2,"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/source_pins.py",
+          "fragment": "'memory_order_relaxed': 4, 'notify_all': 3, 'yield': 0, '(void)': 0,"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/source_pins.py",
+          "fragment": "'fetch_sub(1, std::memory_order_acq_rel) == 1': 1,"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:63#c4"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:64#c4"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:66#c4"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:67#c4"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:69#c6"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:76#c6"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:81#c6"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "FR-r2:26#u"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "FR-r2:43#u"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "FR-r2:61-62#u"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "FR-r2:78#u"
+        }
+      ]
+    },
+    {
+      "id": "PB-0128",
+      "status": "active",
+      "assertion": "`source_pins.LINES` holds the line pins that the kind table cites for F5 and F14.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/source_pins.py",
+          "fragment": "    'if (__retire()) {',"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/source_pins.py",
+          "fragment": "    '__core.__cv_.notify_all();',"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:67#c4"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:76#c6"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "FR-r2:78#u"
+        }
+      ]
+    },
+    {
+      "id": "PB-0129",
+      "status": "active",
+      "assertion": "`source_pins.COUNTS` holds pin group D for wait primitives and loops and pin group E for worker entry.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/source_pins.py",
+          "fragment": "'.wait(': 2, 'wait_for': 0, 'wait_until': 0, 'sleep_': 0, '.join(': 0, '.lock(': 0,"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/source_pins.py",
+          "fragment": "'.load(': 2, '->load(': 0, 'memory_order_acquire': 3, 'std::atomic<': 4,"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:80#c4"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "SPECE-r1:29"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "FR-r2:104-109#u"
+        }
+      ]
+    },
+    {
+      "id": "PB-0130",
+      "status": "active",
+      "assertion": "The references of the I1a source steps hold the 55 anchors.",
+      "pointers": [
+        {
+          "kind": "run",
+          "selector": "const:anchors",
+          "expect": 55
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/self_tests.py",
+          "fragment": "assert sum(m.PLANNED[action][0].count(' | ') for action in m.I1A_SOURCE_STEPS) == 55"
+        }
+      ]
+    },
+    {
+      "id": "PB-0131",
+      "status": "active",
+      "assertion": "Scenarios run a bulk operation with at most two workers.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/scenarios.py",
+          "lines": "43",
+          "digest": "b0dfd48fd30ca7db"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/scenarios.py",
+          "fragment": "CONTROL_SCENARIOS = {"
+        }
+      ]
+    },
+    {
+      "id": "PB-0132",
+      "status": "active",
+      "assertion": "The three-worker scenarios hold ordinary operations alone.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/scenarios.py",
+          "fragment": "'m06_nested_term_w3': dict(workers=3, hb=False, drain=False"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/scenarios.py",
+          "fragment": "'m04_middle_t3': dict("
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/scenarios.py",
+          "fragment": "'m04_last_t3': dict("
+        }
+      ]
+    },
+    {
+      "id": "PB-0133",
+      "status": "active",
+      "assertion": "The I1a source computes `__k` as the smaller of `__quota` and `__workers`.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "src/std/parallel_scheduler/default_pool.cpp",
+          "fragment": "const std::size_t __k = __quota < __workers ? __quota : __workers;"
+        }
+      ]
+    },
+    {
+      "id": "PB-0134",
+      "status": "active",
+      "assertion": "With the M-08 reuse edge, the base passes `m08_identity_reuse_t1` in `sc_stale` and `sc_stale_hb`, where the caller with the recycled identity waits.",
+      "pointers": [
+        {
+          "kind": "run",
+          "selector": "field(outcome,base.m08_identity_reuse_t1.sc_stale)",
+          "expect": "pass"
+        },
+        {
+          "kind": "run",
+          "selector": "field(outcome,base.m08_identity_reuse_t1.sc_stale_hb)",
+          "expect": "pass"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "mem.acquire(w, t, w.gone[op[1]])"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/scenarios.py",
+          "fragment": "required_coverage=('identity.reused', 'identity.reused.caller_waits',"
+        }
+      ]
+    },
+    {
+      "id": "PB-0135",
+      "status": "active",
+      "assertion": "The base passes `m01_ord_w1` in `sc_hb`.",
+      "pointers": [
+        {
+          "kind": "run",
+          "selector": "field(outcome,base.m01_ord_w1.sc_hb)",
+          "expect": "pass"
+        }
+      ]
+    },
+    {
+      "id": "PB-0136",
+      "status": "active",
+      "assertion": "The base scenario `m03_translated_ord_w1` lists `translated.registered_then_request_sampled_stopped_forwarder_overlaps_removal_returns_outward_stopped` in its required coverage.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/scenarios.py",
+          "lines": "229-235",
+          "digest": "1d8a3764831ccc1f"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "missing = set(C.required_coverage) - COV"
+        },
+        {
+          "kind": "run",
+          "selector": "field(outcome,base.m03_translated_ord_w1.sc_hb)",
+          "expect": "pass"
+        }
+      ]
+    },
+    {
+      "id": "PB-0137",
+      "status": "active",
+      "assertion": "Control `wrong_outward_channel` fails with CH.",
+      "pointers": [
+        {
+          "kind": "run",
+          "selector": "field(first,wrong_outward_channel.m03_translated_ord_w1.sc_hb)",
+          "expect": "CH"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "if C.control == 'wrong_outward_channel' and delivered == 'value' and latest(w, o_stop(o)):"
+        }
+      ]
+    },
+    {
+      "id": "PB-0138",
+      "status": "active",
+      "assertion": "`formal/proxy_stop_adapter` locks the adapter source `backport/cpp26/execution/detail/proxy_stop_adapter.hpp`.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/proxy_stop_adapter/source.lock",
+          "fragment": "\"source\": \"backport/cpp26/execution/detail/proxy_stop_adapter.hpp\","
+        }
+      ]
+    },
+    {
+      "id": "PB-0139",
+      "status": "active",
+      "assertion": "The base passes `m04_core_transient`, where a throwing core construction unwinds, in `sc_hb`.",
+      "pointers": [
+        {
+          "kind": "run",
+          "selector": "field(outcome,base.m04_core_transient.sc_hb)",
+          "expect": "pass"
+        }
+      ]
+    },
+    {
+      "id": "PB-0140",
+      "status": "active",
+      "assertion": "114 of the 114 catalogue mutants fail on at least one configuration of the lock-issuing run.",
+      "pointers": [
+        {
+          "kind": "run",
+          "selector": "distinct(who,kind=mutant,outcome=fail)",
+          "expect": 114
+        },
+        {
+          "kind": "run",
+          "selector": "const:mutants",
+          "expect": 114
+        }
+      ]
+    },
+    {
+      "id": "PB-0141",
+      "status": "active",
+      "assertion": "The base passes `m02_one_worker_two_records` in `sc_hb`.",
+      "pointers": [
+        {
+          "kind": "run",
+          "selector": "field(outcome,base.m02_one_worker_two_records.sc_hb)",
+          "expect": "pass"
+        }
+      ]
+    },
+    {
+      "id": "PB-0142",
+      "status": "active",
+      "assertion": "K2 rejects a release by an invocation without a record credit.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'K2: a credit released by an invocation that holds no record credit (J-T10-6)'"
+        }
+      ]
+    },
+    {
+      "id": "PB-0143",
+      "status": "active",
+      "assertion": "K3 rejects deciding finality while a record credit is live.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'K3: finality decided while a record credit is live (T10-29)'"
+        }
+      ]
+    },
+    {
+      "id": "PB-0144",
+      "status": "active",
+      "assertion": "At an end state T0 requires one terminal per submission.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'T0: a submission did not get exactly one terminal'"
+        }
+      ]
+    },
+    {
+      "id": "PB-0145",
+      "status": "active",
+      "assertion": "T1 rejects a second terminal at entry.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'T1: second terminal for one submission'"
+        }
+      ]
+    },
+    {
+      "id": "PB-0146",
+      "status": "active",
+      "assertion": "T4 rejects a value or stopped terminal entered by the publishing invocation and a published batch's terminal entered by a non-final activation.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'T4: value or stopped entered by the publishing invocation'"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'T4: terminal of a published batch entered by an activation that is not the final one'"
+        }
+      ]
+    },
+    {
+      "id": "PB-0147",
+      "status": "active",
+      "assertion": "T8 rejects a caller-side error on a thread other than the submitting one.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'T8: caller-side error on a thread other than the submitting one'"
+        }
+      ]
+    },
+    {
+      "id": "PB-0148",
+      "status": "active",
+      "assertion": "A1 rejects the terminal of a published batch on a thread that is not a pool worker.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'A1: terminal of a published batch on a thread that is not a pool worker'"
+        }
+      ]
+    },
+    {
+      "id": "PB-0149",
+      "status": "active",
+      "assertion": "T6 rejects terminal entry before the block lifetime ended.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'T6: terminal entered before the block lifetime ended'"
+        }
+      ]
+    },
+    {
+      "id": "PB-0150",
+      "status": "active",
+      "assertion": "R4 rejects terminal entry with the spill not freed.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'R4: terminal entered with the spill not freed (T10-05, T10-31)'"
+        }
+      ]
+    },
+    {
+      "id": "PB-0151",
+      "status": "active",
+      "assertion": "R5 rejects a spill deallocation without a live spill allocation.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'R5: spill deallocation without a live spill allocation (T10-05)'"
+        }
+      ]
+    },
+    {
+      "id": "PB-0152",
+      "status": "active",
+      "assertion": "X2 requires `execute` to match exactly one won, not yet entered claim of the activation.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'X2: execute without exactly one won, not yet entered claim of this activation (T10-20)'"
+        }
+      ]
+    },
+    {
+      "id": "PB-0153",
+      "status": "active",
+      "assertion": "X3 requires the return of `execute` to match exactly one entered claim of the activation.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'X3: execute returned without exactly one entered claim of this activation (T10-20)'"
+        }
+      ]
+    },
+    {
+      "id": "PB-0154",
+      "status": "active",
+      "assertion": "C3 rejects a claim outside `b < e <= n`.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'C3: claim outside b < e <= n'"
+        }
+      ]
+    },
+    {
+      "id": "PB-0155",
+      "status": "active",
+      "assertion": "C5 requires an exchange to use the thread's latest cursor observation.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'C5: exchange attempted with a value older than the last observation (T10-21, T10-50)'"
+        }
+      ]
+    },
+    {
+      "id": "PB-0156",
+      "status": "active",
+      "assertion": "Control `expect_value_only` fails with CH under an expectation narrowed to value.",
+      "pointers": [
+        {
+          "kind": "run",
+          "selector": "field(first,expect_value_only.x_stop_un2_w1_value_only.sc_hb)",
+          "expect": "CH"
+        }
+      ]
+    },
+    {
+      "id": "PB-0157",
+      "status": "active",
+      "assertion": "Control `expect_stopped_only` fails with CH under an expectation narrowed to stopped.",
+      "pointers": [
+        {
+          "kind": "run",
+          "selector": "field(first,expect_stopped_only.x_stop_un2_w1_stopped_only.sc_hb)",
+          "expect": "CH"
+        }
+      ]
+    },
+    {
+      "id": "PB-0158",
+      "status": "active",
+      "assertion": "P2 rejects a poll before publication.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'P2: poll before publication (T10-08)'"
+        }
+      ]
+    },
+    {
+      "id": "PB-0159",
+      "status": "active",
+      "assertion": "P3 bounds `k` by 1 for ordinary and zero-count operations and by `min(n - seed, W)` for positive bulk.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "c, k, bound = 0, 1, 1"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "bound = min(rest, w.W)"
+        }
+      ]
+    },
+    {
+      "id": "PB-0160",
+      "status": "active",
+      "assertion": "L2 rejects an allocation, deallocation, poll, `execute` or terminal while the caller holds the queue mutex.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'L2: %s while holding the queue mutex' % what"
+        }
+      ]
+    },
+    {
+      "id": "PB-0161",
+      "status": "active",
+      "assertion": "S2 rejects a launcher call after READY is published.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'S2: launcher called after READY was published'"
+        }
+      ]
+    },
+    {
+      "id": "PB-0162",
+      "status": "active",
+      "assertion": "S3 rejects two start attempts at once.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'S3: two start attempts at once'"
+        }
+      ]
+    },
+    {
+      "id": "PB-0163",
+      "status": "active",
+      "assertion": "S4 rejects a phase store by a thread that does not own the attempt.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "lines": "1255",
+          "digest": "da0d09b42fa864cd"
+        }
+      ]
+    },
+    {
+      "id": "PB-0164",
+      "status": "active",
+      "assertion": "S6 rejects a phase store, wake or mark clear by a re-entrant inner invocation.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'S6: %s by a re-entrant inner invocation (T8-47, S-4)' % what"
+        }
+      ]
+    },
+    {
+      "id": "PB-0165",
+      "status": "active",
+      "assertion": "N4 requires the phase to be ATTEMPTING exactly while an elected owner has not stored.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'N4: the phase is ATTEMPTING without an elected owner that has not stored, or the converse (T8-11, T8-47)'"
+        }
+      ]
+    },
+    {
+      "id": "PB-0166",
+      "status": "active",
+      "assertion": "L3 rejects a publishing invocation that takes the queue mutex for anything but linking its own batch.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'L3: a publishing invocation took the queue mutex for something other than linking its own '"
+        }
+      ]
+    },
+    {
+      "id": "PB-0167",
+      "status": "active",
+      "assertion": "D2 rejects construction over a retained thread object, core or slot block.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'D2: a slot block allocated over the retained one (T8-45, T9-01)'"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'D2: a core constructed over the retained one (T8-11, T8-45, T9-01)'"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'D2: a thread object constructed over a retained one'"
+        }
+      ]
+    },
+    {
+      "id": "PB-0168",
+      "status": "active",
+      "assertion": "Controls `destroy_retained_on_failure`, `destroy_slots_on_partial_failure`, `destroy_joinable_on_detach_failure` and `destroy_identity_on_failure` fail with D1.",
+      "pointers": [
+        {
+          "kind": "run",
+          "selector": "list(who,kind=control,first=D1)",
+          "expect": [
+            "destroy_identity_on_failure",
+            "destroy_joinable_on_detach_failure",
+            "destroy_retained_on_failure",
+            "destroy_slots_on_partial_failure"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "PB-0169",
+      "status": "active",
+      "assertion": "Control `outward_without_wait` fails with F1.",
+      "pointers": [
+        {
+          "kind": "run",
+          "selector": "field(first,outward_without_wait.m03_translated_ord_w1.sc_hb)",
+          "expect": "F1"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "if C.control == 'outward_without_wait':"
+        }
+      ]
+    },
+    {
+      "id": "PB-0170",
+      "status": "active",
+      "assertion": "The combined control `nested_notify_one` fails with N6 on 1 of 154 configurations, `nested_notify_one.m06_nested_term_w3.sc`.",
+      "pointers": [
+        {
+          "kind": "run",
+          "selector": "count(who=nested_notify_one,outcome=fail)",
+          "expect": 1
+        },
+        {
+          "kind": "run",
+          "selector": "uniform(who,kind=mutant)",
+          "expect": 154
+        },
+        {
+          "kind": "run",
+          "selector": "field(first,nested_notify_one.m06_nested_term_w3.sc)",
+          "expect": "N6"
+        },
+        {
+          "kind": "run",
+          "selector": "list(name,who=nested_notify_one,outcome=fail)",
+          "expect": [
+            "nested_notify_one.m06_nested_term_w3.sc"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "PB-0171",
+      "status": "active",
+      "assertion": "The run holds three cyclic passing `weak_election_stutter` records outside the analysed configurations.",
+      "pointers": [
+        {
+          "kind": "run",
+          "selector": "count(who=weak_election_stutter,acyclic=false,drain=false)",
+          "expect": 3
+        },
+        {
+          "kind": "run",
+          "selector": "count(who=weak_election_stutter,acyclic=false,drain=false,outcome=pass)",
+          "expect": 3
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "SPEC-r2:383#c1"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:82#c6"
+        }
+      ]
+    },
+    {
+      "id": "PB-0172",
+      "status": "active",
+      "assertion": "The S4 annotation of the signed scope reads “Every row that cites M-06 inherits the analysed-scenario scope for its model evidence.” [signed:SYN-r5:374#b].",
+      "pointers": [
+        {
+          "kind": "excerpt",
+          "excerpt": "SYN-r5:374#b"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:82#c1"
+        }
+      ]
+    },
+    {
+      "id": "PB-0173",
+      "status": "active",
+      "assertion": "The base record of `m06_repeated_wake_w2` in `sc` carries the `mutex_contention_never_ends` witness.",
+      "pointers": [
+        {
+          "kind": "run",
+          "selector": "field(witnesses,base.m06_repeated_wake_w2.sc)",
+          "expect": [
+            "mutex_contention_never_ends"
+          ]
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "WRL-s5:2"
+        }
+      ]
+    },
+    {
+      "id": "PB-0174",
+      "status": "active",
+      "assertion": "`judge` drops a set as `excluded_by_returns` when a thread that never steps there is `held` in every state.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "return 'excluded_by_returns', t, ()"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "lines": "2643-2648",
+          "digest": "4529d0cc5d73d973"
+        }
+      ]
+    },
+    {
+      "id": "PB-0175",
+      "status": "active",
+      "assertion": "A run in which one thread is overtaken forever is set aside as `mutex_contention_never_ends`, not declared impossible.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "tag = 'mutex_contention_never_ends' if acquiring else 'excluded_by_admission'"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "T10-r3:83#c"
+        }
+      ]
+    },
+    {
+      "id": "PB-0176",
+      "status": "active",
+      "assertion": "In the post-fix replay, the legal control D9 passes under V07 on 10 of 10 configurations.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/variants/OUTCOMES.md",
+          "lines": "47",
+          "digest": "80330bd4235dc38b"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:10-12"
+        }
+      ]
+    },
+    {
+      "id": "PB-0177",
+      "status": "active",
+      "assertion": "In the post-fix replay, the legal reuse row D11 passes under V08 on 10 of 10 configurations.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/variants/OUTCOMES.md",
+          "lines": "49",
+          "digest": "d5d5bd824b8e17ec"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:10-12"
+        }
+      ]
+    },
+    {
+      "id": "PB-0178",
+      "status": "active",
+      "assertion": "In the post-fix replay, the legal control D17 passes under V11 on 9 of 10 configurations and is skipped under tsan.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/variants/OUTCOMES.md",
+          "lines": "57",
+          "digest": "20ee7b8201c2dc32"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:10-12"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:184#a"
+        }
+      ]
+    },
+    {
+      "id": "PB-0179",
+      "status": "active",
+      "assertion": "In the post-fix replay, the legal control D17 passes under V19 on 9 of 10 configurations and is skipped under tsan.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/variants/OUTCOMES.md",
+          "lines": "51",
+          "digest": "efbbe389c3b479cc"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:10-12"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:184#a"
+        }
+      ]
+    },
+    {
+      "id": "PB-0180",
+      "status": "active",
+      "assertion": "In the post-fix replay, designated row D3 `01_ordinary-allocations` under V17 is skipped under tsan, gives sanitizer reports under asan and gcc-undefined, traps under zig, and fails by assertion elsewhere.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/variants/OUTCOMES.md",
+          "lines": "61",
+          "digest": "c945bba74f270b38"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "SPECE-r1:76-77"
+        }
+      ]
+    },
+    {
+      "id": "PB-0181",
+      "status": "active",
+      "assertion": "`variants/OUTCOMES.md` expects the rows of V17, V10 and V13 as corroboration.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/variants/OUTCOMES.md",
+          "lines": "60-63",
+          "digest": "732d879e5cbfb545"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:174#c1"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:171#c3"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "SYN-r5:410-411#b"
+        }
+      ]
+    },
+    {
+      "id": "PB-0182",
+      "status": "active",
+      "assertion": "`publisher_polls_before_notify`, the bounded model counterpart of V18, fails with N8 on 142 of 154 configurations.",
+      "pointers": [
+        {
+          "kind": "run",
+          "selector": "count(who=publisher_polls_before_notify,outcome=fail)",
+          "expect": 142
+        },
+        {
+          "kind": "run",
+          "selector": "list(first,who=publisher_polls_before_notify,outcome=fail)",
+          "expect": [
+            "N8"
+          ]
+        },
+        {
+          "kind": "run",
+          "selector": "uniform(who,kind=mutant)",
+          "expect": 154
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/mutants.py",
+          "fragment": "'publisher_polls_before_notify': ('V18: after unlocking an initially empty queue, the publisher polls for removal before notifying, at most twice', 'm06_nested_term_w1'),"
+        }
+      ]
+    },
+    {
+      "id": "PB-0183",
+      "status": "active",
+      "assertion": "`publisher_polls_until_taken`, `publisher_polls_until_deadline` and `publisher_waits_terminal_or_deadline`, the model counterparts of V10 and V10b, each fail with N8 on 142 of 154 configurations.",
+      "pointers": [
+        {
+          "kind": "run",
+          "selector": "count(who=publisher_polls_until_taken,outcome=fail)",
+          "expect": 142
+        },
+        {
+          "kind": "run",
+          "selector": "list(first,who=publisher_polls_until_taken,outcome=fail)",
+          "expect": [
+            "N8"
+          ]
+        },
+        {
+          "kind": "run",
+          "selector": "count(who=publisher_polls_until_deadline,outcome=fail)",
+          "expect": 142
+        },
+        {
+          "kind": "run",
+          "selector": "list(first,who=publisher_polls_until_deadline,outcome=fail)",
+          "expect": [
+            "N8"
+          ]
+        },
+        {
+          "kind": "run",
+          "selector": "count(who=publisher_waits_terminal_or_deadline,outcome=fail)",
+          "expect": 142
+        },
+        {
+          "kind": "run",
+          "selector": "list(first,who=publisher_waits_terminal_or_deadline,outcome=fail)",
+          "expect": [
+            "N8"
+          ]
+        },
+        {
+          "kind": "run",
+          "selector": "uniform(who,kind=mutant)",
+          "expect": 154
+        },
+        {
+          "kind": "run",
+          "selector": "count(who=publisher_polls_until_taken,outcome=fail,drain=false)",
+          "expect": 94
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/mutants.py",
+          "fragment": "'publisher_polls_until_taken': ('V10: the publisher polls the queue until its record is taken', 'm01_ord_w1'),"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/mutants.py",
+          "fragment": "'publisher_polls_until_deadline': ('V10b: the publisher polls the queue until its record is taken or the deadline passes', 'm01_ord_w1'),"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/mutants.py",
+          "fragment": "'publisher_waits_terminal_or_deadline': ('V10b: the publisher waits for the operation terminal or a deadline', 'm01_ord_w1'),"
+        }
+      ]
+    },
+    {
+      "id": "PB-0184",
+      "status": "active",
+      "assertion": "`nested_wait_child_terminal`, the model counterpart of v5, fails with N8 on 7 of 154 configurations.",
+      "pointers": [
+        {
+          "kind": "run",
+          "selector": "count(who=nested_wait_child_terminal,outcome=fail)",
+          "expect": 7
+        },
+        {
+          "kind": "run",
+          "selector": "list(first,who=nested_wait_child_terminal,outcome=fail)",
+          "expect": [
+            "N8"
+          ]
+        },
+        {
+          "kind": "run",
+          "selector": "uniform(who,kind=mutant)",
+          "expect": 154
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/mutants.py",
+          "fragment": "'nested_wait_child_terminal': ('v5: "
+        }
+      ]
+    },
+    {
+      "id": "PB-0185",
+      "status": "active",
+      "assertion": "`nested_wait_child_terminal_queued`, the model counterpart of v5b, fails with N8 on 5 of 154 configurations.",
+      "pointers": [
+        {
+          "kind": "run",
+          "selector": "count(who=nested_wait_child_terminal_queued,outcome=fail)",
+          "expect": 5
+        },
+        {
+          "kind": "run",
+          "selector": "list(first,who=nested_wait_child_terminal_queued,outcome=fail)",
+          "expect": [
+            "N8"
+          ]
+        },
+        {
+          "kind": "run",
+          "selector": "uniform(who,kind=mutant)",
+          "expect": 154
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/mutants.py",
+          "fragment": "'nested_wait_child_terminal_queued': ('v5b: "
+        }
+      ]
+    },
+    {
+      "id": "PB-0186",
+      "status": "active",
+      "assertion": "`nested_wait_child_terminal_ret_kept`, the model counterpart of v5c, fails with N8 on 7 of 154 configurations.",
+      "pointers": [
+        {
+          "kind": "run",
+          "selector": "count(who=nested_wait_child_terminal_ret_kept,outcome=fail)",
+          "expect": 7
+        },
+        {
+          "kind": "run",
+          "selector": "list(first,who=nested_wait_child_terminal_ret_kept,outcome=fail)",
+          "expect": [
+            "N8"
+          ]
+        },
+        {
+          "kind": "run",
+          "selector": "uniform(who,kind=mutant)",
+          "expect": 154
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/mutants.py",
+          "fragment": "'nested_wait_child_terminal_ret_kept': ('v5c: "
+        }
+      ]
+    },
+    {
+      "id": "PB-0187",
+      "status": "active",
+      "assertion": "`retained_block_recheck`, a model counterpart of the verifier's H2 start-retry edit, fails with L1 on 5 of 154 configurations.",
+      "pointers": [
+        {
+          "kind": "run",
+          "selector": "count(who=retained_block_recheck,outcome=fail)",
+          "expect": 5
+        },
+        {
+          "kind": "run",
+          "selector": "list(first,who=retained_block_recheck,outcome=fail)",
+          "expect": [
+            "L1"
+          ]
+        },
+        {
+          "kind": "run",
+          "selector": "uniform(who,kind=mutant)",
+          "expect": 154
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/mutants.py",
+          "fragment": "'retained_block_recheck': ('H2: "
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:68#c1"
+        }
+      ]
+    },
+    {
+      "id": "PB-0188",
+      "status": "active",
+      "assertion": "`retained_target_recheck`, a model counterpart of the verifier's H2 start-retry edit, fails with L1 on 6 of 154 configurations.",
+      "pointers": [
+        {
+          "kind": "run",
+          "selector": "count(who=retained_target_recheck,outcome=fail)",
+          "expect": 6
+        },
+        {
+          "kind": "run",
+          "selector": "list(first,who=retained_target_recheck,outcome=fail)",
+          "expect": [
+            "L1"
+          ]
+        },
+        {
+          "kind": "run",
+          "selector": "uniform(who,kind=mutant)",
+          "expect": 154
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/mutants.py",
+          "fragment": "'retained_target_recheck': ('H2: "
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:68#c1"
+        }
+      ]
+    },
+    {
+      "id": "PB-0189",
+      "status": "active",
+      "assertion": "`retained_core_recheck`, a model counterpart of the verifier's H2 start-retry edit, fails with L1 on 4 of 154 configurations.",
+      "pointers": [
+        {
+          "kind": "run",
+          "selector": "count(who=retained_core_recheck,outcome=fail)",
+          "expect": 4
+        },
+        {
+          "kind": "run",
+          "selector": "list(first,who=retained_core_recheck,outcome=fail)",
+          "expect": [
+            "L1"
+          ]
+        },
+        {
+          "kind": "run",
+          "selector": "uniform(who,kind=mutant)",
+          "expect": 154
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/mutants.py",
+          "fragment": "'retained_core_recheck': ('H2: "
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:68#c1"
+        }
+      ]
+    },
+    {
+      "id": "PB-0190",
+      "status": "active",
+      "assertion": "`weak_election_stutter`, the model counterpart of V05, fails with L1 on 2 of 154 configurations.",
+      "pointers": [
+        {
+          "kind": "run",
+          "selector": "count(who=weak_election_stutter,outcome=fail)",
+          "expect": 2
+        },
+        {
+          "kind": "run",
+          "selector": "list(first,who=weak_election_stutter,outcome=fail)",
+          "expect": [
+            "L1"
+          ]
+        },
+        {
+          "kind": "run",
+          "selector": "uniform(who,kind=mutant)",
+          "expect": 154
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:69#c4"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "SPECE-r1:55-57"
+        }
+      ]
+    },
+    {
+      "id": "PB-0191",
+      "status": "active",
+      "assertion": "`single_wake`, the model counterpart of V14, fails with N6 on 76 of 154 configurations.",
+      "pointers": [
+        {
+          "kind": "run",
+          "selector": "count(who=single_wake,outcome=fail)",
+          "expect": 76
+        },
+        {
+          "kind": "run",
+          "selector": "list(first,who=single_wake,outcome=fail)",
+          "expect": [
+            "N6"
+          ]
+        },
+        {
+          "kind": "run",
+          "selector": "uniform(who,kind=mutant)",
+          "expect": 154
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:76#c3"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:76#c4"
+        }
+      ]
+    },
+    {
+      "id": "PB-0192",
+      "status": "active",
+      "assertion": "`idle_store_relaxed`, the model counterpart of V09, fails with HB on 8 of 154 configurations.",
+      "pointers": [
+        {
+          "kind": "run",
+          "selector": "count(who=idle_store_relaxed,outcome=fail)",
+          "expect": 8
+        },
+        {
+          "kind": "run",
+          "selector": "list(first,who=idle_store_relaxed,outcome=fail)",
+          "expect": [
+            "HB"
+          ]
+        },
+        {
+          "kind": "run",
+          "selector": "uniform(who,kind=mutant)",
+          "expect": 154
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/mutants.py",
+          "fragment": "'idle_store_relaxed': ('H11/V09: the failed attempt stores IDLE with memory_order_relaxed', 'm04_weak_retry_t1'),"
+        }
+      ]
+    },
+    {
+      "id": "PB-0193",
+      "status": "active",
+      "assertion": "`unallocated_slot_block_retained` and `core_pointer_before_construction`, the model counterparts of V08 on reuse, each fail with D3 on 2 of 154 configurations.",
+      "pointers": [
+        {
+          "kind": "run",
+          "selector": "count(who=unallocated_slot_block_retained,outcome=fail)",
+          "expect": 2
+        },
+        {
+          "kind": "run",
+          "selector": "list(first,who=unallocated_slot_block_retained,outcome=fail)",
+          "expect": [
+            "D3"
+          ]
+        },
+        {
+          "kind": "run",
+          "selector": "count(who=core_pointer_before_construction,outcome=fail)",
+          "expect": 2
+        },
+        {
+          "kind": "run",
+          "selector": "list(first,who=core_pointer_before_construction,outcome=fail)",
+          "expect": [
+            "D3"
+          ]
+        },
+        {
+          "kind": "run",
+          "selector": "uniform(who,kind=mutant)",
+          "expect": 154
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "SPECE-r1:58-63"
+        }
+      ]
+    },
+    {
+      "id": "PB-0194",
+      "status": "active",
+      "assertion": "`FORM-RECORDS.md` holds review record R1 for kind-table row F1.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/FORM-RECORDS.md",
+          "fragment": "## R1 · F1 · T10-16, J-T10-2: no write of the stopped mark on \"no stop\""
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:63#c4"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "SYN-r5:412-417"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "FR-r2:13-14#u"
+        }
+      ]
+    },
+    {
+      "id": "PB-0195",
+      "status": "active",
+      "assertion": "`FORM-RECORDS.md` holds review record R2 for kind-table row F2.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/FORM-RECORDS.md",
+          "fragment": "## R2 · F2 · T10-15: one `stop_requested()` per poll"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:64#c4"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "SYN-r5:412-417"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "FR-r2:30-31#u"
+        }
+      ]
+    },
+    {
+      "id": "PB-0196",
+      "status": "active",
+      "assertion": "`FORM-RECORDS.md` holds review record R3 for kind-table row F4.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/FORM-RECORDS.md",
+          "fragment": "## R3 · F4 · T10-29: one read-modify-write on the credit count"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:66#c4"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "SYN-r5:412-417"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "FR-r2:47-48#u"
+        }
+      ]
+    },
+    {
+      "id": "PB-0197",
+      "status": "active",
+      "assertion": "`FORM-RECORDS.md` holds review record R4 for kind-table row F5.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/FORM-RECORDS.md",
+          "fragment": "## R4 · F5 · T10-29: the returned value is the only finality test (k = 1 only)"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:67#c4"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "SYN-r5:412-417"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "FR-r2:66-67#u"
+        }
+      ]
+    },
+    {
+      "id": "PB-0198",
+      "status": "active",
+      "assertion": "`FORM-RECORDS.md` holds review record R5 for kind-table row F18.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/FORM-RECORDS.md",
+          "fragment": "## R5 · F18 · T8-59 and T8-39's worker clause: worker entry reads only its arguments"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:80#c4"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "SYN-r5:412-417"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "FR-r2:82-83#u"
+        }
+      ]
+    },
+    {
+      "id": "PB-0199",
+      "status": "active",
+      "assertion": "`RANKING-START-RETRY.md` holds the written ranking argument for the start retry.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/RANKING-START-RETRY.md",
+          "fragment": "# Ranking argument for the I1a-L start retry"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "SYN-r5:373#a"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "SPEC-r2:384#c3"
+        }
+      ]
+    },
+    {
+      "id": "PB-0200",
+      "status": "active",
+      "assertion": "`FIDELITY-I1A-L.md` holds the written fidelity assessment of the I1a-L source.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/FIDELITY-I1A-L.md",
+          "fragment": "# I1a-L source fidelity assessment"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "SPEC-r2:364-365"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "SPEC-r2:387#c3"
+        }
+      ]
+    },
+    {
+      "id": "PB-0201",
+      "status": "active",
+      "assertion": "The base passes the four `m06_*spill_gate*` allocator-wait scenarios in `sc` and `sc_hb`.",
+      "pointers": [
+        {
+          "kind": "run",
+          "selector": "distinct(scenario,kind=base,scenario=m06_nested_spill_gate_w1|m06_nested_spill_gate_open_w1|m06_nested_term_spill_gate_w1|m06_nested_spill_gate_ok_w1)",
+          "expect": 4
+        },
+        {
+          "kind": "run",
+          "selector": "count(kind=base,scenario=m06_nested_spill_gate_w1|m06_nested_spill_gate_open_w1|m06_nested_term_spill_gate_w1|m06_nested_spill_gate_ok_w1)",
+          "expect": 8
+        },
+        {
+          "kind": "run",
+          "selector": "count(kind=base,scenario=m06_nested_spill_gate_w1|m06_nested_spill_gate_open_w1|m06_nested_term_spill_gate_w1|m06_nested_spill_gate_ok_w1,outcome=pass)",
+          "expect": 8
+        },
+        {
+          "kind": "run",
+          "selector": "list(mode,kind=base,scenario=m06_nested_spill_gate_w1|m06_nested_spill_gate_open_w1|m06_nested_term_spill_gate_w1|m06_nested_spill_gate_ok_w1)",
+          "expect": [
+            "sc",
+            "sc_hb"
+          ]
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:73#c1"
+        }
+      ]
+    },
+    {
+      "id": "PB-0202",
+      "status": "active",
+      "assertion": "P3's assertion in the retry's `make_core` seam requires the retained slot pointer to lie in an array allocation observed on the submitting thread.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "test/execution/runtime/test_execution_parallel_backend.cpp",
+          "fragment": "require(allocation::probe::saw_slot_block(retained_slot_block()),"
+        },
+        {
+          "kind": "repo",
+          "path": "test/execution/runtime/test_execution_parallel_backend.cpp",
+          "fragment": "configure({.hc = two, .make_core = require_retry_slot_block});"
+        },
+        {
+          "kind": "repo",
+          "path": "test/execution/runtime/test_execution_parallel_backend_allocations.cpp",
+          "fragment": "if (!slot_block || !observing_this_thread()) return false;"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "KT-r2:169#c1"
+        }
+      ]
+    },
+    {
+      "id": "PB-0203",
+      "status": "active",
+      "assertion": "Row `04_start-block-unrelated-array-control` expects P3's assertion to fail while an unrelated array allocation is live.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "test/execution/parallel_backend.cmake",
+          "fragment": "\"-DTEST_ROW=start-block-unrelated-array-control\" \"-DCHILD_TIMEOUT=${_i1a_timeout}\""
+        },
+        {
+          "kind": "repo",
+          "path": "test/execution/parallel_backend.cmake",
+          "fragment": "\"-DEXPECT_FAILURE=retry did not allocate the slot block after its allocation failed\""
+        },
+        {
+          "kind": "repo",
+          "path": "test/execution/runtime/test_execution_parallel_backend.cpp",
+          "fragment": "void* const unrelated = ::operator new[](1);"
+        }
+      ]
+    },
+    {
+      "id": "PB-0204",
+      "status": "active",
+      "assertion": "`spill_one_shot` requires one aligned spill allocation attempt and zero new-handler calls.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "test/execution/runtime/test_execution_parallel_backend.cpp",
+          "fragment": "require(attempts == 1, \"expected one aligned spill allocation attempt\");"
+        },
+        {
+          "kind": "repo",
+          "path": "test/execution/runtime/test_execution_parallel_backend.cpp",
+          "fragment": "require(allocation::probe::new_handler_calls() == 0, \"spill allocation called the new-handler\");"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "SPECE-r1:64-65"
+        }
+      ]
+    },
+    {
+      "id": "PB-0205",
+      "status": "active",
+      "assertion": "On the failing spill, `spill_one_shot` requires the error on the caller thread, the injected fault payload, and no publication.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "test/execution/runtime/test_execution_parallel_backend.cpp",
+          "lines": "773-777",
+          "digest": "3565411229d0e852"
+        },
+        {
+          "kind": "repo",
+          "path": "test/execution/runtime/test_execution_parallel_backend.cpp",
+          "fragment": "require(inspect().publications == publications, \"failed one-shot spill was published\");"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "T10-r3:34#c2"
+        }
+      ]
+    },
+    {
+      "id": "PB-0206",
+      "status": "active",
+      "assertion": "On the successful spill, `spill_one_shot` requires one publication and the free before terminal entry.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "test/execution/runtime/test_execution_parallel_backend.cpp",
+          "fragment": "require(inspect().publications == publications + 1, \"successful one-shot spill did not publish once\");"
+        },
+        {
+          "kind": "repo",
+          "path": "test/execution/runtime/test_execution_parallel_backend.cpp",
+          "fragment": "require(out.freed_at_entry == frees + 1, \"one-shot spill was not freed before terminal entry\");"
+        }
+      ]
+    }
+  ]
 }

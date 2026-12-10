@@ -1,6 +1,2735 @@
 {
   "schema": 1,
-  "documents": [],
-  "excerpts": [],
-  "terms": []
+  "documents": [
+    {
+      "id": "SYN-r5",
+      "title": "SYNTHESIS-I1A-REPLAN.md, revision 5",
+      "authority": "user-signed",
+      "sha256": "9b0b8c3c46f36683d1cb2cc2f60ee0d6295ce4184ff1d1b4c800da66520061c3",
+      "mutable": false,
+      "aliases": [
+        "SYNTHESIS-I1A-REPLAN"
+      ]
+    },
+    {
+      "id": "T10-r3",
+      "title": "T10-PROTOCOL.md, revision 3 with the eight signing edits (frozen copy, 2026-12-06)",
+      "authority": "owner-signed",
+      "sha256": "0a4eb568ed089723cde4409329676f898547e7f28f56ddfd1e594d30ed4691fe",
+      "mutable": false,
+      "aliases": [
+        "T10-PROTOCOL"
+      ]
+    },
+    {
+      "id": "T8-r3",
+      "title": "T8-START.md, revision 3 with the eight signing edits (frozen copy, 2026-12-06)",
+      "authority": "owner-signed",
+      "sha256": "c7da20a725ee72f6f1b47a8222dece23d15f9b430278c1b6b305ebb0e7e33e6a",
+      "mutable": false,
+      "aliases": [
+        "T8-START"
+      ]
+    },
+    {
+      "id": "KT-r2",
+      "title": "KIND-TABLE.md, revision 2 as signed by the owner on 2026-12-08",
+      "authority": "owner-signed",
+      "sha256": "d0ca776d56167c5ab99e955fcb58a6218c1160c1f36db3e22373e06cc294c1fe",
+      "mutable": false,
+      "aliases": []
+    },
+    {
+      "id": "FR-r2",
+      "title": "FORM-RECORDS.md, revision 2 as signed by the owner with the kind table on 2026-12-08",
+      "authority": "owner-signed",
+      "sha256": "0e9a01c3d0d0b12ae5f95c9b3721c3121dfb87789c4d18cc90019574149b5be8",
+      "mutable": false,
+      "aliases": []
+    },
+    {
+      "id": "SPEC-r2",
+      "title": "SPEC-BPRIME-MODEL.md, the final version (the owner accepted its r1 snapshot)",
+      "authority": "owner-accepted",
+      "sha256": "e35c675c0dc8a94ff2c2af5f65eef84c4c8d42adcf469be12636c3c767429d39",
+      "mutable": false,
+      "aliases": [
+        "SPEC-BPRIME-MODEL",
+        "SPEC-BPRIME-MODEL.r1"
+      ]
+    },
+    {
+      "id": "SPECE-r1",
+      "title": "SPEC-BPRIME-MODEL.ERRATA.md, errata E1 to E7 (owner, 2026-12-08)",
+      "authority": "owner-signed",
+      "sha256": "18ee3782361bd398cc09792f501500c4554571c6547677920e8c35d8e7173789",
+      "mutable": false,
+      "aliases": [
+        "SPEC-BPRIME-MODEL.ERRATA"
+      ]
+    },
+    {
+      "id": "ODR2",
+      "title": "OWNER-DISPOSITIONS-I1A-R2.md (owner, 2026-12-07, binding for candidate 3)",
+      "authority": "owner-signed",
+      "sha256": "85703e86898ddad6d8be288ccc8f1717546c4daca1ec2e7265f4230dadf5eac1",
+      "mutable": false,
+      "aliases": [
+        "OWNER-DISPOSITIONS-I1A-R2"
+      ]
+    },
+    {
+      "id": "PLAN-r4",
+      "title": "PLAN-P1-SIGNED.md, revision 4 with the filled signature block",
+      "authority": "user-signed",
+      "sha256": "aa63f4546020f8975e465a9fde776ecfac4cd8b3c94ec1f43aa5a7d95d166570",
+      "mutable": false,
+      "aliases": [
+        "PLAN-P1-SIGNED"
+      ]
+    },
+    {
+      "id": "DEC",
+      "title": "DECISIONS-T0.md, the decision log (it grows)",
+      "authority": "recorded",
+      "sha256": "76cdf46ca6b1070a6294af6abf646a0b24547d6c719501266faeb4364c123d01",
+      "mutable": true,
+      "aliases": [
+        "DECISIONS-T0"
+      ]
+    },
+    {
+      "id": "WRL-s5",
+      "title": "witness-replay.log of the Step 5 lock-issuing run",
+      "authority": "record",
+      "sha256": "6a9e2ca3674832d11c018f0ebd68b568a0d665d40489ca8cd0f6134e86ca454e",
+      "mutable": false,
+      "aliases": []
+    },
+    {
+      "id": "ODS",
+      "title": "OWNER-DECISIONS-SCHEMA.md, owner decisions on the tool schema (it grows)",
+      "authority": "owner-signed",
+      "sha256": "84220a13958d69b97230f645c892fb52dd5e64874bcab831544be43b9a285fed",
+      "mutable": true,
+      "aliases": [
+        "OWNER-DECISIONS-SCHEMA"
+      ]
+    }
+  ],
+  "excerpts": [
+    {
+      "id": "SYN-r5:371#a",
+      "statement": "normative",
+      "text": "The M2 package becomes the bounded model for the I1a lock, changed only as I1a-L's model items list: executed-call labelling, the O-M2-WAIT-CONTEXT fix, catalogue mutants for the model counterparts of the variants a model oracle discharges, the restated property claims, the scope statement, the A-5 wording, the checklist and the pins.",
+      "text_sha256": "ffc40149dd5f97a30497762180c8959f791f18e6a6e6ba4487efcac3024b39a2"
+    },
+    {
+      "id": "SYN-r5:372#a",
+      "statement": "normative",
+      "text": "Three additions: (a) A gate artefact is the kind table, a pin, a record, a README claim, a model change, a tracked source variant (its patch, including a re-base, and its recorded replay outcome), or a designated row with its registration, skip lists and test policy. A round-3 fix that touches one follows the fix-pass restrictions; the owner replays the affected variants, and Astra rechecks it. Other small fixes stay owner-verified, as clause 1 says.",
+      "text_sha256": "133c79305ff790128254caa2980c6b8099cf3a5f64790d4f86c1134c2dd2d18c"
+    },
+    {
+      "id": "SYN-r5:372#b",
+      "statement": "normative",
+      "text": "(b) An open round-3 finding on a gate artefact blocks, like an engine-fidelity finding, and so does a designated kill that the final replay on the landing tree does not reproduce.",
+      "text_sha256": "83ff322c73790cfb1ee5d8c0baa93d6136ab9550450a5ae8dd36bcf25cd2ecf1"
+    },
+    {
+      "id": "SYN-r5:372#c",
+      "statement": "normative",
+      "text": "(c) When a finding blocks: a mandatory row failing on one platform defers that platform (plan, \"Stop I1a\"); exit or static-lifetime rows take the cap split; any other block is option 1.",
+      "text_sha256": "f47a2c7b0b37b53cdfb5907f186b6d08659d29f2fb140aa82083121a7fc691b2"
+    },
+    {
+      "id": "SYN-r5:372#d",
+      "statement": "normative",
+      "text": "Clause 3 becomes: \"I1a-L's confirming review, with its recheck, is the precondition. Only the lock issued under the revised gate lands.\"",
+      "text_sha256": "f4f312f39be8acb6a6ea7726ce8a9ff10e6a12947ba90c5bbad570946008f01a"
+    },
+    {
+      "id": "SYN-r5:372#e",
+      "statement": "normative",
+      "text": "Only the lock issued under the revised gate lands.",
+      "text_sha256": "20966c9366c85ddf8d5ce50150cef558eafdf7bfc82b66ed47e36fcc8f523cff"
+    },
+    {
+      "id": "SYN-r5:373",
+      "statement": "normative",
+      "text": "Each obligation is discharged by an artefact admissible for its row's kind. M-06 is discharged on the analysed scenarios by the fair-cycle check with executed-call labelling, plus the written ranking argument for the start retry. I1a's confirming review accepts the result.",
+      "text_sha256": "958cc1b0ca5a6e33e980d84045b9f4ee00b5a9e114aedac31eb62b1c5513271c"
+    },
+    {
+      "id": "SYN-r5:373#a",
+      "statement": "normative",
+      "text": "M-06 is discharged on the analysed scenarios by the fair-cycle check with executed-call labelling, plus the written ranking argument for the start retry.",
+      "text_sha256": "09c1c10d170a8bc5cceb94c6062899f4b0afb28c86c8b0f8ceeeabd87a0b8370"
+    },
+    {
+      "id": "SYN-r5:374",
+      "statement": "normative",
+      "text": "The requirement text stays as signed. Every row that cites M-06 inherits the analysed-scenario scope for its model evidence. A-2 stays a checked result on those scenarios, and large scenarios carry bounded evidence. The annotation goes through the table process.",
+      "text_sha256": "b0ae9334423bb125275551df57759dc3303ad119391a6195d59f4f05b99688a3"
+    },
+    {
+      "id": "SYN-r5:374#a",
+      "statement": "normative",
+      "text": "The requirement text stays as signed.",
+      "text_sha256": "2125393b4b7e2e2451062c67a627d85568efe187af24b122d35ba7eead2637e0"
+    },
+    {
+      "id": "SYN-r5:374#b",
+      "statement": "normative",
+      "text": "Every row that cites M-06 inherits the analysed-scenario scope for its model evidence.",
+      "text_sha256": "4a0fd7c57723d9691cea48b3e572878dc193a4942c050ce01e914d886e23e773"
+    },
+    {
+      "id": "SYN-r5:374#c",
+      "statement": "normative",
+      "text": "A-2 stays a checked result on those scenarios, and large scenarios carry bounded evidence.",
+      "text_sha256": "d47d24f639e1e46399c1c1f481279faace3ba7d92bf0b806fa32f039a94af91d"
+    },
+    {
+      "id": "SYN-r5:375",
+      "statement": "normative",
+      "text": "The kind gate below, with its lane set. It applies to every row of the model's step set, in I1a and in every later stage-3 slice that touches the model. M-07's survivor rule stays in force. Changing the kind definitions, the admissible artefacts, the lane set, the limits rule or the stop rules is a new user decision. Test design and replay mechanics stay with the owner.",
+      "text_sha256": "d817dea8bbc6d17d83f1fd8eb8cb8a0bad0dbb8256b2d8cb2132f9c8a63499e4"
+    },
+    {
+      "id": "SYN-r5:375#b",
+      "statement": "normative",
+      "text": "Test design and replay mechanics stay with the owner.",
+      "text_sha256": "69b2a66d9e35cd9dda4c14293038c817ae8c7e1660bde6b0e5f477f22cb7a81a"
+    },
+    {
+      "id": "SYN-r5:384-386",
+      "statement": "normative",
+      "text": "**OBS:** observable behaviour. - **FORM:** a prescribed source form with no observable effect on the slice's inputs. - **ASSUME:** platform reliance or a program assumption.",
+      "text_sha256": "1c76d71308b266a553360d434760e58f8e68ef61be355c36ea22da5e1b19d311"
+    },
+    {
+      "id": "SYN-r5:388-390",
+      "statement": "normative",
+      "text": "**Kind of a confirmed-finding row:** FORM only if its source variant survives every lane and a written equivalence argument exists; otherwise OBS. A variant that the source's shape excludes is written with the smallest restructuring that expresses it. Its record names the shape, and its pin covers it.",
+      "text_sha256": "6c322b3c47b46094a4be993aaba1a72a214b954755a7e7dbcbce4df477e37f0a"
+    },
+    {
+      "id": "SYN-r5:392-395",
+      "statement": "normative",
+      "text": "**Lanes.** \"Every lane\" means the signed lane set: - the five container lanes that run the I1a selection: llvm, zig, gcc-exec, asan and tsan; - the GCC 16 sanitizer helper; - [redacted:host-msvc] (MSVC) and [redacted:host-macos] (AppleClang, ARM64).",
+      "text_sha256": "57c886b9502149d99418295c8b8ac5aadc1af510aa7db798fab1ae22e77fdab7",
+      "redactions": [
+        "host-msvc",
+        "host-macos"
+      ]
+    },
+    {
+      "id": "SYN-r5:397-399",
+      "statement": "normative",
+      "text": "Every tracked variant is replayed on all of them. From the signing of the kind table, a designated row keeps its registration on every lane where it then runs. Removing it from a lane, skipping it, or changing its test policy touches a gate artefact (S2 (a)).",
+      "text_sha256": "a867c06baf6ce33ae0fdcf0345a090052b01c501200094c6c90800e498651b66"
+    },
+    {
+      "id": "SYN-r5:397-399#b",
+      "statement": "normative",
+      "text": "From the signing of the kind table, a designated row keeps its registration on every lane where it then runs. Removing it from a lane, skipping it, or changing its test policy touches a gate artefact (S2 (a)).",
+      "text_sha256": "a4eb4e6f8825adc0839604d04fd2cea00b2a43ad3bf9c05b828f690f05692114"
+    },
+    {
+      "id": "SYN-r5:401-406",
+      "statement": "normative",
+      "text": "**Admissible artefacts.** - **OBS:** at least one of these: - a model oracle that judges the row on the analysed scenarios and, where the row has a recorded variant, kills that variant's model counterpart; - a C++ row that kills the recorded source variant by a **named failure**, with a legal control passing and seam evidence that both reached the distinguishing branch.",
+      "text_sha256": "7ea069b98dfaf25bac32731ce52ee2d97a8c5cb793e22b1265bd7cb37a724f9f"
+    },
+    {
+      "id": "SYN-r5:405-408",
+      "statement": "normative",
+      "text": "a C++ row that kills the recorded source variant by a **named failure**, with a legal control passing and seam evidence that both reached the distinguishing branch. A named failure is either an assertion, which must fire on every lane where the row runs, or a sanitizer report on a named row, which must fire on every lane that runs the row under that sanitizer.",
+      "text_sha256": "471ace3efdf0caf174d8d45ca2fc63de0b5f0a626eb1ea11242f832e33c5ade5"
+    },
+    {
+      "id": "SYN-r5:406-408",
+      "statement": "normative",
+      "text": "A named failure is either an assertion, which must fire on every lane where the row runs, or a sanitizer report on a named row, which must fire on every lane that runs the row under that sanitizer.",
+      "text_sha256": "8841a667b5d339295069badf68a26c156bbe35c4cb49d2ab36b7634fab5fd2e0"
+    },
+    {
+      "id": "SYN-r5:410-411",
+      "statement": "normative",
+      "text": "Progress rows also need a fair-cycle check or a reviewed ranking argument. A timeout, or a crash that is not a named failure, never discharges a row.",
+      "text_sha256": "30315c701c10febb3418607fcc3a07cb502ed1ab673a40dcccb786dcd66d8ed7"
+    },
+    {
+      "id": "SYN-r5:410-411#b",
+      "statement": "normative",
+      "text": "A timeout, or a crash that is not a named failure, never discharges a row.",
+      "text_sha256": "561368e7dd713afcf4f86311b39996055952b1465a385427a4909f6cfd4c4194"
+    },
+    {
+      "id": "SYN-r5:412-417",
+      "statement": "normative",
+      "text": "**FORM:** a fail-closed source pin plus a review record. The record gives: - the signed requirement; - the enforcing expression and its caller; - why the inputs mask the edit; - the paired patch, and the violation the reviewer found in it; - the recheck trigger.",
+      "text_sha256": "9db9a2cec757388bc0b15ae89c334f65ea22f6802db30e8933903d19a64b151d"
+    },
+    {
+      "id": "SYN-r5:418",
+      "statement": "normative",
+      "text": "**ASSUME:** platform or program reliance only. Never A-2, and never a safety invariant.",
+      "text_sha256": "56470a57559f7e50b7719b3f5ed8e70f479f5b2284ff5a645dba1b0be8c68365"
+    },
+    {
+      "id": "SYN-r5:418#a",
+      "statement": "normative",
+      "text": "**ASSUME:** platform or program reliance only.",
+      "text_sha256": "7f168c2e42e2eb7e8011cfd8f63f9a884717582b69a7f83fe3e9311693136872"
+    },
+    {
+      "id": "SYN-r5:418#b",
+      "statement": "normative",
+      "text": "Never A-2, and never a safety invariant.",
+      "text_sha256": "87a8c4c2d613913c969a37d18821d585b2d77171b1489fdbb2ce08ad67b414d2"
+    },
+    {
+      "id": "SYN-r5:420-421",
+      "statement": "normative",
+      "text": "**Never a prose limit:** terminal exactly once, the error channel preserved, no lost wake, the publisher never waits, and no access after block release.",
+      "text_sha256": "a203695a60fe68be58d2b7030a27fa01558844c96a16be3d88667fe9eb5a407b"
+    },
+    {
+      "id": "SYN-r5:423-428#a",
+      "statement": "normative",
+      "text": "**Limits rule (verbatim):** \"A model edit that changes no behaviour on any analysed scenario is a limit, recorded in the requalification checklist, when the row it concerns has another artefact that covers it. For a FORM row, that is a pin and record. For an OBS row, it is either a C++ row that kills the edit's source analogue by a named failure, or, when a written argument shows the source analogue equivalent, the covering invariant and failing combined control that M-07 requires of a survivor. Otherwise it is a finding. A finding still open after the recheck counts as a row without an admissible artefact.\"",
+      "text_sha256": "4f0fe519797d3b5ec72e89b9f82e727def6f9260f824348b4e5bcdcc26ff9e16"
+    },
+    {
+      "id": "SYN-r5:424-428#b",
+      "statement": "normative",
+      "text": "For a FORM row, that is a pin and record. For an OBS row, it is either a C++ row that kills the edit's source analogue by a named failure, or, when a written argument shows the source analogue equivalent, the covering invariant and failing combined control that M-07 requires of a survivor. Otherwise it is a finding. A finding still open after the recheck counts as a row without an admissible artefact.\"",
+      "text_sha256": "6708f9f6e5cd7adcf200f8495ca615d3cdbcc8ed33f121bd53afb9d677f331c0"
+    },
+    {
+      "id": "SYN-r5:432-437",
+      "statement": "normative",
+      "text": "**Option 1 applies if, after the recheck, any of these holds:** - a stated claim is still false; - a row of the step set has no admissible artefact; - V06 or V07 survives a lane where its row runs; - an OBS row's discharging artefact misses its recorded variant: a C++ row that does not kill it on a lane where the kind gate requires the kill, or a model oracle that does not kill the variant's model counterpart.",
+      "text_sha256": "c05793dbc39d50db3ec7ac42401a25fd17dcc56be65e8bae1a2cb98ddd06f97c"
+    },
+    {
+      "id": "SYN-r5:439-440",
+      "statement": "normative",
+      "text": "**The fix pass.** Narrowing a claim, re-tagging a row from OBS to FORM or ASSUME, or introducing a new kind of artefact is not a fix; the item stays open.",
+      "text_sha256": "ae654e389333bf6941ac167b70a71ed9c03eeaf8b5320071ca612b4cd55f0abd"
+    },
+    {
+      "id": "SYN-r5:442",
+      "statement": "normative",
+      "text": "**Code round 3** follows the last-round rule as amended by S2.",
+      "text_sha256": "561c5a7b3124d881687793f408ee905ae6eb7a3507aa26458f1ae4ef326326db"
+    },
+    {
+      "id": "SYN-r5:450-451",
+      "statement": "normative",
+      "text": "Once I1b's first candidate exists, the specification role re-evaluates every FORM tag at k ≥ 2 under the same rule, and Astra reviews the result in round 1.",
+      "text_sha256": "7db6ce790aa7cd115b2cc172c81bf3a509484d3430269df184b5fe39ed071cd9"
+    },
+    {
+      "id": "SYN-r5:464-468",
+      "statement": "normative",
+      "text": "Each is discharged with an admissible artefact; inventory and record items are discharged by the corrected record: - O-M-D and O-M-E; - O-M2-BULK-EXIT, O-M2-BATCH-ORDER, O-M2-DRAIN-INVENTORY, O-M2-PATCHES and O-M2-FRONTEND-TIMING; - High 6, High 9 (T10-05, which must also kill the verifier's retry mutant), High 12 (no-token) and High 14.",
+      "text_sha256": "e96a68b7add54004fa88bb3da0f1ebdcc19d122458693c777a325757129cb245"
+    },
+    {
+      "id": "SYN-r5:471-472",
+      "statement": "normative",
+      "text": "**If I1b stops,** the I1a engine, its tests and its lock stay as landed. The engine has no production caller, the lock bullet says so, and nothing more is owed until stage 3 resumes.",
+      "text_sha256": "3954accbb6d0c3cf69b478954231718c3972575ffd4010b951dfe60f9496254c"
+    },
+    {
+      "id": "T10-r3:7#a",
+      "statement": "normative",
+      "text": "A **poll** is one evaluation of `r.try_query<inplace_stop_token>(get_stop_token)` followed, if it yields a token, by `stop_requested()`; the token is a temporary destroyed at the end of the poll.",
+      "text_sha256": "c4fca08ca6610c7f4388e190f59359890df8ed3137d78aa900ae2e1f759152d1"
+    },
+    {
+      "id": "T10-r3:14",
+      "statement": "normative",
+      "text": "The stopped mark is the **only** carrier of \"stopped\" to cleanup, for every kind of operation. It has exactly two writers, both of which write it before their own credit release: the activation whose cancel succeeded (`n ≥ 1`), and the single activation of a claim-free operation whose dequeue poll saw stop. Cleanup reads the mark and nothing else; it makes no decision and no poll.",
+      "text_sha256": "1975d6fe50c61dc0ce108a8637c82176211c9e53ec61bba877ca4fd0f166450f"
+    },
+    {
+      "id": "T10-r3:14#b",
+      "statement": "normative",
+      "text": "It has exactly two writers, both of which write it before their own credit release: the activation whose cancel succeeded (`n ≥ 1`), and the single activation of a claim-free operation whose dequeue poll saw stop.",
+      "text_sha256": "cd6f367b4964c86a8e21b3274dbc01e9ef455f3847aac10e9681aa70e5a7ab4a"
+    },
+    {
+      "id": "T10-r3:34#c2",
+      "statement": "normative",
+      "text": "`set_error(E)` with the caught exception, in the publishing invocation, with no pool lock held; nothing was published; workers stay.",
+      "text_sha256": "05668815918a228de434b196fad35b3fd1922abc0b6ad56b475dcd123ac66717"
+    },
+    {
+      "id": "T10-r3:38",
+      "statement": "normative",
+      "text": "It **must** call `notify_all` on the pool's condition variable, using only pool state that is never destroyed (the block may already be gone). It holds no credit, never reads or writes `r`, `s`, the block or a record again, and never enters the terminal. Then it returns.",
+      "text_sha256": "d4e6b641d31339ec7bead7c3a8a9623c545e68ce92aacebb0e2111415be55f37"
+    },
+    {
+      "id": "T10-r3:38#a",
+      "statement": "normative",
+      "text": "It **must** call `notify_all` on the pool's condition variable, using only pool state that is never destroyed (the block may already be gone).",
+      "text_sha256": "fe3d3567eaae68a349b07ee234ddde7768eb79eb6dbcdaa89f56148095bc83ac"
+    },
+    {
+      "id": "T10-r3:38#c",
+      "statement": "normative",
+      "text": "Then it returns.",
+      "text_sha256": "576068b738c1cdae6024dafef154fe540df237aa52e5b50b16e6d7e336784d88"
+    },
+    {
+      "id": "T10-r3:40",
+      "statement": "normative",
+      "text": "In every reachable state: **if the queue is nonempty, no thread holds the queue mutex and no publishing invocation owes its `notify_all`, then no worker is parked in the wait.** A worker that has been woken and has not yet re-acquired the mutex is not parked; a worker blocked inside an item or not yet entered is not parked either and does not excuse a parked one.",
+      "text_sha256": "25a49324e8b4fd67fe0365f62504add4ac4605627f864390a2f0bbdd11df1060"
+    },
+    {
+      "id": "T10-r3:40#a",
+      "statement": "normative",
+      "text": "In every reachable state: **if the queue is nonempty, no thread holds the queue mutex and no publishing invocation owes its `notify_all`, then no worker is parked in the wait.**",
+      "text_sha256": "c1cf768dfae650fc3e43df9441dc421b9aa9072d4a299be948e723e79daa0930"
+    },
+    {
+      "id": "T10-r3:52#a",
+      "statement": "normative",
+      "text": "Stop → the activation writes the stopped mark. No stop → nothing is written.",
+      "text_sha256": "c20c0ed3d3909a39c42158efc0e52478ce19c36a355e971066192cf3ab74413b"
+    },
+    {
+      "id": "T10-r3:52#b",
+      "statement": "normative",
+      "text": "No second poll and no second decision anywhere.",
+      "text_sha256": "a6b087abe33e1a306ff82da520acbf2188a4e099a64cdf9bfb42b974543b8922"
+    },
+    {
+      "id": "T10-r3:52#c",
+      "statement": "normative",
+      "text": "No stop → nothing is written.",
+      "text_sha256": "ba459da7466674b2e1b622b4a4e8c3951c18cb2c05d32ab24cee328bc05f9cbf"
+    },
+    {
+      "id": "T10-r3:52#d",
+      "statement": "normative",
+      "text": "Stop → the activation writes the stopped mark.",
+      "text_sha256": "a756311585f907ddb48acfc31be6828ae2b1654efb40db3b5f705f452e0fa666"
+    },
+    {
+      "id": "T10-r3:77#a",
+      "statement": "normative",
+      "text": "It releases its credit with **one** atomic read-modify-write on the credit count, `fetch_sub(1, acq_rel)`.",
+      "text_sha256": "11c1c6b5d805ca2fc38deb381dd25ff07a9d1cf0df11cd581e9c44c833aabfb2"
+    },
+    {
+      "id": "T10-r3:77#b",
+      "statement": "normative",
+      "text": "The value it returns is the only finality test: the activation is final **iff the result is 1**.",
+      "text_sha256": "e7a3cfb7c007bf7c003b90081a551d4d9db46f85a8f1332a80ff0c9c35d9aea9"
+    },
+    {
+      "id": "T10-r3:77#c",
+      "statement": "normative",
+      "text": "The count is never loaded again by anyone.",
+      "text_sha256": "5709c718552c37c52e356d87abb9fe20e96c9b4f898362a7a72112d975182f7d"
+    },
+    {
+      "id": "T10-r3:83#a",
+      "statement": "normative",
+      "text": "The claim \"every submission reaches its terminal and the queue drains\" is made only for executions with finitely many submissions in total (descendants submitted from callbacks included), finitely many foreign calls each of which returns (A-3), and no circular wait among user code (T8-56 and the paragraph below).",
+      "text_sha256": "6a2e311522ec2391d009e5379c44a6ab4f835c47fdefb5829e72d513c25f64d3"
+    },
+    {
+      "id": "T10-r3:83#b",
+      "statement": "normative",
+      "text": "Relying on A-5 to admit a particular acquirer requires that contention for that acquisition eventually ends.",
+      "text_sha256": "1f9a39b29fd7c6095b194314daf2f22d78c5d44d8cbf00f23dc4ea2b6a24c038"
+    },
+    {
+      "id": "T10-r3:83#c",
+      "statement": "normative",
+      "text": "No claim is made under unbounded arrivals: a particular acquirer may then starve.",
+      "text_sha256": "15c9e5b4e2d084f305cd6d446640b4d4beb0af689ebd066af02ba2224ecbc9df"
+    },
+    {
+      "id": "T10-r3:144#a",
+      "statement": "normative",
+      "text": "A survivor needs its covering protection checked as an invariant plus a combined control that fails.",
+      "text_sha256": "33b7ec3a641b5b09c433a94d493fd0168c0f668fb22c0d66ec3d72c5fdebcb75"
+    },
+    {
+      "id": "T10-r3:144#b",
+      "statement": "normative",
+      "text": "No expectation or obligation is assigned under a mutant or control branch.",
+      "text_sha256": "acb4028214bc5365401189eea9888d32c7ad02a4aa0dce77a9db21e20fa29ada"
+    },
+    {
+      "id": "T10-r3:151",
+      "statement": "normative",
+      "text": "**First step.** Every successfully launched worker eventually takes its first step. Concurrent forward progress for `std::thread` is implementation-defined and recommended for general-purpose operating systems (`[intro.progress]`); it is recorded per supported platform.",
+      "text_sha256": "6008aab1c473d4aaaf62d466a3e48c44fbecb5cfd2394f56a33c731b274aade3"
+    },
+    {
+      "id": "T10-r3:151#a",
+      "statement": "normative",
+      "text": "Every successfully launched worker eventually takes its first step.",
+      "text_sha256": "8796c244bffee9c79f17d409ffc8edeb915efaaf7871209802470f60e99b7091"
+    },
+    {
+      "id": "T10-r3:152",
+      "statement": "normative",
+      "text": "**Scheduling.** Every thread that is in the protocol and not blocked is eventually scheduled: workers after their first step, publishing threads (which may hold the queue mutex or owe a `notify_all`), a stop requester inside the frontend's forwarder.",
+      "text_sha256": "1957168776a989d66f1acd87796773cb74dd802ab118cbd80452f4ca9b4d9eda"
+    },
+    {
+      "id": "T10-r3:152#a",
+      "statement": "normative",
+      "text": "Every thread that is in the protocol and not blocked is eventually scheduled: workers after their first step, publishing threads (which may hold the queue mutex or owe a `notify_all`), a stop requester inside the frontend's forwarder.",
+      "text_sha256": "a419411c3452f2e5827b2c73de615d9da211e74770c9247377a0bab6022bf70b"
+    },
+    {
+      "id": "T10-r3:153",
+      "statement": "normative",
+      "text": "**Mutex admission.** A thread eligible to acquire the queue mutex eventually acquires it once contention ends. Being scheduled is not acquiring; the model keeps them apart.",
+      "text_sha256": "6d5a3b67de7559d2c3b49025cb3b1577421612394bec5ae87d418b79b50eb9e8"
+    },
+    {
+      "id": "T10-r3:153#a",
+      "statement": "normative",
+      "text": "A thread eligible to acquire the queue mutex eventually acquires it once contention ends.",
+      "text_sha256": "1c62a127c159b230ae9bce5c2421357a07e0b0c7ad78386857b4258718181e42"
+    },
+    {
+      "id": "T10-r3:153#b",
+      "statement": "normative",
+      "text": "Being scheduled is not acquiring; the model keeps them apart.",
+      "text_sha256": "07b625c0274b5f5bc1a2a62d8cf904335b844099cb636180d09892edf70deafa"
+    },
+    {
+      "id": "T10-r3:154#a",
+      "statement": "normative",
+      "text": "A queued record is eventually dequeued.",
+      "text_sha256": "5d2174fdf312dc0ac895b27666ff302268991dfd744c97fa0a102584b9733455"
+    },
+    {
+      "id": "T10-r3:154#b",
+      "statement": "normative",
+      "text": "**Checked as a result**, an M-06 obligation within T10-65's bounds: from T10-11, T10-12, T10-46 and the premises A-1, A-3, A-4, A-5.",
+      "text_sha256": "1d490a5e352b89b814d5a360299948c90e702445d65dd09b3fe2765b31c8dcef"
+    },
+    {
+      "id": "T10-r3:154#c",
+      "statement": "normative",
+      "text": "Encoding it as an assumption is a defect, because it hides drop-wake.",
+      "text_sha256": "f27462518651226e727511e0aa60b9aef2f008789b828f842e964b1e06cad305"
+    },
+    {
+      "id": "T10-r3:155",
+      "statement": "normative",
+      "text": "**Foreign code returns** in finite time and without waiting for a submission to the default backend: the body reached through `execute`, the environment query behind a poll, the receiver's terminal; and the replaceable allocation and deallocation functions and the `new_handler` that the backend reaches (slot block, core and `std::thread` state in T8; the spill in T10-05; its release in T10-31 step 4).",
+      "text_sha256": "94acbff82697774862a2215c7a6aa205d20107aec5777f1134144a3f7ef78ace"
+    },
+    {
+      "id": "T10-r3:157",
+      "statement": "normative",
+      "text": "Locking, unlocking, waiting on and notifying the pool's mutex and condition variable do not fail. A failure is `terminate` (J-T10-7), outside the channel model.",
+      "text_sha256": "4359d49cc030221dac6f501441b814a6975db74f55def0f0e33f402c88bb9c5e"
+    },
+    {
+      "id": "T10-r3:157#a",
+      "statement": "normative",
+      "text": "Locking, unlocking, waiting on and notifying the pool's mutex and condition variable do not fail.",
+      "text_sha256": "8d30c869b1b7454f4c2976d57614674a5ab3c77efdce07b2bbdc75021269985d"
+    },
+    {
+      "id": "T10-r3:158",
+      "statement": "normative",
+      "text": "`r.execute` and `r.try_query` do not throw (`noexcept` in the SPI). A callable's exception is caught by the frontend and follows signed T6; the backend never sees it.",
+      "text_sha256": "0f30cc0672dbf8754f2bb72da08ceeefb35390e3a1a76c4445693d73f54b262a"
+    },
+    {
+      "id": "T10-r3:158#a",
+      "statement": "normative",
+      "text": "`r.execute` and `r.try_query` do not throw (`noexcept` in the SPI).",
+      "text_sha256": "983f68f16448b43d4a9d9c1dfacc59b711f25d450af16d5a46da6b8529995c79"
+    },
+    {
+      "id": "T8-r3:43",
+      "statement": "normative",
+      "text": "At most one thread is in an attempt. Only that thread reads or writes the slot block, the unpublished core pointer and `w`.",
+      "text_sha256": "3140bc3b3c0d532559f0a898635c59e0bac04aad2c24a1224933b00cdea0d7b6"
+    },
+    {
+      "id": "T8-r3:43#a",
+      "statement": "normative",
+      "text": "At most one thread is in an attempt.",
+      "text_sha256": "37a8629813be653628e8c1e97c939cb9c7e61bed394c105f2725b749d11e8040"
+    },
+    {
+      "id": "T8-r3:43#b",
+      "statement": "normative",
+      "text": "Only that thread reads or writes the slot block, the unpublished core pointer and `w`.",
+      "text_sha256": "05728462ae13f94a4a9a0edece8faf1f7a7c92bc005f11ed7b1698d0ab0016db"
+    },
+    {
+      "id": "T8-r3:47#a",
+      "statement": "normative",
+      "text": "Worker entry and the queue loop never read the phase, `W`, `w` or the unpublished core pointer.",
+      "text_sha256": "d94208be37037af11c3ea9e965a39aad0cb1b215dad4b561b76cf9df55ce64a0"
+    },
+    {
+      "id": "T8-r3:62",
+      "statement": "normative",
+      "text": "It must not wait for another thread that may be submitting to the default backend: not directly, not through a third thread, and not by taking a lock that some thread holds across a submission. A program that does can block its first start forever; no terminal is promised (T10-34's precondition, A-3). Outside the contract; stated in the docs; no row requires an outcome.",
+      "text_sha256": "b3031c534f3acb3aeb5b0f39b6aac923a97a816ff5970bc8dded402627a2f793"
+    },
+    {
+      "id": "T8-r3:62#a",
+      "statement": "normative",
+      "text": "It must not wait for another thread that may be submitting to the default backend: not directly, not through a third thread, and not by taking a lock that some thread holds across a submission.",
+      "text_sha256": "39fda71650ad484e3c554965d917f893df506f86d9b6c4601424505504e6a3bb"
+    },
+    {
+      "id": "T8-r3:62#b",
+      "statement": "normative",
+      "text": "Outside the contract; stated in the docs; no row requires an outcome.",
+      "text_sha256": "7e9f8cf2c8ebeae5ecd4c47035b0a8d5e41881ee22f85c3b56ffbb826c6942fe"
+    },
+    {
+      "id": "KT-r2:1#u",
+      "statement": "descriptive",
+      "text": "I1a-L step 1 · kind table (revision 2, for the owner's signature)",
+      "text_sha256": "acef8a3970a694581564ce651958684e235ed0424bf8004a4f0c75c6c0585780"
+    },
+    {
+      "id": "KT-r2:10-12",
+      "statement": "normative",
+      "text": "Ten measured configurations of the signed lane set, kept as separate columns and separate registration snapshots: llvm, zig, gcc-exec, tsan, asan; `G-A` and `G-U` (the GCC 16 helper, address and undefined); msvc; `mac23` and `mac26` ([redacted:host-macos], C++23 and C++26). \"All ten\" means all of them.",
+      "text_sha256": "66cff9e554e5fb1024ebffeca8a41a96d1fbc433c2db021da70519f3016c95d4",
+      "redactions": [
+        "host-macos"
+      ]
+    },
+    {
+      "id": "KT-r2:13-15",
+      "statement": "normative",
+      "text": "**Named failures are A (assertion) and S (sanitizer violation report) only.** K (a sanitizer-runtime CHECK), D (a deadly signal the runtime caught), C, T and P mean \"did not survive\" for the kind rule and discharge nothing.",
+      "text_sha256": "9314e19f21459a32704e5956810da5ad2386fe62caada05407287ec4e86441a4"
+    },
+    {
+      "id": "KT-r2:13-15#u",
+      "statement": "normative",
+      "text": "**Cells.** `-` survived; otherwise the classes of the lane table. **Named failures are A (assertion) and S (sanitizer violation report) only.** K (a sanitizer-runtime CHECK), D (a deadly signal the runtime caught), C, T and P mean \"did not survive\" for the kind rule and discharge nothing.",
+      "text_sha256": "3be3750b3de16aea27692d39eaed86b6243ad3037e2decf40660ac3a39076596"
+    },
+    {
+      "id": "KT-r2:19-20",
+      "statement": "normative",
+      "text": "**Clause splits.** Where a finding concerns one clause of a signed row, the clause is tagged on its own line under the parent row's ID, with a cross-reference; the remainder of the row keeps its line in section 3.",
+      "text_sha256": "2fbc108b03e6d9959c08284fa0de55e05ce50406fe386b6af552670147eeadfa"
+    },
+    {
+      "id": "KT-r2:21-23#u",
+      "statement": "normative",
+      "text": "**Evidence source tags.** `[M2]` the reviewed I1a-M2 package and its RESULTS.md; `[V]` the verifier's runs (`VERIFY-M2-FINDINGS.json`), not part of the package; `[B′]` the specification prototype of Part B′, to be confirmed by the implementer's tree; `[C++]` the step-0 replay of the frozen fixtures; `[plan]` step-2 C++ work, unbuilt.",
+      "text_sha256": "4a1a2a109e3b9157796672bf712ff61bf1869d841abf82bb4af1d550e5a05b77"
+    },
+    {
+      "id": "KT-r2:24#u",
+      "statement": "normative",
+      "text": "Kill counts are full-tier \"failing / run\" with the first-report category. C++ row names omit `execution_i1a_`.",
+      "text_sha256": "9c27238aacea2a80101bbaa62ea6be8b216dbd328f6a460525235067793d87a0"
+    },
+    {
+      "id": "KT-r2:33#c11",
+      "statement": "descriptive",
+      "text": "form analogue at k = 1",
+      "text_sha256": "0355312c26bbc80d96eaf5b4c5a5da47085e6742a532d31aa19acc690e9e7e33"
+    },
+    {
+      "id": "KT-r2:36#c11",
+      "statement": "descriptive",
+      "text": "detach after a failed launch",
+      "text_sha256": "53da63d36a212751187e91efceeb77ff05da990c8bdf69bd3fe0ceedf3f0affe"
+    },
+    {
+      "id": "KT-r2:41#c11",
+      "statement": "descriptive",
+      "text": "spill retried after a throw",
+      "text_sha256": "cdab70606aea464d3496bcafd4e0d31201a5f4e4c1900d39132a6d16d7f0cfc1"
+    },
+    {
+      "id": "KT-r2:42#c11",
+      "statement": "descriptive",
+      "text": "restructured: phase load at worker entry",
+      "text_sha256": "31f5eea33eb2c87f009d401848871f06f2dc432be2298eb0184e1ffa82da148d"
+    },
+    {
+      "id": "KT-r2:43#c11",
+      "statement": "descriptive",
+      "text": "spin with a retained block and a null core",
+      "text_sha256": "398a4ce89880f17f1795bc1ce240ccd5e71c4a8075bd988f104a8496f1a97a37"
+    },
+    {
+      "id": "KT-r2:45#c11",
+      "statement": "descriptive",
+      "text": "`__space <= __bytes`: an exact fit spills",
+      "text_sha256": "cb086ed3b9596cb97598698835710cb8f9a668c5ef4f7683afe096275c24615f"
+    },
+    {
+      "id": "KT-r2:46#c11",
+      "statement": "descriptive",
+      "text": "`std::align` dropped: unaligned block in the adjusted-fit case (T10-07, carried to I1b; corroboration in I1a, amendment A1)",
+      "text_sha256": "9b5fb9aa5c2ae03635b154677c8ff41362117f8486f10861e9d7c4de7d1cb43c"
+    },
+    {
+      "id": "KT-r2:47#c11",
+      "statement": "descriptive",
+      "text": "**control**: a null-token poll returns stop; rows fail by `wrong terminal channel`",
+      "text_sha256": "c7a07b9fccb0efcc00763651a76e99f1975c0a1b1c343eacd5cbc28b6c872205"
+    },
+    {
+      "id": "KT-r2:48#c11",
+      "statement": "descriptive",
+      "text": "**publication canary**: aborts on entry to `__publish`, before the lock and the link; its survivors are the rows that never enter it",
+      "text_sha256": "77401cd61ae75fd9860fa152aaa806257bcb5ed57a4ccfe2dfd3afe06718acf9"
+    },
+    {
+      "id": "KT-r2:63#c1",
+      "statement": "normative",
+      "text": "T10-16, J-T10-2: \"no stop → nothing is written\" (H1). Remainder: section 3, J-T10-2",
+      "text_sha256": "a4ac0bdda8657b3d4ebe790c50a437499bce765026767a87112426bc264fc67e"
+    },
+    {
+      "id": "KT-r2:63#c3",
+      "statement": "descriptive",
+      "text": "V01 survives all ten; argument E1",
+      "text_sha256": "543d63d5ee24e9580a2a1babe2892ab055f91b037ce4ef13427bd405270841ee"
+    },
+    {
+      "id": "KT-r2:63#c4",
+      "statement": "normative",
+      "text": "Pin `__stopped_` 3; record R1",
+      "text_sha256": "85c19f0d474133c94c2643d1e3620e730d6128f4a7956ff60f97a6cf90e065b9"
+    },
+    {
+      "id": "KT-r2:63#c6",
+      "statement": "descriptive",
+      "text": "`[M2]` PQ4 judges the write of `true`",
+      "text_sha256": "618d22c2eba8a763a822879d1c3032f4e27c8a25b45be86e739c647f224d80c5"
+    },
+    {
+      "id": "KT-r2:64#c1",
+      "statement": "normative",
+      "text": "T10-15, poll definition: one `stop_requested()` per poll (H12a). Remainder: section 3, T10-15",
+      "text_sha256": "a763090c12b416928be7010d690eebb80653a855feedc6535c6f087e8af6ef6e"
+    },
+    {
+      "id": "KT-r2:64#c3",
+      "statement": "descriptive",
+      "text": "V02 survives all ten; argument E2",
+      "text_sha256": "090a10b27c6ddda30dd09918450779d41a947ab389d2464245bd26025cb0fca9"
+    },
+    {
+      "id": "KT-r2:64#c4",
+      "statement": "normative",
+      "text": "Pins `try_query` 1, `stop_requested` 1; record R2",
+      "text_sha256": "4cd18bf2105d43ab797a588c71d404af543dfe563012c82ff7ae7f0865359d25"
+    },
+    {
+      "id": "KT-r2:65#c1",
+      "statement": "normative",
+      "text": "T10-15: no token means no stop (H12b; the model's local check is an I1b obligation)",
+      "text_sha256": "5249f2785b5bd5e0b611c96cb9481234d52dcc22659b6cc4a8da1c227517cf00"
+    },
+    {
+      "id": "KT-r2:65#c3",
+      "statement": "descriptive",
+      "text": "A wrong result changes the terminal channel",
+      "text_sha256": "bb075351983f3acd51be265f27b126eec2942f75c502e15953e11628652ec626"
+    },
+    {
+      "id": "KT-r2:65#c4",
+      "statement": "descriptive",
+      "text": "`[C++]` `01_ordinary`: under V00 its blocker's query returns `nullopt`, is polled once and delivers value; under V15 the row fails by assertion `wrong terminal channel` on all ten",
+      "text_sha256": "0807e7824fef4aa9544725d91152c3a880630e0bd9f33e249ae3b3e0cb42ce90"
+    },
+    {
+      "id": "KT-r2:66#c1",
+      "statement": "normative",
+      "text": "T10-29: exactly one read-modify-write on the count (H13a). Remainder: section 3, T10-29",
+      "text_sha256": "a88e0b848ce57077f5c372356d795aaf5a8f50f9d225aabb84675f337b6b1fac"
+    },
+    {
+      "id": "KT-r2:66#c3",
+      "statement": "descriptive",
+      "text": "V03 survives all ten; argument E3 (every k)",
+      "text_sha256": "484a3c01f40ee4608fdb1d8b2cd901dc0a144b9cf1dd543d8259770e35a16e4c"
+    },
+    {
+      "id": "KT-r2:66#c4",
+      "statement": "normative",
+      "text": "Pins `fetch_sub` 1, `__credits_` 3, `fetch_sub(1, std::memory_order_acq_rel) == 1` 1; record R3",
+      "text_sha256": "f4f8085b08ce94c3cd8a02fbf6bd0a170097905655d006dc379ae8fca3049100"
+    },
+    {
+      "id": "KT-r2:67#c1",
+      "statement": "normative",
+      "text": "T10-29: \"the value it returns is the only finality test\" (H13b). Remainder: section 3, T10-29",
+      "text_sha256": "afb233283f8ed65e76f6e9f4e0a8d70f02c2e41f720016d82ffc66d3b1130c94"
+    },
+    {
+      "id": "KT-r2:67#c2",
+      "statement": "normative",
+      "text": "**FORM, only at k = 1**",
+      "text_sha256": "8587330dfaf401d1875532a2ebb86d08511081bc3d82c5e854dfe1f3cb6e258a"
+    },
+    {
+      "id": "KT-r2:67#c3",
+      "statement": "descriptive",
+      "text": "V04 survives all ten; argument E4",
+      "text_sha256": "a7c0bddcd9fe0c9b258d29fc05bd0d2832741be84e2b33550e24c4a6b4660e79"
+    },
+    {
+      "id": "KT-r2:67#c4",
+      "statement": "normative",
+      "text": "Pin `if (__retire())` 1 and line `if (__retire()) {`; record R4",
+      "text_sha256": "6ef732d604a2faf38b645e59db2261faf9fc9954cb7544fb36d88626784dc8f0"
+    },
+    {
+      "id": "KT-r2:67#c7",
+      "statement": "normative",
+      "text": "none. At the first k ≥ 2 source every FORM tag is re-evaluated and this clause needs the non-final-retirement C++ row with V04 as positive control (S8)",
+      "text_sha256": "bb7f11f7f39421dc3c54067ddb6c6342661fe500320b0368080298f126729a2a"
+    },
+    {
+      "id": "KT-r2:68#c1",
+      "statement": "normative",
+      "text": "T10-34 progress, T10-65: the start retry terminates (H2)",
+      "text_sha256": "b722807fa179fd8a256a2b913bd168b2810b7b16efa6b1ba2ad6642bf916d38f"
+    },
+    {
+      "id": "KT-r2:69#c1",
+      "statement": "normative",
+      "text": "T8-11: after a spurious weak failure, elect again with a strong exchange (H3)",
+      "text_sha256": "a3e768e197227b37d009f89ef40da9aa4ea8e89bd04fea4dfab96266bcb277cd"
+    },
+    {
+      "id": "KT-r2:69#c3",
+      "statement": "descriptive",
+      "text": "V05 survives all ten, but permits unbounded spurious retry; survival supplies no input-based equivalence",
+      "text_sha256": "5948fa278083b247a39749dfe521b0e18b6cc2313a1655fc1a189a7b0ab8a7b8"
+    },
+    {
+      "id": "KT-r2:69#c4",
+      "statement": "descriptive",
+      "text": "`[M2]` L1 kills `weak_election_stutter` (V05's counterpart) 2/146: `m06_fair_weak_start.sc`, `m04_weak_retry_t1.sc`. **Limit:** L1 does not judge the prescribed kind of the immediate next exchange. The verifier's bounded edit (weak, weak, strong) is a limit by the equivalent-edit route: argument E7, covering invariant L1, failing combined control `weak_election_stutter` (the edit without its bound)",
+      "text_sha256": "8d765d23f4cd2227e1b36dce45e10e61578f4ced2953939c8b1ff829b7d7a250"
+    },
+    {
+      "id": "KT-r2:69#c6",
+      "statement": "descriptive",
+      "text": "Pins `compare_exchange_weak` 0, `compare_exchange_strong` 2 (regression locks)",
+      "text_sha256": "2bec700027836e90b751f06a3815d5f381342957bb2dc8139c63976ec4bbc858"
+    },
+    {
+      "id": "KT-r2:69#c8",
+      "statement": "normative",
+      "text": "CL-07 (changes from FORM to this OBS limit)",
+      "text_sha256": "fc62cb7681a7524f3833efbe41adbf592e70a16cd571adbeff6072abbf344543"
+    },
+    {
+      "id": "KT-r2:70#c1",
+      "statement": "normative",
+      "text": "T8-17, T8-49: the detacher is called only after this slot's launcher returned (H4a)",
+      "text_sha256": "b828445e30d4a50c357b4fcb141a1464d9be1ea82938dbb3f71ea2093a6dffbd"
+    },
+    {
+      "id": "KT-r2:70#c4",
+      "statement": "normative",
+      "text": "**None today.** `[plan]` P1 must kill V06 by its named assertion on all ten, including those that show C, D or K today",
+      "text_sha256": "559f1489c6af218f7cc8573259958981057ddf8c9d95003a47c919365127d8a3"
+    },
+    {
+      "id": "KT-r2:70#c5",
+      "statement": "descriptive",
+      "text": "V06: C llvm, gcc-exec; K tsan; D asan, G-A; **survives zig, G-U, msvc, mac23, mac26**",
+      "text_sha256": "c0ecdc8d3a96da9c8c62855ba2a93b7ce1c78c4c46c10bb7e319eb46362fae34"
+    },
+    {
+      "id": "KT-r2:71#c1",
+      "statement": "normative",
+      "text": "T8-45, T8-49: no detach of a slot whose launcher threw (H4b)",
+      "text_sha256": "d71489b6d4f6ef469a9fab4a8f8761daf94c89e7e9dc7a0e2653cfafce1b3e73"
+    },
+    {
+      "id": "KT-r2:71#c4",
+      "statement": "normative",
+      "text": "**None today.** `[plan]` P1 must kill V07 by its named assertion on all ten",
+      "text_sha256": "36522dff5432f3796541f176655dd5265a0daa90b3fa23b7525118d11726e170"
+    },
+    {
+      "id": "KT-r2:71#c5",
+      "statement": "descriptive",
+      "text": "V07: K tsan; K, D asan, G-A; **survives llvm, zig, gcc-exec, G-U, msvc, mac23, mac26**",
+      "text_sha256": "69d707e77a04c504b0ca02484f2a23e8d13bbee54cda6d067d2934d1d6475347"
+    },
+    {
+      "id": "KT-r2:72#c1",
+      "statement": "normative",
+      "text": "T10-11 \"then it returns\", T10-13, T10-48: the publishing invocation never waits (H5)",
+      "text_sha256": "6a3f37b54aa448599c94d9b14c992ae2b1fa871648c2ed890d7244bca5209c00"
+    },
+    {
+      "id": "KT-r2:72#c2",
+      "statement": "normative",
+      "text": "OBS; never a prose limit; progress part under S4",
+      "text_sha256": "9418d3ff8774359fcaedf18f5768948991a89dc126923dfdb14c92dfb2606ee8"
+    },
+    {
+      "id": "KT-r2:73#c1",
+      "statement": "normative",
+      "text": "A-3: a finite wait inside the replaceable allocator is permitted (H5, false rejection)",
+      "text_sha256": "eb8517102d8f4fb06e0103eaca9e8953e9124c14f4a00920f74d018eaea9977d"
+    },
+    {
+      "id": "KT-r2:73#c3",
+      "statement": "descriptive",
+      "text": "The premise is ASSUME; that the oracle accepts a finite independent allocator wait is a model fact",
+      "text_sha256": "2839840f6c9f89936ee1316f97a63dfebe6fd8b1d5a0012eb2e4e7b4c9145061"
+    },
+    {
+      "id": "KT-r2:74#c1",
+      "statement": "normative",
+      "text": "T10-12: the predicate is read under the queue mutex (H6; local predicate-ownership check carried to I1b)",
+      "text_sha256": "ebae67ebecf928ed48f5cc6fd3251c29b9795a51e25483e6c88c3c2238ee74a1"
+    },
+    {
+      "id": "KT-r2:74#c3",
+      "statement": "descriptive",
+      "text": "An unlocked read is a data race where it conflicts",
+      "text_sha256": "d835ad82a8f431224a38e27104ecbf0baa477a764f68cc48b079ac0c24e49bfa"
+    },
+    {
+      "id": "KT-r2:76#c1",
+      "statement": "normative",
+      "text": "T10-11: the wake is `notify_all` (H7)",
+      "text_sha256": "40eefe4a20ad773d304d371ce74ead55421d49fb6b635046c87084448236289c"
+    },
+    {
+      "id": "KT-r2:76#c3",
+      "statement": "descriptive",
+      "text": "V14 changes every publication and corresponds to `single_wake`; two parked workers are possible at k = 1, so no equivalence argument exists for V14",
+      "text_sha256": "b11b207dc2e537b51ebac44d11147a1b61e674a05428551a04efe6d7f0c72bd8"
+    },
+    {
+      "id": "KT-r2:76#c4",
+      "statement": "descriptive",
+      "text": "`[M2]` N6 and W1 kill `single_wake` 76/146 (41 at k = 1; these are model kills, no C++ row fails). **Limit:** H7's own edit, a worker-publisher's `notify_one` with exactly one parked peer, by the equivalent-edit route: argument E6, covering invariant W1 (T10-46, T10-62), failing combined control `nested_notify_one` (1/146, N6, `m06_nested_term_w3.sc`)",
+      "text_sha256": "c74a0843cdff08e7c36087a069f212e1125245b1e7acd6b7ef282ee908ab58b7"
+    },
+    {
+      "id": "KT-r2:76#c6",
+      "statement": "descriptive",
+      "text": "Pins `notify_one` 0, `notify_all` 3, line `__core.__cv_.notify_all();`; the `notify` anchor",
+      "text_sha256": "4254b75ed40b640a43c56d4be9600b101ddb76c85096142389d135ba67c718af"
+    },
+    {
+      "id": "KT-r2:76#c7",
+      "statement": "normative",
+      "text": "none in I1a. I1b: the wake row with V14 as positive control",
+      "text_sha256": "ff80753b5301231f54bbb128cc91e1ce0c5f3e9dd2ed0f789018d05cee2a6112"
+    },
+    {
+      "id": "KT-r2:77#c1",
+      "statement": "normative",
+      "text": "J-T8-2, T8-45: only fully constructed resources are retained (H8)",
+      "text_sha256": "9d97bd05cb2a5b1e99b3f3edf4606fd2f3180f4086d3dbf4f0d74d6e2fd2dadc"
+    },
+    {
+      "id": "KT-r2:77#c7",
+      "statement": "normative",
+      "text": "D10; controls D10 (V00), D11, D12",
+      "text_sha256": "a1c36c656307ba35e3edfb514d40a1ca3ad5267e52816186219420210401e00f"
+    },
+    {
+      "id": "KT-r2:78#c1",
+      "statement": "normative",
+      "text": "T10-06, T10-36: a throwing spill allocation gives `set_error(E)` once, synchronously, nothing published, no retry (H9)",
+      "text_sha256": "313bd7ddb6e124b62dedf85a01575a52efb1a887e3060c793e9648880126aa86"
+    },
+    {
+      "id": "KT-r2:78#c2",
+      "statement": "normative",
+      "text": "OBS; \"error channel preserved\" is never a prose limit",
+      "text_sha256": "6d77b40c4efbb1850ef8416e2b52b2d2a5debc5face225403df3ad570b9a472c"
+    },
+    {
+      "id": "KT-r2:79#c1",
+      "statement": "normative",
+      "text": "T10-05: at most one allocation per operation, attempts included (H9; the model's attempt count is an I1b obligation)",
+      "text_sha256": "d6fcdf2c28ae3c5d7499cc38e994ba3b7b178d77d6fe45762d9b31a689fbff16"
+    },
+    {
+      "id": "KT-r2:80#c1",
+      "statement": "normative",
+      "text": "T8-59, and T8-39's worker clause: worker entry and the queue loop never read the phase, `W`, `w` or the unpublished core pointer (H10). The prohibition is on the C++ worker entry and queue loop as such. Remainder: section 3, T8-59 handoff and T8-39 exclusivity",
+      "text_sha256": "26a9f422c2e42dff47b6911188c5ee77a3a13273f1e9e6f53e138725ae4237be"
+    },
+    {
+      "id": "KT-r2:80#c3",
+      "statement": "descriptive",
+      "text": "V12 (restructured; shape in R5) survives all ten; argument E5",
+      "text_sha256": "3b331091abf1b589ccee4de42843822199fa5c195b66bf92f1d5e0a678fcf728"
+    },
+    {
+      "id": "KT-r2:80#c4",
+      "statement": "normative",
+      "text": "Pin group E of spec section 8; record R5",
+      "text_sha256": "ecf74b62c95941b007de9d3eb164620fbba3fe6fc619a73cfb3ae4c94a9bd005"
+    },
+    {
+      "id": "KT-r2:81#c1",
+      "statement": "normative",
+      "text": "T8-13, edge S-2: the failed attempt publishes IDLE with a release store (H11)",
+      "text_sha256": "5f6845772ae5e68814ab7c5eba042fc95462a0fe6daa3bef0346e6c03d9c2246"
+    },
+    {
+      "id": "KT-r2:81#c3",
+      "statement": "descriptive",
+      "text": "V09 does not survive (S on tsan)",
+      "text_sha256": "2bc9054acf170c3ff9406aa794bb1645ebef8c0b0f576a86eae033c746b2869f"
+    },
+    {
+      "id": "KT-r2:81#c5",
+      "statement": "descriptive",
+      "text": "V09: **S2 on tsan**; survives the other nine",
+      "text_sha256": "8245073ed5193f415e2fd559e1e880f0834252702f7650ffa7c839c134fbedea"
+    },
+    {
+      "id": "KT-r2:81#c6",
+      "statement": "descriptive",
+      "text": "`[C++]` P7; pins `memory_order_release` 2, `memory_order_relaxed` 4",
+      "text_sha256": "f2ad156ac87b1901bf6862466e1fa12798f62047bd6e1e72e8f9aa61de326025"
+    },
+    {
+      "id": "KT-r2:81#c7",
+      "statement": "normative",
+      "text": "D12, D13 (corroboration; reports required under tsan)",
+      "text_sha256": "83dbde2e1dae0c59ca2f6072226f072088c6f5994b52bd1c729ddea2a2896ebe"
+    },
+    {
+      "id": "KT-r2:82#c1",
+      "statement": "normative",
+      "text": "Scope of the drain evidence (H14; I1b obligation). **S4 annotation:** T10-13, T10-34, T10-48, T10-50, T10-65, J-T10-8 and A-2 inherit the analysed-scenario scope for their model evidence; the requirement text is unchanged",
+      "text_sha256": "bb871fed0a57aaf6576790a2fec9cbaf881fce518ece8c21a91bd9796c54b4c9"
+    },
+    {
+      "id": "KT-r2:82#c6",
+      "statement": "descriptive",
+      "text": "three cyclic unclassified `weak_election_stutter` records, recorded",
+      "text_sha256": "783af15ef7267d42c4d862ad1d44c41a97b63903888f53d95acd7025c178204d"
+    },
+    {
+      "id": "KT-r2:84#u",
+      "statement": "descriptive",
+      "text": "3. Signed rows and clauses of the I1a step set",
+      "text_sha256": "0683424e753b17e29efce161982f830561d305db8cb7a26cc819404c10fddfd9"
+    },
+    {
+      "id": "KT-r2:86-87#u",
+      "statement": "normative",
+      "text": "All OBS unless a line says otherwise. Mutant counts are `[M2]` first reports unless tagged. C++ rows listed here are corroboration, not designated, unless section 6 lists them.",
+      "text_sha256": "25307e52b8e5f42ba104f40515084970423839a3bc12eed5390c24a5b93e61fe"
+    },
+    {
+      "id": "KT-r2:94#c0",
+      "statement": "normative",
+      "text": "T8-11, successful election and attempt order (`elect`, `launch`)",
+      "text_sha256": "f0b38bff366e8b424d9cef063e01e3355128753fa2828e41612ce9eb6ed485b0"
+    },
+    {
+      "id": "KT-r2:95#c0",
+      "statement": "normative",
+      "text": "T8-11, failed election: `acquire` on failure and dispatch on the observed value",
+      "text_sha256": "b8fb91c85c0f0a274a7cf71dc0a580736c130335ca81e7175632282713fa6963"
+    },
+    {
+      "id": "KT-r2:96#c0",
+      "statement": "normative",
+      "text": "T8-12, T8-17 (`detach`): a throwing detacher is not a launch failure, counts its worker, launching continues; all T slots give `W = T`",
+      "text_sha256": "715eda1d797594ec61e0157f29991e7b5c0495f3f33d67ba9968b9a12b40e7d6"
+    },
+    {
+      "id": "KT-r2:96#c4",
+      "statement": "normative",
+      "text": "F8, F9: the call position",
+      "text_sha256": "dd2cf9918c5842a8004495971e30ae8b820f5c05d120eff7078d3cb22c94b079"
+    },
+    {
+      "id": "KT-r2:97#c0",
+      "statement": "normative",
+      "text": "T8-13, T8-14 (`pub_idle`, `pub_ready`, `ph_notify`, `mark_clear`): the owner's end of attempt, then the caller-side error",
+      "text_sha256": "56caa4b36add321844a5983191f6103b3a42250e93e4bb416998dcd7e2938147"
+    },
+    {
+      "id": "KT-r2:98#c0",
+      "statement": "normative",
+      "text": "T8-16: no launcher call once READY is published",
+      "text_sha256": "e44e5fc5f2f2289bd5a0313cbf4438ce80829f967c8bf19fcc55d39f1d03b5a8"
+    },
+    {
+      "id": "KT-r2:100#c0",
+      "statement": "normative",
+      "text": "T8-39, exclusivity: one attempt at a time; only its owner touches the slot block, the unpublished core pointer and `w`",
+      "text_sha256": "a698e96340792112d6b9e5d81d2fdda4447f159ac408ede7b6f8506f7038a394"
+    },
+    {
+      "id": "KT-r2:102#c0",
+      "statement": "normative",
+      "text": "T8-43, T8-55 (`ph_wait`, `ph_wake`): a non-owner waits only while ATTEMPTING and re-reads",
+      "text_sha256": "090e0efc686d7a489e1ceeef305538b378eed092aa0f289da6e7585fa1d07de0"
+    },
+    {
+      "id": "KT-r2:103#c0",
+      "statement": "normative",
+      "text": "T8-47, T8-55, edge S-4 (`inner_error`); T7-05 for the transport",
+      "text_sha256": "3dbc03930841cbfaed974fd3d434fb689adbcaccb7e636ae85f65f77803b5f01"
+    },
+    {
+      "id": "KT-r2:105#c0",
+      "statement": "normative",
+      "text": "J-T8-2, T8-45, T9-01: constructed once, retained, never destroyed (`alloc_block`, `make_core`)",
+      "text_sha256": "9e9d000cc6ce1579912fc31e40cf76c59d9e77cdbb61101389040c902a63cb14"
+    },
+    {
+      "id": "KT-r2:105#c4",
+      "statement": "normative",
+      "text": "F15: what a failure leaves",
+      "text_sha256": "bf0fe63f7b49fb9eb051794234cd29e6ecb890214b8d1576205361f8340d95a5"
+    },
+    {
+      "id": "KT-r2:106#c0",
+      "statement": "normative",
+      "text": "T8-59, entry-argument handoff: everything the worker needs is an argument of the `std::thread` construction; edge S-3; A-1's first step (`enter`)",
+      "text_sha256": "6c90d0563a0519e402d6832cb1cc3d07b583ec2f9d10fdc7c5cecedfa754eb92"
+    },
+    {
+      "id": "KT-r2:106#c4",
+      "statement": "normative",
+      "text": "F18: the no-read clause; A-1, section 4",
+      "text_sha256": "87af96385031f02d02865b23a58ecb1682dc1e13af028136669f22c26c91ab3e"
+    },
+    {
+      "id": "KT-r2:107#c2",
+      "statement": "descriptive",
+      "text": "HB with W2, S1: `fast_path_mid_attempt` (HB 5)",
+      "text_sha256": "9f429a8336865607b4ff4fe7a359a00b7479c10ad62514a5b4fe4a5533892a7f"
+    },
+    {
+      "id": "KT-r2:108#c0",
+      "statement": "normative",
+      "text": "Edge S-2: release store of IDLE → the **successful** election RMW",
+      "text_sha256": "1f41f5016bb83d129029c4d12bae80b4b01c58d90ff090fa3b958dca0ff0d673"
+    },
+    {
+      "id": "KT-r2:109#c2",
+      "statement": "descriptive",
+      "text": "W3, N1, as T8-13 and T8-41",
+      "text_sha256": "38cb50852d1084bb9e48109cd3344c69c75517b5a606899c3be89655837b33e3"
+    },
+    {
+      "id": "KT-r2:111#u",
+      "statement": "normative",
+      "text": "**Publication, queue, activation, cleanup (T10).**",
+      "text_sha256": "4288c64159d145ed7ddff576d3fa4aa211b73e6c41d82a9a44eb56597f84ad70"
+    },
+    {
+      "id": "KT-r2:115#c0",
+      "statement": "normative",
+      "text": "T10-02, ordinary record count k = 1 (`size`, I1a form)",
+      "text_sha256": "b9acb7943a94a9a311998ec490d9e02781f6476324a05c17dff8fa18db4f7d24"
+    },
+    {
+      "id": "KT-r2:115#c3",
+      "statement": "descriptive",
+      "text": "`01_ordinary-fit-spill` (`fit/spill submission must link exactly one record`)",
+      "text_sha256": "d72ccf4a48e8758f1257efc6338da1c4768ae15c850d4be10f0343b63a6f9dc8"
+    },
+    {
+      "id": "KT-r2:116#c0",
+      "statement": "normative",
+      "text": "T10-02, T10-03, T10-07 bulk sizing; T10-17 bulk `n = 0`",
+      "text_sha256": "0c0f2dd5f8fe63bfaf14228ca79fe2983812fd88b1fd74adec0d2a05e6652cb0"
+    },
+    {
+      "id": "KT-r2:116#c2",
+      "statement": "descriptive",
+      "text": "`ceil_div_overflow` runs in the bulk branch only; no I1a source",
+      "text_sha256": "98e9ea505bbd5b50281510c70d973c811d80812ea8dba30d76df8b20f5589748"
+    },
+    {
+      "id": "KT-r2:117#c0",
+      "statement": "normative",
+      "text": "T10-04, T10-05: the fit decision in `__fit` for I1a-01's cases (exact fit, adjusted fit, one byte short, empty span; `s` untouched on a spill)",
+      "text_sha256": "5b2bc3974f3e93af5ece827ef991a258d1056ecc7c157b2ad09a2ccab4e517b7"
+    },
+    {
+      "id": "KT-r2:117#c1",
+      "statement": "normative",
+      "text": "OBS; the byte arithmetic is **not judged by the model** (byte layout is outside it); the model judges the spill accounting that follows the decision (next line)",
+      "text_sha256": "32af14232139d613282ec329ca580cf9d5830e6351ad73d41aaab86626e302e5"
+    },
+    {
+      "id": "KT-r2:118#a",
+      "statement": "normative",
+      "text": "**I1b** (amendment A1): the signed fixture plan puts T10-07 in I1b-02 and I1b-05; I1a-01 lists T10-04 and T10-05 only.",
+      "text_sha256": "e60270d1333ef214d737d2274ba24baf36396dc2ce3bd8eef3e0f6858385871c"
+    },
+    {
+      "id": "KT-r2:118#c0",
+      "statement": "normative",
+      "text": "T10-07, the alignment adjustment in `__fit` (`std::align`)",
+      "text_sha256": "d70774736dc9abc752d129bde38dd9919429d01ae379a1eac0833559af1c9242"
+    },
+    {
+      "id": "KT-r2:118#c1",
+      "statement": "normative",
+      "text": "**I1b** (amendment A1): the signed fixture plan puts T10-07 in I1b-02 and I1b-05; I1a-01 lists T10-04 and T10-05 only. Not judged by the model",
+      "text_sha256": "7cce83d5f2da57215a64061ba10cf14f19ac3478a36bd0a82eb0ecae5401acb8"
+    },
+    {
+      "id": "KT-r2:118#c3",
+      "statement": "descriptive",
+      "text": "I1a corroboration only. The adjusted-fit case passes under V00. V17: UBSan reports the misaligned construction in `01_ordinary-fit-spill` and `-allocations` on asan and G-U (S2); zig traps there (P2), because its UBSan runs in trap mode and traps at the misaligned construction inside `schedule`, before any test code can run; V17 survives the other seven, where `[plan]` P8 is to kill it. Open point for I1b: section 8, item 8",
+      "text_sha256": "3193de555074832bf6fcc402ece0d26e7ac5cedc3ec7c4d6283cac5dce946c9c"
+    },
+    {
+      "id": "KT-r2:119#c0",
+      "statement": "normative",
+      "text": "T10-05, one spill allocation with no lock held; freed before the terminal (`spill`, `cl_free`)",
+      "text_sha256": "fad98d5a26ca8615a0b084019ed1fa037fc54913bcd725c94e99ad8abf747dea"
+    },
+    {
+      "id": "KT-r2:120#c0",
+      "statement": "normative",
+      "text": "T10-08, T10-10, T8-46: no poll before publication; no replaceable or user code under the queue mutex",
+      "text_sha256": "a08ac462a7debb63a4ed2e06fda4ab0271a7dc44e9b9b1447acca245c9f62763"
+    },
+    {
+      "id": "KT-r2:120#c3",
+      "statement": "descriptive",
+      "text": "`01_ordinary` (`polls == 0` while queued)",
+      "text_sha256": "ebe11664558f08b11f1dfaa16f6328f0111d9bc2e9a7666797de83d2cacc915f"
+    },
+    {
+      "id": "KT-r2:121#c0",
+      "statement": "normative",
+      "text": "T10-09 (`init`, `q_lock`, `link`, `q_unlock`)",
+      "text_sha256": "aa43936d32a9f15d91372e6545ad17668d66dfb35ad869000ba401748f609d8b"
+    },
+    {
+      "id": "KT-r2:121#c3",
+      "statement": "descriptive",
+      "text": "`01_ordinary`; V99 (entry into `__publish`)",
+      "text_sha256": "c5502ff81200d198001d8ca275382b34bb70838cdc230e8da1eb15d013521444"
+    },
+    {
+      "id": "KT-r2:122#c0",
+      "statement": "normative",
+      "text": "T10-11, the wake is made, nothing of the operation is touched after the unlock, then the return (`notify`, `ret`)",
+      "text_sha256": "bc8c78cd7098a40c7c92861f26bbc4e1fe2e74a2619061e8bd8aba0f3b38c23e"
+    },
+    {
+      "id": "KT-r2:123#c0",
+      "statement": "normative",
+      "text": "T10-46 (cited by T10-11 and A-2): no lost wake",
+      "text_sha256": "32a046bf5dd5d3ef76575bfd02e4d7b2c6908522959beadce5ffd62459ecc01e"
+    },
+    {
+      "id": "KT-r2:123#c1",
+      "statement": "normative",
+      "text": "OBS; fairness-free safety; never a prose limit",
+      "text_sha256": "eefacebf303c6f4843135bb2a4951ec19184b35f658da37378c6a44a7a0a2a21"
+    },
+    {
+      "id": "KT-r2:124#c0",
+      "statement": "normative",
+      "text": "T10-12, park and re-check (`pop`, `pred`, `wait`, `wake`)",
+      "text_sha256": "f39a4eccbb62961592826f0866d6ceae1f9013864e5ba533e988c01fd0219f96"
+    },
+    {
+      "id": "KT-r2:125#c0",
+      "statement": "normative",
+      "text": "T10-14, unlink under the mutex, unlock before the activation (`take`, `w_unlock`)",
+      "text_sha256": "8f6bc7c7ab4a13b2eb858ce6b1d20b74f17ef7bd27829954e70aafd3e0a532cc"
+    },
+    {
+      "id": "KT-r2:127#c0",
+      "statement": "normative",
+      "text": "T10-15, T10-64 (b) (`poll`, `poll_obs`, `poll_ret`)",
+      "text_sha256": "98c76af3b96ae53387dfb0f6e944546f1df97f6c39a128bd3a5345e349d5c140"
+    },
+    {
+      "id": "KT-r2:128#c0",
+      "statement": "normative",
+      "text": "J-T10-2, T10-16, edge E-3: the mark is written on stop, before the writer's decrement (`mark`)",
+      "text_sha256": "353912cf023ebe9f4137d6e65fbc1de381d8f0f2bf142f261d7ca1163474ad3f"
+    },
+    {
+      "id": "KT-r2:129#c0",
+      "statement": "normative",
+      "text": "T10-29, edge E-2: release, ordering and lifetime (`retire`): every access of the activation precedes its decrement; the decrement acquires; the count is not loaded again",
+      "text_sha256": "dd58ca8eb4acba9d08e9f2ba2fde5b273c0eb84df351b8af70e6d1ffb60925f6"
+    },
+    {
+      "id": "KT-r2:129#c3",
+      "statement": "descriptive",
+      "text": "every row with a terminal",
+      "text_sha256": "ace7522a8bf1c3f1406c2d52993ee1af7bd48fa44ae5c4510f95e3a4fc09f021"
+    },
+    {
+      "id": "KT-r2:130#c0",
+      "statement": "normative",
+      "text": "T10-31 (`cl_read`, `cl_destroy`, `cl_free`, `terminal`)",
+      "text_sha256": "eb84cd8ee5a6c41523f1a03d9ff06f717f85b37a74ca3e5422fee18586661051"
+    },
+    {
+      "id": "KT-r2:130#c1",
+      "statement": "normative",
+      "text": "OBS; \"terminal exactly once\" and \"no access after block release\" are never prose limits",
+      "text_sha256": "4fbd7c16a2ce0f6949fb55884243f0325ddce596a29f9db8527f2feb47677d9d"
+    },
+    {
+      "id": "KT-r2:131#c0",
+      "statement": "normative",
+      "text": "T10-36 (`terminal`, caller side): only error, only before publication, on the submitting thread",
+      "text_sha256": "e9ddd39afc31bf66005bf8ef6c0e8007860b903c703faea2ffc8daf8df14ff98"
+    },
+    {
+      "id": "KT-r2:131#c3",
+      "statement": "descriptive",
+      "text": "`04_start-first`, `04_start-reentry`, the spill rows",
+      "text_sha256": "e4a42254ad89cb651176f710e5ebc8ed9560f8168bf216187b38ff94873343bf"
+    },
+    {
+      "id": "KT-r2:132#c0",
+      "statement": "normative",
+      "text": "A-2, T10-34 (every step): safety, at most one terminal; progress, exactly one",
+      "text_sha256": "203d7485ce2e9a3135beb1fced17809f3857ec08d92db4f4f2b16d99153f9cc4"
+    },
+    {
+      "id": "KT-r2:132#c1",
+      "statement": "normative",
+      "text": "OBS; A-2 is a checked result, never ASSUME; progress under S4",
+      "text_sha256": "96f051292e71b23202a5c7f561e7da4f89b126ae0a38c05ee421b6651edb0357"
+    },
+    {
+      "id": "KT-r2:132#c2",
+      "statement": "descriptive",
+      "text": "T1; L1 with R3 and T0 on the analysed configurations; controls `fair_spin_idle_sleeper`, `[B′]` `fair_spin_through_poll`, `no_first_step`, `outside_contract_cx1`",
+      "text_sha256": "e85e82fbf0e03f5d5b8f66cf570abc602847e7a34b22539c912fb6e140a97d10"
+    },
+    {
+      "id": "KT-r2:133#c0",
+      "statement": "normative",
+      "text": "T10-13, T10-48, J-T10-8 (nested publication; what is safety and what is progress)",
+      "text_sha256": "99cfb0c534eb1866fcab95d3351f2d699187e74976b2e0385a5cb58d03761b6b"
+    },
+    {
+      "id": "KT-r2:133#c2",
+      "statement": "descriptive",
+      "text": "`[B′]` N8; W1; L1 with R3, T0, T1 on `m06_nested_*`",
+      "text_sha256": "3f39363bef34716a6da15bf1ba47601933ec665ce633be5e2e1d833ddf873509"
+    },
+    {
+      "id": "KT-r2:134#c1",
+      "statement": "normative",
+      "text": "T10-50's cursor loops are I1b; T10-65 is the scope statement of F20",
+      "text_sha256": "a1ee15f7cb48be573c33186fac676c98a59992f88d3270a19ade2a2f4688dc72"
+    },
+    {
+      "id": "KT-r2:136#u",
+      "statement": "normative",
+      "text": "**Boundaries the step document invokes (not rows of the step set; no kind).**",
+      "text_sha256": "d64d4463b5007eefd38b1d64720e3a944ad0dadb2202d470e11319f81514ada4"
+    },
+    {
+      "id": "KT-r2:140#c0",
+      "statement": "normative",
+      "text": "T8-34, the policy seam (`hc`, core construction, launcher, detacher)",
+      "text_sha256": "c5afaddd29407d49466c30e58ff8ba4edbd4e55b38a41086b3df7341e38d27ab"
+    },
+    {
+      "id": "KT-r2:140#c1",
+      "statement": "normative",
+      "text": "STEPS-I1, \"What the fragments leave to the implementer\"; `sample_T`, `make_core`, `launch`, `detach`",
+      "text_sha256": "15cde79162e7f96d3e588f5e615e06ba5cf045d292d061634bb1d67d39cea7b6"
+    },
+    {
+      "id": "KT-r2:140#c2",
+      "statement": "descriptive",
+      "text": "the fixtures' counting policy (I1a-04); P1 and P3 use this seam",
+      "text_sha256": "f1dd51d6602e460777b364755a499d1b8963f1440898faca18d77b76ebc8c0f6"
+    },
+    {
+      "id": "KT-r2:141#c0",
+      "statement": "normative",
+      "text": "T7-05, error transport and the lean source rule",
+      "text_sha256": "30f132273ca7f1a5e8cb10f3d013bb8b9cf5e435b0cb422662d3f2507d5abc63"
+    },
+    {
+      "id": "KT-r2:141#c1",
+      "statement": "normative",
+      "text": "`inner_error`: `__reentry` is thrown and caught inside `__submit`",
+      "text_sha256": "331c4da1e087b299ee71836bc3df2a1c36903789e3afa49bafc111869810e32e"
+    },
+    {
+      "id": "KT-r2:141#c2",
+      "statement": "descriptive",
+      "text": "I1a-07 object inspection; section 3, T8-47",
+      "text_sha256": "f6c6790e3da3084d0f387096349d1895afe36ac22345c503e9fe00b9532ecd72"
+    },
+    {
+      "id": "KT-r2:142#c0",
+      "statement": "normative",
+      "text": "T10-52, recording by the test policy only",
+      "text_sha256": "ee852bc85d31a33fe829a5fb86328e23e50b667896647937b72c160e8f9e2b2a"
+    },
+    {
+      "id": "KT-r2:142#c1",
+      "statement": "normative",
+      "text": "`__on_publish`, `__before_phase_wait`, `__observe_park` are empty in production",
+      "text_sha256": "3d6e30e87f95b449f94a29b24747e4f3f8ebdc37f7cadb138f2fdf128a109ccb"
+    },
+    {
+      "id": "KT-r2:144#u",
+      "statement": "descriptive",
+      "text": "4. Assumptions and contracts those rows rely on",
+      "text_sha256": "7d4b2ea4db3e4735ce35e966c7f39bb04f1e2f89f63e70e1b4f90be1b17cc918"
+    },
+    {
+      "id": "KT-r2:148#c2",
+      "statement": "normative",
+      "text": "Every successfully launched worker eventually takes its first step; `[intro.progress]`",
+      "text_sha256": "29dccbb0b979b015677ff056efb4d2c9f837fba6b11ebf56efe4907bbe71c57d"
+    },
+    {
+      "id": "KT-r2:148#c3",
+      "statement": "descriptive",
+      "text": "control `no_first_step`; recorded per platform by `03_progress-*`",
+      "text_sha256": "fe743a09ee90c5bec9981d57e38324018be6e6a02370a77c6482860b2279942b"
+    },
+    {
+      "id": "KT-r2:149#c2",
+      "statement": "normative",
+      "text": "Foreign code returns in finite time **and does not wait for a submission to this backend**, directly or through the dependency T8-56 describes (another thread that may be submitting, a third thread, a lock held across a submission). Covers `execute`, the query behind a poll, the terminal, the replaceable allocation and deallocation functions and the `new_handler`",
+      "text_sha256": "b7d4f2b553ad95d79ebf77f1b2dddbc5e546c3635f06f79728deb9e030d3444a"
+    },
+    {
+      "id": "KT-r2:151#c0",
+      "statement": "normative",
+      "text": "A-5, mutex admission, with T10-65's \"contention ends\"",
+      "text_sha256": "7c7c2fb8e1e970aff8932a48503fdf3926ab1aaf56fb7925481bbb69a33924e9"
+    },
+    {
+      "id": "KT-r2:151#c2",
+      "statement": "normative",
+      "text": "signed; wording reconciled by spec section 6",
+      "text_sha256": "e50980ca273ec6d1cd8b51b5539e51f58c4e6e0ec4ca9c2ded311f9f6a8674fa"
+    },
+    {
+      "id": "KT-r2:151#c3",
+      "statement": "descriptive",
+      "text": "`excluded_by_admission`, `mutex_contention_never_ends`, reported with witnesses",
+      "text_sha256": "6bf0934180851c5c6e0993e53d8c934454db151be8b8db633de638f1ed641b69"
+    },
+    {
+      "id": "KT-r2:152#c2",
+      "statement": "normative",
+      "text": "Locking, unlocking, waiting on and notifying the pool's mutex and condition variable do not fail; a failure is `terminate`, outside the channel model",
+      "text_sha256": "4767821f9e511b7a366a095c3aed0d77de56f91700dd19f5b48c28a25946b222"
+    },
+    {
+      "id": "KT-r2:153#c2",
+      "statement": "normative",
+      "text": "`r.execute` and `r.try_query` do not throw (`noexcept` in the SPI)",
+      "text_sha256": "a29fe6d2baac67a9dab6752e06b36584dbedb5a85499d96e0c4a8cc2260c6259"
+    },
+    {
+      "id": "KT-r2:154#c0",
+      "statement": "normative",
+      "text": "M-08, ordered `std::thread::id` reuse (`own_load`)",
+      "text_sha256": "947fe97036606cc4ba55c28dad1eeb8979a79187c0b29156922a6ed05e45c8b4"
+    },
+    {
+      "id": "KT-r2:154#c2",
+      "statement": "normative",
+      "text": "DECISIONS-T0, \"I1-M round 2 review\". No fixture can carry it: it is recorded in the conformance ledger and the DEVIATIONS banner in the I1a landing",
+      "text_sha256": "2a65dd00a54d2d41124df7a6cac3e386061c30906dd6552badbf1d3f319aa9ae"
+    },
+    {
+      "id": "KT-r2:155#c2",
+      "statement": "normative",
+      "text": "The reliance of the exit fixtures cited above (`06_exit-*`): workers and a late `notify_all` use never-destroyed objects while static destruction completes. A clean exit is an observation, not a discharge",
+      "text_sha256": "4be4b7f950dffb9783ddbe03412633d3b3cecc3d12b9e859af794d5aac2c3466"
+    },
+    {
+      "id": "KT-r2:160#u",
+      "statement": "descriptive",
+      "text": "5. C++ artefacts planned in step 2",
+      "text_sha256": "71af3c0e6f6ec3021afb1a40eef2df6b40a73b16ca1e6f616787b397e2276107"
+    },
+    {
+      "id": "KT-r2:162-163#u",
+      "statement": "normative",
+      "text": "Test design stays with the owner; what follows is what each artefact must be for its table entry to hold. Every assertion uses the fixture's `require`, which ends the process, so no catch handler can swallow it.",
+      "text_sha256": "94efecb6a2e2d21877f2479f594c366588b78ef4e816b5bc391039fb5b526050"
+    },
+    {
+      "id": "KT-r2:167#c1",
+      "statement": "normative",
+      "text": "Detach eligibility assertion: `detach on a slot that was not launched or was already detached`",
+      "text_sha256": "10e51d1fa69b1331e4d7899c0640c038a1badb4bc46cfe1bf3a8d6d668b62132"
+    },
+    {
+      "id": "KT-r2:167#c2",
+      "statement": "normative",
+      "text": "The provider records **that exact slot** as eligible only after `base::__launch` returns. At the **first instruction** of the test detacher, before `controls.detach`, `base::__detach` or any handle access, it requires the slot to be eligible and consumes the eligibility. `launches` and `started` are not used: `launches` increments before an injected throw and `started` is an aggregate",
+      "text_sha256": "86bbaa4405949e2e2c44230482a717845f78951a0eee57701d93efbcca353181"
+    },
+    {
+      "id": "KT-r2:167#c3",
+      "statement": "normative",
+      "text": "V06 (first detach precedes the launch of slot 0) on its rows; V07 (detach in the launcher's handler, on the saved slot reference) on the launcher-fault rows",
+      "text_sha256": "0d12f062b5cbde2f89cb8b5f7b524cefafcb66d57b7f27a940891b643a7a5fa7"
+    },
+    {
+      "id": "KT-r2:167#c4",
+      "statement": "normative",
+      "text": "**all ten**, including the configurations that show C, D or K today",
+      "text_sha256": "3aaa3f22e8ae159bf6161202ea0657ac068eb5cc77d31dc71bc50b726b52daa0"
+    },
+    {
+      "id": "KT-r2:167#c5",
+      "statement": "normative",
+      "text": "Legal control for V07: `04_detach-retained` (the **detacher** throws after a successful launch; eligible, consumed, passes). Seam evidence: the eligibility record of the slot",
+      "text_sha256": "54dae878f83b068fb71f6742893384e0c48d6386064f6a629412a85db2c4abbf"
+    },
+    {
+      "id": "KT-r2:168#c1",
+      "statement": "normative",
+      "text": "Postcondition `detach_attempts == started` (`detach attempts differ from started workers`)",
+      "text_sha256": "1edddf9179ff987b173306661d78fc5945f59c5b094a65df7235a2ce2f1aca45"
+    },
+    {
+      "id": "KT-r2:168#c2",
+      "statement": "normative",
+      "text": "End-of-row inspection on rows that end normally. It is a postcondition on passing runs. **No claim that it fires in a run P1 has already ended, and no independent kill is claimed**",
+      "text_sha256": "b53449c132c57995aac06d31d81e0f0e8646f1df4cc004e370f4f521bc9a76b6"
+    },
+    {
+      "id": "KT-r2:169#c1",
+      "statement": "normative",
+      "text": "H8 assertion: `retry did not allocate the slot block after its allocation failed`",
+      "text_sha256": "0c54fcdf8b493af6415d866a2b5658484debb4b64c521ad2c5b5e2d35b610795"
+    },
+    {
+      "id": "KT-r2:170#c2",
+      "statement": "normative",
+      "text": "Failure row: count the second aligned attempt **before** an error-channel assertion can end the row (`spill allocation attempted more than once`); the original exception once, on the submitting thread; zero new publications.",
+      "text_sha256": "ff65c6980cb8f458dd0921066b47bc51a241ab54e870eca10969100754f653b7"
+    },
+    {
+      "id": "KT-r2:171#c1",
+      "statement": "normative",
+      "text": "W = 1 nested row, existing `05_destroy-nested`",
+      "text_sha256": "dce4d3cbfeb590cb2a9afb4ceccc3ad477aa8984fcb052b11c4d77c930c52156"
+    },
+    {
+      "id": "KT-r2:171#c3",
+      "statement": "descriptive",
+      "text": "corroborates F10 for an unbounded wait (V10 times out; V10b passes)",
+      "text_sha256": "fab8b9ae8691eb128c86dee09ad648fdc8e38ef249e2f0c44b6666d2705c56a3"
+    },
+    {
+      "id": "KT-r2:172#c1",
+      "statement": "normative",
+      "text": "`start-core` watchdog: a named deadline assertion in `04_start-core` in place of the CTest limit",
+      "text_sha256": "70a12f9a221fda7da0b65b1c0da1cb02ad63eb75f0e782a375cacc6be6f3d76f"
+    },
+    {
+      "id": "KT-r2:173#c1",
+      "statement": "normative",
+      "text": "TSan retry rows, existing `04_start-retry-ungated` and `04_start-retry-block-control`",
+      "text_sha256": "b8e2a4b925908e52b0ca689f9d7a16691cf969871c6ee8cf7144d2c0df2c800c"
+    },
+    {
+      "id": "KT-r2:173#c2",
+      "statement": "normative",
+      "text": "unchanged; both rows run on all ten",
+      "text_sha256": "a9f2615e47cc89335db7be7f6241dce88bbbaefe561bdfbd48f2dde72818e2da"
+    },
+    {
+      "id": "KT-r2:173#c4",
+      "statement": "normative",
+      "text": "the data-race reports are required under tsan",
+      "text_sha256": "642985b9683e147abb618a4182ef1b8edf85120c9c1025576a172ac24670cb97"
+    },
+    {
+      "id": "KT-r2:174#c1",
+      "statement": "normative",
+      "text": "Alignment corroboration in `ordinary_fit_spill` (rows `01_ordinary-fit-spill` and `-allocations`), adjusted-fit case. **Corroboration only; discharges nothing in I1a** (amendment A1)",
+      "text_sha256": "a6bd858177d57caeb97010215fd37a945144134489c9c898f870cca26fb27106"
+    },
+    {
+      "id": "KT-r2:174#c2",
+      "statement": "normative",
+      "text": "Before each submission the fixture fills the whole buffer with a non-zero sentinel whose low bit is set (for example `std::byte{0xA5}`); the existing short-span check compares against the same sentinel. **Right after `schedule` returns**, while the blocker holds the only worker (only the publishing invocation has touched the block, and no atomic read-modify-write on it has run), a process-ending assertion `block placed before the aligned address` requires that the span's bytes before the first address aligned to `block_alignment()` still hold the sentinel. A zero fill would not do: the block's first member is a zero-initialised atomic, so under V17 those bytes would be rewritten with zeros and the check would pass (amendment A2)",
+      "text_sha256": "2b7aaf76e91f19f937a2c6f29cfba934199cbb7430f9569bc1ab7ea4e9fab268"
+    },
+    {
+      "id": "KT-r2:174#c5",
+      "statement": "normative",
+      "text": "Legal control: V00, same row and case. Seam evidence: the existing `fit/spill submission must link exactly one record`",
+      "text_sha256": "e7eab3cdbba4c8ecf3508a35de9ab9b35dcb21763897e61c8ddaaaba5da05f29"
+    },
+    {
+      "id": "KT-r2:178-179",
+      "statement": "normative",
+      "text": "One list. From the signing of this table each entry keeps its registration on every configuration where it runs; removing, skipping or changing the policy of one touches a gate artefact (S2 (a)).",
+      "text_sha256": "b25b044cf1abfbb44b942c50274163e22b0158f2a27fb7589be5b11532d5dfe4"
+    },
+    {
+      "id": "KT-r2:184#a",
+      "statement": "normative",
+      "text": "\"9\" = all but tsan.",
+      "text_sha256": "4d10331c646204909ee1feb97baed7acc6a22c38889ed8c92fd118a019aa98e6"
+    },
+    {
+      "id": "KT-r2:188#c2",
+      "statement": "normative",
+      "text": "F3: V15, assertion `wrong terminal channel`. P1: V06 row",
+      "text_sha256": "74d2d8b65392aab624ec16714e2e1fe32ef89c93b779e049bcc7614d5fafaf6b"
+    },
+    {
+      "id": "KT-r2:189#c2",
+      "statement": "normative",
+      "text": "P8: corroboration for T10-07's alignment adjustment (carried to I1b), V17; legal control V00",
+      "text_sha256": "ee74d67797d69f02cc7d18db16c80c68b7cea9693f201b5a5f8d4d76f2379e0e"
+    },
+    {
+      "id": "KT-r2:190#c2",
+      "statement": "normative",
+      "text": "T10-04/05: V16, existing assertion `unexpected allocation on warm submitting thread`; legal control V00 on the exact-fit case",
+      "text_sha256": "a70ebc53361e76ce0cc33e7db410f347194d7f8da14b333b89150c801a9e0a51"
+    },
+    {
+      "id": "KT-r2:192#c2",
+      "statement": "normative",
+      "text": "P1: V06 row and V07 launcher-fault row (slot 0); P2",
+      "text_sha256": "acfcabe93c6514a879c862bc849ba9670b2f4bc0ec1afa329e1c0df36fb6ad00"
+    },
+    {
+      "id": "KT-r2:193#c2",
+      "statement": "normative",
+      "text": "P1: V07 launcher-fault row (slot 1); P2",
+      "text_sha256": "13cbdafc56f7f3ba6eec38303a47465cc3a8ea29a355b7acae4009c065540be1"
+    },
+    {
+      "id": "KT-r2:194#c2",
+      "statement": "normative",
+      "text": "P1: V07 launcher-fault row (slot 2); P2",
+      "text_sha256": "55ba5ec2b33842402ffa0b8a3bc1b045ec90524e755920ea91a62bb185d519c7"
+    },
+    {
+      "id": "KT-r2:195#c2",
+      "statement": "normative",
+      "text": "P1: V07 launcher-fault row (slot 0, every attempt)",
+      "text_sha256": "f8422c6b9f2d1681df972c69b97a41ab294401e85d570d9c684c31e62b7b60eb"
+    },
+    {
+      "id": "KT-r2:196#c2",
+      "statement": "normative",
+      "text": "Legal control of P1 for V07 (throwing detacher after a real launch); P2",
+      "text_sha256": "cdbcd974ed78417851e7b163c4032d71994c1f8ec3838eb133f2949c4bb69a49"
+    },
+    {
+      "id": "KT-r2:197#c2",
+      "statement": "normative",
+      "text": "P3: V08; passing same-branch control V00",
+      "text_sha256": "e47665c9567123761a6ab528b406a25efe793b3764082b855843da9a6f7b3f5a"
+    },
+    {
+      "id": "KT-r2:199#c2",
+      "statement": "normative",
+      "text": "Negative control (expected failure `retry replaced the retained slot block`). P7: V09, TSan data-race report required under tsan",
+      "text_sha256": "27d03ebb63cd433ce46e23c82f623706e0f84cff67a1662099eea2d13c2575e4"
+    },
+    {
+      "id": "KT-r2:200#c2",
+      "statement": "normative",
+      "text": "P7: V09, TSan data-race report required under tsan",
+      "text_sha256": "8688319ffdafc923627fba95210557d2dd81f5f8aaa55ebeb71aa47419d06a92"
+    },
+    {
+      "id": "KT-r2:201#c2",
+      "statement": "normative",
+      "text": "F16: V11, existing assertion `error not synchronous on the publishing invocation or polled before error`",
+      "text_sha256": "726c00d890f58a0fba12708c1d80c1c27095216aae329b57c8ea784448bf1714"
+    },
+    {
+      "id": "KT-r2:208-209#u",
+      "statement": "descriptive",
+      "text": "Reached-branch evidence for the P1 rows today: under V06, D1, D4 and D5 end in D on asan and G-A; under V07, D5 to D8 end in D there and D9 passes.",
+      "text_sha256": "ee1bf25256f1eb0e724025dd29dfad7ec4ff1b7db6f22264ba747a80f7f609c9"
+    },
+    {
+      "id": "KT-r2:211#u",
+      "statement": "descriptive",
+      "text": "7. Discharge status by evidence source",
+      "text_sha256": "ec84bb70417fb4a37289d4b054712448db3fbf6615eea13b5d7cd43a4abf894d"
+    },
+    {
+      "id": "KT-r2:215#c1",
+      "statement": "descriptive",
+      "text": "every OBS line of section 3 that names a catalogue mutant without another tag; F7 (L1, `weak_election_stutter`); F14 (N6, W1, `single_wake`); F15 on reuse (D3)",
+      "text_sha256": "68d1a6629438974109d157a6727ce9c7c35179aed39e61661bfb1d2ccbe5f1ce"
+    },
+    {
+      "id": "KT-r2:217#c0",
+      "statement": "descriptive",
+      "text": "`[B′]` prototype, to be confirmed on the implementer's tree",
+      "text_sha256": "50db51c348e6d10d3d99ff84865d2d211fe3b8b97177817526f5938ff5afec12"
+    },
+    {
+      "id": "KT-r2:218#c1",
+      "statement": "descriptive",
+      "text": "F3 (`01_ordinary`, V15); F16's existing kills (V11); the T10-04/05 fit clause for V16",
+      "text_sha256": "392eae98b9e6f44c251f789916d7084b626f12cfd5bf4871705a0547cd49d134"
+    },
+    {
+      "id": "KT-r2:219#c1",
+      "statement": "descriptive",
+      "text": "F8, F9 (P1); F15's named kill of V08 (P3); F16's control and seam evidence and F17 (P4). P8 is corroboration for T10-07's alignment adjustment, which is carried to I1b",
+      "text_sha256": "0cbc06c831733d5bd9759b98f01281d7de91713f35c9d39fcf4c7a895cf66ba2"
+    },
+    {
+      "id": "KT-r2:220#c1",
+      "statement": "descriptive",
+      "text": "F1, F2, F4, F5, F18",
+      "text_sha256": "22a29a6b959fd171f0fe6630b7a527266ef873f68b1cb15389b2cdd3708c07e4"
+    },
+    {
+      "id": "KT-r2:229-232#u",
+      "statement": "descriptive",
+      "text": "**Requirement on the pins (owner's to hand to the implementer).** The pins of the FORM rows are accepted only if the stripper rejects a string or character literal left unclosed at end of file, rejects raw strings, and the check runs on every `check.py` entry point including `--steps` (erratum E4). The specification prototype falls through on an unclosed literal.",
+      "text_sha256": "6572200b06d419ac7ddc0be17b9c4b8c0806604a8b560574975ef80458ceb18b"
+    },
+    {
+      "id": "KT-r2:236#u",
+      "statement": "normative",
+      "text": "F7 is OBS; CL-07 follows this table. E7 covers only the bounded weak, weak, strong edit.",
+      "text_sha256": "ff132f34be72cb329c9beb93d88ceca35a55c350aacf9cfba34af7361d8b2b2e"
+    },
+    {
+      "id": "KT-r2:237#a",
+      "statement": "normative",
+      "text": "P3, P4 and V16 take the nine-configuration scope; P1 is required on all ten.",
+      "text_sha256": "c7c6d7debf6ac261bc5fe3a7bad0a4e131d2b0ad378bb9df53f6f286f0d242f8"
+    },
+    {
+      "id": "KT-r2:237#u",
+      "statement": "normative",
+      "text": "P3, P4 and V16 take the nine-configuration scope; P1 is required on all ten. P8 is corroboration (amendment A1).",
+      "text_sha256": "49fa4167d20095c9305dea67ab2b821343f739b75c2025a4175a0258b1e4e9f9"
+    },
+    {
+      "id": "KT-r2:238-239",
+      "statement": "normative",
+      "text": "K and D discharge nothing. `DEADLYSIGNAL` itself is not in the rows' failure regex; the accompanying `ERROR: AddressSanitizer` line is, so such a run fails its row without diagnosing the signed duty.",
+      "text_sha256": "2c752c97496aa8bcee5a7ae28a82952169dce2b4025c298de6c087fa8e9deefc"
+    },
+    {
+      "id": "KT-r2:240#u",
+      "statement": "normative",
+      "text": "F14 is OBS; E6 covers guarded H7 only.",
+      "text_sha256": "8c797db34a289dda4769c821976f30b0198493bdfcd799c6cae82fc6b8f58ff5"
+    },
+    {
+      "id": "KT-r2:241#u",
+      "statement": "normative",
+      "text": "F5 is FORM only at k = 1.",
+      "text_sha256": "f33cec390e72e915ad9b389f3e157e9794744ee1a405d62f98b2f543f381d731"
+    },
+    {
+      "id": "KT-r2:242#u",
+      "statement": "normative",
+      "text": "Clause splits keep the parent ID, a cross-reference and an artefact.",
+      "text_sha256": "02e494d83df342f751bf7fae4268a7f2f056fba20fef523c73091362e40f04e8"
+    },
+    {
+      "id": "KT-r2:243",
+      "statement": "normative",
+      "text": "Both macOS modes and both GCC helper configurations stay separate measured configurations of their signed lane.",
+      "text_sha256": "3bea6beee6c53ab8655e200910816924913f7d80e0e84e10163cc0e6529b6afa"
+    },
+    {
+      "id": "KT-r2:244#a",
+      "statement": "normative",
+      "text": "T10-07's alignment adjustment is carried to I1b with V17 recorded (amendment A1).",
+      "text_sha256": "b2dcc42d2031df590b5cacab01668c4b112e50cb2e393de11634a198d98d68f4"
+    },
+    {
+      "id": "KT-r2:244-248",
+      "statement": "normative",
+      "text": "T10-07's alignment adjustment is carried to I1b with V17 recorded (amendment A1). **Open policy point for I1b, the user's to decide:** on a configuration whose sanitizer runs in trap mode (zig), no named failure can precede an edit whose distinguishing behaviour is itself the trapped undefined behaviour. The kind gate as signed counts a trap as no named failure, so it has no admissible C++ artefact for such an edit on that configuration. I1b's artefact for this clause needs that ruling first.",
+      "text_sha256": "e1dad48a4855a1e98901fbca8280514b73a6ef61b3321117a70f6154e0c9ad85"
+    },
+    {
+      "id": "KT-r2:250-254#u",
+      "statement": "descriptive",
+      "text": "**Counts.** Section 2: FORM 5 (F1, F2, F4, F5, F18), OBS 13 (F3, F6–F10, F12, F14–F17, F19, F20); F11 sits under A-3 and F13 is not a finding. Section 3: OBS 34 (17 start, 17 publication and later); two lines are I1b or scope references and three are boundaries, without a kind. Section 4: ASSUME 8, OBS 3 (already counted in section 3 for A-2 and T10-46; F-1 adds one). **Totals: OBS 48, FORM 5, ASSUME 8.** Amendment A1 adds one I1b line (T10-07's alignment adjustment), so section 3 has three I1b or scope lines; the totals do not change.",
+      "text_sha256": "82c15837c7f559c64492e2a5b286deca26d09a98a212dca170958a84864c51bd"
+    },
+    {
+      "id": "KT-r2:258-263#u",
+      "statement": "descriptive",
+      "text": "**E1 (V01).** In I1a every operation is claim-free with one record (`__prepare`: `__quota` 1), so one activation. `__stopped_` is initialised `false` by the publishing invocation when it constructs the block, before publication, and that write is ordered before the sole worker activation by the queue mutex. Its only other writer stores `true`. V01 stores `false` into an object that holds `false`, on the thread of the sole activation, before that activation's decrement; the only reader is `__finish`, later on the same thread. No value changes, no second thread accesses the object after publication, no ordering is added.",
+      "text_sha256": "ede19b04909a38d36e9ec63b685fa10b9180927edfda28d6b55edfdff9251e3b"
+    },
+    {
+      "id": "KT-r2:264-268#u",
+      "statement": "descriptive",
+      "text": "**E2 (V02).** The added sample's result is discarded, so it feeds no decision; `stop_requested()` on a `std::inplace_stop_token` is `noexcept`, takes no lock, registers nothing and writes nothing. The value V02 returns is the second sample, taken inside the same poll after the one `try_query`. A poll's sample may legally be taken at any instant between the query and the return, so every result of V02 is a result of the original with its single sample scheduled at that instant. The receiver sees one `try_query` in both.",
+      "text_sha256": "ef6e5fd24e9ca5bfa5d893f3c54444a7f6553822ce99280d5264f2ace7a11518"
+    },
+    {
+      "id": "KT-r2:274-276#u",
+      "statement": "descriptive",
+      "text": "**E4 (V04).** `__k` is `min(__quota, __workers)` with `__quota` 1 and `__workers` ≥ 1 after a successful `__admit`, so the count starts at 1, one record is published and its one activation's decrement returns 1. `if (__retire())` is therefore always taken and V04's unconditional `__finish()` executes the same statements in the same order.",
+      "text_sha256": "2de428906e25b26d80886bd34818b77db63fc67ed9798bed7dd4c93c7847573d"
+    },
+    {
+      "id": "KT-r2:281-283#u",
+      "statement": "descriptive",
+      "text": "**E6 (guarded H7 only).** A publishing invocation on a worker that calls `notify_one` when exactly one peer is parked and unnotified wakes the same set as `notify_all`; the model's graph is identical. Without the guard it is `nested_notify_one` and fails N6. E6 says nothing about V14, which changes every publication.",
+      "text_sha256": "9be8157b00d669d6b040b01b85797fa9abb61972c760e2861912ca2c6359316a"
+    },
+    {
+      "id": "KT-r2:284-287#u",
+      "statement": "descriptive",
+      "text": "**E7 (the bounded weak, weak, strong edit only).** The bound: after one further spurious failure on an unchanged IDLE, the next exchange is strong; a failure that observes a changed phase re-dispatches as before. The edit therefore adds at most one failed exchange, which writes nothing, per election, and the retry stays finite. Without the bound it is `weak_election_stutter` and fails L1. E7 says nothing about V05.",
+      "text_sha256": "9776ed1a893098ef20f96f3d5b5563c278f656bc854b0ecb69e32390c6d4045a"
+    },
+    {
+      "id": "KT-r2:289#u",
+      "statement": "descriptive",
+      "text": "There is no E8. The no-reuse trace of H8 is a boundary of D3 (F15), not an equivalence.",
+      "text_sha256": "78b129a7ef8c7e5ea58df6a46a9521870b3ec50919afee87b668b0ad7c46d187"
+    },
+    {
+      "id": "KT-r2:310#u",
+      "statement": "descriptive",
+      "text": "Owner amendments and signature (2026-12-08)",
+      "text_sha256": "5fd59ed34cccfbef5b4689d683e17e9fde8dcbecca5122d6def856322e027e2c"
+    },
+    {
+      "id": "KT-r2:312#u",
+      "statement": "descriptive",
+      "text": "Amendments made at signing, after the specification role's r2:",
+      "text_sha256": "fa0455394e9824eaf1e2b407780557d8dafc841c000f6de2f1918124930082c5"
+    },
+    {
+      "id": "KT-r2:314#u",
+      "statement": "normative",
+      "text": "**A1.** T10-07's alignment adjustment (`std::align` in `__fit`) is carried to I1b, and P8 becomes corroboration.",
+      "text_sha256": "9782a6bd1a87f3df230c8293d7550346717513ec222e699c8dbf46f94c6ecb24"
+    },
+    {
+      "id": "KT-r2:315-317#u",
+      "statement": "descriptive",
+      "text": "**Reason.** Every input that distinguishes V17 makes it construct the block at a misaligned address. Zig's UBSan runs in trap mode and traps at that construction inside `schedule`, before any test code can run. No named failure is therefore possible on zig, so the r2 ruling \"P8 on all ten\" could not be met.",
+      "text_sha256": "9fa139eedefc394a4986ca233c9555501854e3b795ca0c3b69c37c48ee25764d"
+    },
+    {
+      "id": "KT-r2:318",
+      "statement": "descriptive",
+      "text": "**Basis.** The signed fixture plan already assigns T10-07 to I1b-02 and I1b-05.",
+      "text_sha256": "82fd50b6bf655ac07f737ad7f3d728929a3daa8d5fa77f04b20d9a2b69be36b9"
+    },
+    {
+      "id": "KT-r2:320#u",
+      "statement": "normative",
+      "text": "**A2.** P8 uses a non-zero sentinel and checks right after `schedule` returns.",
+      "text_sha256": "12059edd6ba73c3b6dfc578b46876976dc531cff6a7afc5a8f30163ac9507cbe"
+    },
+    {
+      "id": "KT-r2:321-323#u",
+      "statement": "descriptive",
+      "text": "**Why a sentinel.** The fixture's buffer is zero-initialised. The block's first member, `__cursor_`, is a zero-initialised atomic, so under V17 the bytes before the aligned address are overwritten with zeros, and a check for untouched bytes against a zero fill would pass.",
+      "text_sha256": "86cf960a531a376e5967269b6eb6c27f60c56f0b0547d84cc0e0d2a1874f2a0f"
+    },
+    {
+      "id": "KT-r2:324-325#u",
+      "statement": "descriptive",
+      "text": "**Why right after `schedule`.** The check runs on the submitting thread while the worker is held. It needs no callback, and it precedes every atomic read-modify-write on the block.",
+      "text_sha256": "a18cc6e41cb19996e762c6b6308f48146177919b0f5f211c4a9e2faf8f3b5353"
+    },
+    {
+      "id": "KT-r2:326#u",
+      "statement": "normative",
+      "text": "**A3.** Section 1's list of rows with partial lane coverage is completed from every lane's V00 `results.json`.",
+      "text_sha256": "8eb210410819cc2c00c4a0a11dcb0a9754884a56f0b315524b3d29cd2b52d9a4"
+    },
+    {
+      "id": "KT-r2:328#u",
+      "statement": "descriptive",
+      "text": "**Checked by the owner before signing.**",
+      "text_sha256": "c34816d2cfddd5d1e45f615f1cc3de9887e7319a249be524a5189e930f8ca5bc"
+    },
+    {
+      "id": "KT-r2:330#u",
+      "statement": "descriptive",
+      "text": "Lane coverage of D1–D15, D18 and D19 against all ten V00 `results.json` files.",
+      "text_sha256": "1fb7381dbca52d54deee4c28a9bd62c1a44406fdc34f46a76cc7b6019a2cd4b7"
+    },
+    {
+      "id": "KT-r2:331#u",
+      "statement": "descriptive",
+      "text": "The reached-branch evidence of the P1 rows on asan and G-A.",
+      "text_sha256": "e3059b383cd32e28ec3d987d18c7eb9a8a424102da605497e439a07f382a1051"
+    },
+    {
+      "id": "KT-r2:332#u",
+      "statement": "descriptive",
+      "text": "The source line citations of R1–R5.",
+      "text_sha256": "ceed7724dabece9610025c0e27c8512cb203ab58ac8eb7ba2c8f4fe2f46324f3"
+    },
+    {
+      "id": "KT-r2:335#u",
+      "statement": "descriptive",
+      "text": "Each of Astra's blocking and non-blocking findings against the change log.",
+      "text_sha256": "f3455cc33db2f01be66480699e7c95c968637413f0f117c0adb77476d239b830"
+    },
+    {
+      "id": "KT-r2:337#u",
+      "statement": "normative",
+      "text": "**The specification role's four judgement calls are accepted:**",
+      "text_sha256": "240ffcf8c1715d593b5f44220196e790cceae0ab96ee9e8c3f11f69db67e5ffd"
+    },
+    {
+      "id": "KT-r2:338#u",
+      "statement": "normative",
+      "text": "T8-34, T7-05 and T10-52 as boundaries without a kind;",
+      "text_sha256": "fe5a00fdd49afaabd77804085ceeb1bc94367977e3f4a3dd7232eaae953117d6"
+    },
+    {
+      "id": "KT-r2:339#u",
+      "statement": "normative",
+      "text": "F-3 as ASSUME (SPI contract) and F-1 as OBS (design duty);",
+      "text_sha256": "e739d0dc5b81afc427196d423468d8ea67b191fcf2976dc403966cf16efe0339"
+    },
+    {
+      "id": "KT-r2:340#u",
+      "statement": "normative",
+      "text": "D1, D4 and D5 as P1's V06 rows;",
+      "text_sha256": "f5013708dd8971e414b6486a179475beb73cf4d9708c3f2a1b1fd442328b5328"
+    },
+    {
+      "id": "KT-r2:341#u",
+      "statement": "normative",
+      "text": "T10-50's cursor loops in I1b.",
+      "text_sha256": "d76d62bfe127d18ce9f4e829ca4f2c8099dfd928dc8c432e4fc5d89224b44593"
+    },
+    {
+      "id": "KT-r2:343",
+      "statement": "descriptive",
+      "text": "Erratum E6 to `SPEC-BPRIME-MODEL.md` reconciles the requalification checklist (section 7) with this table.",
+      "text_sha256": "a03ebde5371483629d44843a65b854e6b2225a9c849708c3c7cb31bbbc46101a"
+    },
+    {
+      "id": "KT-r2:345",
+      "statement": "normative",
+      "text": "From this signature the designation list of section 6 is frozen (S2 (a)).",
+      "text_sha256": "c37b6ce7ae4d2b7fd1e222efda8c7141b6c2d26e198c3219dc1daeb5d3ad1b51"
+    },
+    {
+      "id": "KT-r2:345#u",
+      "statement": "normative",
+      "text": "**Signed by the owner, 2026-12-08.** From this signature the designation list of section 6 is frozen (S2 (a)).",
+      "text_sha256": "6085220e4e3de6ac1867483f7c175e7e0e977c11331f7f75c5c86a5b27fc535a"
+    },
+    {
+      "id": "FR-r2:8-9#u",
+      "statement": "normative",
+      "text": "A record does not claim the form is unobservable in general. It claims that on the I1a slice's inputs the paired patch changes no behaviour, names the rule the patch breaks, and names the pin that fails on it.",
+      "text_sha256": "e1be3f8cf6d4cbc7cc05c25987d6b6a5aae1f1d4bd0154f15114504ab22a5e9f"
+    },
+    {
+      "id": "FR-r2:13-14#u",
+      "statement": "normative",
+      "text": "**Signed requirement.** T10-16: \"Stop → the activation writes the stopped mark. No stop → nothing is written.\" J-T10-2: the mark \"has exactly two writers\", each writing it before its own credit release.",
+      "text_sha256": "43c49be8484ab77484f9a311d4ab02541cf14280b60055b73a16e181b971203d"
+    },
+    {
+      "id": "FR-r2:15-16#u",
+      "statement": "descriptive",
+      "text": "**Enforcing expression and caller.** `__header::__run_claim_free` (72–76): `if (__poll()) { __set_stopped(); }`; `__set_stopped` (69) is the only write of `__stopped_`. Caller: `__header::__activate` (83).",
+      "text_sha256": "b0fed3df9be64739945b2d24822b12b8330429c649e3010ef0f6f09ca6acb994"
+    },
+    {
+      "id": "FR-r2:17-21#u",
+      "statement": "descriptive",
+      "text": "**Why the inputs mask the edit.** Argument E1: one record and one activation per operation (`__quota` 1). The publishing invocation initialises the object to `false` when it constructs the block, before publication; the queue mutex orders that before the sole worker activation. The object therefore holds `false` when V01 stores `false`; the writer is the sole activation before its decrement, and the only reader, `__finish` (105), runs later on the same thread.",
+      "text_sha256": "51f80d543d74f4dd2a875199f301177b76ed08d51c4c3ef7c52c94d44e33f8fd"
+    },
+    {
+      "id": "FR-r2:22-23#a",
+      "statement": "descriptive",
+      "text": "**Paired patch and its violation.** V01: `const bool __s = __poll(); if (__s) { __set_stopped(); } else { __stopped_ = __s; }`. The `else` branch is a third writer and writes on \"no stop\".",
+      "text_sha256": "8df5324e2332b435fc2b2b7ca99cd8869646960fcaaf20598d608d5e44faf3e7"
+    },
+    {
+      "id": "FR-r2:24-25#u",
+      "statement": "normative",
+      "text": "**Recheck trigger.** Any new read or write of `__stopped_`; any change to `__run_claim_free`, `__set_stopped` or `__finish`; the first operation with more than one activation that reaches this path.",
+      "text_sha256": "f60ef4246944a4d46d0856fd4397a9207af21c17c22f3ec24caabcace32f6e13"
+    },
+    {
+      "id": "FR-r2:26#u",
+      "statement": "normative",
+      "text": "**Covering pins.** `__stopped_` 3 (V01: 3 → 4).",
+      "text_sha256": "c907c203736eee38df1a84db5a657f462187a9ea69a025c32184ded89c3d2c41"
+    },
+    {
+      "id": "FR-r2:30-31#u",
+      "statement": "normative",
+      "text": "**Signed requirement.** T10 notation: \"A poll is one evaluation of `r.try_query<inplace_stop_token>(get_stop_token)` followed, if it yields a token, by `stop_requested()`\"; T10-16: \"No second poll and no second decision anywhere.\"",
+      "text_sha256": "1deab4225a28056a8a968a2a00401f6006a599a59b4090d492da23bca195a093"
+    },
+    {
+      "id": "FR-r2:32-33#u",
+      "statement": "descriptive",
+      "text": "**Enforcing expression and caller.** `__header::__poll` (64–67): one `try_query` (65), then `return __tok && __tok->stop_requested();` (66). Caller: `__run_claim_free` (73).",
+      "text_sha256": "b0167ab2ddf035f2bd53bcf147b7830b28ee34ce5ca3792633f8cdc2578596c1"
+    },
+    {
+      "id": "FR-r2:34-38#u",
+      "statement": "descriptive",
+      "text": "**Why the inputs mask the edit.** Argument E2: the added sample's result is discarded and feeds no decision, and `stop_requested()` on a `std::inplace_stop_token` has no side effect and takes no lock. The returned value is the second sample, taken inside the same poll; a poll's sample may legally fall at any instant between the query and the return, so each result of V02 is a result of the original with its one sample at that instant. The receiver sees one `try_query` either way.",
+      "text_sha256": "6de35fbf83ac5a4b625e153b4210393e67b734d4389f85c616892df681d450da"
+    },
+    {
+      "id": "FR-r2:39-40#a",
+      "statement": "descriptive",
+      "text": "**Paired patch and its violation.** V02 inserts `if (__tok) { (void)__tok->stop_requested(); }` before the return: two samples in one poll, the first discarded.",
+      "text_sha256": "b5d5fae034a08648a04e2d1bd1bbb9ecbeba82594ad6e5f51988d5161aa91fdf"
+    },
+    {
+      "id": "FR-r2:41-42#u",
+      "statement": "normative",
+      "text": "**Recheck trigger.** Any change to `__poll`; a queried token type other than `std::inplace_stop_token`; any token or query result kept beyond the poll expression.",
+      "text_sha256": "913c8e2c7530e7e17d648b1fd550a1a80fba2078400f7cf08763862de2d4430a"
+    },
+    {
+      "id": "FR-r2:43#u",
+      "statement": "normative",
+      "text": "**Covering pins.** `try_query` 1, `stop_requested` 1 (V02: 1 → 2), `(void)` 0 (V02: 0 → 1).",
+      "text_sha256": "54db213e1184d9617cb55528f38e404af7cd082d090ef8d0d78511850a00ebb3"
+    },
+    {
+      "id": "FR-r2:47-48#u",
+      "statement": "normative",
+      "text": "**Signed requirement.** T10-29: the activation \"releases its credit with **one** atomic read-modify-write on the credit count, `fetch_sub(1, acq_rel)` … The count is never loaded again by anyone.\"",
+      "text_sha256": "308f7acfc9379526f15781d31fd7c18cf608831085d793784cb73a6277e9a95a"
+    },
+    {
+      "id": "FR-r2:49-51#u",
+      "statement": "descriptive",
+      "text": "**Enforcing expression and caller.** `__header::__retire` (78): `return __credits_.fetch_sub(1, std::memory_order_acq_rel) == 1;`. Caller: `__activate` (84). The only other access is the initialising store in `__prepare` (302).",
+      "text_sha256": "d0888b097c6d71b5682e0a2f7c4c7e69c4c2a2d85dceabbcaf7872190fdd7718"
+    },
+    {
+      "id": "FR-r2:57-58#a",
+      "statement": "descriptive",
+      "text": "**Paired patch and its violation.** V03 puts `(void)__credits_.fetch_sub(0, std::memory_order_acq_rel);` before the real decrement: a second read-modify-write, and a second read of the count.",
+      "text_sha256": "02eaa7c4e9d64d8323888057bc21fc2087c1a1435357aac9bde0d621ba169b1d"
+    },
+    {
+      "id": "FR-r2:59-60#u",
+      "statement": "normative",
+      "text": "**Recheck trigger.** Any change to `__retire`; any new access to `__credits_`. The edit adds an acquire and a release, so a recheck also asks whether a correct order elsewhere now depends on it.",
+      "text_sha256": "d5eee6f236a318f5efd461d2070bb04108fc841c65d006bbed3b9621bbc676db"
+    },
+    {
+      "id": "FR-r2:61-62#u",
+      "statement": "normative",
+      "text": "**Covering pins.** `fetch_sub` 1 (V03: 1 → 2), `__credits_` 3 (3 → 4), `fetch_sub(1, std::memory_order_acq_rel) == 1` 1, `(void)` 0 (0 → 1).",
+      "text_sha256": "e80defe19acb0cd602f4d79763e0df707b769a4440d5dac8c199e8385ac0428a"
+    },
+    {
+      "id": "FR-r2:66-67#u",
+      "statement": "normative",
+      "text": "**Signed requirement.** T10-29: \"The value it returns is the only finality test: the activation is final **iff the result is 1**.\"",
+      "text_sha256": "b4ffec5be0d5881597ee148bfe5369d238621250dfbbbb1c5e1c730015b9a91f"
+    },
+    {
+      "id": "FR-r2:68-69#u",
+      "statement": "descriptive",
+      "text": "**Enforcing expression and caller.** `__header::__activate` (82–87): `if (__retire()) { __finish(); }`. Caller: `__core::__run` (144), `__rec->__hdr_->__activate();`.",
+      "text_sha256": "f4240b4b121ecdc44a21942b8eef2449f1ebe6b0040e2bbf79c39a22a5e0600b"
+    },
+    {
+      "id": "FR-r2:70-72#u",
+      "statement": "descriptive",
+      "text": "**Why the inputs mask the edit.** Argument E4: `__k` is `min(__quota, __workers)` with `__quota` 1 (285–287) and at least one worker after a successful `__admit`, so one credit, one record, one activation, and its decrement always returns 1. The branch is always taken.",
+      "text_sha256": "ea7cd84df60e9f1ea1f6d5782c013c957337081e6e425510aaf11396dd89a566"
+    },
+    {
+      "id": "FR-r2:73-74#a",
+      "statement": "descriptive",
+      "text": "**Paired patch and its violation.** V04: `(void)__retire(); __finish();`. Finality is decided by the kind of operation and the result of the decrement is discarded.",
+      "text_sha256": "c961b38026e8f9d834751180422e00f1319026288da03a37198bf64628fd02b9"
+    },
+    {
+      "id": "FR-r2:75-77#u",
+      "statement": "normative",
+      "text": "**Recheck trigger.** Any source in which `__k` can exceed 1: I1b's first candidate. From then the row is OBS and V04 is the positive control of its C++ row (S8); the model analogue `final_by_last_claim` already fails at k = 2. Also any change to `__activate` or `__retire`.",
+      "text_sha256": "52249839041009e2c5ddbead32b0239e8c9265f1f5d30c6719caa0ffffc765bc"
+    },
+    {
+      "id": "FR-r2:78#u",
+      "statement": "normative",
+      "text": "**Covering pins.** `if (__retire())` 1 (V04: 1 → 0), line `if (__retire()) {` 1 (1 → 0), `(void)` 0 (0 → 1).",
+      "text_sha256": "d89c816e6a6d1ec598e8351f221efc761d3fe7a196aa59d374234fe87dc95277"
+    },
+    {
+      "id": "FR-r2:82-83#u",
+      "statement": "normative",
+      "text": "**Signed requirement.** T8-59: \"Worker entry and the queue loop never read the phase, `W`, `w` or the unpublished core pointer.\" T8-39: only the attempt owner \"reads or writes the slot block, the unpublished core pointer and `w`\".",
+      "text_sha256": "0812c0497c4ba3d554354d93f9e2a43f4933fcd99f3fee9da6e43f8384ee1f62"
+    },
+    {
+      "id": "FR-r2:91-94#u",
+      "statement": "descriptive",
+      "text": "**Shape of the patch (the source excludes the edit as written).** V12 is the smallest restructuring that expresses it: a member `const std::atomic<__phase_t>* __entry_phase_ = nullptr;` on `__core`, set by `__core_->__entry_phase_ = &__phase_;` directly after `__make_core` returns, and a multi-line `__worker_main` that executes `static_cast<void>(__core.__entry_phase_->load(std::memory_order_acquire));` before `__core.__run(__slot)`.",
+      "text_sha256": "b8126222ec1b37d2939a41632820a2ee21aed4144bac383614d3a70b22f23dbd"
+    },
+    {
+      "id": "FR-r2:97-99#a",
+      "statement": "descriptive",
+      "text": "**Paired patch and its violation.** V12, as above: a worker-entry read of the phase, through an access path from the core to engine state that the signed row excludes.",
+      "text_sha256": "db4ce1832ebbbd29d1dcfeef6e2af5fa5010da0bb6a63602928715ad596e8759"
+    },
+    {
+      "id": "FR-r2:97-99#c",
+      "statement": "descriptive",
+      "text": "The model sees this read only inside the steps `step_worker` executes (S9; checklist CL-11).",
+      "text_sha256": "af07c2d60233ff644b7bf57abb76088b0b27f9dd30ccfbf739551810b848b9fe"
+    },
+    {
+      "id": "FR-r2:100-103#u",
+      "statement": "normative",
+      "text": "**Recheck trigger.** Any access path from worker entry or `__core` to engine state: a new member of `__core`, a changed signature or body of `__worker_main` or `__run`, a changed `std::thread` construction, a new use of `__phase_`, `__workers_`, `__core_` or `__slots_`; any change to what the park observer or the record activation can reach; any change to how the core is published to workers or to the engine's lifetime.",
+      "text_sha256": "a4ad3907f8f669355c31a469d4d654b981e5760d6373f8f14c475ce9790ac908"
+    },
+    {
+      "id": "FR-r2:104-109#u",
+      "statement": "normative",
+      "text": "**Covering pins.** Group E: `.load(` 2, `->load(` 0 (V12: 0 → 1), `memory_order_acquire` 3 (3 → 4), `std::atomic<` 4 (4 → 5), `static_cast<void>` 0 (0 → 1), `__phase_` 19 (19 → 21), `__phase_.` 7, `__worker_main` 2, `__engine` 1, `__run(` 2, `std::thread(` 1; lines: the one-line `__worker_main` (V12: 1 → 0), `[[noreturn]] void __run(std::size_t __index) noexcept {`, the `std::thread` construction, `struct __core {`, `std::mutex __mtx_;`, `std::condition_variable __cv_;`, `__queue __queue_;`. Group E pins the current members by line; a member added elsewhere in `__core` is caught only by the tokens it uses, so the recheck trigger, not the pin, is the guard.",
+      "text_sha256": "22b8eb059d91135fb3a15f46ad681b0d9ebd817cb110c6682581a12983ade911"
+    },
+    {
+      "id": "FR-r2:113#a",
+      "statement": "normative",
+      "text": "**F7 (H3, V05)** is OBS by the owner's ruling.",
+      "text_sha256": "a7d713251bd6e930469d6b8d208b416e1f478b482e0f371c3af2887048ddffd4"
+    },
+    {
+      "id": "FR-r2:114#u",
+      "statement": "normative",
+      "text": "**F14 (H7)** is OBS; its guarded edit is a limit under the equivalent-edit route, argument E6 of the kind table.",
+      "text_sha256": "26db07b8984028cdb70c48c6aabfd141e374eb0afc933a4221c27c274c1b7320"
+    },
+    {
+      "id": "FR-r2:115#u",
+      "statement": "normative",
+      "text": "**F15 (H8)** is OBS; the no-reuse trace is a boundary of D3, not an equivalence.",
+      "text_sha256": "11210acd440e0af3e68675e63dacd188ba11da800a343a578b24a612e9a7d86d"
+    },
+    {
+      "id": "FR-r2:116-117#u",
+      "statement": "normative",
+      "text": "The model's S9 is evidence for R5 only within the steps `step_worker` executes; the signed prohibition applies to the C++ worker entry and queue loop as such.",
+      "text_sha256": "86b9172c4c22d3626294332a57ba851d6626076e8a48f6ed462ff95ce8a06f5f"
+    },
+    {
+      "id": "SPEC-r2:349-350",
+      "statement": "normative",
+      "text": "Any byte change of `default_pool.cpp` (the lock digest fails), any change under `formal/parallel_backend/`, any change under `formal/engine/` (every model requalifies).",
+      "text_sha256": "b5e084e97fa0651f6971cd5ff1fafd662bf3163cd768ed5f6b35c48234a5dbea"
+    },
+    {
+      "id": "SPEC-r2:351-353",
+      "statement": "normative",
+      "text": "`check.py --check-source`: 55 anchors and `source_pins` (61 counts, 13 lines). A pin that fails is either the edit's defect or a changed form. A pin value changes only together with its FORM record, a replay of its paired variant, and a recheck by the reviewer (a pin is a gate artefact, S2 (a)).",
+      "text_sha256": "3934a4e012de5fde5cc0ae5da48fb5f6e3b063bad0adb0131f67c88f3313857e"
+    },
+    {
+      "id": "SPEC-r2:354-355",
+      "statement": "normative",
+      "text": "For every row the edit touches, re-determine the kind by the signed rule (FORM only if its source variant survives every lane and a written equivalence argument exists; otherwise OBS).",
+      "text_sha256": "cb4a4f0ecc4b16b616bdf5da34647ab73f6fa8f2322ac73e9b93ef755d4e9d1e"
+    },
+    {
+      "id": "SPEC-r2:356-358",
+      "statement": "normative",
+      "text": "Re-base every tracked variant (V01–V15, V10b, V12; V99 as the publication canary) on the edited source and replay on the signed lanes: llvm, zig, gcc-exec, asan, tsan; the GCC 16 sanitizer helper; [redacted:host-msvc]; [redacted:host-macos]. Compare with the recorded outcome table; a designated kill that is lost blocks. Name every skip.",
+      "text_sha256": "1ffb1b096e93819556ea599e7acae5f481653b452d0fa0979e90f146745ed891",
+      "redactions": [
+        "host-msvc",
+        "host-macos"
+      ]
+    },
+    {
+      "id": "SPEC-r2:358",
+      "statement": "normative",
+      "text": "Compare with the recorded outcome table; a designated kill that is lost blocks. Name every skip.",
+      "text_sha256": "b87490e5a6f3693a648ee85de216aaaa54e1891bba6db5502c32e9acf00f5ac9"
+    },
+    {
+      "id": "SPEC-r2:360-362",
+      "statement": "normative",
+      "text": "Quick tier; a whole non-updating full comparison with no base record change; every catalogue mutant killed; `replay_witness.py` on the journal; record wall time, jobs and peak memory. Limits: 3,000,000 states per configuration, three hours at 12 jobs.",
+      "text_sha256": "fa176e5a5a5da71d43d66f2b02b0d2b5d0c1beafc603546803ac493385b4f5a3"
+    },
+    {
+      "id": "SPEC-r2:363",
+      "statement": "normative",
+      "text": "For each entry below re-read the named source and confirm the covering artefact still covers it.",
+      "text_sha256": "80bfc4f99fd9df81a63f239e9239121612cbf3dc5a093077e8524cb28fa6a9e6"
+    },
+    {
+      "id": "SPEC-r2:364-365",
+      "statement": "normative",
+      "text": "Written assessment of the statements between the anchors; refresh as `formal/README.md` describes (quick only for comment-only edits). Never refresh without a passing run.",
+      "text_sha256": "13049aead1775db7585396fbae2d006f0c0e07d4730703240313e88274584747"
+    },
+    {
+      "id": "SPEC-r2:366",
+      "statement": "normative",
+      "text": "**I1b** replaces this lock: its first candidate triggers the FORM re-evaluation at k ≥ 2 and a full requalification.",
+      "text_sha256": "1cb0bad5badf73bc51a93e6d3991c252ac205a9dfa6253590fd32d09fda24524"
+    },
+    {
+      "id": "SPEC-r2:370#c1",
+      "statement": "descriptive",
+      "text": "A mark write of `false` after a negative query (H1, V01)",
+      "text_sha256": "3ac2c21d142a707a8cd11c9a2415d85924d11976eeb28316f203356c96bc208b"
+    },
+    {
+      "id": "SPEC-r2:370#c3",
+      "statement": "normative",
+      "text": "FORM: pin `__stopped_` 3, record",
+      "text_sha256": "891b8e6c17376ad60a01844a2845b0de42e270ab9cf3fa2a2c3267baf69dc349"
+    },
+    {
+      "id": "SPEC-r2:370#c4",
+      "statement": "normative",
+      "text": "`__run_claim_free`, `__set_stopped`; any new write of `__stopped_`",
+      "text_sha256": "79f4136744ed2360e496eabfa7b4bc42f64ccc717317ecb495310810c57cec7e"
+    },
+    {
+      "id": "SPEC-r2:371#c1",
+      "statement": "descriptive",
+      "text": "Samples per query (H12, V02)",
+      "text_sha256": "111520c6f8f1cb49849ea34da320e9285b36e84be9f71bbac99c59129250078b"
+    },
+    {
+      "id": "SPEC-r2:371#c3",
+      "statement": "normative",
+      "text": "FORM: pins `try_query` 1, `stop_requested` 1, record",
+      "text_sha256": "c5d80935d07907c7b9ce7d24e2dd7e43895b2ccbe849aa2655a9f331f391509d"
+    },
+    {
+      "id": "SPEC-r2:372#c1",
+      "statement": "descriptive",
+      "text": "Local result of a query with no token",
+      "text_sha256": "4289354466ac62336a7ff35bbc2f75f5ac0a315d3a0cf4f680d16ac300d94ab0"
+    },
+    {
+      "id": "SPEC-r2:373#c1",
+      "statement": "descriptive",
+      "text": "A read-modify-write that leaves the count unchanged (H13a, V03)",
+      "text_sha256": "2d96595d4e451cf3c607250eae3d0fde52af72e19ab7aa38cbb2c6bb247f658a"
+    },
+    {
+      "id": "SPEC-r2:373#c3",
+      "statement": "normative",
+      "text": "FORM: pins `fetch_sub` 1, `__credits_` 3, `fetch_sub(1, std::memory_order_acq_rel) == 1`, record",
+      "text_sha256": "f7b09c5f1c3cd7cd67e2350501a4c94e7b7ebb9c7f24daf5da3295153cf3f5a5"
+    },
+    {
+      "id": "SPEC-r2:374#c1",
+      "statement": "descriptive",
+      "text": "Finality taken from the kind, not the returned value (H13b, V04)",
+      "text_sha256": "a1ac998fb33a12cd04e039a61919639acaf80d76637439e164e9b9f466def566"
+    },
+    {
+      "id": "SPEC-r2:374#c3",
+      "statement": "normative",
+      "text": "FORM at k = 1: line `if (__retire()) {`, record; I1b: C++ row with V04",
+      "text_sha256": "f54236451fa9cc1926b4bdeae43a2b0cc6a8a223edf5c92ca78aca32d65c6b5e"
+    },
+    {
+      "id": "SPEC-r2:374#c4",
+      "statement": "normative",
+      "text": "`__activate`; any k ≥ 2 source",
+      "text_sha256": "cc930be8f2960c28bf1b3519612d283d7ac92c6075e69085de317267d51dfacc"
+    },
+    {
+      "id": "SPEC-r2:375#c1",
+      "statement": "descriptive",
+      "text": "Detach before the slot is constructed, or of the slot whose launcher threw (H4, V06, V07)",
+      "text_sha256": "638875105e27f8792a07fc208a2584f203da38273e88c66d3982401c225d0404"
+    },
+    {
+      "id": "SPEC-r2:376#c1",
+      "statement": "descriptive",
+      "text": "A second weak election after a spurious failure (H3, V05)",
+      "text_sha256": "6c93b3f84100921aa65f424d6e899b562d0bf49eb6eb38ebab1cc78c7a70f971"
+    },
+    {
+      "id": "SPEC-r2:377#c1",
+      "statement": "descriptive",
+      "text": "A pointer retained by a failed attempt that nothing reuses (H8, V08)",
+      "text_sha256": "0b26b8b350752948adf8c61492e7db33c68b38f2399c82c3372453ae1923c0cc"
+    },
+    {
+      "id": "SPEC-r2:377#c4",
+      "statement": "normative",
+      "text": "the three `if (… == nullptr/0)` of `__attempt`",
+      "text_sha256": "9ea9b265c52d4516a24f50001445bc508a8a9d7fee12e720fa3ff2b1283e2a76"
+    },
+    {
+      "id": "SPEC-r2:378#c1",
+      "statement": "descriptive",
+      "text": "Order of a phase store with no later cross-thread acquirer (H11, V09)",
+      "text_sha256": "63f18f9723a6bc6653a70850649e4400f2f4eeee52c631eacd8aee96550fd4c9"
+    },
+    {
+      "id": "SPEC-r2:378#c3",
+      "statement": "normative",
+      "text": "OBS: HB on `idle_store_relaxed`; TSan retry rows corroborate; pins `memory_order_release` 2, `memory_order_relaxed` 4",
+      "text_sha256": "e81aba837b3ad0c91a8f7209a990a0cda0f0a9e5971032b60b32150284038705"
+    },
+    {
+      "id": "SPEC-r2:379#c1",
+      "statement": "descriptive",
+      "text": "A spill attempt that throws and is retried (H9, V11)",
+      "text_sha256": "edc6d753c9e8490c26c8789be141f8c6e290c9a63a4338f2f288cbad96ff09cd"
+    },
+    {
+      "id": "SPEC-r2:379#c3",
+      "statement": "normative",
+      "text": "OBS: C++ one-shot pair; pin `operator new` 1; carried: High 9 (T10-05), I1b",
+      "text_sha256": "1be592e6b05a18828b9251bea71cd63e2cc62b86fe94e679f76247738238eefa"
+    },
+    {
+      "id": "SPEC-r2:380#c1",
+      "statement": "descriptive",
+      "text": "A phase or start-state read on a worker thread outside `step_worker` (H10, V12)",
+      "text_sha256": "58321e8ad6188f6ac469f48b29d1a687c61821fb15b4da98c285f68150bc7468"
+    },
+    {
+      "id": "SPEC-r2:380#c3",
+      "statement": "normative",
+      "text": "By the kind table (FORM if V12 survives every lane): pin group E, record",
+      "text_sha256": "dec2f441e84e0544c4a80302a83326de0741bb1d4c95c170228efcbc00d6cbeb"
+    },
+    {
+      "id": "SPEC-r2:380#c4",
+      "statement": "normative",
+      "text": "`__worker_main`, `__core`'s members; any path from worker entry to engine state",
+      "text_sha256": "8d19a937e79a7dc4c9d21faf343dee253be831c9d1fac453df90a36c60277ead"
+    },
+    {
+      "id": "SPEC-r2:382#c1",
+      "statement": "descriptive",
+      "text": "(i) a wait by polling placed before the notify (L1 sees it only on analysed scenarios); (ii) anything between a caller-side `set_error` and the return (no model step); (iii) `held` in the classifier is read from the wait's marker; (iv) what a foreign call waits for",
+      "text_sha256": "4bcfff4be542b5a7513503031f713009dce83e93c23d7b4e36a371b2eaf31298"
+    },
+    {
+      "id": "SPEC-r2:383#c1",
+      "statement": "descriptive",
+      "text": "Fair cycles outside the analysed configurations; three cyclic unclassified `weak_election_stutter` records (H14)",
+      "text_sha256": "360105294c055731cea906bf6cfc6734779240b310a3caa1fe55358848d64c25"
+    },
+    {
+      "id": "SPEC-r2:383#c3",
+      "statement": "normative",
+      "text": "Scope (S4); carried: High 14, O-M2-DRAIN-INVENTORY, I1b",
+      "text_sha256": "6097adb69150b2c11c2a9ecc6a5f007f7a70418d7a1ea13ff5b7fbee88f4202a"
+    },
+    {
+      "id": "SPEC-r2:384#c1",
+      "statement": "descriptive",
+      "text": "A call-free branch of a `FOREIGN` action other than the three of `RETAINED_CALLS`",
+      "text_sha256": "74ce133317a103b2a680ee9b66d6da2f19202c9dc6d47591b80ff755cae35fc6"
+    },
+    {
+      "id": "SPEC-r2:384#c3",
+      "statement": "normative",
+      "text": "None exists in the base model; a new one must join `RETAINED_CALLS` with its evidence and a killed mutant. Start retry: the ranking argument",
+      "text_sha256": "8c5fb9e6fbabfe38824eb1afc1cf4a58b207c2dfb2597a572c2574e13e7c399f"
+    },
+    {
+      "id": "SPEC-r2:384#c4",
+      "statement": "normative",
+      "text": "`__attempt` (no loop around the three tests)",
+      "text_sha256": "5a505e8f31330796649f3d585698026b063327316c907fc4c5f34dd456c01243"
+    },
+    {
+      "id": "SPEC-r2:385#c1",
+      "statement": "descriptive",
+      "text": "Protected queue accesses outside the mutex are seen by HB, not by L2 (H6)",
+      "text_sha256": "5d86ab545cce711d53080ca27f4356c816402c85b23e836eed89626fda8aafe2"
+    },
+    {
+      "id": "SPEC-r2:386#c1",
+      "statement": "descriptive",
+      "text": "O-M2-BULK-EXIT, O-M2-BATCH-ORDER, O-M2-PATCHES, O-M2-FRONTEND-TIMING, O-M-D, O-M-E",
+      "text_sha256": "e30457670cfcdd41557e655ca5791c29698be508327c07bb0e63b840612e0d9f"
+    },
+    {
+      "id": "SPEC-r2:387#c1",
+      "statement": "descriptive",
+      "text": "Call order and branch position: V06, V08 and V15 change no pin",
+      "text_sha256": "f4b687aa9b01907046572249c5ab56461ff8db042c90f87b494ca98f9e1846d2"
+    },
+    {
+      "id": "SPEC-r2:387#c3",
+      "statement": "normative",
+      "text": "C++ rows, model order checks, fidelity assessment",
+      "text_sha256": "6934e5313a250296aa3590ebb4167c735d878bc52d24ddf0cfab147d2154dc12"
+    },
+    {
+      "id": "SPEC-r2:389",
+      "statement": "normative",
+      "text": "Kinds and the names of C++ rows follow the signed kind table; where this skeleton and the table differ, the table wins.",
+      "text_sha256": "9205310b8097ee8a62c15efdb9167c02d198844ddcf6a4e5be4a2ff85cb631f0"
+    },
+    {
+      "id": "SPECE-r1:29",
+      "statement": "normative",
+      "text": "The pin check runs on every invocation of `check.py`, `--steps` included.",
+      "text_sha256": "ec5e2c1d6e0d553d7a5e8f28a774ca53b479da2c8107600f71a7e1402a428fb9"
+    },
+    {
+      "id": "SPECE-r1:44-45",
+      "statement": "normative",
+      "text": "The kind table is signed: `KIND-TABLE.md`, with the owner's amendments A1–A3. Under section 7's last sentence, the table wins where the checklist differs.",
+      "text_sha256": "95d9907213511504a8d7b76ca3d3183147e881c76df69a6c16fec5d2869aae02"
+    },
+    {
+      "id": "SPECE-r1:50-54",
+      "statement": "descriptive",
+      "text": "OBS: P1. Detach eligibility is recorded per slot after `base::__launch` returns and consumed at the test detacher's first instruction. It is a named, process-ending assertion on all ten (D1, D4–D8). - Legal control: `04_detach-retained` (D9). - P2, `detach_attempts == started`, is a postcondition only. - The I1b model guard.",
+      "text_sha256": "99f82bb7694fee91fef3387cb2c29cf593ef7c41f6d79c8646d39022189ec701"
+    },
+    {
+      "id": "SPECE-r1:55-57",
+      "statement": "descriptive",
+      "text": "The kind changes from FORM to OBS (table F7). L1 kills `weak_election_stutter`. A limit covers only the bounded weak, weak, strong edit: argument E7, covering invariant L1, failing combined control `weak_election_stutter`. Pins `compare_exchange_weak` 0 and `compare_exchange_strong` 2 are regression locks.",
+      "text_sha256": "aa6158db5faf546bcf0226dd76a3cf836b859a57feed575a8729d69cee5bf3a3"
+    },
+    {
+      "id": "SPECE-r1:58-63",
+      "statement": "descriptive",
+      "text": "OBS: D3 kills `unallocated_slot_block_retained` and `core_pointer_before_construction` on reuse. The no-reuse trace is D3's boundary, not an equivalence. P3 kills V08 by a named assertion in the retry's `make_core` seam of `04_start-block`, on the nine configurations where that row runs (D10). - Passing control: V00 on the same row. - Legal reuse case: D11. - Negative control: D12.",
+      "text_sha256": "2b13646f4b55593e18eb43287a758105bcb542b09cb4bd8ed1a28755621ea3e0"
+    },
+    {
+      "id": "SPECE-r1:64-65",
+      "statement": "normative",
+      "text": "Add: the C++ pair is `05_spill-one-shot` and `05_spill-one-shot-control` (D16, D17). The existing A2 kills of V11 by D14 and D15 stay distinct from that pair.",
+      "text_sha256": "ad9ea80e15f5ffaec5c1b1ce7a56f9d6ccc14bd69d9063bcf65ee1e38693b791"
+    },
+    {
+      "id": "SPECE-r1:66",
+      "statement": "descriptive",
+      "text": "OBS: HB kills the verifier's `h6_peek_after_unlock` in 21/146 configurations.",
+      "text_sha256": "853e9310e408a4e338cdf11dff04a703a7040a133f4b77eda6e962ab3307b200"
+    },
+    {
+      "id": "SPECE-r1:69",
+      "statement": "normative",
+      "text": "In the \"Not judged\" cell, read \"V06, V08, V15, V16 and V17 change no pin\".",
+      "text_sha256": "844d3b515345fa688c3d1c70781844a37d6e52d99b997337349627f8f7b5d9c8"
+    },
+    {
+      "id": "SPECE-r1:71-72",
+      "statement": "descriptive",
+      "text": "**Not judged by the model:** the byte layout of the fit decision and the alignment adjustment in `__fit` (V16, V17).",
+      "text_sha256": "fdc9dca4eb46154535deeab30d5023a087165457ef3db5af78c371da00c4e36f"
+    },
+    {
+      "id": "SPECE-r1:76-77",
+      "statement": "descriptive",
+      "text": "In I1a, V17 is corroborated by UBSan reports on asan and G-U and by P8 on the other seven configurations, except zig.",
+      "text_sha256": "755f0cc7961bece2ee2d0772668194f25bbe22439e82d563e4d16a0a80f6c3aa"
+    },
+    {
+      "id": "SPECE-r1:78",
+      "statement": "normative",
+      "text": "**Re-read; recheck trigger:** `__fit`; `__prepare`'s call to it; `__op_block`'s layout.",
+      "text_sha256": "3c092f3c87f2b5bf3d3700618eb07f8eb9914e35631c510888d71b21c28638dc"
+    },
+    {
+      "id": "SPECE-r1:87-89",
+      "statement": "normative",
+      "text": "`formal/parallel_backend/variants/` holds the patches, `manifest.json`, `OUTCOMES.md` and `README.md`. It holds no `.py` file. - The tool and its self-test live under `scripts/`.",
+      "text_sha256": "bc8e42a0d0ad0782ef9a6746674b034f7b6ea5ed3a032c41700d8647aa55cb4c"
+    },
+    {
+      "id": "ODR2:39-40",
+      "statement": "normative",
+      "text": "If the fixes are small and verified by the owner, I1a lands atomically per the plan, with the accepted model and the final lock.",
+      "text_sha256": "aeb48cfa19fb27037395514144bf1b0bb53d9046159807f62de5603a57583bdb"
+    },
+    {
+      "id": "PLAN-r4:18-20#b",
+      "statement": "normative",
+      "text": "The specification role keeps numbered claims, one independently checkable assertion each, each with a record pointer. Gated prose outside the registry and its cited admissible records carries no evidential weight.",
+      "text_sha256": "4056984c99dfe4613addce844dfe12e9aebf7cd690e31df84524e164ec4d62f3"
+    },
+    {
+      "id": "PLAN-r4:21-22#b",
+      "statement": "normative",
+      "text": "Figures, counts, scope statements and index rows are generated from the run records, and the docs audit diffs them (FP`assurance.md`:42).",
+      "text_sha256": "0110dbaf669acd5f7d6e997941e86ee60006d2a8d119be810fa8a902b359c5ba"
+    },
+    {
+      "id": "PLAN-r4:30-31",
+      "statement": "normative",
+      "text": "Hand-written text and reviewed templates and selectors, the lock's assessment included, are frozen before the lock-issuing run; afterwards only round-3 fixes under S2 (S:372) change them.",
+      "text_sha256": "bb7b61ccd2e23641c375a964b79f1584f2750107ac90943e40d6cdb128f65201"
+    },
+    {
+      "id": "PLAN-r4:40-41#a",
+      "statement": "normative",
+      "text": "**Material:** a row without an admissible artefact (S:434), a missing kill, a weakened signed procedure, or a false registered claim [C34]. Material findings keep their signed consequences (S:372, S:432-437).",
+      "text_sha256": "6d387d69857def555b6f0166e69edfa5e514ed9c3f07f86c1dcfc54aaaa65be2"
+    },
+    {
+      "id": "PLAN-r4:41-42",
+      "statement": "normative",
+      "text": "In S:433, \"a stated claim\" becomes \"a registered claim\".",
+      "text_sha256": "0ccdbef899b1869a6a71919515da04b19d0976b0643df8fe92f6722dee51c030"
+    },
+    {
+      "id": "PLAN-r4:43-44",
+      "statement": "normative",
+      "text": "**Editorial:** any other finding. Only an open material finding counts under S:427-428. An editorial finding still open after the recheck is fixed alongside code round 3, under S2.",
+      "text_sha256": "d27e401dc2570c04743adfb4ae4bbfbd4ad37711b3a7b8720700412c18424fa5"
+    },
+    {
+      "id": "PLAN-r4:45-47",
+      "statement": "normative",
+      "text": "Every text fix, in either tier, is a deletion, which may leave a record pointer, or a regeneration from the records or the signed source. A fix that narrows a claim as D:1482-1483 defines it [C18] is not a fix (S:439-440) [C6]; the finding becomes material.",
+      "text_sha256": "bd6d0c7ec93c5bf7a58f9642da25c9b30bd4dfbb84c5649734f1b9b8d0e4de13"
+    },
+    {
+      "id": "PLAN-r4:49-50#c",
+      "statement": "normative",
+      "text": "Reviewers supply no new prose [C35].",
+      "text_sha256": "7120c3e6084ce0679f954b37e4fab22d80e67745e4268532a18dd6d89a94b590"
+    },
+    {
+      "id": "PLAN-r4:51",
+      "statement": "normative",
+      "text": "Astra assigns the tier. The owner may raise a tier; lowering one is the user's decision.",
+      "text_sha256": "d613f6da4e55397392f7b07b6f7190a9f6fdef0e9c86e30959e456496b505f1f"
+    },
+    {
+      "id": "PLAN-r4:69-72",
+      "statement": "normative",
+      "text": "Conversion, after the tools checkpoint: the specification role registers the package's claims, the tools generate A2's text, and the writer deletes the remaining hand-written text down to the confirmed ceiling. This fixes the seven locations [C21] as section 3 allows [C40]. The writer edits text, the lock's assessment text [C25], and generator templates and record selectors, nothing else.",
+      "text_sha256": "29c1c758c04507a967c836ef2d6f5fa82ded93d2cf7619259cabf0ef47c1d938"
+    },
+    {
+      "id": "PLAN-r4:82-83",
+      "statement": "normative",
+      "text": "**F, landing** [C41]: land on acceptance, as the last-round rule says (D:950-951), or hold until I1b is accepted.",
+      "text_sha256": "cf0ceef901f1a94a955f521a94b50d1e92628bc3c35e8af2647b9a68627b736f"
+    },
+    {
+      "id": "PLAN-r4:82-83#b",
+      "statement": "normative",
+      "text": "If I1a′ lands and I1b stops, the engine stays landed with no production caller [C13].",
+      "text_sha256": "ad843f97601c5a543fad53cb281dfb44b3ea326a1af272cf787514b40dfee8ee"
+    },
+    {
+      "id": "PLAN-r4:129-132",
+      "statement": "normative",
+      "text": "S1–S9 and the outcome rules hold except where a signed item amends them: A and B amend S5's stop rules and S:427-437; C amends S1; D amends S7's cap rule; D′ amends S7's accounting under either choice; F's hold choice amends the last-round rule's landing clause (D:950-951) and S8's last clause (S:471-472); G, if Sonnet's conversion is selected, amends the implementer assignment (P:22) for that conversion only.",
+      "text_sha256": "73601990583650f076585e67f994594bd4d1bd7568198a75c4c1c8a7a3d04a09"
+    },
+    {
+      "id": "PLAN-r4:147-149",
+      "statement": "normative",
+      "text": "Signed: the user, in chat, 2026-12-09: \"A–G 都按你的推荐签，开始执行\" (A–G all signed as the owner recommended; start execution). Choices: A accept; B section 3 as written; C accept; D accept; D′ code round 3 inside as I1a's third round, other phase-1 rounds outside; E accept; F hold until I1b is accepted; G run.",
+      "text_sha256": "40b034ed6f59024ec90b48bfd37a3e487aff5245d065e8e01eb29eeb9bcde796"
+    },
+    {
+      "id": "DEC:1482-1483",
+      "statement": "normative",
+      "text": "\"Narrowing a claim\" means reducing the duties, rows, configurations or lanes on which a discharge is claimed, or weakening what an artefact is said to establish, below the gate's requirement.",
+      "text_sha256": "73f859e3870d73080896e62332bc13ac51ad695cfd94805d38328bd00a198556"
+    },
+    {
+      "id": "DEC:1483-1484",
+      "statement": "normative",
+      "text": "A statement corrected to match a record that still meets the gate is a correction.",
+      "text_sha256": "3f03c3af7e16a66a84b9412f0c50916f2d8f8a8b75afbd9e33487557f0ad5724"
+    },
+    {
+      "id": "WRL-s5:2",
+      "statement": "descriptive",
+      "text": "base.m06_repeated_wake_w2.sc\tfair.witness.mutex_contention_never_ends\tprefix 9 steps, closed walk 3 steps: replayed",
+      "text_sha256": "03fdc0f8e8de71e3faf35db7fc935ba5bab9af346b99e25e989b5bb64f947211"
+    },
+    {
+      "id": "WRL-s5:88",
+      "statement": "descriptive",
+      "text": "fair_spin_idle_sleeper.x_fair_spin_idle_sleeper.sc\tfair.witness.excluded_by_admission\tprefix 18 steps, closed walk 1 steps: replayed",
+      "text_sha256": "8492e8217c0778d2aa2c735b437fa39d2ea751114ceee7ec9a32ba708384599d"
+    },
+    {
+      "id": "WRL-s5:135",
+      "statement": "descriptive",
+      "text": "134 saved witnesses replayed",
+      "text_sha256": "99df896d6b02c308b003b495764dab3fb2680cb99d5d982cdda0dfb4b10ccc81"
+    },
+    {
+      "id": "ODS:15",
+      "statement": "normative",
+      "text": "The kind table is inside the conversion's scope for figures and narrative. Its rows, tags, duties and discharging artefacts stay: removing a row or a duty narrows a claim (D:1482-1483) and is material. Historical figures leave the gated text or become claims with a `record` excerpt. Current figures are generated. Nothing signed is renumbered.",
+      "text_sha256": "c1010ea651271674120b51dcb5f2726b396ce33bb4bfc33979ad2955c824607c"
+    },
+    {
+      "id": "ODS:20",
+      "statement": "normative",
+      "text": "The baseline is the base rows of `expected/results.tsv` at the assigned git base.",
+      "text_sha256": "60c2e2130a28e5c8ae76c49860719e50e0a45bf30568d3e47e8231b064eca004"
+    },
+    {
+      "id": "ODS:28#b",
+      "statement": "normative",
+      "text": "The conversion is deletion-only for hand-written words. Its new content is limited to generated regions (templates and selectors, under the GEN rules), quotations of registered excerpts, claim citations and record pointers. Where a needed change cannot be made that way, the writer reports the location instead of writing prose.",
+      "text_sha256": "d28500e84cf1b1dc189657a97b8eedf6db99b2d0935cfbec1385b80fbc7f9d35"
+    },
+    {
+      "id": "ODS:109#a",
+      "statement": "normative",
+      "text": "Package ceiling 11,000, README 3,000, with the default counting: table and list markup not counted; registry assertions and template literals counted in the package total but not in the README's; the lock assessment counted once; fence contents counted.",
+      "text_sha256": "888c3bc4083cb157d0d1c5367aa5db245b50a558ca698e0bf635afcc4eb58d5a"
+    },
+    {
+      "id": "ODS:121-122",
+      "statement": "normative",
+      "text": "Step 1 erratum: delete \"(the lock digest fails)\". The source digest is computed after CRLF is converted to LF, so a change that only converts line endings leaves the digest unchanged, and such a change still triggers the step.",
+      "text_sha256": "aee5dd2b69918d8ffa2ffa196ea63e7b42170bf132f1e59757633ae89260f3cb"
+    },
+    {
+      "id": "ODS:124-125",
+      "statement": "normative",
+      "text": "Step 4 erratum: read \"V01–V19\" for \"V01–V15\". V16 to V19 joined the tracked variants after the specification was accepted.",
+      "text_sha256": "9e014a5915f7859edb0ed9753b83dea7fa74408264c1ae1dbf3af55753221c9a"
+    }
+  ],
+  "terms": [
+    {
+      "term": "gate artefact",
+      "excerpts": [
+        "SYN-r5:372#a"
+      ]
+    },
+    {
+      "term": "kind gate",
+      "excerpts": [
+        "SYN-r5:384-386",
+        "SYN-r5:388-390",
+        "SYN-r5:375"
+      ]
+    },
+    {
+      "term": "named failure",
+      "excerpts": [
+        "SYN-r5:406-408",
+        "SYN-r5:405-408",
+        "KT-r2:13-15",
+        "KT-r2:13-15#u"
+      ]
+    },
+    {
+      "term": "never a prose limit",
+      "excerpts": [
+        "SYN-r5:420-421"
+      ]
+    },
+    {
+      "term": "limits rule",
+      "excerpts": [
+        "SYN-r5:423-428#a",
+        "SYN-r5:424-428#b"
+      ]
+    },
+    {
+      "term": "admissible artefact",
+      "excerpts": [
+        "SYN-r5:401-406",
+        "SYN-r5:412-417",
+        "SYN-r5:418"
+      ]
+    },
+    {
+      "term": "fix pass",
+      "excerpts": [
+        "SYN-r5:439-440"
+      ]
+    },
+    {
+      "term": "narrowing a claim",
+      "excerpts": [
+        "DEC:1482-1483"
+      ]
+    },
+    {
+      "term": "every lane",
+      "excerpts": [
+        "SYN-r5:392-395"
+      ]
+    },
+    {
+      "term": "survivor rule",
+      "excerpts": [
+        "T10-r3:144#a"
+      ]
+    },
+    {
+      "term": "drain claim",
+      "excerpts": [
+        "T10-r3:83#a"
+      ]
+    }
+  ]
 }
