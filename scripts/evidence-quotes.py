@@ -656,6 +656,16 @@ def evidence_paths(name, entry):
     return entry if name == "excerpts" else (entry,)
 
 
+def require_distinct_evidence(evidence):
+    seen = set()
+    for key, entry in evidence.items():
+        for file in evidence_paths(key, entry):
+            form = absolute_form(file)
+            if form in seen:
+                raise InputError("effective evidence entries name one file more than once")
+            seen.add(form)
+
+
 def load_config(file, label):
     _, _, cfg = read_json(file, label)
 
@@ -738,8 +748,11 @@ def load_config(file, label):
                 cfg["evidence"][name] = entry_path(path)
     index["path"] = entry_path(index["path"])
     text = text_paths(cfg)
+    data_paths = []
     for name, entry in cfg["evidence"].items():
         require(not text.intersection(evidence_paths(name, entry)), f"evidence.{name} (also a text path)")
+        data_paths.extend(evidence_paths(name, entry))
+    unique(data_paths, "evidence")
     return cfg
 
 
@@ -760,6 +773,10 @@ def effective_evidence(args, cfg, reporter):
             value = [reporter.root / name for name in (entry or [])]
         else:
             value = reporter.root / entry if entry else None
+        result[key] = value
+
+    require_distinct_evidence(result)
+    for key, value in result.items():
         if not value:
             if args.strict:
                 raise InputError(f"missing effective evidence entry {key}")
@@ -768,7 +785,6 @@ def effective_evidence(args, cfg, reporter):
             for file in evidence_paths(key, value):
                 if not os.path.isfile(reporter.input_path(file)):
                     raise InputError(f"missing evidence file {reporter.path(file)!r}")
-        result[key] = value
     return result
 
 
@@ -1252,16 +1268,17 @@ def line_number(digits, length):
 
 def verify(args, reporter):
     sources, redactions = source_inputs(args, reporter)
+    # A supplied binding must be readable even if no valid entry uses it.
+    contents = {ident: read_file(file, f"source for {ident}") for ident, file in sources.items()}
     registry = Registry(args.excerpts, reporter, for_verification=True)
     available = {}
     for doc in registry.documents.values():
         if not doc.valid:
             continue
-        if doc.ident not in sources:
+        if doc.ident not in contents:
             reporter.add("QUO-31", doc.path, doc.line, "registered document has no source", doc.ident)
             continue
-        file = sources[doc.ident]
-        raw, text = read_file(file, f"source for {doc.ident}")
+        raw, text = contents[doc.ident]
         available[doc.ident] = lines_of(text)
         if not doc.mutable and sha(raw) != doc.digest:
             reporter.add("QUO-32", doc.path, doc.line, "source digest differs", doc.ident)
@@ -1348,6 +1365,7 @@ def run(argv, out, err):
             raise InputError("--excerpts names one file more than once")
         reporter = Reporter(args.root)
         if args.mode == "verify-excerpts":
+            require_distinct_evidence({key: getattr(args, key) for key in ("claims", "excerpts", "templates", "extract")})
             verify(args, reporter)
         else:
             config_path = args.config if args.config is not None else reporter.root / CONFIG
@@ -1646,13 +1664,12 @@ def vector_checks(folder, fixtures):
         (["x", "A", "b. C", "d", "A b."], "A b.", "2-3"),
         (["x", "B", "c. B c."], "B c.", "3"),
     ]:
-        matches, _ = fixtures.case(
+        fixtures.case(
             mode="verify-excerpts", sources={"DOC": "\n".join(lines)},
             registry=fixture_registry([("DOC:1", excerpt)], mutable=True),
             expected=[("QUO-34", "excerpts.json", 15, 15, "DOC:1", f"excerpt text moved to source lines {span}")],
             vector=32,
         )
-        ensure(matches[0]["message"].endswith("source lines " + span), "first-ending, tightest relocation")
     yield 32
 
     given = 'a \u201cB\n> c.\u201d [signed:DOC:1] d\n  > e'
@@ -1715,11 +1732,11 @@ def vector_checks(folder, fixtures):
         reporter.add("X", path, 1, "m")
         out, err = io.StringIO(), io.StringIO()
         ensure(reporter.emit("text", out, err) == 1 and out.getvalue() == expected_text + "\n" and
-               len(expected_text) == 14, "one physical line in text format")
+               len(expected_text) == 14, "VEC-44 one physical line in text format")
         out = io.StringIO()
         expected_json = json.dumps(fixture_finding(("X", path, 1, 1, None, "m")), sort_keys=True) + "\n"
         ensure(reporter.emit("json", out, err) == 1 and out.getvalue() == expected_json,
-               "JSON format preserves the original path value")
+               "VEC-44 JSON format preserves the original path value")
     yield 44
 
     vector_paths(fixtures, Path(folder))
@@ -1758,6 +1775,9 @@ def vector_checks(folder, fixtures):
     yield 54
     yield 55
     yield from round_8b_vectors(fixtures)
+    vector_source_bindings(fixtures, Path(folder))
+    yield 77
+    yield 79
 
 
 def finding_registry():
@@ -1896,7 +1916,7 @@ class Fixtures:
         return self.cli(name or f"fixture-{self.count}", argv + list(tail), expected, status,
                         vector=vector, related=related)
 
-    def cli(self, name, argv, expected=(), status=None, *, vector=None, related=()):
+    def cli(self, name, argv, expected=(), status=None, *, vector=None, related=(), stderr_contains=()):
         target = int(bool(expected)) if status is None else status
         rules = tuple(record[0] for record in expected)
         self.runs.append((name, vector, target, rules))
@@ -1917,7 +1937,8 @@ class Fixtures:
             else:
                 summary = f"{len(expected)} finding(s)" if expected else "clean"
                 ensure(err.getvalue().endswith(f"[evidence-quotes] {summary}\n"), "missing summary")
-            return [json.loads(line) for line in actual.splitlines()], err.getvalue()
+            for fragment in stderr_contains:
+                ensure(fragment in err.getvalue(), f"stderr lacks {fragment!r}")
         except Exception as exc:
             raise AssertionError(f"{label}: {exc}") from None
 
@@ -2226,6 +2247,75 @@ def vector_path_errata(fixtures, root, put, appendix, check_argv, prompt, manife
         cfg = appendix()
         cfg["index"]["lock"] = lock
         config_runs(54, lock, cfg)
+    vector_evidence_roles(fixtures, root, put, appendix, config_runs, check_argv, prompt_argv)
+
+
+def vector_evidence_roles(fixtures, root, put, appendix, config_runs, check_argv, prompt_argv):
+    # VEC-79's option cases need four valid data files, not just four paths.
+    base = appendix()
+    paths = base["evidence"]
+    bindings = {key: hashlib.sha256(key.encode("ascii")).hexdigest()
+                for key in ("checker_digest", "expected_digest", "source_digest")}
+    lfq = dict(bindings, assessment="", configuration_count=1, outcome_summary={"fail": 0, "pass": 1},
+               date="2031-01-02", tier="full")
+    put(base["records"]["lock"], json.dumps(dict(lfq, last_full_qualification=lfq), sort_keys=True, indent=2) + "\n")
+    name = "base.panel.sc"
+    row = [name, 7, 9, 2, "pass", hashlib.sha256(b"record").hexdigest()]
+    put(base["records"]["results"],
+        "name\tstates\ttransitions\tterminal_states\toutcome\tsemantic_sha256\n" + "\t".join(map(str, row)) + "\n")
+    put(base["records"]["sensitivity"], "")
+    put(paths["claims"], {"schema": 1, "prefix": "PB", "claims": []})
+    put(paths["templates"], {"schema": 1, "templates": []})
+    put(paths["excerpts"][0], fixture_registry())
+    data = {
+        "binding": dict(bindings, configuration_count=1, journal_sha256=hashlib.sha256(b"journal").hexdigest()),
+        "constants": dict(anchors=0, controls=0, controls_declared_fail=0, max_states=100, mutants=0, pins_count=0,
+                          pins_line=0, scenarios=1, steps_i1a=0, steps_i1b=0),
+        "run": dict(jobs=None, max_worker_rss_kib=None, summary_sha256=None, wall_seconds=None),
+        "fields": ("name kind who scenario mode outcome states transitions drain assert_coverage acyclic "
+                   "livelock_checked first witnesses").split(),
+    }
+    record = [name, "base", "base", "panel", "sc", "pass", 7, 9, False, False, None, False, "", []]
+    lines = ["{", '  "schema": 1,']
+    lines.extend(f'  "{key}": {json.dumps(item, sort_keys=True)},' for key, item in data.items())
+    lines.extend(['  "records": [', "    " + json.dumps(record, sort_keys=True), "  ]", "}"])
+    put(paths["extract"], "\n".join(lines) + "\n")
+    alternate = "alternate.json"
+    put(alternate, {"schema": 1, "prefix": "PB", "claims": []})
+
+    cases = (
+        ("templates-claims", {"templates": paths["claims"]}, 2),
+        ("extract-claims", {"extract": "./" + paths["claims"]}, 2),
+        ("excerpts-templates", {"excerpts": [*paths["excerpts"], paths["templates"]]}, 2),
+        ("templates-with-null-claims", {"templates": paths["claims"], "claims": None}, 0),
+    )
+    ensure(Counter(status for _, _, status in cases) == {2: 3, 0: 1}, "VEC-79 config outcomes")
+    for label, roles, status in cases:
+        cfg = appendix()
+        cfg["evidence"].update(roles)
+        config_runs(79, label, cfg, status=status)
+    invalid = appendix()
+    invalid["evidence"]["templates"] = paths["claims"]
+    put("config.json", invalid)
+    for argv in (check_argv, prompt_argv):
+        fixtures.cli(f"{argv[0]}-config-role-conflict-hidden-by-option",
+                     argv + ["--templates", str(root / paths["templates"])], status=2,
+                     stderr_contains=("evidence (repeated path)",))
+    put("config.json", base)
+    previous = os.getcwd()
+    try:
+        os.chdir(root)
+        for argv in (check_argv, prompt_argv):
+            strict = argv + ["--strict"]
+            fixtures.cli(f"{argv[0]}-option-control", strict, vector=79)
+            fixtures.cli(f"{argv[0]}-config-option-conflict",
+                         strict + ["--templates", paths["claims"]], status=2, vector=79,
+                         stderr_contains=("effective evidence entries name one file more than once",))
+            fixtures.cli(f"{argv[0]}-both-options-conflict",
+                         strict + ["--claims", alternate, "--templates", "./" + alternate], status=2, vector=79,
+                         stderr_contains=("effective evidence entries name one file more than once",))
+    finally:
+        os.chdir(previous)
 
 
 def vector_sources(fixtures, folder):
@@ -2259,6 +2349,82 @@ def vector_sources(fixtures, folder):
         fixtures.cli("source-map-trailing-slash", mapped, status=2)
     finally:
         os.chdir(previous)
+
+
+def vector_source_bindings(fixtures, folder):
+    root = folder / "all-source-bindings"
+    (root / "sub").mkdir(parents=True)
+    (root / "adir").mkdir()
+    text = "A short passage.\n"
+    (root / "doc.md").write_text(text, encoding="utf-8")
+    (root / "sub" / "doc.md").write_text("A different passage.\n", encoding="utf-8")
+    (root / "invalid-utf8.md").write_bytes(b"\xff\n")
+    private = root / "no-read.md"
+    private.write_text(text, encoding="utf-8")
+    private.chmod(0)
+
+    registry = fixture_registry(authority="record", source=text)
+    registry["excerpts"] = []
+    doc, = registry["documents"]
+    wrong_sha = dict(registry, documents=[dict(doc, sha256="0" * 64)])
+    bad_document = dict(registry, documents=[dict(doc, authority="bogus")])
+    failure = test_hit("QUO-03", path="excerpts.json", message="invalid excerpt registry JSON")
+    bad_entry = test_hit("QUO-03", "DOC", 5, path="excerpts.json", message="invalid document entry")
+    missing = test_hit("QUO-31", "DOC", 5, path="excerpts.json")
+    bound = {"DOC": "doc.md"}
+    base_args = ["verify-excerpts", "--format", "json", "--excerpts", "excerpts.json"]
+
+    def registry_text(value):
+        (root / "excerpts.json").write_text(
+            value if isinstance(value, str) else json.dumps(value, indent=2) + "\n", encoding="utf-8")
+
+    def bindings_run(label, bindings, expected, status, vector=None, subroot=".", note=()):
+        for form in ("direct", "map"):
+            if form == "map":
+                (root / "map.json").write_text(json.dumps(bindings), encoding="utf-8")
+                options = ["--source-map", "map.json"]
+            else:
+                options = ["--source"] + [f"{ident}={path}" for ident, path in bindings.items()]
+            fixtures.cli(f"{label}-{form}", base_args + ["--root", subroot, *options],
+                         expected, status=status, vector=vector, stderr_contains=note)
+
+    previous = os.getcwd()
+    try:
+        os.chdir(root)
+        for label, bindings, entries, expected, status, subroot in (
+            ("only-doc", bound, registry, (), 0, "."),
+            ("appendix-readable", dict(bound, APPENDIX="doc.md"), registry, (), 0, "."),
+            ("appendix-missing", dict(bound, APPENDIX="missing.md"), registry, (), 2, "."),
+            ("appendix-directory", dict(bound, APPENDIX="adir"), registry, (), 2, "."),
+            ("appendix-through-file", dict(bound, APPENDIX="doc.md/x"), registry, (), 2, "."),
+            ("only-appendix-readable", {"APPENDIX": "doc.md"}, registry, [missing], 1, "."),
+            ("only-appendix-missing", {"APPENDIX": "missing.md"}, registry, (), 2, "."),
+            ("bad-digest-and-missing-appendix", dict(bound, APPENDIX="missing.md"), wrong_sha, (), 2, "."),
+            ("broken-registry-readable-source", bound, "[", [failure], 1, "."),
+            ("broken-registry-missing-source", {"DOC": "missing.md"}, "[", (), 2, "."),
+            ("invalid-doc-readable-source", bound, bad_document, [bad_entry], 1, "."),
+            ("invalid-doc-missing-source", {"DOC": "missing.md"}, bad_document, (), 2, "."),
+            ("source-relative-to-cwd", bound, registry, (), 0, "sub"),
+        ):
+            registry_text(entries)
+            bindings_run(label, bindings, expected, status, vector=77, subroot=subroot)
+
+        registry_text(registry)
+        for label, path in (("extra-source-trailing-slash", "doc.md/"), ("extra-source-invalid-utf8", "invalid-utf8.md")):
+            bindings_run(label, dict(bound, APPENDIX=path), (), 2, note=("source for APPENDIX",))
+        # Privileged accounts may be able to read mode-000 files. The
+        # platform open, rather than the mode bits alone, decides the result.
+        readable = os.access(private, os.R_OK)
+        bindings_run("extra-source-no-read", dict(bound, APPENDIX="no-read.md"), (), 0 if readable else 2,
+                     note=() if readable else ("source for APPENDIX",))
+
+        argv = base_args + ["--root", ".", "--source", "DOC=doc.md"]
+        fixtures.cli("verify-distinct-explicit-roles", argv + ["--templates", "map.json"])
+        fixtures.cli("verify-shared-explicit-roles", argv + ["--templates", "./excerpts.json"], status=2,
+                     stderr_contains=("effective evidence entries name one file more than once",))
+    finally:
+        os.chdir(previous)
+        private.chmod(0o600)
 
 
 # The clauses below are the alternatives in the rule statements, not in
@@ -2463,6 +2629,16 @@ REGRESSIONS = [
     ("verify-first-document-stays-valid", "ER-63 (e) a later duplicate does not invalidate the first document"),
     ("verify-duplicate-after-invalid-excerpt", "ER-63 (e) skip a duplicate even if no earlier entry was usable"),
     ("verify-valid-sibling-of-invalid-excerpt", "ER-63 (e) continue verification of unaffected excerpt entries"),
+    ("extra-source-trailing-slash-direct", "ER-57 and ER-69 read a direct binding without stripping its trailing slash"),
+    ("extra-source-trailing-slash-map", "ER-57 and ER-69 read a map binding without stripping its trailing slash"),
+    ("extra-source-invalid-utf8-direct", "ER-69 an unregistered direct binding must decode"),
+    ("extra-source-invalid-utf8-map", "ER-69 an unregistered map binding must decode"),
+    ("extra-source-no-read-direct", "ER-69 an unregistered direct binding is subject to platform permissions"),
+    ("extra-source-no-read-map", "ER-69 an unregistered map binding is subject to platform permissions"),
+    ("verify-distinct-explicit-roles", "ER-71 distinct explicit option paths do not violate one role per evidence file"),
+    ("verify-shared-explicit-roles", "ER-71 duplicate explicit option paths are rejected without a config"),
+    ("check-config-role-conflict-hidden-by-option", "ER-71 an override cannot cure an invalid check config"),
+    ("check-prompt-config-role-conflict-hidden-by-option", "ER-71 an override cannot cure an invalid prompt config"),
 ]
 
 
