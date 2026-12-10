@@ -656,11 +656,9 @@ INVENTORY = [
     ("BUD-06", "or: region names a template id absent from the template file (inline)", "b012-bad", "b012-good"),
     ("BUD-06", "or: region names a template id absent from the template file (block)", "b013-bad", "b013-good"),
     ("BUD-06", "or: quotation names an id absent from the excerpt files", "b016-bad", "b016-good"),
-    ("BUD-06", "or: quotation names an id absent from the excerpt files (active assertion)", "b017-bad", "b017-good"),
     ("BUD-06", "or: signed token names an id absent from the excerpt files", "b014-bad", "b014-good"),
-    ("BUD-06", "or: signed token names an id absent from the excerpt files (active assertion)", "b015-bad", "b015-good"),
     ("BUD-06", "or: signed token names an id absent from the excerpt files (noncanonical path)", "b005-bad", "b005-good"),
-    ("BUD-06", "or: signed token names an id absent from the excerpt files (registry switch off)", "b092-bad", "b092-good"),
+    ("BUD-06", "place: the assessment of a gated lock", "b118-bad", "b118-good"),
     ("BUD-06", "or: with a null template entry every region is undiscounted", "b113-bad", "b113-good"),
     ("BUD-06", "or: without an excerpt file every signed id is unknown", "b114-bad", "b114-good"),
     ("BUD-22", "place: text file is gated Markdown", "b018-bad", "b018-good"),
@@ -678,6 +676,11 @@ INVENTORY = [
     ("BUD-22", "or: changed assessment key (nested)", "b025-bad", "b025-good"),
     ("BUD-22", "or: any other changed lock key", "b026-bad", "b026-good"),
     ("BUD-22", "or: any other changed lock key (last-full qualification)", "b027-bad", "b027-good"),
+    ("BUD-22", "or: key is present at head only", "b119-bad", "b119-good"),
+    ("BUD-22", "or: key is present at base only", "b120-bad", "b120-good"),
+    ("BUD-22", "or: key is present at both sides with unequal values", "b121-bad", "b121-good"),
+    ("BUD-22", "value: a list is one lock key value", "b121-bad", "b121-good"),
+    ("BUD-22", "value: an empty object is one lock key value", "b122-bad", "b122-good"),
     ("BUD-22", "place: claims.json", "b028-bad", "b028-good"),
     ("BUD-22", "place: a claim entry in the entry list", "b028-bad", "b028-good"),
     ("BUD-22", "place: templates.json", "b029-bad", "b029-good"),
@@ -769,6 +772,12 @@ INVENTORY = [
 
 
 REGRESSIONS = [
+    ("b015-bad", "ER-64 (b): BUD-06 skips an unknown bare pointer in a claim assertion"),
+    ("b015-good", "ER-64 (b): BUD-06 skips a known bare pointer in a claim assertion"),
+    ("b017-bad", "ER-64 (b): BUD-06 skips an unknown quotation in a claim assertion"),
+    ("b017-good", "ER-64 (b): BUD-06 skips a known quotation in a claim assertion"),
+    ("b092-bad", "ER-64 (b): BUD-06 skips an unknown assertion pointer with the registry switch off"),
+    ("b092-good", "ER-64 (b): BUD-06 skips a known assertion pointer with the registry switch off"),
     ("b043-bad", "BUD-26 (b) overlapping gated file and package Markdown predicates"),
     ("b043-good", "BUD-26 (b) overlapping gated file and package Markdown predicates"),
     ("b048-bad", "BUD-26 (b) overlapping package prefix predicates"),
@@ -801,21 +810,21 @@ REGRESSIONS = [
     ("ER-47 symlink gate", "ER-47 reads the gate through a link and reports BUD-06 under its path"),
     ("ER-47 distinct link and target", "ER-47 tests both lexical paths for BUD-06"),
     ("ER-53 report all off", "ER-53/BUD-08 reports unswitched class counts"),
-    ("ER-53 count switch all off", "ER-53/BUD-06 switches withhold no finding"),
+    ("ER-53 count switch all off", "ER-53/ER-64 (b): switches do not bring assertions into BUD-06"),
     ("ER-53 report all on", "ER-53/BUD-08 reports unswitched class counts"),
-    ("ER-53 count switch all on", "ER-53/BUD-06 switches withhold no finding"),
+    ("ER-53 count switch all on", "ER-53/ER-64 (b): switches do not bring assertions into BUD-06"),
     ("ER-53 report all registry", "ER-53/BUD-08 reports unswitched class counts"),
-    ("ER-53 count switch all registry", "ER-53/BUD-06 switches withhold no finding"),
+    ("ER-53 count switch all registry", "ER-53/ER-64 (b): switches do not bring assertions into BUD-06"),
     ("ER-53 report all template", "ER-53/BUD-08 reports unswitched class counts"),
-    ("ER-53 count switch all template", "ER-53/BUD-06 switches withhold no finding"),
+    ("ER-53 count switch all template", "ER-53/ER-64 (b): switches do not bring assertions into BUD-06"),
     ("ER-53 report budget off", "ER-53/BUD-08 reports unswitched class counts"),
-    ("ER-53 count switch budget off", "ER-53/BUD-06 switches withhold no finding"),
+    ("ER-53 count switch budget off", "ER-53/ER-64 (b): switches do not bring assertions into BUD-06"),
     ("ER-53 report budget on", "ER-53/BUD-08 reports unswitched class counts"),
-    ("ER-53 count switch budget on", "ER-53/BUD-06 switches withhold no finding"),
+    ("ER-53 count switch budget on", "ER-53/ER-64 (b): switches do not bring assertions into BUD-06"),
     ("ER-53 report budget registry", "ER-53/BUD-08 reports unswitched class counts"),
-    ("ER-53 count switch budget registry", "ER-53/BUD-06 switches withhold no finding"),
+    ("ER-53 count switch budget registry", "ER-53/ER-64 (b): switches do not bring assertions into BUD-06"),
     ("ER-53 report budget template", "ER-53/BUD-08 reports unswitched class counts"),
-    ("ER-53 count switch budget template", "ER-53/BUD-06 switches withhold no finding"),
+    ("ER-53 count switch budget template", "ER-53/ER-64 (b): switches do not bring assertions into BUD-06"),
     ("ER-55 Git tree directory", "ER-55/BUD-21 an exact base tree object is unreadable, not absent"),
     ("ER-55 Git tree absent file", "ER-55/BUD-21 an unlisted base path remains absent"),
     ("P2-09 external pair 1", "P2-09/ER-47/BUD-06 distinct excerpt identities with the same printable path"),
@@ -828,6 +837,19 @@ REGRESSIONS = [
     ("P2-09 inside and outside 4", "P2-09/ER-47/BUD-06 distinct excerpt identities with the same printable path"),
     ("EXTRA3-20 label collision in correction 1", "EXTRA3-20/BUD-22 a change to the in-root excerpt survives the outside file with the same label"),
     ("EXTRA3-20 label collision in correction 2", "EXTRA3-20/BUD-22 a change to the in-root excerpt survives the outside file with the same label"),
+    ("ER-60 boolean status", "BUD-02 and BUD-24 ignore a claim with a true status"),
+    ("ER-60 missing status", "BUD-02 and BUD-24 ignore a claim without status"),
+    ("ER-60 active status", "BUD-02 and BUD-24 still read a claim with active status"),
+    ("ER-60 inactive rewrite", "BUD-27 does not compare assertions when the head status is not active"),
+    ("ER-61 floating config schema", "CLI-04 requires an integer literal for config schema"),
+    ("ER-61 exponent config schema", "CLI-04 requires an integer literal for config schema"),
+    ("ER-61 boolean config schema", "CLI-04 excludes booleans from integer fields"),
+    ("ER-61 string config schema", "CLI-04 excludes strings from integer fields"),
+    ("ER-64 equal lock values", "BUD-22 compares lock floats by value and lists recursively"),
+    ("ER-64 typed lock values", "BUD-22 distinguishes integer, float and boolean members in lists and objects"),
+    ("ER-64 ungated package records", "BUD-06 ignores ungated records and other files under the package"),
+    ("ER-64 gated index", "BUD-06 reads the index when a gate names it"),
+    ("ER-64 template payload", "BUD-06 ignores the text of a template in the evidence file"),
 ]
 
 
@@ -1256,8 +1278,6 @@ def count_lock(text, label, excerpt_ids, template_ids=frozenset()):
     replaced = sum(word.start() < start + length and start < word.end() for word in WORD.finditer(raw_line))
     result.classes["machine"] = raw_words - replaced
     result.words = raw_words
-    nested_line, nested = assessments[1]
-    result.unknown.extend(counted_paragraph(nested, nested_line, excerpt_ids, template_ids).unknown)
     return result, data, assessments
 
 
@@ -1334,8 +1354,7 @@ def entries(files, key):
 
 def active_claims(data):
     for entry, label in entries(data["claims"], "claims"):
-        status = string_field(entry, "status", label)
-        if status == "active":
+        if entry.get("status") == "active":
             yield entry, label
 
 
@@ -1360,18 +1379,9 @@ def aggregate(tree, cfg, data):
         counts[path] = result
     budget = cfg["budget"]
     registry_words = 0
-    claim_tokens = []
-    for file in data["claims"].values():
-        locations = EntryLocations(file.text)
-        for entry in file.value["claims"]:
-            ident = entry.get("id")
-            line = locations.line(ident) if isinstance(ident, str) else 1
-            if string_field(entry, "status", file.label) != "active":
-                continue
-            text = string_field(entry, "assertion", file.label)
-            assertion = counted_paragraph(text, line, excerpt_ids)
-            registry_words += assertion.classes["hand"]
-            claim_tokens.extend((file.label, row, token) for row, token in assertion.unknown)
+    for entry, label in active_claims(data):
+        text = string_field(entry, "assertion", label)
+        registry_words += counted_paragraph(text, 1, excerpt_ids).classes["hand"]
     template_words = sum(len(WORD.findall(SUBSTITUTION.sub("", string_field(entry, "text", label))))
                          for entry, label in entries(data["templates"], "templates"))
     included = ((registry_words if budget["count_registry"] else 0)
@@ -1388,7 +1398,7 @@ def aggregate(tree, cfg, data):
         "registry": registry_words,
         "template": template_words,
     }
-    return report, counts, locks, missing, claim_tokens
+    return report, counts, locks, missing
 
 
 def file_budget(count, budget):
@@ -1430,7 +1440,7 @@ def hygiene(raw, path, findings, deny, *, cr=False, markdown=False, assessments=
         findings.add(rule, path, message, line)
 
 
-def check_findings(tree, cfg, label, report, counts, locks, missing, claim_tokens, deny):
+def check_findings(tree, cfg, label, report, counts, locks, missing, deny):
     findings = Findings()
     ceiling_findings(cfg, label, report, counts, findings)
     allowed = set(counts) | set(cfg["records"].values()) | set(cfg["exempt"])
@@ -1444,9 +1454,6 @@ def check_findings(tree, cfg, label, report, counts, locks, missing, claim_token
             findings.add("BUD-06", path, "unknown template or excerpt id", line, ident=ident)
         if count.fence:
             findings.add("LEX-90", path, "unterminated fence", count.fence)
-
-    for path, line, ident in claim_tokens:
-        findings.add("BUD-06", path, "unknown template or excerpt id", line, ident=ident)
 
     ev_files = tree.paths(evidence_directory(cfg))
     index = cfg["index"]["path"]
@@ -1723,26 +1730,40 @@ def changed_keys(left, right):
             yield key, before, after
 
 
+def equal_lock_values(left, right):
+    if type(left) is not type(right):
+        return False
+    if isinstance(left, dict):
+        return left.keys() == right.keys() and all(equal_lock_values(left[k], right[k]) for k in left)
+    if isinstance(left, list):
+        return len(left) == len(right) and all(equal_lock_values(a, b) for a, b in zip(left, right))
+    return left == right
+
+
+def lock_keys(obj, prefix=()):
+    for name, value in obj.items():
+        key = prefix + (name,)
+        if isinstance(value, dict) and value:
+            yield from lock_keys(value, key)
+        else:
+            yield key, value
+
+
 def lock_changes(path, before, after, manifest, findings):
-    left = before[0] if before else {}
-    right = after[0] if after else {}
+    left = dict(lock_keys(before[0])) if before else {}
+    right = dict(lock_keys(after[0])) if after else {}
     locations = [line for line, _ in after[1]] if after else [1, 1]
-
-    def assessment(line):
-        if not manifest.conversion and path not in manifest.named["assessment"]:
-            findings.add("BUD-22", path, "uncovered lock assessment change", line)
-
-    for key, old, new in changed_keys(left, right):
-        if key == "assessment":
-            assessment(locations[0])
-        elif key == "last_full_qualification":
-            for nested, _, _ in changed_keys({} if old is MISSING else old, {} if new is MISSING else new):
-                if nested == "assessment":
-                    assessment(locations[1])
-                elif not manifest.regeneration:
-                    findings.add("BUD-22", path, "uncovered last-full qualification key change")
+    assessments = {("assessment",): locations[0], ("last_full_qualification", "assessment"): locations[1]}
+    for key in sorted(left.keys() | right.keys()):
+        if key in left and key in right and equal_lock_values(left[key], right[key]):
+            continue
+        if key in assessments:
+            if not manifest.conversion and path not in manifest.named["assessment"]:
+                findings.add("BUD-22", path, "uncovered lock assessment change", assessments[key] if key in right else 1)
         elif not manifest.regeneration:
-            findings.add("BUD-22", path, "uncovered lock key change")
+            message = ("uncovered last-full qualification key change" if key[0] == "last_full_qualification"
+                       else "uncovered lock key change")
+            findings.add("BUD-22", path, message)
 
 
 def located_entries(file, key, locations):
@@ -1798,17 +1819,20 @@ def claim_changes(base_data, head_data, files, findings):
     for file in head_data["claims"].values():
         locations = EntryLocations(file.text)
         for entry in file.value["claims"]:
+            ident = entry.get("id")
+            line = locations.line(ident) if isinstance(ident, str) else 1
+            if entry.get("status") != "active":
+                continue
             ident = string_field(entry, "id", file.label)
-            line = locations.line(ident)
-            if entry["status"] == "active" and ident in old and string_field(entry, "assertion", file.label) != old[ident]:
+            if ident in old and string_field(entry, "assertion", file.label) != old[ident]:
                 findings.add("BUD-27", file.label, "active claim assertion was rewritten", line, ident=ident)
 
 
 def correction(tree, base, cfg, config, files, manifest, changed):
     base_data = load_data(base, files, correction=True)
     head_data = load_data(tree, files, correction=True)
-    old_report, old_counts, old_locks, _, _ = aggregate(base, cfg, base_data)
-    report, counts, locks, _, _ = aggregate(tree, cfg, head_data)
+    old_report, old_counts, old_locks, _ = aggregate(base, cfg, base_data)
+    report, counts, locks, _ = aggregate(tree, cfg, head_data)
     findings = Findings()
     ceiling_findings(cfg, config.label, report, counts, findings)
     if base.read(config, False) != tree.read(config):
@@ -2073,7 +2097,7 @@ def execute(args, note_):
     head_files = evidence_files(root, head_cfg, args, args.strict, note_)
     require_files(head_files)
     data = load_data(tree, head_files)
-    report, counts, locks, missing, claim_tokens = aggregate(tree, head_cfg, data)
+    report, counts, locks, missing = aggregate(tree, head_cfg, data)
     if args.mode == "report":
         return Findings(), report, None
     if args.deny_file is None:
@@ -2083,7 +2107,7 @@ def execute(args, note_):
     else:
         deny_file = file_arg(root, args.deny_file, True)
         deny = tuple(line for line in physical(decode(deny_file.read(), deny_file.label)) if line)
-    return check_findings(tree, head_cfg, config.label, report, counts, locks, missing, claim_tokens, deny), report, None
+    return check_findings(tree, head_cfg, config.label, report, counts, locks, missing, deny), report, None
 
 
 def fixture_tree(root, cfg, doc, markdown, claims=()):
@@ -2381,7 +2405,7 @@ def budget_rule_fixtures(root):
             if value is not None:
                 put(path, name, value)
 
-    def check_pair(expected, bad, good, *, deny=None, strict=True, vector_number=None):
+    def check_pair(expected, bad, good, *, deny=None, strict=True, vector_number=None, clean_regression=False):
         nonlocal serial
         serial += 1
         current = root / str(serial)
@@ -2392,7 +2416,10 @@ def budget_rule_fixtures(root):
             if deny is not None:
                 put(current, "deny.lst", deny)
                 args += ["--deny-file", str(current / "deny.lst")]
-            book.run(serial, version, args, findings, expected, vector_number)
+            if clean_regression:
+                check_cli(args, fixture=f"b{serial:03d}-{version}")
+            else:
+                book.run(serial, version, args, findings, expected, vector_number)
 
     def manifest(*, locations=(), regeneration=False, deletion=False, other=(), conversion=False):
         return {"schema": 1, "correction": "fixture", "scope": "conversion" if conversion else "correction",
@@ -2462,9 +2489,9 @@ def budget_rule_fixtures(root):
         bad, good = form.format(9), form.format(1)
         check_pair([f("BUD-06", doc, unknown, ident="DOC:9")],
                    {doc: bad, excerpt_path: excerpt_data}, {doc: good, excerpt_path: excerpt_data})
-        check_pair([f("BUD-06", claim_path, unknown, 6, "DOC:9")],
+        check_pair([],
                    {claim_path: claims(claim(bad)), excerpt_path: excerpt_data},
-                   {claim_path: claims(claim(good)), excerpt_path: excerpt_data})
+                   {claim_path: claims(claim(good)), excerpt_path: excerpt_data}, clean_regression=True)
 
     for tag, left, right, line, cover in (
         ("replace", "a\nb", "a\nc", 2, "2"),
@@ -2647,9 +2674,10 @@ def budget_rule_fixtures(root):
     check_cli(["check"] + options, fixture="ER-42 valid borrowed claims")
 
     off = dict(cfg, budget=dict(cfg["budget"], count_registry=False))
-    check_pair([f("BUD-06", claim_path, unknown, 6, "DOC:9")],
+    check_pair([],
                {CONFIG: off, claim_path: claims(claim("Read [signed:DOC:9].")), excerpt_path: excerpt_data},
-               {CONFIG: off, claim_path: claims(claim("Read [signed:DOC:1].")), excerpt_path: excerpt_data})
+               {CONFIG: off, claim_path: claims(claim("Read [signed:DOC:1].")), excerpt_path: excerpt_data},
+               clean_regression=True)
 
     def protected_pair(path, clean_path, overrides=None):
         same = {} if overrides is None else overrides
@@ -2716,6 +2744,17 @@ def budget_rule_fixtures(root):
         after[path] = before[path].replace(">a<", ">b<")
         regen = manifest(regeneration=True)
         correction_pair([f("BUD-22", path, miss + "path change")], before, after, before, regen, regen)
+    check_pair([f("BUD-06", lock, unknown, 2, "t")], {lock: lock_text(top="<!--g:t-->7<!--/g-->")},
+               {lock: lock_text(top="7")})
+    plain_lock = json.loads(lock_text())
+    for before, after in (({}, {"details": {"hint": 1}}), ({"details": {"hint": 1}}, {}),
+                          ({"detail": ["amber", "yellow"]}, {"detail": ["red", "white"]}),
+                          ({"detail": []}, {"detail": {}})):
+        def with_keys(keys):
+            return json.dumps(dict(plain_lock, **keys), indent=2, sort_keys=True) + "\n"
+
+        correction_pair([f("BUD-22", lock, miss + "lock key change")], {lock: with_keys(before)},
+                        {lock: with_keys(after)}, {lock: with_keys(before)})
     return serial
 
 
@@ -2941,8 +2980,7 @@ def report_switches_fixture(root):
             }
             expected = (json.dumps(document, indent=2, sort_keys=True) + "\n").encode("ascii")
             compare_fixture(fixture, "ER-53", code, output, 0, expected)
-            check_cli(["check"] + args, [expected_finding("BUD-06", cfg["evidence"]["claims"],
-                       "unknown template or excerpt id", 6, "DOC:9")], fixture="ER-53 count switch " + label)
+            check_cli(["check"] + args, fixture="ER-53 count switch " + label)
 
 
 def round8_tree(root, cfg=None):
@@ -3198,6 +3236,151 @@ def evidence_label_collision_fixture(root):
 
 
 
+def budget_round8b_vectors(root):
+    cfg = fixture_config()
+    claims = cfg["evidence"]["claims"]
+    templates = cfg["evidence"]["templates"]
+    doc = cfg["gated"][0]["path"]
+    lock = cfg["records"]["lock"]
+    index = cfg["index"]["path"]
+    exempt = cfg["exempt"][0]
+    base, head = root / "base", root / "head"
+    for side in (base, head):
+        round8_tree(side)
+    root_args = ["--root", str(head), "--strict", "--format", "json"]
+    plan = root / "manifest.json"
+    check = ["check"] + root_args
+    correction_args = ["correction"] + root_args + ["--base-dir", str(base), "--manifest", str(plan)]
+    report_args = ["report"] + root_args
+    manifest = dict(fixture_manifest(doc), findings=[])
+    put(root, "manifest.json", manifest)
+    record = {"id": "PB-0002", "status": "Active", "assertion": "Lamps glow.", "pointers": []}
+    empty = {"schema": 1, "prefix": "PB", "claims": []}
+
+    def head_claim(row):
+        put(head, claims, dict(empty, claims=[row]))
+
+    entry_change = expected_finding("BUD-22", claims, "uncovered evidence entry change", 6, "PB-0002")
+    head_claim(record)
+    check_cli(correction_args, [entry_change], fixture="VEC-58 inactive correction entry")
+    code, output, _ = cli_capture(report_args, fixture="VEC-58 inactive registry report")
+    assert code == 0 and json.loads(output)["registry"] == 0, "VEC-58 inactive claims do not count"
+    vector(58, True)
+    for name, row in (("boolean", dict(record, status=True)),
+                      ("missing", {key: value for key, value in record.items() if key != "status"})):
+        head_claim(row)
+        check_cli(correction_args, [entry_change], fixture="ER-60 " + name + " status")
+    head_claim(dict(record, status="active"))
+    check_cli(correction_args, [entry_change, expected_finding("BUD-24", claims, "active registry entries increased"),
+                               expected_finding("BUD-23", CONFIG, "net package word count increased")],
+              fixture="ER-60 active status")
+    first = dict(record, id="PB-0001", status="active")
+    put(base, claims, dict(empty, claims=[first]))
+    head_claim(dict(first, assertion="A lamp glows.", status="Active"))
+    named = {"id": "fixture", "tier": "editorial", "locations": [{"claim": "PB-0001"}]}
+    put(root, "manifest.json", dict(manifest, findings=[named]))
+    check_cli(correction_args, fixture="ER-60 inactive rewrite")
+    put(root, "manifest.json", manifest)
+    put(base, claims, empty)
+    put(head, claims, empty)
+
+    for text, wanted in (
+        ("({{ count(kind=base) }})", 1),
+        ("x{{ count(kind=base) }}y {{ count(mode=sc) }} z", 2),
+        ("{{ count(kind=base) }}/{{ count(mode=sc) }} ok", 2),
+        ("n={{ count(kind=base) }}", 1),
+        ("{{ count(kind=base) }} {{ count(mode=sc) }}", 0),
+    ):
+        put(head, templates, {"schema": 1, "templates": [{"id": "tt", "text": text}]})
+        code, output, _ = cli_capture(report_args, fixture="VEC-71 template words")
+        assert code == 0 and json.loads(output)["template"] == wanted, "VEC-71 substitution deletion"
+    put(head, templates, {"schema": 1, "templates": []})
+    vector(71, True)
+
+    def write_lock(side, value):
+        put(side, lock, json.dumps(value, indent=2, sort_keys=True) + "\n")
+
+    lock_base = {"assessment": "p", "date": "2031-03-04",
+                 "last_full_qualification": {"assessment": "q", "tier": "full"},
+                 "outcome_summary": {"fail": 2, "pass": 7}}
+    unknown = "unknown template or excerpt id"
+    write_lock(head, dict(lock_base, assessment="k [signed:DOC:7] m",
+                         last_full_qualification={"assessment": "n [signed:DOC:7] p", "tier": "full"}))
+    check_cli(check, [expected_finding("BUD-06", lock, unknown, 2, "DOC:7")], fixture="VEC-72 lock assessments")
+    write_lock(head, lock_base)
+    put(head, index, "r <!--g:qq-->4<!--/g-->")
+    check_cli(check, fixture="VEC-72 ungated index")
+    put(head, CONFIG, dict(cfg, gated=[*cfg["gated"], {"path": index, "role": "record"}]))
+    check_cli(check, [expected_finding("BUD-06", index, unknown, 1, "qq")], fixture="ER-64 gated index")
+    put(head, CONFIG, cfg)
+    put(head, exempt, "s [signed:DOC:7] t")
+    check_cli(check, fixture="VEC-72 exempt text")
+    record_path = next(entry["path"] for entry in cfg["gated"] if entry["role"] == "record")
+    original = (head / record_path).read_bytes()
+    put(head, record_path, "s [signed:DOC:7] t")
+    check_cli(check, [expected_finding("BUD-06", record_path, unknown, 1, "DOC:7")], fixture="VEC-72 gated record")
+    put(head, record_path, original)
+    vector(72, True)
+    extra = cfg["package"] + "/extra.note"
+    results = cfg["records"]["results"]
+    for path in (extra, results):
+        put(head, path, "s [signed:DOC:7] t")
+    check_cli(check, fixture="ER-64 ungated package records")
+    for path in (extra, results):
+        (head / path).unlink()
+    put(head, templates, {"schema": 1, "templates": [{"id": "tt", "text": "s [signed:DOC:7] t"}]})
+    check_cli(check, fixture="ER-64 template payload")
+    for path in (index, exempt, lock, templates):
+        if (base / path).is_file():
+            put(head, path, (base / path).read_bytes())
+        else:
+            (head / path).unlink()
+
+    for scope, other, status in (("conversion", ["src/q.cpp"], 2),
+                                 ("conversion", [], 0), ("correction", ["src/q.cpp"], 0)):
+        put(root, "manifest.json", dict(manifest, scope=scope, other_paths=other))
+        check_cli(correction_args, status=status, fixture="VEC-73 conversion other_paths")
+    vector(73, True)
+
+    write_lock(base, lock_base)
+    write_lock(head, dict(lock_base, date="2031-03-05", last_full_qualification={"assessment": "r", "tier": "full"},
+                          outcome_summary={"fail": 3, "pass": 6}))
+    machine = expected_finding("BUD-22", lock, "uncovered lock key change")
+    assessment = expected_finding("BUD-22", lock, "uncovered lock assessment change", 5)
+    for locations, regen, expected in (([], False, [machine] * 3 + [assessment]),
+                                        ([{"path": lock, "assessment": True}], False, [machine] * 3),
+                                        ([], True, [assessment])):
+        finding = {"id": "fixture", "tier": "editorial", "locations": locations}
+        put(root, "manifest.json", dict(manifest, findings=[finding], allow_regeneration=regen))
+        check_cli(correction_args, expected, fixture="VEC-74 changed lock keys")
+    vector(74, True)
+    put(root, "manifest.json", manifest)
+    write_lock(base, dict(lock_base, detail=[-0.0, {"empty": {}}]))
+    write_lock(head, dict(lock_base, detail=[0.0, {"empty": {}}]))
+    check_cli(correction_args, fixture="ER-64 equal lock values")
+    write_lock(base, dict(lock_base, detail={"array": [True, {"leaf": 0}], "number": 0, "switch": False}))
+    write_lock(head, dict(lock_base, detail={"array": [1, {"leaf": 0.0}], "number": 0.0, "switch": 0}))
+    check_cli(correction_args, [machine] * 3, fixture="ER-64 typed lock values")
+
+    expected = cfg["package"] + "/expected/"
+    for path, explicitly_exempt, bad in (
+        (expected + "LAYOUT.md", False, True), (expected + "LAYOUT.md", True, False),
+        (expected + "sub/hints.txt", False, True), (expected + "trace.tsv", False, False),
+        (cfg["records"]["sensitivity"], False, False),
+    ):
+        put(head, CONFIG, dict(cfg, exempt=[*cfg["exempt"], path]) if explicitly_exempt else cfg)
+        put(head, path, "Light.\n")
+        check_cli(check, [expected_finding("BUD-05", path, "package text file is not gated or exempt")] if bad else [],
+                  fixture="VEC-75 package text")
+        (head / path).unlink()
+    vector(75, True)
+
+    plain = json.dumps(cfg, indent=2)
+    for kind, token in (("floating", "1.0"), ("exponent", "1e0"), ("boolean", "true"), ("string", '"1"')):
+        put(head, CONFIG, plain.replace('"schema": 1', '"schema": ' + token, 1))
+        check_cli(check, status=2, fixture="ER-61 " + kind + " config schema")
+
+
 def self_test():
     FIXTURE_RUNS.clear()
     VECTOR_RUNS.clear()
@@ -3225,6 +3408,7 @@ def self_test():
             budget_rule_fixtures(temp / "round5")
             correction_config_fixtures(temp / "config")
             correction_scope_fixture(temp / "modes")
+            budget_round8b_vectors(temp / "round8b")
     verify_fixtures({"BUD-03", "BUD-04", "BUD-05", "BUD-06", "BUD-22", "BUD-23", "BUD-24", "BUD-25",
                  "BUD-26", "BUD-27", "HYG-01", "HYG-02", "HYG-03", "HYG-04", "LEX-90"})
     return 0
