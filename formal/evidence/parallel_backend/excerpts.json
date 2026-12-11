@@ -115,6 +115,14 @@
       "aliases": [
         "OWNER-DECISIONS-SCHEMA"
       ]
+    },
+    {
+      "id": "REQ-AR",
+      "title": "REQUALIFICATION.md of formal/parallel_backend as it stood at the base commit 2b081a0 (the archived checklist whose lines 42-45 the signed plan cites as the lock procedure)",
+      "authority": "recorded",
+      "sha256": "e76e96116a42a691e8ce5e4d4bb5128d9046add2c97e8de9a42cb94d810579ac",
+      "mutable": false,
+      "aliases": []
     }
   ],
   "excerpts": [
@@ -237,7 +245,7 @@
       "text_sha256": "a4eb4e6f8825adc0839604d04fd2cea00b2a43ad3bf9c05b828f690f05692114"
     },
     {
-      "id": "SYN-r5:401-406",
+      "id": "SYN-r5:401-406#a",
       "statement": "normative",
       "text": "**Admissible artefacts.** - **OBS:** at least one of these: - a model oracle that judges the row on the analysed scenarios and, where the row has a recorded variant, kills that variant's model counterpart; - a C++ row that kills the recorded source variant by a **named failure**, with a legal control passing and seam evidence that both reached the distinguishing branch.",
       "text_sha256": "7ea069b98dfaf25bac32731ce52ee2d97a8c5cb793e22b1265bd7cb37a724f9f"
@@ -249,7 +257,7 @@
       "text_sha256": "471ace3efdf0caf174d8d45ca2fc63de0b5f0a626eb1ea11242f832e33c5ade5"
     },
     {
-      "id": "SYN-r5:406-408",
+      "id": "SYN-r5:406-408#b",
       "statement": "normative",
       "text": "A named failure is either an assertion, which must fire on every lane where the row runs, or a sanitizer report on a named row, which must fire on every lane that runs the row under that sanitizer.",
       "text_sha256": "8841a667b5d339295069badf68a26c156bbe35c4cb49d2ab36b7634fab5fd2e0"
@@ -387,6 +395,12 @@
       "text_sha256": "576068b738c1cdae6024dafef154fe540df237aa52e5b50b16e6d7e336784d88"
     },
     {
+      "id": "T10-r3:39",
+      "statement": "normative",
+      "text": "The queue predicate \"nonempty\" is protected by the queue mutex. A worker blocks only in a condition-variable wait entered while holding that mutex with the queue empty (atomic unlock-and-wait), and re-checks the predicate under the mutex after every wake, spurious ones included. A worker that finds the queue nonempty dequeues without waiting.",
+      "text_sha256": "0e1347ded2bd9ce87055d552c0fccfb660cdf9b8c8ce3a54e916bf803b14a4cd"
+    },
+    {
       "id": "T10-r3:40",
       "statement": "normative",
       "text": "In every reachable state: **if the queue is nonempty, no thread holds the queue mutex and no publishing invocation owes its `notify_all`, then no worker is parked in the wait.** A worker that has been woken and has not yet re-acquired the mutex is not parked; a worker blocked inside an item or not yet entered is not parked either and does not excuse a parked one.",
@@ -397,6 +411,12 @@
       "statement": "normative",
       "text": "In every reachable state: **if the queue is nonempty, no thread holds the queue mutex and no publishing invocation owes its `notify_all`, then no worker is parked in the wait.**",
       "text_sha256": "c1cf768dfae650fc3e43df9441dc421b9aa9072d4a299be948e723e79daa0930"
+    },
+    {
+      "id": "T10-r3:51#a",
+      "statement": "normative",
+      "text": "`nullopt`, or a token whose `stop_possible()` is false, or a token that reports no request: \"no stop\". A token reporting a request: \"stop\".",
+      "text_sha256": "337aacd0032e171e3cff680e8b136b217953dc6db3e9bfec1778e42e7d8b35f3"
     },
     {
       "id": "T10-r3:52#a",
@@ -421,6 +441,18 @@
       "statement": "normative",
       "text": "Stop → the activation writes the stopped mark.",
       "text_sha256": "a756311585f907ddb48acfc31be6828ae2b1654efb40db3b5f705f452e0fa666"
+    },
+    {
+      "id": "T10-r3:64#c1",
+      "statement": "normative",
+      "text": "No request is ever visible to a poll: `nullopt`, `stop_possible()` false, a live token never requested, or an upstream request that the query does not project into the token",
+      "text_sha256": "caa4b4f5de5251c8f3d820173cbced987bf5169b621b185a6d058c56dd8b75d2"
+    },
+    {
+      "id": "T10-r3:64#c2",
+      "statement": "normative",
+      "text": "Value. The cursor reaches `n` by claims; individual claim attempts may fail against another activation and are retried.",
+      "text_sha256": "4f4c0f9d22168a05678c4198e204c30e7cec330e2c94ca0de18f58cb261c1516"
     },
     {
       "id": "T10-r3:77#a",
@@ -459,6 +491,12 @@
       "text_sha256": "15c9e5b4e2d084f305cd6d446640b4d4beb0af689ebd066af02ba2224ecbc9df"
     },
     {
+      "id": "T10-r3:86#b",
+      "statement": "normative",
+      "text": "(b) A poll held open while other activations retire: no terminal before it returns and its activation decrements.",
+      "text_sha256": "91796074b42be5ec5d69b51339e6745f550600f13c06cd7ade2c93f1d9b812c6"
+    },
+    {
       "id": "T10-r3:144#a",
       "statement": "normative",
       "text": "A survivor needs its covering protection checked as an invariant plus a combined control that fails.",
@@ -469,6 +507,12 @@
       "statement": "normative",
       "text": "No expectation or obligation is assigned under a mutant or control branch.",
       "text_sha256": "acb4028214bc5365401189eea9888d32c7ad02a4aa0dce77a9db21e20fa29ada"
+    },
+    {
+      "id": "T10-r3:107#c3",
+      "statement": "normative",
+      "text": "Only successful exchanges are in the modification order. A failed compare observes some value and is not in it. This orders the cursor's own values only; it is not a happens-before edge for anything else, and nothing relies on one",
+      "text_sha256": "0021b65118b8cbe7f3985967364559f00d770bb5e93153974f853c601674c824"
     },
     {
       "id": "T10-r3:151",
@@ -561,6 +605,42 @@
       "text_sha256": "983f68f16448b43d4a9d9c1dfacc59b711f25d450af16d5a46da6b8529995c79"
     },
     {
+      "id": "T10-r3:168#c1",
+      "statement": "normative",
+      "text": "T10-01, T10-09, T10-11, T10-12, T10-14, T10-16, T10-34, T10-46",
+      "text_sha256": "157d73106a87385fecb355f38e54d106224d0f39dfde27e91a3ddde7911b0d12"
+    },
+    {
+      "id": "T10-r3:169#c1",
+      "statement": "normative",
+      "text": "T10-11, T10-18, T10-20, T10-29 to T10-31, T10-48, T10-49, T10-64, E-1 to E-5, the holder table",
+      "text_sha256": "d7b9d083e0317b6651e76b430d2f40dcf35ba81bb54a8a3809d6da8f27449b42"
+    },
+    {
+      "id": "T10-r3:170#c1",
+      "statement": "normative",
+      "text": "T10-08, T10-15 to T10-17, T10-21 to T10-28, T10-35 to T10-44, T10-51",
+      "text_sha256": "31eef12020730f0fcd49c1843edecf9d4d1d11c7c3267389c76c6ec0bdd5c04f"
+    },
+    {
+      "id": "T10-r3:171#c1",
+      "statement": "normative",
+      "text": "T10-19",
+      "text_sha256": "baa3779394fb99de4acd7dd9cc0ef72df960d99c42cef0b4b2462d40accbff36"
+    },
+    {
+      "id": "T10-r3:172#c1",
+      "statement": "normative",
+      "text": "T10-13, T10-34, T10-48, T10-50, T10-65; premises A-1, A-3, A-4, A-5; A-2 as a checked result",
+      "text_sha256": "e906bd7a0235e73b3a66bb7a34bc39cc54131735b67dfd523d7642afde782510"
+    },
+    {
+      "id": "T10-r3:173#c1",
+      "statement": "normative",
+      "text": "T10-62",
+      "text_sha256": "c043107a6ea88571fe72d6c83c7b83757531a071ea1e2e1b2543220d47703f69"
+    },
+    {
       "id": "T8-r3:43",
       "statement": "normative",
       "text": "At most one thread is in an attempt. Only that thread reads or writes the slot block, the unpublished core pointer and `w`.",
@@ -603,6 +683,12 @@
       "text_sha256": "7e9f8cf2c8ebeae5ecd4c47035b0a8d5e41881ee22f85c3b56ffbb826c6942fe"
     },
     {
+      "id": "T8-r3:117#c1",
+      "statement": "normative",
+      "text": "T8-10 to T8-20, T8-38, T8-39, T8-41, T8-43, T8-45, T8-47, T8-55, T8-56 (outside the contract), T8-59, edges S-1 to S-5",
+      "text_sha256": "38aa7d3de869585af3a81a825e1d24d5ba0358ce1d114f4bf9fc428f6ff3ce66"
+    },
+    {
       "id": "KT-r2:1#u",
       "statement": "descriptive",
       "text": "I1a-L step 1 · kind table (revision 2, for the owner's signature)",
@@ -618,7 +704,7 @@
       ]
     },
     {
-      "id": "KT-r2:13-15",
+      "id": "KT-r2:13-15#c",
       "statement": "normative",
       "text": "**Named failures are A (assertion) and S (sanitizer violation report) only.** K (a sanitizer-runtime CHECK), D (a deadly signal the runtime caught), C, T and P mean \"did not survive\" for the kind rule and discharge nothing.",
       "text_sha256": "9314e19f21459a32704e5956810da5ad2386fe62caada05407287ec4e86441a4"
@@ -628,6 +714,12 @@
       "statement": "normative",
       "text": "**Cells.** `-` survived; otherwise the classes of the lane table. **Named failures are A (assertion) and S (sanitizer violation report) only.** K (a sanitizer-runtime CHECK), D (a deadly signal the runtime caught), C, T and P mean \"did not survive\" for the kind rule and discharge nothing.",
       "text_sha256": "3be3750b3de16aea27692d39eaed86b6243ad3037e2decf40660ac3a39076596"
+    },
+    {
+      "id": "KT-r2:16-18#b",
+      "statement": "normative",
+      "text": "A row that needs the allocation replacements is registered and skipped under TSan (ten such rows, marked `tsan-skip`). An artefact on such a row is required on the nine configurations where the row runs. This is distinct from the detach obligation (P1), which is required on all ten.",
+      "text_sha256": "f24dcc7dea1bfe0430f4ac83a763740b5c0539da85bee6cc9fa76fb75531fdc2"
     },
     {
       "id": "KT-r2:19-20",
@@ -700,6 +792,12 @@
       "statement": "descriptive",
       "text": "**publication canary**: aborts on entry to `__publish`, before the lock and the link; its survivors are the rows that never enter it",
       "text_sha256": "77401cd61ae75fd9860fa152aaa806257bcb5ed57a4ccfe2dfd3afe06718acf9"
+    },
+    {
+      "id": "KT-r2:54-57",
+      "statement": "descriptive",
+      "text": "Rows that run: every I1a row runs on all ten, except `04_start-real-limit` and its restore control (Linux configurations only), `06_exit-affinity-hc` (msvc only), the ten `tsan-skip` rows, the sanitizer control rows (`control_*`, each on its own sanitizer configurations: `control_ubsan-trap` on zig, `control_ubsan` on asan and G-U) and `remove_control_proofs` (zig, tsan, asan, G-A, G-U). Checked against every lane's V00 `results.json` (amendment A3).",
+      "text_sha256": "ae149b893c861e5eeec8be51029e1ddc25bac644206cb1ebfa6e3d7a871a65a5"
     },
     {
       "id": "KT-r2:63#c1",
@@ -1147,7 +1245,7 @@
     },
     {
       "id": "KT-r2:111#u",
-      "statement": "normative",
+      "statement": "descriptive",
       "text": "**Publication, queue, activation, cleanup (T10).**",
       "text_sha256": "4288c64159d145ed7ddff576d3fa4aa211b73e6c41d82a9a44eb56597f84ad70"
     },
@@ -1357,7 +1455,7 @@
     },
     {
       "id": "KT-r2:136#u",
-      "statement": "normative",
+      "statement": "descriptive",
       "text": "**Boundaries the step document invokes (not rows of the step set; no kind).**",
       "text_sha256": "d64d4463b5007eefd38b1d64720e3a944ad0dadb2202d470e11319f81514ada4"
     },
@@ -1542,10 +1640,22 @@
       "text_sha256": "0c54fcdf8b493af6415d866a2b5658484debb4b64c521ad2c5b5e2d35b610795"
     },
     {
+      "id": "KT-r2:169#c4",
+      "statement": "normative",
+      "text": "the nine configurations where the row runs (`tsan-skip`)",
+      "text_sha256": "330f3699ab4f137afa58176b11a39daa337c4d1d7db033ee3412072dd22cd021"
+    },
+    {
       "id": "KT-r2:170#c2",
       "statement": "normative",
-      "text": "Failure row: count the second aligned attempt **before** an error-channel assertion can end the row (`spill allocation attempted more than once`); the original exception once, on the submitting thread; zero new publications.",
-      "text_sha256": "ff65c6980cb8f458dd0921066b47bc51a241ab54e870eca10969100754f653b7"
+      "text": "Failure row: count the second aligned attempt **before** an error-channel assertion can end the row (`spill allocation attempted more than once`); the original exception once, on the submitting thread; zero new publications. Control row: a spill that succeeds: one allocation, one publication, the free before terminal entry",
+      "text_sha256": "f4966c316fc11cb6d84d1ae292c90486f7600a7819b3f4bf840c5abd48a5d231"
+    },
+    {
+      "id": "KT-r2:170#c4",
+      "statement": "normative",
+      "text": "the nine configurations with allocation replacements",
+      "text_sha256": "aea699fce816ee39fff11b36534f299516def2e6958e7fa226570077ebb9f179"
     },
     {
       "id": "KT-r2:171#c1",
@@ -1564,6 +1674,12 @@
       "statement": "normative",
       "text": "`start-core` watchdog: a named deadline assertion in `04_start-core` in place of the CTest limit",
       "text_sha256": "70a12f9a221fda7da0b65b1c0da1cb02ad63eb75f0e782a375cacc6be6f3d76f"
+    },
+    {
+      "id": "KT-r2:172#c5",
+      "statement": "normative",
+      "text": "a progress row is discharged by L1",
+      "text_sha256": "39747035863fd72c32fe40cce883cbce9622005285cc0dccd0869772751f9a18"
     },
     {
       "id": "KT-r2:173#c1",
@@ -1602,7 +1718,13 @@
       "text_sha256": "e7eab3cdbba4c8ecf3508a35de9ab9b35dcb21763897e61c8ddaaaba5da05f29"
     },
     {
-      "id": "KT-r2:178-179",
+      "id": "KT-r2:174#c4",
+      "statement": "normative",
+      "text": "the seven configurations where V17 runs silently today: llvm, gcc-exec, tsan, G-A, msvc, mac23, mac26. On asan and G-U the UBSan report precedes it; on zig the trap does",
+      "text_sha256": "9c573661dc23227ff17c818bbdf9d228f21654a3ea006f567e28fd9d65424aed"
+    },
+    {
+      "id": "KT-r2:178-179#a",
       "statement": "normative",
       "text": "One list. From the signing of this table each entry keeps its registration on every configuration where it runs; removing, skipping or changing the policy of one touches a gate artefact (S2 (a)).",
       "text_sha256": "b25b044cf1abfbb44b942c50274163e22b0158f2a27fb7589be5b11532d5dfe4"
@@ -1729,7 +1851,7 @@
     },
     {
       "id": "KT-r2:229-232#u",
-      "statement": "descriptive",
+      "statement": "normative",
       "text": "**Requirement on the pins (owner's to hand to the implementer).** The pins of the FORM rows are accepted only if the stripper rejects a string or character literal left unclosed at end of file, rejects raw strings, and the check runs on every `check.py` entry point including `--steps` (erratum E4). The specification prototype falls through on an unclosed literal.",
       "text_sha256": "6572200b06d419ac7ddc0be17b9c4b8c0806604a8b560574975ef80458ceb18b"
     },
@@ -2200,7 +2322,7 @@
       ]
     },
     {
-      "id": "SPEC-r2:358",
+      "id": "SPEC-r2:358#c",
       "statement": "normative",
       "text": "Compare with the recorded outcome table; a designated kill that is lost blocks. Name every skip.",
       "text_sha256": "b87490e5a6f3693a648ee85de216aaaa54e1891bba6db5502c32e9acf00f5ac9"
@@ -2368,6 +2490,12 @@
       "text_sha256": "4bcfff4be542b5a7513503031f713009dce83e93c23d7b4e36a371b2eaf31298"
     },
     {
+      "id": "SPEC-r2:382#c3",
+      "statement": "normative",
+      "text": "OBS row discharged by N8 on V10, V10b, v5, v5b; residuals: pin group D, the handler's shape, W = 1 nested C++ row (corroboration)",
+      "text_sha256": "669bf4aa243c37574e667115eb715bf30dc2968cfcf596b6692edc47e6fbfbe0"
+    },
+    {
       "id": "SPEC-r2:383#c1",
       "statement": "descriptive",
       "text": "Fair cycles outside the analysed configurations; three cyclic unclassified `weak_election_stutter` records (H14)",
@@ -2440,6 +2568,12 @@
       "text_sha256": "95d9907213511504a8d7b76ca3d3183147e881c76df69a6c16fec5d2869aae02"
     },
     {
+      "id": "SPECE-r1:48-49#c",
+      "statement": "normative",
+      "text": "CH corroborates. The model's local no-token check is carried to I1b.",
+      "text_sha256": "a8b22c73e6901257cc872cda0afe08905711a1c29745c8a5f4726f9585b603d2"
+    },
+    {
       "id": "SPECE-r1:50-54",
       "statement": "descriptive",
       "text": "OBS: P1. Detach eligibility is recorded per slot after `base::__launch` returns and consumed at the test detacher's first instruction. It is a named, process-ending assertion on all ten (D1, D4–D8). - Legal control: `04_detach-retained` (D9). - P2, `detach_attempts == started`, is a postcondition only. - The I1b model guard.",
@@ -2458,16 +2592,28 @@
       "text_sha256": "2b13646f4b55593e18eb43287a758105bcb542b09cb4bd8ed1a28755621ea3e0"
     },
     {
+      "id": "SPECE-r1:58-63#c",
+      "statement": "normative",
+      "text": "- Passing control: V00 on the same row. - Legal reuse case: D11. - Negative control: D12.",
+      "text_sha256": "a05282b0b9f2d1e36c360c6a9cda6576742e7daf02e2d585927513c0aea18da4"
+    },
+    {
       "id": "SPECE-r1:64-65",
       "statement": "normative",
       "text": "Add: the C++ pair is `05_spill-one-shot` and `05_spill-one-shot-control` (D16, D17). The existing A2 kills of V11 by D14 and D15 stay distinct from that pair.",
       "text_sha256": "ad9ea80e15f5ffaec5c1b1ce7a56f9d6ccc14bd69d9063bcf65ee1e38693b791"
     },
     {
-      "id": "SPECE-r1:66",
+      "id": "SPECE-r1:66#b",
       "statement": "descriptive",
       "text": "OBS: HB kills the verifier's `h6_peek_after_unlock` in 21/146 configurations.",
       "text_sha256": "853e9310e408a4e338cdf11dff04a703a7040a133f4b77eda6e962ab3307b200"
+    },
+    {
+      "id": "SPECE-r1:66-68#c",
+      "statement": "normative",
+      "text": "The source is `VERIFY-M2-FINDINGS.json`; the edit is not in the catalogue and has no tracked source variant. The local predicate-ownership check is carried to I1b.",
+      "text_sha256": "825954dc94ca55a4b29d100855041a7dfcabb52d3877b0e6e4e9e2c8fe4dd947"
     },
     {
       "id": "SPECE-r1:69",
@@ -2484,8 +2630,8 @@
     {
       "id": "SPECE-r1:76-77",
       "statement": "descriptive",
-      "text": "In I1a, V17 is corroborated by UBSan reports on asan and G-U and by P8 on the other seven configurations, except zig.",
-      "text_sha256": "755f0cc7961bece2ee2d0772668194f25bbe22439e82d563e4d16a0a80f6c3aa"
+      "text": "T10-07's adjustment is carried to I1b. In I1a, V17 is corroborated by UBSan reports on asan and G-U and by P8 on the other seven configurations, except zig. Zig traps first (table section 8, item 8).",
+      "text_sha256": "0713a5e0d6b7387db0ccce6471616900f97a879aa91c13ba4ad7c726c8e769c9"
     },
     {
       "id": "SPECE-r1:78",
@@ -2566,7 +2712,13 @@
       "text_sha256": "29c1c758c04507a967c836ef2d6f5fa82ded93d2cf7619259cabf0ef47c1d938"
     },
     {
-      "id": "PLAN-r4:82-83",
+      "id": "PLAN-r4:74-76",
+      "statement": "normative",
+      "text": "Run the full model tier and issue the lock with that assessment (AR:`formal/parallel_backend/REQUALIFICATION.md`:42-45); regenerate the index row from the run [C24]; replay the ten configurations (D:1508).",
+      "text_sha256": "155d70a759c1dda0cd02c376135d2ed4e984763950d7828321b6303e92acc987"
+    },
+    {
+      "id": "PLAN-r4:82-83#a",
       "statement": "normative",
       "text": "**F, landing** [C41]: land on acceptance, as the last-round rule says (D:950-951), or hold until I1b is accepted.",
       "text_sha256": "cf0ceef901f1a94a955f521a94b50d1e92628bc3c35e8af2647b9a68627b736f"
@@ -2590,13 +2742,19 @@
       "text_sha256": "40b034ed6f59024ec90b48bfd37a3e487aff5245d065e8e01eb29eeb9bcde796"
     },
     {
-      "id": "DEC:1482-1483",
+      "id": "DEC:865-867#h",
+      "statement": "normative",
+      "text": "The default backend relies on the runtime ordering identity reuse: if a thread's `std::thread::id` equals that of a terminated thread, the terminated thread's completion happens before every operation of the new thread.",
+      "text_sha256": "9c39f3df50e5119ca5f53673ea72d792c95a7db805316cf9b7069f81262a58db"
+    },
+    {
+      "id": "DEC:1482-1483#b",
       "statement": "normative",
       "text": "\"Narrowing a claim\" means reducing the duties, rows, configurations or lanes on which a discharge is claimed, or weakening what an artefact is said to establish, below the gate's requirement.",
       "text_sha256": "73f859e3870d73080896e62332bc13ac51ad695cfd94805d38328bd00a198556"
     },
     {
-      "id": "DEC:1483-1484",
+      "id": "DEC:1483-1484#c",
       "statement": "normative",
       "text": "A statement corrected to match a record that still meets the gate is a correction.",
       "text_sha256": "3f03c3af7e16a66a84b9412f0c50916f2d8f8a8b75afbd9e33487557f0ad5724"
@@ -2654,6 +2812,12 @@
       "statement": "normative",
       "text": "Step 4 erratum: read \"V01–V19\" for \"V01–V15\". V16 to V19 joined the tracked variants after the specification was accepted.",
       "text_sha256": "9e014a5915f7859edb0ed9753b83dea7fa74408264c1ae1dbf3af55753221c9a"
+    },
+    {
+      "id": "REQ-AR:44-45#c",
+      "statement": "normative",
+      "text": "The whole non-updating full comparison with `--refresh-lock --assessment TEXT` issues the lock only on a match. Verify the recorded lock with `--check-source`.",
+      "text_sha256": "5aa5845ed7d57d12aec8b90f4cabc75f7f416bb473ca6053468ab3fcb18cff8b"
     }
   ],
   "terms": [
@@ -2674,9 +2838,9 @@
     {
       "term": "named failure",
       "excerpts": [
-        "SYN-r5:406-408",
+        "SYN-r5:406-408#b",
         "SYN-r5:405-408",
-        "KT-r2:13-15",
+        "KT-r2:13-15#c",
         "KT-r2:13-15#u"
       ]
     },
@@ -2696,7 +2860,7 @@
     {
       "term": "admissible artefact",
       "excerpts": [
-        "SYN-r5:401-406",
+        "SYN-r5:401-406#a",
         "SYN-r5:412-417",
         "SYN-r5:418"
       ]
@@ -2710,7 +2874,7 @@
     {
       "term": "narrowing a claim",
       "excerpts": [
-        "DEC:1482-1483"
+        "DEC:1482-1483#b"
       ]
     },
     {
