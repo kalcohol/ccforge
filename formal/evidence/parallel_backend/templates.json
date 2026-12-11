@@ -22,7 +22,8 @@
       "id": "steps-i1a",
       "class": "figure",
       "paths": [
-        "formal/parallel_backend/FIDELITY-I1A-L.md"
+        "formal/parallel_backend/FIDELITY-I1A-L.md",
+        "formal/parallel_backend/README.md"
       ],
       "text": "{{ const:steps_i1a }}"
     },
@@ -39,8 +40,7 @@
       "id": "base-drain-count",
       "class": "count",
       "paths": [
-        "formal/parallel_backend/KIND-TABLE.md",
-        "formal/parallel_backend/README.md"
+        "formal/parallel_backend/KIND-TABLE.md"
       ],
       "text": "{{ count(kind=base,mode=sc,drain=true) }}"
     },
@@ -58,10 +58,18 @@
       "paths": [
         "formal/parallel_backend/README.md"
       ],
-      "text": "{{ count(kind=base,mode=sc,drain=true) }} of {{ count(kind=base,mode=sc) }} base `sc` records, {{ count(kind=mutant,mode=sc,drain=true) | thousands }} of {{ count(kind=mutant,mode=sc) | thousands }} mutant `sc` records and {{ count(kind=control,mode=sc,drain=true) }} of {{ count(kind=control,mode=sc) }} control `sc` records.",
+      "text": "Drain analysis selected {{ count(drain=true) | thousands }} records in `sc` and {{ count(mode!=sc,drain=true) }} in other modes.\n\n| Population | Analysed | In `sc` | Across modes |\n|---|---|---|---|\n| Base | {{ count(kind=base,mode=sc,drain=true) | thousands }} | {{ count(kind=base,mode=sc) | thousands }} | {{ count(kind=base) | thousands }} |\n| Mutant | {{ count(kind=mutant,mode=sc,drain=true) | thousands }} | {{ count(kind=mutant,mode=sc) | thousands }} | {{ count(kind=mutant) | thousands }} |\n| Control | {{ count(kind=control,mode=sc,drain=true) | thousands }} | {{ count(kind=control,mode=sc) | thousands }} | {{ count(kind=control) | thousands }} |\n\nOf {{ count(outcome=pass) | thousands }} passing records, {{ count(outcome=pass,acyclic=true) | thousands }} are acyclic and {{ count(outcome=pass,acyclic=false) }} cyclic. The acyclicity field is unset on {{ count(outcome=fail,acyclic=null) | thousands }} of {{ count(outcome=fail) | thousands }} failures. The separate completion-reachability check ran on {{ count(livelock_checked=true) }} of {{ count() | thousands }} records.",
       "require": [
         {
           "selector": "count(mode!=sc,drain=true)",
+          "equals": 0
+        },
+        {
+          "selector": "count(outcome=pass,acyclic=null)",
+          "equals": 0
+        },
+        {
+          "selector": "count(outcome=fail,acyclic!=null)",
           "equals": 0
         }
       ]
@@ -72,7 +80,75 @@
       "paths": [
         "formal/parallel_backend/README.md"
       ],
-      "text": "Mutant records cover {{ distinct(scenario,kind=mutant,mode=sc) }} of {{ distinct(scenario,kind=base) }} scenarios in `sc`, {{ distinct(scenario,kind=mutant,mode=sc_hb) }} in `sc_hb`, {{ distinct(scenario,kind=mutant,mode=sc_stale_hb) }} in `sc_stale_hb` and {{ distinct(scenario,kind=mutant,mode=sc_stale) }} in `sc_stale`."
+      "text": "| Mode | Base scenarios | Scenarios with mutants | Mutant records |\n|---|---|---|---|\n| `sc` | {{ distinct(scenario,kind=base,mode=sc) }} | {{ distinct(scenario,kind=mutant,mode=sc) }} | {{ count(kind=mutant,mode=sc) | thousands }} |\n| `sc_hb` | {{ distinct(scenario,kind=base,mode=sc_hb) }} | {{ distinct(scenario,kind=mutant,mode=sc_hb) }} | {{ count(kind=mutant,mode=sc_hb) | thousands }} |\n| `sc_stale` | {{ distinct(scenario,kind=base,mode=sc_stale) }} | {{ distinct(scenario,kind=mutant,mode=sc_stale) }} | {{ count(kind=mutant,mode=sc_stale) | thousands }} |\n| `sc_stale_hb` | {{ distinct(scenario,kind=base,mode=sc_stale_hb) }} | {{ distinct(scenario,kind=mutant,mode=sc_stale_hb) }} | {{ count(kind=mutant,mode=sc_stale_hb) | thousands }} |\n\nFor {{ list(scenario,kind=mutant,mode=sc_stale) | codejoin }} (M-08), the base has {{ count(kind=base,scenario=m08_identity_reuse_t1,mode=sc_stale) }} record in `sc_stale` and {{ count(kind=base,scenario=m08_identity_reuse_t1,mode=sc_stale_hb) }} in `sc_stale_hb`. Of {{ count(kind=mutant,scenario=m08_identity_reuse_t1) }} mutant records for this case, {{ count(kind=mutant,scenario=m08_identity_reuse_t1,mode=sc_stale) }} use `sc_stale`.",
+      "require": [
+        {
+          "selector": "list(scenario,kind=mutant,mode=sc_stale)",
+          "equals": [
+            "m08_identity_reuse_t1"
+          ]
+        },
+        {
+          "selector": "count(kind=mutant,scenario=m08_identity_reuse_t1,mode!=sc_stale)",
+          "equals": 0
+        },
+        {
+          "selector": "count(kind=base,scenario=m08_identity_reuse_t1,mode!=sc_stale|sc_stale_hb)",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "id": "cyclic-unanalysed",
+      "class": "scope",
+      "paths": [
+        "formal/parallel_backend/REQUALIFICATION.md"
+      ],
+      "text": "The full comparison has {{ count(drain=false,acyclic=false,outcome=pass) | thousands }} passing cyclic records outside drain analysis.\n\n| Mutant | `sc` | `sc_hb` | `sc_stale` | `sc_stale_hb` | Total |\n|---|---|---|---|---|---|\n| {{ list(who,who=retained_target_recheck,drain=false,acyclic=false,outcome=pass) | codejoin }} | {{ count(who=retained_target_recheck,drain=false,acyclic=false,outcome=pass,mode=sc) | thousands }} | {{ count(who=retained_target_recheck,drain=false,acyclic=false,outcome=pass,mode=sc_hb) | thousands }} | {{ count(who=retained_target_recheck,drain=false,acyclic=false,outcome=pass,mode=sc_stale) | thousands }} | {{ count(who=retained_target_recheck,drain=false,acyclic=false,outcome=pass,mode=sc_stale_hb) | thousands }} | {{ count(who=retained_target_recheck,drain=false,acyclic=false,outcome=pass) | thousands }} |\n| {{ list(who,who=retained_block_recheck,drain=false,acyclic=false,outcome=pass) | codejoin }} | {{ count(who=retained_block_recheck,drain=false,acyclic=false,outcome=pass,mode=sc) | thousands }} | {{ count(who=retained_block_recheck,drain=false,acyclic=false,outcome=pass,mode=sc_hb) | thousands }} | {{ count(who=retained_block_recheck,drain=false,acyclic=false,outcome=pass,mode=sc_stale) | thousands }} | {{ count(who=retained_block_recheck,drain=false,acyclic=false,outcome=pass,mode=sc_stale_hb) | thousands }} | {{ count(who=retained_block_recheck,drain=false,acyclic=false,outcome=pass) | thousands }} |\n| {{ list(who,who=retained_core_recheck,drain=false,acyclic=false,outcome=pass) | codejoin }} | {{ count(who=retained_core_recheck,drain=false,acyclic=false,outcome=pass,mode=sc) | thousands }} | {{ count(who=retained_core_recheck,drain=false,acyclic=false,outcome=pass,mode=sc_hb) | thousands }} | {{ count(who=retained_core_recheck,drain=false,acyclic=false,outcome=pass,mode=sc_stale) | thousands }} | {{ count(who=retained_core_recheck,drain=false,acyclic=false,outcome=pass,mode=sc_stale_hb) | thousands }} | {{ count(who=retained_core_recheck,drain=false,acyclic=false,outcome=pass) | thousands }} |\n| {{ list(who,who=weak_election_stutter,drain=false,acyclic=false,outcome=pass) | codejoin }} | {{ count(who=weak_election_stutter,drain=false,acyclic=false,outcome=pass,mode=sc) | thousands }} | {{ count(who=weak_election_stutter,drain=false,acyclic=false,outcome=pass,mode=sc_hb) | thousands }} | {{ count(who=weak_election_stutter,drain=false,acyclic=false,outcome=pass,mode=sc_stale) | thousands }} | {{ count(who=weak_election_stutter,drain=false,acyclic=false,outcome=pass,mode=sc_stale_hb) | thousands }} | {{ count(who=weak_election_stutter,drain=false,acyclic=false,outcome=pass) | thousands }} |",
+      "require": [
+        {
+          "selector": "count(drain=false,acyclic=false,outcome=pass,who!=retained_target_recheck|retained_block_recheck|retained_core_recheck|weak_election_stutter)",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "id": "qualification",
+      "class": "scope",
+      "paths": [
+        "formal/parallel_backend/README.md"
+      ],
+      "text": "The full comparison includes {{ count() | thousands }} records for {{ distinct(scenario,kind=base) }} base scenarios, {{ distinct(who,kind=mutant) }} catalogue mutants and {{ distinct(who,kind=control) }} controls.\n\n| Population | Records | Passing | Failing | Coverage asserted |\n|---|---|---|---|---|\n| Base | {{ count(kind=base) | thousands }} | {{ count(kind=base,outcome=pass) | thousands }} | {{ count(kind=base,outcome=fail) | thousands }} | {{ count(kind=base,assert_coverage=true) | thousands }} |\n| Mutant | {{ count(kind=mutant) | thousands }} | {{ count(kind=mutant,outcome=pass) | thousands }} | {{ count(kind=mutant,outcome=fail) | thousands }} | {{ count(kind=mutant,assert_coverage=true) | thousands }} |\n| Control | {{ count(kind=control) | thousands }} | {{ count(kind=control,outcome=pass) | thousands }} | {{ count(kind=control,outcome=fail) | thousands }} | {{ count(kind=control,assert_coverage=true) | thousands }} |\n\nCoverage was asserted on {{ count(kind=control,outcome=pass,assert_coverage=true) }} of {{ count(kind=control,outcome=pass) }} passing controls and {{ count(kind=control,outcome=fail,assert_coverage=true) }} of {{ count(kind=control,outcome=fail) }} failing controls. The declared failure count is {{ const:controls_declared_fail }}.",
+      "require": [
+        {
+          "selector": "count(kind=base,outcome=fail)",
+          "equals": 0
+        },
+        {
+          "selector": "count(kind=base,assert_coverage=false)",
+          "equals": 0
+        },
+        {
+          "selector": "count(kind=control,outcome=fail,assert_coverage=true)",
+          "equals": 0
+        },
+        {
+          "selector": "count(kind=control,outcome=pass,assert_coverage=false)",
+          "equals": 0
+        },
+        {
+          "selector": "count(kind=mutant,assert_coverage=true)",
+          "equals": 0
+        }
+      ]
+    },
+    {
+      "id": "witness-scope",
+      "class": "scope",
+      "paths": [
+        "formal/parallel_backend/README.md"
+      ],
+      "text": "In the full comparison, {{ count(witnesses=FAIR|excluded_by_admission|mutex_contention_never_ends) }} records carry these witness tags. By verdict, {{ count(witnesses=FAIR) }} carry FAIR, {{ count(witnesses=mutex_contention_never_ends) }} contention and {{ count(witnesses=excluded_by_admission) }} admission. The populations overlap on {{ count(witnesses=FAIR,witnesses=mutex_contention_never_ends|excluded_by_admission) }} records."
     },
     {
       "id": "index-row",
@@ -82,7 +158,7 @@
         "key": "](parallel_backend/README.md)",
         "cell": 2
       },
-      "text": "{{ lock:last_full_qualification.date }}\uff1a{{ lock:last_full_qualification.configuration_count | thousands }} \u914d\u7f6e"
+      "text": "{{ lock:last_full_qualification.date }}\uff1a{{ lock:last_full_qualification.configuration_count | thousands }} \u914d\u7f6e\uff08provisional\uff0c\u76f4\u81f3 I1b\uff09"
     }
   ]
 }

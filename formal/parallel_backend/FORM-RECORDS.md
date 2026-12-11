@@ -1,9 +1,12 @@
-# I1a-L step · FORM review records (revision 2, for the owner's signature)
+# I1a-L FORM review records
 
-Line numbers
-are those of `variants/input/default_pool.orig.cpp` (the frozen candidate).
-
+Read the line references against [the frozen candidate](variants/input/default_pool.orig.cpp).
 “A record does not claim the form is unobservable in general. It claims that on the I1a slice's inputs the paired patch changes no behaviour, names the rule the patch breaks, and names the pin that fails on it.” [signed:FR-r2:8-9#u]
+
+For the [replay outcomes](variants/OUTCOMES.md), follow V01 and V02 for R1 and R2 [claim:PB-0230] [claim:PB-0231],
+V03 and V04 for R3 and R4 [claim:PB-0232] [claim:PB-0233], and V12 for R5 [claim:PB-0236].
+
+“**Requirement on the pins (owner's to hand to the implementer).** The pins of the FORM rows are accepted only if the stripper rejects a string or character literal left unclosed at end of file, rejects raw strings, and the check runs on every `check.py` entry point including `--steps` (erratum E4). The specification prototype falls through on an unclosed literal.” [signed:KT-r2:229-232#u]
 
 ## R1 · F1 · T10-16, J-T10-2: no write of the stopped mark on "no stop"
 

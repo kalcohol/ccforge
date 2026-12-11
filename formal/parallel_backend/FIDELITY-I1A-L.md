@@ -85,6 +85,7 @@ bounded checker, not the source, anchors or step set.
   storage or span after the terminal.
 
 See [Requalification](REQUALIFICATION.md) for the form, observable duties and residuals.
-See [the start retry ranking](RANKING-START-RETRY.md) for the progress argument. The passing
-comparison and the fail-closed locators support this bounded mapping. They neither establish
-platform progress premises nor substitute for the signed kind table and lane replay. [claim:PB-0003]
+See [the start retry ranking](RANKING-START-RETRY.md) for the progress argument [claim:PB-0199].
+Use the anchors and pins as fail-closed locators [claim:PB-0003]. Check the statements between
+them against this assessment, and review the [kind table](KIND-TABLE.md) and
+[lane replay](variants/OUTCOMES.md) separately.

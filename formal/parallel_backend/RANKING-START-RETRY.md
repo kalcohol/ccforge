@@ -1,6 +1,19 @@
 # Ranking argument for the I1a-L start retry
 
-For the I1a source in `src/std/parallel_scheduler/default_pool.cpp`, there is no infinite suffix that stays in backend-only start work. This argument uses the signed premises A-1 (a launched worker takes its first step), A-3 (foreign code returns and does not depend on another submission), A-4 (a non-blocked thread is scheduled) and A-5 (an eligible queue acquirer acquires once contention for that acquisition ends). In fact startup does not take the queue mutex, so A-5 is not used here. A-1 supplies any launched worker's first step where applicable, not a prerequisite to the owner's start-phase store. The phase wait uses the specified compare-and-wait and notification semantics of `std::atomic::wait`, and the model's corresponding compare/park and recheck abstraction. [claim:PB-0010] [claim:PB-0099]
+Consider the start path of `src/std/parallel_scheduler/default_pool.cpp` in the
+[source assessment](FIDELITY-I1A-L.md#start-wait-and-retry) [claim:PB-0001] [claim:PB-0200]. We show that an
+infinite suffix cannot consist solely of backend start work. The progress premises are
+
+- **A-1.** “Every successfully launched worker eventually takes its first step.” [signed:T10-r3:151#a]
+- **A-3.** “**Foreign code returns** in finite time and without waiting for a submission to the default backend: the body reached through `execute`, the environment query behind a poll, the receiver's terminal; and the replaceable allocation and deallocation functions and the `new_handler` that the backend reaches (slot block, core and `std::thread` state in T8; the spill in T10-05; its release in T10-31 step 4).” [signed:T10-r3:155]
+- **A-4.** “Every thread that is in the protocol and not blocked is eventually scheduled: workers after their first step, publishing threads (which may hold the queue mutex or owe a `notify_all`), a stop requester inside the frontend's forwarder.” [signed:T10-r3:152#a]
+- **A-5.** “A thread eligible to acquire the queue mutex eventually acquires it once contention ends.” [signed:T10-r3:153#a]
+
+The owner can publish the phase before a launched worker takes its first step,
+and startup takes no queue mutex. Thus the rank needs A-3 and A-4. Assume the
+platform provides the required atomic wait and notification semantics. In the
+model, phase comparison and parking are indivisible, and a notified waiter
+repeats the comparison [claim:PB-0602] [claim:PB-0603].
 
 ## Rank and edge accounting
 
@@ -29,10 +42,17 @@ An available exit does not prove it is taken. In the source, a false loop at a r
 
 The genuine apparent cycle is admission after a phase wait. Checking a different value and reloading cannot move the observer back to an older phase modification. If a waiter wakes late and sees ATTEMPTING again, the intervening failed publication and new election, or the consumption of a notification sent by an earlier owner, has spent one of the finite higher-order budgets. Atomic wait can remain parked through a transient IDLE; it is not required to observe every intermediate value. In a suffix with no more modifications or notifications, a recheck on READY returns, a strong election on stable IDLE wins, and persistent ATTEMPTING leaves a live owner whose finite path reaches a store and notify under A-3 and A-4. It cannot be a suffix with a parked waiter and no responsible owner progress. This argument does not require admission fairness among submitters.
 
-An executed `sample_T`, `alloc_block` or `make_core` policy call grows `pol` on the entry edge within an attempt, including when entry and resumption are split. A retained hit or a resumption enters no call and leaves `pol` unchanged. Only a new attempt resets `pol`, and it also grows `attempts`. Consequently a call-entry edge of those three actions cannot be on any cycle in the keyed model graph. Their recurring edges are call-free. The reached-edge self-test checks that the sixth edge of `base.m04_reenter_block.sc` enters `alloc_block` and is labelled, that resumption is not, and that the three retained hits in a retry are not.
+A call to `sample_T`, `alloc_block` or `make_core` grows `pol` on entry, even when
+entry and resumption are split [claim:PB-0097] [claim:PB-0265]. Neither a resumption nor a retained hit
+enters a call [claim:PB-0265] [claim:PB-0092]. Resetting `pol` for a new attempt grows `attempts` [claim:PB-0434].
+Returning to the same keyed state therefore rules out a call entry on the cycle.
+The recurring edges of these actions are call-free.
 
 ## Limits and C++ corroboration
 
 The argument is about the base start path, not continuous foreign work, a policy that never returns or that depends on a submission, platform violations of atomic wait or thread identity semantics, or scheduling outside the premises. It establishes neither successful creation under perpetual resource failures nor progress in the queue or in the bulk body. Fair-cycle evidence and queue-mutex contention elsewhere retain the README scope.
 
-The C++ row `execution_i1a_04_start-core` (D19) injects the first core-construction failure. It checks the caller-side error and the IDLE state with no publication or started worker, then submits again and observes READY with one target sample, two construction attempts, one constructed core and two workers. V13 fires its named watchdog assertion `start retry did not finish before the row deadline` (P6, step-3 replay) [claim:PB-0112]. That is named corroboration of this fault and retry. L1 discharges the progress duty.
+For P6, compare D19 (`execution_i1a_04_start-core`) with the
+[post-fix V13 replay](variants/OUTCOMES.md) [claim:PB-0112]. The watchdog is
+corroboration “`start-core` watchdog: a named deadline assertion in `04_start-core` in place of the CTest limit” [signed:KT-r2:172#c1] [claim:PB-0181]. For the progress duty,
+“a progress row is discharged by L1” [signed:KT-r2:172#c5] [signed:SYN-r5:373#a].
