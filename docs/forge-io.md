@@ -133,6 +133,7 @@ DNS、TLS、地址解析、listener、连接管理或 buffer policy framework。
   `std::errc::message_size` 和累计 byte count。注意 `max_bytes` 缺省值为
   `SIZE_MAX`（不设上限）：面对不可信 peer 时必须传入显式上限，否则一条永不出现
   delimiter 的流会让 output 无界增长直至内存耗尽。
+  处理连续记录时，参见[调用方持有的预读窗口和共享切片](forge-cookbook.md#用预读窗口处理分段输入)。
 - `any_read_stream` 和 `any_write_stream` 是 non-owning borrowed wrappers。构造时只保存
   目标 stream 的地址和一个函数指针；copy/move 只复制这条引用，调用方必须保证 concrete
   stream 比 erased wrapper 活得更久。空 wrapper 调用会返回
