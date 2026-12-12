@@ -49,7 +49,9 @@
 //                      stoppable_token concepts
 //   Coroutine bridge : as_awaitable, with_awaitable_senders (C++20 coroutines)
 //   Coroutine task   : task and with_error (stage 1; see the note below)
-//   Infra            : completion_signatures_of_t,
+//   Infra            : consteval get_completion_signatures<S, Env...>(),
+//                      sender_in, dependent_sender, dependent_sender_error,
+//                      completion_signatures_of_t,
 //                      value_types_of_t, error_types_of_t, sends_stopped,
 //                      private per-adaptor signature transforms, enable_sender,
 //                      get_start_scheduler/get_delegation_scheduler,
@@ -71,30 +73,38 @@
 //     scheduler domains can dispatch bulk through their backend slots.
 //   - get_parallel_scheduler requires a program-defined backend query in
 //     the final image. Including <execution> alone does not require one.
+//   - Signature queries take zero or one environment type. Only a contextual
+//     query transforms the sender. Static member lookup uses the exact
+//     environment, then Self alone, before awaitable synthesis.
+//   - connect checks the operation and advertised completions on an evaluated
+//     call. Expression probes need not instantiate those checks.
 //   - task is qualified for its class surface and for a closed list of
 //     ten one-level await operands. Other compositions are not qualified.
 //     No task feature macro is defined. See "task, with_error".
 //
 // DEVIATIONS from current working draft [exec]:
 // Entries below refer to docs/roadmap/execution-conformance-ledger.md.
-//   - Domain customization has limited sender decomposition. Member connect
-//     does not enforce all Mandates. See "sender_tag, receiver_tag,
-//     operation_state_tag, scheduler_tag, tag_of_t" and "Core CPO customization".
-//   - Completion-signature queries use a value-taking CPO with substitution
-//     failure in place of consteval diagnostics. See "completion_signatures,
-//     completion_signatures_of_t, value/error utilities". Senders can also
-//     customize signatures through an instance member taking an environment.
-//     See the instance-member entry under actual query classification.
+//   - Domain customization has limited sender decomposition. See "sender_tag,
+//     receiver_tag, operation_state_tag, scheduler_tag, tag_of_t".
+//   - A terminal transform returning an xvalue materializes it before local
+//     intermediates expire. This can affect Self and noexcept. See CC.1.
+//   - Without constexpr exception support, dependent_sender detects a missing
+//     no-environment query but cannot recognize a user customization throwing
+//     dependent_sender_error. Some adaptor members still default their own
+//     environment to env<>. See CC.1 and the read_env entry.
+//   - The stronger reading of [exec.connect]/6.1 checks operation_state on
+//     decltype of the member call, rejecting reference results. See CC.2.
+//   - Same-scheduler recursion can return by value when answers differ in
+//     cv-qualification or mix an initial lvalue with a value. See CC.1 R6.
 //   - prop defers its callable Mandate to avoid recursive scheduler checks.
 //     See "env, prop".
 //   - Forwarding views query the underlying environment as a const lvalue.
 //     State-dependent forwarding queries use a value-initialized stand-in
 //     when available in constant evaluation and are otherwise filtered out.
 //     See the "forwarding_query" row and the D3 forwarding-view operand entry.
-//     Some static adaptors use different environment value categories for
-//     signatures and connect. The counting_scope stop wrapper takes the query
-//     tag by value and forwards it as a non-const lvalue. See the D3 static
-//     adaptor and counting_scope entries under actual query classification.
+//     The counting_scope stop wrapper takes the query tag by value and
+//     forwards it as a non-const lvalue. See the counting_scope entry under
+//     actual query classification.
 //   - stopped_as_optional defers its creation Mandate to the actual environment.
 //     See "stopped_as_optional, stopped_as_error".
 //   - GET-AWAITER is emulated, the awaitable connect operation is movable, and
