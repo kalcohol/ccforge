@@ -229,8 +229,13 @@ podman run --rm --userns=keep-id -v "$PWD:/src:Z" -w /src ...
 
 ## macOS SSH 验证
 
-`bash scripts/verify-macos-ssh.sh` 通过 `FORGE_MACOS_HOST` 指定 SSH 主机，串行运行
-C++23 和 C++26 的 configure/build/test，启用 tests 与 examples。主机需要 arm64 macOS、
+`bash scripts/verify-macos-ssh.sh` 通过 `FORGE_MACOS_HOST` 指定 SSH 主机，依次运行
+C++23 和 C++26 的 configure/build/test，启用 tests 与 examples。每种语言模式先串行
+运行常规测试，再并行运行带 `forge_fixture_parallel` 标签、各自使用独立构建目录和
+安装目录的嵌套项目。发送端可设置 `FORGE_FIXTURE_JOBS` 指定并发数，默认 4，
+设为 1 可串行复核。两组都会执行，任一组失败都会使该语言模式失败。
+
+主机需要 arm64 macOS、
 支持两种语言模式的 Xcode command line tools（AppleClang、Apple libc++）、CMake/CTest
 与 Make；Ninja 可选，存在时优先使用。远端执行前，脚本将
 `FORGE_MACOS_PATH_PREFIX`（默认 `/opt/homebrew/bin:/usr/local/bin`）添加到 `PATH` 开头，

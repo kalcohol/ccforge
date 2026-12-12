@@ -119,12 +119,19 @@ export mock_cleanup_signal=0 mock_output_failure=0 mock_real_cleanup=0 mock_extr
 export mock_path_newline=1
 export mock_remote=/tmp/ccforge-macos.ABC12345
 export FORGE_MACOS_REF='' FORGE_MACOS_KEEP=0
-unset FORGE_MACOS_PATH_PREFIX
+unset FORGE_MACOS_PATH_PREFIX FORGE_FIXTURE_JOBS
 run_case 0 yes
 grep -Fq 'for std in 23 26' "${scratch}/remote.sh"
 grep -Fq -- '-DFORGE_BUILD_TESTS=ON -DFORGE_BUILD_EXAMPLES=ON' "${scratch}/remote.sh"
 grep -Fq 'ctest --test-dir' "${scratch}/remote.sh"
 grep -Fq "'/opt/homebrew/bin:/usr/local/bin'" "${scratch}/calls"
+grep -Eq '^bash -s -- .* 4$' "${scratch}/calls"
+FORGE_FIXTURE_JOBS=2 run_case 0 yes
+grep -Eq '^bash -s -- .* 2$' "${scratch}/calls"
+for jobs in 0 -1 abc; do
+    FORGE_FIXTURE_JOBS="${jobs}" run_case 2 no
+    [[ ! -s "${scratch}/calls" ]]
+done
 bash -n "${scratch}/remote.sh"
 export FORGE_MACOS_PATH_PREFIX="/custom tools/a'b:/another/bin"
 run_case 0 yes
@@ -283,7 +290,12 @@ stage=''
 case "${0##*/}:$*" in
     cmake:-S*) stage=configure ;;
     cmake:--build*) stage=build ;;
-    ctest:--test-dir*) stage=test ;;
+    ctest:--test-dir*)
+        printf '%s\n' "$*" >>"${scratch}/ctest-calls"
+        case " $* " in
+            *' -L '*) stage=fixtures ;;
+            *) stage=test ;;
+        esac ;;
 esac
 if [[ -n "${stage}" && "${stage}" == "${mock_fail_stage:-}" ]]; then
     case "$*" in
@@ -303,14 +315,19 @@ for tool in uname xcrun cmake ctest ninja tar; do
     ln -s tool "${scratch}/tools/${tool}"
 done
 PATH=/usr/bin:/bin /bin/bash "${scratch}/remote.sh" "${scratch}/remote-root" \
-    "${scratch}/tools" >"${scratch}/remote-output" 2>&1
+    "${scratch}/tools" 2 >"${scratch}/remote-output" 2>&1
+[[ "$(wc -l <"${scratch}/ctest-calls")" -eq 4 ]]
+for std in 23 26; do
+    grep -F "build-cxx${std} " "${scratch}/ctest-calls" | grep -Fq -- '-LE ^forge_fixture_parallel$ -j 1'
+    grep -F "build-cxx${std} " "${scratch}/ctest-calls" | grep -Fq -- '-L ^forge_fixture_parallel$ -j 2'
+done
 for tool in xcrun cmake ctest ninja; do
     grep -qxF "[macos] ${tool}: ${scratch}/tools/${tool}" "${scratch}/remote-output"
 done
 grep -q '\[macos\] verification passed' "${scratch}/remote-output"
 
 # Each mode reports its own result; failures never suppress the other mode.
-for mock_fail_stage in configure build test; do
+for mock_fail_stage in configure build test fixtures; do
     export mock_fail_stage
     for failed_mode in 23 26 both; do
         export mock_fail23=0 mock_fail26=0
@@ -333,7 +350,7 @@ for mock_fail_stage in configure build test; do
                 if [[ "${mock_fail_stage}" == configure ]]; then
                     ! grep -q "\\[macos\\] build C++${std}" "${scratch}/remote-output"
                 fi
-                if [[ "${mock_fail_stage}" != test ]]; then
+                if [[ "${mock_fail_stage}" != test && "${mock_fail_stage}" != fixtures ]]; then
                     ! grep -q "\\[macos\\] test C++${std}" "${scratch}/remote-output"
                 fi
             fi
