@@ -311,6 +311,44 @@ struct __all_attrs : __all_domains<Child, Ss...> {
     explicit __all_attrs(const std::tuple<Ss...>&) noexcept {}
 };
 
+// The operation's private stop source does not exist when get_env is
+// queried. A scheduler that inspects its token cannot be reconstructed.
+// Check both the first query and the resolver's value hop, looking through
+// the single-input maps used by when_all_with_variant.
+template<class Attrs, class... Envs, class Tag>
+consteval bool __fixed_scheduler(__forge_sites::__leaf<Attrs, Envs...>,
+                                 __forge_meta::type_list<Tag>) {
+    using namespace __forge_env_detail;
+    using query = get_completion_scheduler_t<Tag>;
+    if constexpr (__queryable<query, const Attrs&, Envs...> || !__queryable<query, const Attrs&>) {
+        return false;
+    } else {
+        using first = decltype(__try_query<std::execution::get_completion_scheduler<Tag>>(
+            std::declval<const Attrs&>()));
+        using value = get_completion_scheduler_t<set_value_t>;
+        if constexpr (__queryable<value, first&, Envs...> ||
+                      __queryable<value, std::decay_t<first>&, Envs...>) {
+            return false;
+        } else if constexpr (__queryable<value, first&>) {
+            using next = decltype(__try_query<std::execution::get_completion_scheduler<set_value_t>>(
+                std::declval<first&>()));
+            return std::same_as<std::decay_t<first>, std::decay_t<next>>;
+        } else {
+            return true;
+        }
+    }
+}
+
+template<class Tag, class Attrs, class Env>
+consteval bool __without_token() {
+    if constexpr (__forge_sites::__mapped<Attrs>) {
+        return __fixed_scheduler(typename Attrs::template __bottom_t<Env>{},
+                                 typename Attrs::template __from<Tag, Env>{});
+    } else {
+        return __fixed_scheduler(__forge_sites::__leaf<Attrs, Env>{}, __forge_meta::type_list<Tag>{});
+    }
+}
+
 // Only a single child with no external stop callback has a unique
 // last-releaser. Do not compare or guess scheduler identities by type.
 template<template<class> class Child, class S>
@@ -350,13 +388,14 @@ struct __all_attrs<Child, S> {
                  std::unstoppable_token<std::stop_token_of_t<Env>> &&
                  (!std::is_void_v<__source_t<Tag, Env>>) &&
                  __can_copy<__source_t<Tag, Env>, env_of_t<S>, Child<Env>> &&
+                 (__without_token<__source_t<Tag, Env>, std::remove_cvref_t<env_of_t<S>>, Child<Env>>()) &&
                  requires(const __all_attrs& a, Env&& e) {
                      std::execution::get_completion_scheduler<__source_t<Tag, Env>>(
                          a.__child.__env, Child<Env>{std::addressof(e), {}});
                  }
     auto query(get_completion_scheduler_t<Tag>, Env&& e) const noexcept {
         return std::execution::get_completion_scheduler<__source_t<Tag, Env>>(
-            __child.__env, Child<Env>{std::addressof(e), {}});
+            std::as_const(__child.__env), Child<Env>{std::addressof(e), {}});
     }
 };
 

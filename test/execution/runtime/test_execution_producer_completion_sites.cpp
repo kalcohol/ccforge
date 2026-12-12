@@ -360,6 +360,36 @@ TEST(ProducerSites, FutureComputesDomainsWithTheSubmittedEnvironmentAndMergesRea
     }
 }
 
+struct token_site {
+    using sender_concept = ex::sender_tag;
+    ex::run_loop::scheduler a, b;
+    template<class Self, class... Env>
+    static consteval auto get_completion_signatures() { return ex::completion_signatures<V()>{}; }
+    const token_site& get_env() const noexcept { return *this; }
+    template<class Env>
+    auto query(ex::get_completion_scheduler_t<V>, const Env& e) const noexcept {
+        return std::get_stop_token(e).stop_possible() ? a : b;
+    }
+    template<class R>
+    auto connect(R r) const {
+        auto target = query(ex::get_completion_scheduler<V>, ex::get_env(r));
+        return ex::connect(ex::unstoppable(ex::schedule(target)), std::move(r));
+    }
+};
+
+TEST(ProducerSites, PrivateStopSourceIsNotApproximatedWithAnEmptyToken) {
+    ex::run_loop a, b;
+    auto all = ex::when_all(token_site{a.get_scheduler(), b.get_scheduler()});
+    static_assert(!has_scheduler<V, ex::env_of_t<decltype(all)>, empty>);
+    trace events;
+    auto op = ex::connect(std::move(all), receiver{events, empty{}});
+    ex::start(op);
+    events.drain(b, site::b);
+    EXPECT_EQ(events.calls, 0);
+    events.drain(a, site::a);
+    events.check(signal::value, site::a);
+}
+
 TEST(ProducerSites, SingleChildAndVariantRetainAnUnambiguousScheduler) {
     ex::run_loop a;
     auto sch = a.get_scheduler();
