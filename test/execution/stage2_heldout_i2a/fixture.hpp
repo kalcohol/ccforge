@@ -11,7 +11,7 @@
 #include <deque>
 #include <exception>
 #include <functional>
-#include <future>
+#include <latch>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -55,7 +55,7 @@ public:
 class agent {
     std::mutex mutex_;
     std::condition_variable ready_;
-    std::deque<std::packaged_task<void()>> queue_;
+    std::deque<std::function<void()>> queue_;
     bool done_ = false;
     std::thread thread_;
 
@@ -66,7 +66,20 @@ public:
     agent& operator=(const agent&) = delete;
 
     std::thread::id id() const noexcept { return thread_.get_id(); }
-    std::future<void> post(std::function<void()> work);
+    // Each submission has its own completion edge. Keep it visible in the
+    // instrumented fixture, including when libc++ is a separate binary.
+    struct completion {
+        std::latch ready{1};
+        std::exception_ptr error;
+    };
+    struct ticket {
+        std::shared_ptr<completion> state;
+        void get() const {
+            state->ready.wait();
+            if (state->error) std::rethrow_exception(state->error);
+        }
+    };
+    ticket post(std::function<void()> work);
     void run(std::function<void()> work) { post(std::move(work)).get(); }
 };
 
