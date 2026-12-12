@@ -15,6 +15,7 @@ namespace ex = std::execution;
 enum class path { value, error, closed, cancelled };
 enum class completion { none, value, error, stopped };
 struct pipeline_error {};
+struct cleanup_error {};
 
 struct pipeline {
     ex::run_loop loop;
@@ -26,6 +27,10 @@ struct pipeline {
     int completions = 0;
     int processed_at_completion = 0;
     int joins_at_completion = 0;
+    int cleanup_starts = 0;
+    int cleanup_finishes = 0;
+    int cleanup_at_completion = 0;
+    std::exception_ptr cleanup_failure;
     bool resumed_after_stop = false;
     completion terminal = completion::none;
     std::unique_ptr<int> value;
@@ -73,6 +78,7 @@ struct observer {
         ++state->completions;
         state->processed_at_completion = state->processed;
         state->joins_at_completion = state->joins;
+        state->cleanup_at_completion = state->cleanup_finishes;
         state->terminal = kind;
         state->loop.finish();
     }
@@ -90,16 +96,38 @@ struct observer {
     void set_stopped() && noexcept { finish(completion::stopped); }
 };
 
-void check_drain(path how, completion expected) {
+template<bool Cleanup = false>
+void check_drain(path how, completion expected, bool fail_cleanup = false) {
     pipeline state;
     ASSERT_TRUE(state.input.try_send(7));
     if (how == path::closed) state.input.close();
 
     auto future = ex::spawn_future(produce(state, how), state.children.get_token());
-    auto drained = ex::unstoppable(state.children.join() | ex::then([&state]() noexcept {
+    auto joined = state.children.join() | ex::then([&state]() noexcept {
         ++state.joins;
-    }));
-    auto op = ex::connect(ex::when_all(std::move(future), std::move(drained)), observer{&state});
+    });
+    auto tail = [&] {
+        if constexpr (Cleanup) {
+            return std::move(joined) | ex::let_value([&] {
+                ++state.cleanup_starts;
+                EXPECT_EQ(state.processed, 7);
+                EXPECT_EQ(state.completions, 0);
+                return ex::schedule(state.loop.get_scheduler())
+                    | ex::then([&] {
+                        ++state.cleanup_finishes;
+                        if (fail_cleanup) throw cleanup_error{};
+                    })
+                    | ex::upon_error([&](std::exception_ptr e) noexcept {
+                        // Preserve the producer's completion independently.
+                        state.cleanup_failure = std::move(e);
+                    });
+            });
+        } else {
+            return std::move(joined);
+        }
+    }();
+    auto op = ex::connect(
+        ex::when_all(std::move(future), ex::unstoppable(std::move(tail))), observer{&state});
     ex::start(op);
     EXPECT_EQ(state.completions, 0);
     state.loop.run();
@@ -108,6 +136,15 @@ void check_drain(path how, completion expected) {
     EXPECT_EQ(state.joins, 1);
     EXPECT_EQ(state.joins_at_completion, 1);
     EXPECT_EQ(state.processed_at_completion, 7);
+    EXPECT_EQ(state.cleanup_starts, Cleanup ? 1 : 0);
+    EXPECT_EQ(state.cleanup_finishes, Cleanup ? 1 : 0);
+    EXPECT_EQ(state.cleanup_at_completion, Cleanup ? 1 : 0);
+    if (fail_cleanup) {
+        ASSERT_TRUE(state.cleanup_failure);
+        EXPECT_THROW(std::rethrow_exception(state.cleanup_failure), cleanup_error);
+    } else {
+        EXPECT_FALSE(state.cleanup_failure);
+    }
     EXPECT_EQ(state.terminal, expected);
     EXPECT_EQ(state.stop.stop_requested(), how == path::cancelled);
     EXPECT_FALSE(state.resumed_after_stop);
@@ -140,6 +177,16 @@ TEST(ForgeAsyncDrain, DrainsOnClosedInput) {
 
 TEST(ForgeAsyncDrain, DrainsOnExternalStopWhileReceiveIsPending) {
     check_drain(path::cancelled, completion::stopped);
+}
+
+TEST(ForgeAsyncDrain, WaitsForExplicitCleanupAndKeepsBothOutcomes) {
+    for (bool fail : {false, true}) {
+        SCOPED_TRACE(fail);
+        check_drain<true>(path::value, completion::value, fail);
+        check_drain<true>(path::error, completion::error, fail);
+        check_drain<true>(path::closed, completion::stopped, fail);
+        check_drain<true>(path::cancelled, completion::stopped, fail);
+    }
 }
 
 } // namespace
