@@ -10,6 +10,7 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <functional>
 #include <future>
 #include <memory>
 #include <mutex>
@@ -451,6 +452,42 @@ TEST(StrandTest, WaitFromOwnCompletionDoesNotSelfDeadlock) {
     pool->wait();
     delete strand;
     delete pool;
+}
+
+TEST(StrandTest, InlineReceiverCleanupPrecedesTheNextTurn) {
+    forge::strand strand{std::execution::inline_scheduler{}};
+    bool cleaned = false;
+    bool second_started = false;
+    auto next = std::execution::connect(
+        std::execution::schedule(strand.get_scheduler())
+        | std::execution::then([&] noexcept {
+            second_started = true;
+            EXPECT_TRUE(cleaned);
+        }),
+        stopped_receiver{std::make_shared<stopped_state>()});
+
+    struct first_receiver {
+        using receiver_concept = std::execution::receiver_tag;
+        std::function<void()>* complete;
+        std::shared_ptr<void> cleanup;
+        void set_value() && noexcept { (*complete)(); }
+        void set_stopped() && noexcept { ADD_FAILURE(); }
+        auto get_env() const noexcept -> forge::empty_env { return {}; }
+    };
+    std::function<void()> complete;
+    using operation = std::execution::connect_result_t<
+        decltype(std::execution::schedule(strand.get_scheduler())), first_receiver>;
+    std::unique_ptr<operation> first{new operation(std::execution::connect(
+        std::execution::schedule(strand.get_scheduler()),
+        first_receiver{&complete, {nullptr, [&](void*) noexcept { cleaned = true; }}}))};
+    complete = [&] {
+        std::execution::start(next);
+        EXPECT_FALSE(second_started);
+        first.reset();
+    };
+    std::execution::start(*first);
+    EXPECT_TRUE(second_started);
+    EXPECT_TRUE(cleaned);
 }
 
 TEST(StrandTest, CallableCleanupRemainsInsideTheStrandTurnAndWaitBarrier) {

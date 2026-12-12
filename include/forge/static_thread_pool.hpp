@@ -493,7 +493,9 @@ public:
     static_thread_pool& operator=(static_thread_pool&&) = delete;
 
     void shutdown() noexcept {
-        __state_->__shutdown();
+        // A synchronous capacity notification can release the pool owner.
+        auto state = __state_;
+        state->__shutdown();
     }
 
     [[nodiscard]] bool closed() const noexcept {

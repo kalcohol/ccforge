@@ -285,7 +285,9 @@ struct __state : std::enable_shared_from_this<__state> {
                 }
             } else {
                 try {
-                    queue_.push_back(record);
+                    // Drop the enqueue reference before an inline runner can
+                    // finish the turn. List allocation precedes the noexcept move.
+                    queue_.push_back(std::move(record));
                     if (!running_) {
                         running_ = true;
                         launch = true;

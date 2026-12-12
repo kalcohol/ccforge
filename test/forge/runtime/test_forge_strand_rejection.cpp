@@ -286,6 +286,30 @@ TEST(StrandRejectionTest, CapacityOneRecoversWithoutFurtherSubmissionInFifoOrder
     EXPECT_TRUE(output.stopped.empty());
 }
 
+TEST(StrandRejectionTest, StopRequestedAfterParkingPreservesValueAndFifo) {
+    struct stoppable_receiver : receiver {
+        std::inplace_stop_token token;
+        auto get_env() const noexcept {
+            return std::execution::env{std::execution::prop{std::get_stop_token, token}};
+        }
+    };
+    saturated_pool blocked;
+    forge::strand strand{blocked.pool.get_scheduler()};
+    results output;
+    std::inplace_stop_source source;
+    auto op = std::execution::connect(
+        std::execution::schedule(strand.get_scheduler()),
+        stoppable_receiver{{&output, 0}, source.get_token()});
+    std::execution::start(op);
+    submit(strand, output, 1);
+    EXPECT_TRUE(source.request_stop());
+    blocked.release_worker();
+    expect_prompt_wait(strand);
+    blocked.pool.wait();
+    EXPECT_EQ(output.values, (std::vector<int>{0, 1}));
+    EXPECT_TRUE(output.stopped.empty());
+}
+
 TEST(StrandRejectionTest, RunnerTailRejectionRecoversWithoutFurtherSubmission) {
     forge::static_thread_pool pool{forge::static_thread_pool_options{
         .thread_count = 1, .queue_capacity = 1}};
@@ -413,6 +437,37 @@ TEST(StrandRejectionTest, LateCapacityRegistrationNotifiesOnceOutsidePoolMutex) 
     if (status == std::future_status::ready) EXPECT_FALSE(state->closed);
     EXPECT_EQ(state->calls.load(), 1);
     EXPECT_FALSE(state->pool->__cancel(state->node));
+}
+
+TEST(StrandRejectionTest, ShutdownKeepsPoolStateAliveThroughOwnerRelease) {
+    struct probe {
+        forge::__pool_detail::__capacity_waiter node;
+        std::unique_ptr<forge::static_thread_pool> pool;
+        std::weak_ptr<forge::__pool_detail::__pool_state> state;
+        std::latch entered{1}, release{1};
+        bool notified = false;
+    };
+    auto p = std::make_shared<probe>();
+    p->pool = std::make_unique<forge::static_thread_pool>(
+        forge::static_thread_pool_options{.thread_count = 1, .queue_capacity = 1});
+    p->state = p->pool->get_scheduler().__capacity_state();
+    // Keep the worker out of the shutdown drain until the caller takes the node.
+    ASSERT_TRUE(p->pool->__submit([p] { p->entered.count_down(); p->release.wait(); }));
+    p->entered.wait();
+    EXPECT_TRUE(p->pool->__submit([] {}));
+    p->node.notify = [](std::shared_ptr<void> keepalive, bool closed) noexcept {
+        auto item = std::static_pointer_cast<probe>(std::move(keepalive));
+        item->notified = true;
+        EXPECT_TRUE(closed);
+        item->release.count_down();
+        item->pool.reset(); // Joins the worker and releases its state reference.
+        EXPECT_FALSE(item->state.expired());
+    };
+    EXPECT_TRUE(p->state.lock()->__park(p->node, p));
+    p->pool->shutdown();
+    if (!p->notified) p->release.count_down();
+    EXPECT_TRUE(p->notified);
+    EXPECT_TRUE(p->state.expired());
 }
 
 TEST(StrandRejectionTest, ShutdownNotifiesAllWaitersAfterMiddleDeregistration) {
