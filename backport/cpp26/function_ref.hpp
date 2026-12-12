@@ -25,6 +25,7 @@
 #define FORGE_BACKPORT_FUNCTION_REF_HPP_INCLUDED
 #define __cpp_lib_function_ref 202604L
 
+#include <memory>
 #include <type_traits>
 
 namespace std {
