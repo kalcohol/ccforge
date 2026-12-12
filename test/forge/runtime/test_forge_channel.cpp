@@ -156,9 +156,27 @@ struct retirement_observing_send_receiver {
     auto get_env() const noexcept -> forge::empty_env { return {}; }
 };
 
-} // namespace
+struct shutdown_recv_receiver {
+    using receiver_concept = std::execution::receiver_tag;
 
-TEST(ChannelTest, RetiresCompletedReceiverBeforeCounterpartCompletion) {
+    forge_test::destroy_context_base* context;
+    std::unique_ptr<forge::bounded_channel<int>>* channel;
+    std::weak_ptr<void> state;
+    int* completions;
+
+    void set_value(int) && noexcept { ADD_FAILURE(); }
+    void set_stopped() && noexcept {
+        auto* owner = channel;
+        auto observed = state;
+        ++*completions;
+        context->destroy();
+        owner->reset();
+        EXPECT_FALSE(observed.expired());
+    }
+    auto get_env() const noexcept -> forge::empty_env { return {}; }
+};
+
+void check_receiver_retirement(bool send_first) {
     forge::bounded_channel<int> channel{0};
     bool destroyed = false;
     bool retired = false;
@@ -173,14 +191,22 @@ TEST(ChannelTest, RetiresCompletedReceiverBeforeCounterpartCompletion) {
         return std::execution::connect(channel.async_recv(),
             retiring_recv_receiver{&context, std::move(marker), &recv_completions});
     });
-    std::execution::start(recv_op);
-    EXPECT_FALSE(destroyed);
-    EXPECT_FALSE(retired);
-
     auto send_op = std::execution::connect(channel.async_send(7),
         retirement_observing_send_receiver{
             &channel, &retired, &observed, &send_completions});
-    std::execution::start(send_op);
+    if (send_first) {
+        std::execution::start(send_op);
+    } else {
+        std::execution::start(recv_op);
+    }
+    EXPECT_FALSE(destroyed);
+    EXPECT_FALSE(retired);
+    EXPECT_EQ(send_completions, 0);
+    if (send_first) {
+        std::execution::start(recv_op);
+    } else {
+        std::execution::start(send_op);
+    }
 
     EXPECT_TRUE(destroyed);
     EXPECT_FALSE(context.has_value);
@@ -189,6 +215,38 @@ TEST(ChannelTest, RetiresCompletedReceiverBeforeCounterpartCompletion) {
     EXPECT_EQ(recv_completions, 1);
     EXPECT_EQ(send_completions, 1);
     EXPECT_TRUE(channel.closed());
+}
+
+} // namespace
+
+TEST(ChannelTest, RetiresCompletedReceiverBeforeCounterpartCompletion) {
+    check_receiver_retirement(false);
+}
+
+TEST(ChannelTest, RetiresIncomingReceiverBeforePendingSendCompletion) {
+    check_receiver_retirement(true);
+}
+
+TEST(ChannelTest, ShutdownKeepsStateAliveWhenReceiverReleasesChannel) {
+    auto channel = std::make_unique<forge::bounded_channel<int>>(0);
+    std::weak_ptr<void> state = channel->async_recv().state;
+    bool destroyed = false;
+    int completions = 0;
+    using recv_op_t = std::execution::connect_result_t<
+        decltype(channel->async_recv()), shutdown_recv_receiver>;
+    forge_test::operation_destroy_context<recv_op_t> context{&destroyed};
+    auto& op = context.emplace_from([&] {
+        return std::execution::connect(channel->async_recv(),
+            shutdown_recv_receiver{&context, &channel, state, &completions});
+    });
+    std::execution::start(op);
+    ASSERT_TRUE(channel);
+    channel->shutdown();
+
+    EXPECT_TRUE(destroyed);
+    EXPECT_FALSE(channel);
+    EXPECT_EQ(completions, 1);
+    EXPECT_TRUE(state.expired());
 }
 
 TEST(ChannelTest, SendThenRecvDeliversValue) {

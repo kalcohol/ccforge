@@ -239,6 +239,8 @@ struct __state : std::enable_shared_from_this<__state<T>> {
             } else {
                 pending_recvs.push_back(recv);
                 if (!recv->stop_requested()) {
+                    // Drop the starter's pin before a peer can claim the record.
+                    recv.reset();
                     return true;
                 }
                 actions.recv_stopped = pending_recvs.remove(recv);
@@ -651,7 +653,7 @@ struct __recv_op {
         if (!rec->install_stop_callback(st, rec)) {
             return;
         }
-        (void)st->start_recv(rec);
+        (void)st->start_recv(std::move(rec));
     }
 };
 
@@ -737,7 +739,9 @@ public:
     }
 
     void shutdown() noexcept {
-        state_->shutdown();
+        // A close completion can release the channel before request_stop().
+        auto state = state_;
+        state->shutdown();
     }
 
     [[nodiscard]] bool closed() const noexcept {
