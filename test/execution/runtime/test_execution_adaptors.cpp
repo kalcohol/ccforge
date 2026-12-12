@@ -1094,8 +1094,11 @@ TEST(OnTest, ClosureFormKeepsChildCompletionSchedulerAttribute) {
         std::execution::then([] {}));
     auto attrs = std::execution::get_env(sndr);
 
-    EXPECT_EQ(std::execution::get_completion_scheduler<std::execution::set_value_t>(attrs),
-        child_scheduler);
+    // The closure can change which channels return to the child.
+    using query = std::execution::get_completion_scheduler_t<std::execution::set_value_t>;
+    static_assert(!std::invocable<query, const decltype(attrs)&>);
+    EXPECT_EQ(std::execution::get_completion_scheduler<std::execution::set_value_t>(
+        attrs, std::execution::env<>{}), child_scheduler);
 }
 
 TEST(OnTest, ClosureFormReturnsToChildCompletionScheduler) {

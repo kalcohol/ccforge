@@ -341,18 +341,28 @@ struct __completion_attrs {
         } else return false;
     }
 
+    template<class Tag, class Sender, class Projected>
+    static consteval bool __independent() {
+        if constexpr (sender_in<Sender>) {
+            return std::same_as<completion_signatures_of_t<Sender>, Projected>;
+        } else {
+            // [exec.run.loop.types] always schedules value on this queue.
+            // The environment only determines whether stop is possible.
+            return std::same_as<Tag, set_value_t> &&
+                   std::same_as<std::remove_cvref_t<Sender>,
+                                decltype(std::execution::schedule(std::declval<run_loop::scheduler>()))>;
+        }
+    }
+
     // The direct member historically accepts a probe with env<>. A unary
     // public query needs evidence independent of that particular context.
     template<class Tag, class... Envs>
     static consteval bool __public_channel() {
-        if constexpr (sizeof...(Envs) == 0 && !std::same_as<Tag, void>) {
-            if constexpr (!sender_in<Source> || !sender_in<__schedule_sender_t>) return false;
-            else if constexpr (!__can_query<Tag>()) return false;
-            else return std::same_as<completion_signatures_of_t<Source>,
-                            completion_signatures_of_t<Source, __fwd_env_t<env<>>>> &&
-                        std::same_as<completion_signatures_of_t<__schedule_sender_t>,
-                            typename __signatures<>::scheduled>;
-        } else return __can_query<Tag, Envs...>();
+        if constexpr (!__can_query<Tag, Envs...>()) return false;
+        else if constexpr (sizeof...(Envs) == 0 && !std::same_as<Tag, void>) {
+            return __independent<Tag, Source, completion_signatures_of_t<Source, __fwd_env_t<env<>>>>() &&
+                   __independent<Tag, __schedule_sender_t, typename __signatures<>::scheduled>();
+        } else return true;
     }
 
     template<class Tag, class... Envs>
