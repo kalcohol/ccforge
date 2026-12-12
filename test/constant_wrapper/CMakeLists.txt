@@ -18,6 +18,26 @@ forge_add_compile_probe(
     constant_wrapper_array_member_compile)
 
 set(CMAKE_REQUIRED_INCLUDES "")
+
+# The complete-native check must also accept the injected implementation.
+unset(FORGE_CONSTANT_WRAPPER_PROBE_CONTROL CACHE)
+_forge_check_std_cxx_source_compiles("${_forge_constant_wrapper_source}"
+    FORGE_CONSTANT_WRAPPER_PROBE_CONTROL)
+if(NOT FORGE_CONSTANT_WRAPPER_PROBE_CONTROL)
+    message(FATAL_ERROR "The constant_wrapper probe rejected the selected implementation")
+endif()
+
+if(NOT FORGE_CONSTANT_WRAPPER_PARTIAL)
+    unset(FORGE_CW_NAME_CONTROL CACHE)
+    _forge_check_native_cxx_source_compiles("
+        namespace std { template<auto V> constexpr auto cw = V; }
+        ${_forge_cw_name_source}
+    " FORGE_CW_NAME_CONTROL)
+    if(NOT FORGE_CW_NAME_CONTROL)
+        message(FATAL_ERROR "The partial-native check missed a standalone std::cw declaration")
+    endif()
+endif()
+
 forge_expect_cxx_source_compiles(
     FORGE_CONSTANT_WRAPPER_ACCEPTS_MATCHING_TYPE
     "${FORGE_CONSTANT_WRAPPER_COMPILE_DIR}/test_constant_wrapper_accept_matching_type.cpp"

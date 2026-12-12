@@ -178,8 +178,9 @@ slice stride；若后续 wording 修正该冲突，再按新的标准结果收�
   `operator()` / `operator[]` 结果按 wording 的无效 constant-call 分支回退为
   `constexpr` 数组引用，其他结果仍形成 `constant_wrapper`。
 - 有意不提供：被 P4206 撤回的 `cw-fixed-value` 与字符串字面量兼容 surface。
-- native stdlib 只要已经声明任意 partial surface，Forge 就不会覆盖注入；这是
-  项目的 ODR 安全策略，不代表该 native 实现满足上述完整 baseline。
+- 原生库提供特性宏、`constant_wrapper` 或 `cw` 中的任意一项时，回移即让位。
+  完整探测还检查常量调用、下标、伪变更与联合体成员调用。固定镜像中的
+  GCC 16 在 C++26 模式报告 `202606L`，仍按部分原生处理。
 
 ## 限制与偏差
 
