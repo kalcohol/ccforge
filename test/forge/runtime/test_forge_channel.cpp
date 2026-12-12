@@ -9,10 +9,13 @@
 #include <atomic>
 #include <chrono>
 #include <exception>
+#include <functional>
 #include <memory>
+#include <memory_resource>
 #include <optional>
 #include <thread>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -326,6 +329,157 @@ TEST(ChannelTest, OptionsConstructorUsesCustomMemoryResource) {
     }
 
     EXPECT_EQ(resource.allocations(), resource.deallocations());
+}
+
+TEST(ChannelTest, BufferedBurstsShareStorageAndReleaseItWhenDrained) {
+    forge_test::counting_resource memory;
+    forge::bounded_channel<int> channel{forge::bounded_channel_options{4096, &memory}};
+    const auto idle = memory.outstanding();
+    const auto before = memory.allocations();
+    for (int i = 0; i < 128; ++i) {
+        ASSERT_TRUE(channel.try_send(i));
+    }
+    EXPECT_LT(memory.allocations() - before, 64u);
+    for (int i = 0; i < 512; ++i) {
+        ASSERT_EQ(channel.try_recv(), i);
+        ASSERT_TRUE(channel.try_send(128 + i));
+    }
+    channel.close();
+    for (int i = 512; i < 640; ++i) {
+        ASSERT_EQ(channel.try_recv(), i);
+    }
+    EXPECT_FALSE(channel.try_recv());
+    EXPECT_EQ(memory.outstanding(), idle);
+}
+
+TEST(ChannelTest, FailedBlockGrowthLeavesMoveOnlyInputAvailableForRetry) {
+    forge_test::fail_next_resource memory;
+    forge::bounded_channel<std::unique_ptr<int>> channel{
+        forge::bounded_channel_options{32, &memory}};
+    const auto idle = memory.outstanding();
+    int retries = 0;
+    for (int i = 0; i < 32; ++i) {
+        auto value = std::make_unique<int>(i);
+        memory.fail_next_allocation();
+        try {
+            ASSERT_TRUE(channel.try_send(std::move(value)));
+        } catch (const std::bad_alloc&) {
+            ++retries;
+            ASSERT_TRUE(value);
+            ASSERT_EQ(*value, i);
+            ASSERT_TRUE(channel.try_send(std::move(value)));
+        }
+        memory.fail_on_allocation(0);
+        EXPECT_FALSE(value);
+    }
+    EXPECT_GT(retries, 2);
+    EXPECT_LT(retries, 32);
+    auto extra = std::make_unique<int>(32);
+    EXPECT_FALSE(channel.try_send(std::move(extra)));
+    EXPECT_TRUE(extra);
+    for (int i = 0; i < 32; ++i) {
+        auto value = channel.try_recv();
+        ASSERT_TRUE(value && *value);
+        EXPECT_EQ(**value, i);
+    }
+    EXPECT_EQ(memory.outstanding(), idle);
+}
+
+TEST(ChannelTest, PromotionAfterBlockGrowthFailureStaysBehindOlderValues) {
+    forge_test::fail_next_resource memory;
+    // Two individual messages followed by a full block.
+    forge::bounded_channel<int> channel{forge::bounded_channel_options{10, &memory}};
+    for (int i = 0; i < 10; ++i) {
+        ASSERT_TRUE(channel.try_send(i));
+    }
+    auto failed = std::make_shared<send_state>();
+    auto pending = std::make_shared<send_state>();
+    auto op = std::execution::connect(channel.async_send(10), send_receiver{failed});
+    auto next = std::execution::connect(channel.async_send(11), send_receiver{pending});
+    std::execution::start(op);
+    std::execution::start(next);
+    memory.fail_next_allocation();
+    EXPECT_EQ(channel.try_recv(), 0);
+    EXPECT_TRUE(failed->error);
+    EXPECT_EQ(failed->completions, 1);
+    EXPECT_FALSE(channel.try_send(12));
+    EXPECT_EQ(channel.try_recv(), 1);
+    EXPECT_TRUE(pending->value);
+    EXPECT_EQ(pending->completions, 1);
+    channel.close();
+    for (int i = 2; i < 10; ++i) {
+        EXPECT_EQ(channel.try_recv(), i);
+    }
+    EXPECT_EQ(channel.try_recv(), 11);
+    EXPECT_FALSE(channel.try_recv());
+}
+
+struct discard_probe {
+    std::function<void()>* release;
+    explicit discard_probe(std::function<void()>* fn) noexcept : release(fn) {}
+    discard_probe(discard_probe&& other) noexcept
+        : release(std::exchange(other.release, nullptr)) {}
+    ~discard_probe() {
+        if (release) (*release)();
+    }
+};
+
+TEST(ChannelTest, StopDestroysDiscardedBlocksOutsideChannelLock) {
+    forge_test::counting_resource memory;
+    int count = 0;
+    std::function<void()> release;
+    forge::bounded_channel<discard_probe> channel{forge::bounded_channel_options{32, &memory}};
+    const auto idle = memory.outstanding();
+    release = [&] {
+        ++count;
+        EXPECT_FALSE(channel.try_recv());
+    };
+    for (int i = 0; i < 32; ++i) {
+        ASSERT_TRUE(channel.try_send(discard_probe{&release}));
+    }
+    channel.request_stop();
+    channel.request_stop();
+    EXPECT_EQ(count, 32);
+    EXPECT_EQ(memory.outstanding(), idle);
+}
+
+TEST(ChannelTest, SendOnlyQueueAcceptsOptionalTags) {
+    forge::bounded_channel<std::nullopt_t> missing{4};
+    forge::bounded_channel<std::in_place_t> in_place{4};
+    for (int i = 0; i < 4; ++i) {
+        ASSERT_TRUE(missing.try_send(std::nullopt));
+        ASSERT_TRUE(in_place.try_send(std::in_place));
+    }
+    missing.request_stop();
+    in_place.request_stop();
+}
+
+struct allocator_sample {
+    using allocator_type = std::pmr::polymorphic_allocator<std::byte>;
+    std::pmr::memory_resource* resource = nullptr;
+    allocator_sample() = default;
+    allocator_sample(allocator_sample&&) noexcept = default;
+    allocator_sample(std::allocator_arg_t, allocator_type a, allocator_sample&&) noexcept
+        : resource(a.resource()) {}
+};
+
+TEST(ChannelTest, BufferedConstructionPreservesAllocatorForValuesAndPairs) {
+    forge_test::counting_resource memory;
+    forge::bounded_channel_options options{8, &memory};
+    forge::bounded_channel<allocator_sample> values{options};
+    forge::bounded_channel<std::pair<allocator_sample, int>> pairs{options};
+    for (int i = 0; i < 8; ++i) {
+        ASSERT_TRUE(values.try_send(allocator_sample{}));
+        ASSERT_TRUE(pairs.try_send(std::pair{allocator_sample{}, i}));
+    }
+    for (int i = 0; i < 8; ++i) {
+        auto value = values.try_recv();
+        auto pair = pairs.try_recv();
+        ASSERT_TRUE(value && pair);
+        EXPECT_EQ(value->resource, &memory);
+        EXPECT_EQ(pair->first.resource, &memory);
+        EXPECT_EQ(pair->second, i);
+    }
 }
 
 TEST(ChannelTest, BufferAllocationFailureCompletesErrorAndPreservesChannel) {
