@@ -170,6 +170,7 @@ static_assert(ex::sender_in<Read, Context>);
 ```
 
 省略环境时，`Self` 是原样的 `S`，保留 `S&`、`S&&` 等区别，不做 domain 变换。
+部分适配器（如 `let_value`）仍在成员模板内部把缺省的环境参数设为 `env<>`。
 显式提供一个 `Env` 时，包括 `env<>`，`Self` 取
 `decltype(transform_sender(std::declval<S>(), std::declval<Env>()))`。
 环境模板实参始终保持原样。`value_types_of_t`、`error_types_of_t` 和
@@ -943,6 +944,7 @@ P3682 将 `split` 从工作草案移除；该接口现由 Forge 头文件提供�
 | 依赖 `get_env(std::move(r))` 调用 volatile receiver 的成员 | 若要使用该对象的环境，以可连接的左值 `r` 查询并连接，或提供非 volatile 的 receiver |
 | `get_env` 返回 `volatile E&&` | 借用稳定存活的对象时返回 `volatile E&`，或按值返回非 volatile 的环境 |
 | 成员 `connect` 返回 `Op&`，或依赖 `connect_result_t` 丢弃 `const` | 按值返回 `Op`。若成员返回 `const Op`，调用方按 `connect_result_t<S, R>` 保留 `const`，提供可在该对象上调用的 `start()` |
+| 协程连接依赖显式复制构造函数传入左值 | 若类型可隐式移动且调用方移交所有权，使用 `connect(std::move(s), std::move(r))`，或提供可隐式调用的复制构造函数 |
 | `connect(bulk_sender, r)` 的回调可能抛出，`r` 只接收值 | 让 `r` 同时提供 `void set_error(std::exception_ptr) && noexcept`，并处理其余声明的完成 |
 
 当前 `continues_on` 是二参数 CPO。P3826R3 把原 `schedule_from` 的措辞移入
