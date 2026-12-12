@@ -1,0 +1,10 @@
+#pragma once
+#include <version>
+
+#undef __cpp_lib_saturation_arithmetic
+#define __cpp_lib_saturation_arithmetic 202311L
+
+// A vendor can expose even the last renamed function before updating the macro.
+namespace std {
+template<class R, class T> constexpr R saturating_cast(T) noexcept;
+}

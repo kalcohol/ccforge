@@ -31,7 +31,7 @@ endforeach()
 
 add_executable(ccforge_install_std_consumer std_main.cpp)
 target_link_libraries(ccforge_install_std_consumer PRIVATE forge::std)
-foreach(_component IN ITEMS INDIRECT POLYMORPHIC)
+foreach(_component IN ITEMS INDIRECT POLYMORPHIC SATURATION_ARITHMETIC)
     if(FORGE_${_component}_FULL OR NOT FORGE_${_component}_PARTIAL)
         target_compile_definitions(ccforge_install_std_consumer PRIVATE
             CCFORGE_USE_${_component}=1)

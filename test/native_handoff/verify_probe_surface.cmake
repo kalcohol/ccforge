@@ -26,7 +26,7 @@ else()
         message(FATAL_ERROR "EXECUTION_CASE is required")
     endif()
     list(APPEND configure_args "-DEXECUTION_CASE=${EXECUTION_CASE}")
-    set(expected_probes SENDERS=PARTIAL SIMD=PARTIAL)
+    set(expected_probes SENDERS=PARTIAL SIMD=PARTIAL SATURATION_ARITHMETIC=PARTIAL)
     if(SURFACE_CASE STREQUAL "no_shadow_root_no_mdspan")
         list(APPEND expected_probes MDSPAN_BASE=UNAVAILABLE MDSPAN_PADDED_LAYOUTS=UNAVAILABLE
             DIMS=UNAVAILABLE ALIGNED_ACCESSOR=UNAVAILABLE
@@ -82,6 +82,13 @@ foreach(expected_probe IN LISTS expected_probes)
             "${case_label} did not report ${expected_probe}:\n${configure_log}")
     endif()
 endforeach()
+
+if(NOT SURFACE_CASE STREQUAL "linalg_empty_namespace")
+    string(REGEX REPLACE "[ \t\n\r]+" " " warning_text "${configure_error}")
+    if(NOT warning_text MATCHES "std::saturating_[*] native support is present but INCOMPLETE")
+        message(FATAL_ERROR "${case_label} missing partial saturation arithmetic warning")
+    endif()
+endif()
 
 set(build_args --build "${BINARY_DIR}" --target probe_surface_consumer)
 if(DEFINED TEST_CONFIG AND NOT TEST_CONFIG STREQUAL "")

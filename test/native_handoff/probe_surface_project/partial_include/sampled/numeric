@@ -1,0 +1,6 @@
+#pragma once
+#include <version>
+
+// A current feature-test macro alone must also suppress the backport.
+#undef __cpp_lib_saturation_arithmetic
+#define __cpp_lib_saturation_arithmetic 202603L

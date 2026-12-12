@@ -17,6 +17,7 @@
 #include <simd>
 #include <execution>
 #include <concepts>
+#include <numeric>
 #include <optional>
 #include <memory_resource>
 #include <memory>
@@ -56,6 +57,12 @@ concept native_handoff_mapping_equality = requires(
 #endif
 #if defined(FORGE_HAS_NATIVE_POLYMORPHIC) && defined(FORGE_BACKPORT_POLYMORPHIC_HPP_INCLUDED)
 #error "Forge must stand aside for native polymorphic"
+#endif
+#if defined(FORGE_HAS_NATIVE_SATURATION_ARITHMETIC) && defined(FORGE_BACKPORT_SATURATION_ARITHMETIC_HPP_INCLUDED)
+#error "Forge must stand aside for native saturation arithmetic"
+#endif
+#if defined(FORGE_BACKPORT_SATURATION_ARITHMETIC_HPP_INCLUDED)
+static_assert(std::saturating_cast<unsigned>(-1) == 0u);
 #endif
 #if defined(FORGE_HAS_NATIVE_OPTIONAL_REF) && defined(FORGE_BACKPORT_OPTIONAL_REF_HPP_INCLUDED)
 #error "Forge must stand aside for a native reference optional"

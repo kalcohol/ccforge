@@ -33,7 +33,7 @@ surface；`forge::forge` 在此基础上再加入 `include/forge` 的非标准�
 
 同一轮核对中，GCC 16 的 C++26 模式对 `std::indirect` 报告部分原生、对 `std::polymorphic` 报告完整原生，两项均让位。其他三组配置分别注入两个回移。详见[值语义的间接存储](backports/value-ownership.md)。
 
-`SATURATION_ARITHMETIC` 按 P4052 的五个新名称探测。仅提供 `202311L` 旧名称的标准库可由 Forge 补齐新名称，详见[整数饱和运算](backports/saturation-arithmetic.md)。
+`SATURATION_ARITHMETIC` 按 P4052 的五个新名称探测。固定镜像核对（2026-12-13）中，GCC 16 的 C++26 模式通过完整原生探测。LLVM 的 C++26 模式仅提供 `202311L` 旧名称，Forge 补齐新名称。GCC 16、LLVM 及 Zig 的 C++23 模式均注入回移。详见[整数饱和运算](backports/saturation-arithmetic.md)。
 
 ## 三态探测
 
@@ -56,10 +56,11 @@ Native handoff 的回归应优先看“是否正确让位”和“是否正确�
 - `scripts/verify-native.sh gcc16` 是 native stand-aside 的主线验证：当前固定镜像在
   C++26 要求 `std::simd`、padded mdspan layouts 与 pre-DR
   `std::constant_wrapper` 命中 partial-native 让位分支，并要求
-  `std::submdspan` 通过完整原生 probe；随后
+  `std::submdspan` 和 `std::saturating_*` 通过完整原生 probe。随后
   以 C++23 运行 SIMD-only suite，要求 declaration-free `<simd>` 命中 BACKPORT。
   脚本分别匹配这些诊断；FULL probe 覆盖各主要 public sub-surface，不以少数 core
   符号代替完整性证据。
+- `native_handoff_probe_surface_{sampled,independent_roots}` 分别模拟 `<numeric>` 只提供当前宏和只在旧宏下声明 `saturating_cast` 两种情况，核对 PARTIAL、配置警告和消费方退位。
 - `native_handoff_partial_simd_configure` 使用合成的 incomplete `<simd>` 头验证
   partial-native 分支；`native_handoff_probe_surface_{sampled,independent_roots}`
   进一步让 `<execution>`、`<simd>`、padded mdspan、submdspan 和 linalg 分别只暴露

@@ -1,5 +1,9 @@
 #include <memory_resource>
 #include <memory>
+#if defined(CCFORGE_USE_SATURATION_ARITHMETIC)
+#  include <numeric>
+static_assert(std::saturating_cast<unsigned>(-1) == 0u);
+#endif
 #if defined(CCFORGE_USE_INPLACE_VECTOR)
 #  include <inplace_vector>
 #  include <optional>

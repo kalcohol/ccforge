@@ -5,7 +5,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/ForgeNativeChecks.cmake")
 _forge_check_native_program("
     #include <numeric>
     #include <limits>
-    #include <type_traits>
+    #include <concepts>
     #if !defined(__cpp_lib_saturation_arithmetic) || __cpp_lib_saturation_arithmetic < 202603L
     #error incomplete saturation arithmetic
     #endif
@@ -19,11 +19,18 @@ _forge_check_native_program("
     static_assert(std::saturating_mul(lo, S{2}) == lo);
     static_assert(std::saturating_div(lo, S{-1}) == hi);
     static_assert(std::saturating_cast<U>(-1) == 0);
-    static_assert(std::is_same_v<decltype(std::saturating_add(lo, hi)), S>);
-    static_assert(std::is_same_v<decltype(std::saturating_cast<U>(42)), U>);
-    static_assert(noexcept(std::saturating_add(0, 1)) && noexcept(std::saturating_sub(0, 1))
-               && noexcept(std::saturating_mul(0, 1)) && noexcept(std::saturating_div(0, 1))
-               && noexcept(std::saturating_cast<U>(0)));
+    static_assert(requires(S x, S y) {
+        { std::saturating_add(x, y) } noexcept -> std::same_as<S>;
+        { std::saturating_sub(x, y) } noexcept -> std::same_as<S>;
+        { std::saturating_mul(x, y) } noexcept -> std::same_as<S>;
+        { std::saturating_div(x, y) } noexcept -> std::same_as<S>;
+        { std::saturating_cast<U>(x) } noexcept -> std::same_as<U>;
+    });
+    template<class T> concept accepts_input =
+        requires(T v) { std::saturating_add(v, v); } ||
+        requires(T v) { std::saturating_cast<int>(v); } ||
+        requires(T v) { std::saturating_cast<T>(0); };
+    static_assert(!accepts_input<char> && !accepts_input<bool>);
     int main() { return 0; }
 " FORGE_SATURATION_ARITHMETIC_FULL)
 
@@ -32,6 +39,9 @@ if(NOT FORGE_SATURATION_ARITHMETIC_FULL)
     # One compile checks all five names. Importing both namespaces makes
     # unqualified lookup ambiguous for *any* existing declaration, including
     # an overload that cannot be called with the types in the full probe.
+    # A success here permits injection. Recheck it when transitive vendor
+    # declarations may have changed outside the direct-header fingerprint.
+    unset(FORGE_SATURATION_ARITHMETIC_ABSENT CACHE)
     _forge_check_native_declaration("
         #include <version>
         #include <numeric>

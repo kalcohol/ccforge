@@ -1,7 +1,12 @@
 #include <execution>
 #include <linalg>
 #include <mdspan>
+#include <numeric>
 #include <simd>
+
+#if !defined(FORGE_HAS_NATIVE_SATURATION_ARITHMETIC) || defined(FORGE_BACKPORT_SATURATION_ARITHMETIC_HPP_INCLUDED)
+#error Forge must stand aside for partial saturation arithmetic.
+#endif
 
 #if defined(EXPECT_NO_FROM_RANGE)
 #include <inplace_vector>
