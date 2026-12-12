@@ -20,8 +20,13 @@ static_assert(std::saturating_cast<unsigned>(-1) == 0u);
 
 四个二元函数从两个参数推导相同的有符号或无符号整数类型。
 `signed char` 和 `unsigned char` 可用，普通 `char`、其他独立字符类型和 `bool` 不参与。
-`saturating_div` 的除数须非零。显式给出运算类型时，实参会在进入函数前转换，
-因此要限制输入范围时应先调用 `saturating_cast<R>(x)`。
+`saturating_div` 的除数须非零。
+
+按[算法通用要求](https://eel.is/c++draft/algorithms.requirements)，
+四个二元函数应由参数推导类型，显式指定模板实参时能否编译和调用行为均未指定。
+[LWG 4593](https://cplusplus.github.io/LWG/issue4593) 明确允许为
+`saturating_cast<R>(x)` 指定目标类型 `R`。例如要把整数 `n` 限制到
+`Byte` 的范围再加一，可写 `std::saturating_add(std::saturating_cast<Byte>(n), Byte{1})`。
 
 ## 工具链接管
 
