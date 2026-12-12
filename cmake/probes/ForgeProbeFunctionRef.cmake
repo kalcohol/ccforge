@@ -59,6 +59,7 @@ if(FORGE_FUNCTION_REF_PARTIAL)
 else()
     _forge_check_native_declaration("
         #include <functional>
+        #include <memory>
         #include <utility>
         #if !defined(__cpp_lib_invoke_r) || __cpp_lib_invoke_r < 202106L
         #error missing invoke_r
