@@ -53,6 +53,8 @@ int main() {
 
 `<optional>` 保留工具链的主模板。回移提供[左值引用特化](https://eel.is/c++draft/optional.optional.ref)。它不拥有对象，赋值和 `emplace` 改变引用目标，写入 `*slot` 才会修改目标。可迭代的特化是含零或一个元素的借用范围。销毁包装对象不影响目标对象的生命期。
 
+[`value_or`](https://eel.is/c++draft/optional.ref.observe) 按 [LWG 4406](https://cplusplus.github.io/LWG/issue4406) 返回去除顶层 cv 限定的值。`T&` 和后备参数都必须能隐式转换为该类型，即使当前引用为空也适用。需要保留引用时可用 `or_else`，已有值时它保留原有绑定。
+
 构造检查优先使用标准的 `reference_constructs_from_temporary` 或编译器内建。两者均缺失时，某些用户自定义的常量引用转换会被保守拒绝。返回值对象的 `transform` 使用工具链的 C++23 单子操作。
 
 此回移不替换普通 `optional<T>`、工厂函数和格式化设施。它保留厂商的 `__cpp_lib_optional` 数值，不能据此判断回移是否可用。使用时可通过 CMake 编译检查目标表达式。引入 `<inplace_vector>` 后，容器回移定义 `__cpp_lib_inplace_vector` 为 `202603L`。项目不覆盖 `<version>`。

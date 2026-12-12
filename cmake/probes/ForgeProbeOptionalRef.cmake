@@ -15,6 +15,14 @@ _forge_check_native_declaration("
     static_assert(std::ranges::contiguous_range<O>);
     static_assert(std::ranges::borrowed_range<O>);
 
+    // LWG 4406: value_or implicitly converts its fallback.
+    struct result {
+        int n;
+        constexpr explicit result(int) : n(1) {}
+        constexpr result(long) : n(2) {}
+    };
+    static_assert(std::optional<result&>{}.value_or(0).n == 2);
+
     constexpr bool check_optional() {
         int first = 1;
         int second = 2;

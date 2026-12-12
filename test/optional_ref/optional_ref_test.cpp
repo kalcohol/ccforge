@@ -40,6 +40,23 @@ static_assert(std::ranges::borrowed_range<IntRef>);
 static_assert(std::ranges::contiguous_range<const IntRef>);
 static_assert(std::same_as<std::ranges::range_reference_t<const IntRef>, int&>);
 
+struct Value {
+  int n;
+  constexpr explicit Value(int) : n(1) {}
+  constexpr Value(long) : n(2) {}
+};
+
+// LWG 4406: return statements use copy-initialization, even when a
+// better-matching explicit constructor is available for direct-initialization.
+static_assert([] {
+  Value value(0);
+  std::optional<const Value&> ref(value);
+  static_assert(std::same_as<decltype(ref.value_or(0)), Value>);
+  if (ref.value_or(0).n != 1) return false;
+  ref.reset();
+  return ref.value_or(0).n == 2;
+}());
+
 struct Noncopyable {
   int value;
 
@@ -127,7 +144,9 @@ TEST(OptionalRef, MonadicOperationsPreserveReferencesAndShortCircuit) {
     ++calls;
     return record;
   };
-  EXPECT_TRUE(ref.or_else(fallback).has_value());
+  const auto kept = ref.or_else(fallback);
+  ASSERT_TRUE(kept.has_value());
+  EXPECT_EQ(std::addressof(*kept), &record);
   EXPECT_EQ(calls, 0);
   auto recovered = empty.or_else(fallback);
   ASSERT_TRUE(recovered.has_value());

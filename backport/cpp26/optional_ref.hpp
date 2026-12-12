@@ -217,7 +217,8 @@ public:
   constexpr bool has_value() const noexcept { return __ptr != nullptr; }
 
   constexpr T& value() const {
-    return has_value() ? *__ptr : throw bad_optional_access();
+    if (has_value()) return *__ptr;
+    throw bad_optional_access();
   }
 
   template<class U = remove_cv_t<T>>
@@ -225,8 +226,9 @@ public:
   constexpr conditional_t<is_object_v<T> && !is_array_v<T>, remove_cv_t<T>, void>
   value_or(U&& u) const {
     using X = remove_cv_t<T>;
-    static_assert(is_constructible_v<X, T&> && is_convertible_v<U, X>);
-    return has_value() ? *__ptr : static_cast<X>(std::forward<U>(u));
+    static_assert(is_convertible_v<T&, X> && is_convertible_v<U, X>);
+    if (has_value()) return *__ptr;
+    return std::forward<U>(u);
   }
 
   // apply with a tied argument gives INVOKE semantics (including member

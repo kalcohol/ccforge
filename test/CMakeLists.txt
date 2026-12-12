@@ -360,9 +360,7 @@ if(FORGE_TEST_ENABLE_SATURATION_ARITHMETIC AND
 endif()
 if(FORGE_TEST_ENABLE_OPTIONAL_REF AND
         (FORGE_OPTIONAL_REF_FULL OR FORGE_HAS_OPTIONAL_REF_BACKPORT))
-    forge_add_runtime_test(test_optional_ref
-        "${CMAKE_CURRENT_SOURCE_DIR}/optional_ref/optional_ref_test.cpp"
-        optional_ref_runtime OWNER STD)
+    add_subdirectory(optional_ref)
 endif()
 if(FORGE_TEST_ENABLE_INPLACE_VECTOR AND
         (FORGE_INPLACE_VECTOR_FULL OR FORGE_HAS_INPLACE_VECTOR_BACKPORT))
