@@ -178,6 +178,12 @@ if(FORGE_TEST_ENABLE_FORGE_IO)
     forge_add_forge_test(test_forge_context_await test_forge_context_await.cpp forge_context_await)
 endif()
 
+if(FORGE_TEST_ENABLE_FORGE_IO AND FORGE_TEST_ENABLE_FORGE_RUNTIME)
+    forge_add_forge_test(test_forge_coro_stack test_forge_coro_stack.cpp forge_coro_stack)
+    target_compile_definitions(test_forge_coro_stack PRIVATE
+        FORGE_TEST_HAS_NATIVE_TASK=$<BOOL:$<TARGET_PROPERTY:forge::std,FORGE_HAS_NATIVE_TASK>>)
+endif()
+
 if(FORGE_TEST_ENABLE_FORGE_RUNTIME)
     forge_add_forge_test(test_forge_any_stop_token test_forge_any_stop_token.cpp forge_any_stop_token)
     forge_add_forge_test(test_forge_thread_pool test_forge_thread_pool.cpp forge_thread_pool)
