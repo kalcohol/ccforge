@@ -1,6 +1,7 @@
 // [exec.snd.general] Preserve the origin of each overload through recovery.
 #include <execution>
 #include <gtest/gtest.h>
+#include "test_bulk.hpp"
 
 #include <concepts>
 #include <exception>
@@ -156,5 +157,78 @@ TEST(AdaptorCompletionSites, StopOverlayRemovesTheOnlyStoppedPath) {
     auto attrs = ex::get_env(sender);
     static_assert(absent<S, decltype(attrs), decltype(env)>);
     EXPECT_EQ(ex::get_completion_scheduler<V>(attrs, env), loop.get_scheduler());
+}
+struct by_category {
+    using sender_concept = ex::sender_tag;
+    template<class Self, class... Env>
+    static consteval auto get_completion_signatures() {
+        using T = std::conditional_t<std::is_lvalue_reference_v<Self>, double, int>;
+        return ex::completion_signatures<V(T)>{};
+    }
+    sites attrs;
+    sites get_env() const noexcept { return attrs; }
+};
+
+TEST(AdaptorCompletionSites, CategoryDependentErrorDoesNotEscapeGetEnv) {
+    using sender = decltype(ex::then(std::declval<by_category>(), map_value<true>{}));
+    static_assert(!std::same_as<ex::completion_signatures_of_t<sender, empty>,
+                                ex::completion_signatures_of_t<const sender&, empty>>);
+    static_assert(absent<E, ex::env_of_t<sender>>);
+    static_assert(absent<E, ex::env_of_t<sender>, empty>);
+    static_assert(std::invocable<ex::get_completion_scheduler_t<V>, ex::env_of_t<sender>, empty>);
+}
+
+struct payload {
+    payload() = default;
+    payload(payload&&) { throw 1; }
+};
+
+TEST(AdaptorCompletionSites, ConversionErrorsUseTheValueSite) {
+    ex::run_loop loop;
+    auto env = ex::prop{ex::get_scheduler, loop.get_scheduler()};
+    auto make = [] { return ex::just() | ex::then([]() noexcept { return payload{}; }); };
+    auto check = [&](auto sender) {
+        auto attrs = ex::get_env(sender);
+        EXPECT_EQ(ex::get_completion_scheduler<V>(attrs, env), loop.get_scheduler());
+        EXPECT_EQ(ex::get_completion_scheduler<E>(attrs, env), loop.get_scheduler());
+        static_assert(absent<S, decltype(attrs), decltype(env)>);
+        EXPECT_THROW((void)std::this_thread::sync_wait(std::move(sender)), int);
+    };
+    check(ex::into_variant(make()));
+    check(ex::stopped_as_optional(make()));
+}
+
+struct throwing_step {
+    void operator()(int) const { throw 42; }
+    void operator()(int, int) const { throw 42; }
+};
+
+TEST(AdaptorCompletionSites, DefaultBulkChecksTheActualIndexOrChunkInvocation) {
+    ex::run_loop loop;
+    auto env = ex::prop{ex::get_scheduler, loop.get_scheduler()};
+    auto check = [&](auto sender) {
+        auto attrs = ex::get_env(sender);
+        static_assert(absent<E, decltype(attrs)>);
+        static_assert(absent<S, decltype(attrs), decltype(env)>);
+        EXPECT_EQ(ex::get_completion_scheduler<V>(attrs, env), loop.get_scheduler());
+        EXPECT_EQ(ex::get_completion_scheduler<E>(attrs, env), loop.get_scheduler());
+        EXPECT_THROW((void)std::this_thread::sync_wait(std::move(sender)), int);
+    };
+    check(test_bulk::bulk(ex::just(), 1, throwing_step{}));
+    check(test_bulk::bulk_chunked(ex::just(), 1, throwing_step{}));
+    check(test_bulk::bulk_unchunked(ex::just(), 1, throwing_step{}));
+#if FORGE_NATIVE_EXECUTION_POLICY_OBJECTS
+    auto policies = [&](const auto& policy) {
+        check(ex::bulk(ex::just(), policy, 1, throwing_step{}));
+        check(ex::bulk_chunked(ex::just(), policy, 1, throwing_step{}));
+        check(ex::bulk_unchunked(ex::just(), policy, 1, throwing_step{}));
+    };
+    policies(ex::seq);
+    policies(ex::par);
+    policies(ex::par_unseq);
+#if FORGE_NATIVE_EXECUTION_POLICY_UNSEQ
+    policies(ex::unseq);
+#endif
+#endif
 }
 } // namespace

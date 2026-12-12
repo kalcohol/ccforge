@@ -328,7 +328,13 @@ struct __attrs {
 
     template<bool Borrow, class... Env>
     static consteval auto __rows() {
-        if constexpr (requires { __apply<Policy>(__inputs<Borrow, Env...>()); }) {
+        if constexpr (requires { Policy::template passthrough<Borrow, Env...>(); }) {
+            if constexpr (Policy::template passthrough<Borrow, Env...>()) {
+                return __inputs<Borrow, Env...>();
+            } else {
+                return decltype(__apply<Policy>(__inputs<Borrow, Env...>())){};
+            }
+        } else if constexpr (requires { __apply<Policy>(__inputs<Borrow, Env...>()); }) {
             return decltype(__apply<Policy>(__inputs<Borrow, Env...>())){};
         } else {
             return __forge_meta::type_list<>{};

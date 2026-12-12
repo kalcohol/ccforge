@@ -312,9 +312,27 @@ struct __sender : Data {
     template<class R> void connect(R) && = delete;
 
     struct __site_map : __forge_sites::__mapping<> {
+        // Plain bulk invokes the index loop only after default lowering.
+        // Its no-environment signature and a domain-retained bulk tag
+        // both describe an unchanged child.
+        template<bool Borrow, class... Env>
+        static consteval bool passthrough() {
+            using self = std::conditional_t<Borrow, const __sender&, __sender>;
+            if constexpr (!std::same_as<Tag, bulk_t>) {
+                return false;
+            } else if constexpr (sizeof...(Env) && requires {
+                std::execution::transform_sender(std::declval<self>(), std::declval<Env>()...);
+            }) {
+                using lowered = decltype(std::execution::transform_sender(
+                    std::declval<self>(), std::declval<Env>()...));
+                return std::same_as<std::remove_cvref_t<lowered>, __sender>;
+            } else {
+                return true;
+            }
+        }
+
         template<class Sig, class CS>
-        using result = std::conditional_t<!std::same_as<Tag, bulk_t> &&
-            __value_may_throw<std::same_as<Tag, bulk_chunked_t>,
+        using result = std::conditional_t<__value_may_throw<std::same_as<Tag, bulk_chunked_t>,
                 typename Data::__shape_type, typename Data::__fn_type, Sig>::value,
             completion_signatures<Sig, set_error_t(std::exception_ptr)>,
             completion_signatures<Sig>>;
