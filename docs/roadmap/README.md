@@ -1,6 +1,6 @@
 # 路线图与设计记录索引
 
-> 状态：active；最后核对：2026-12-13，基线 `182885c6`；取代关系：无。
+> 状态：active；最后核对：2026-12-13，基线 `f6683ab9`；取代关系：无。
 
 ## 从哪里查当前状态
 
@@ -13,18 +13,18 @@
   具体行为见[运行时契约](../forge-runtime.md)和[IO 文档](../forge-io.md)。
 - 验证以[测试指南](../testing.md)为准。旧计划中的命令和验收步骤只说明当时的工作。
 
-## 接下来验证什么
+## 近期验证结论
 
-| 范围 | 要回答的问题 | 边界 |
+| 范围 | 结论 | 使用边界 |
 | --- | --- | --- |
-| 有界通道 | 按需分块能否降低真实发送和接收中的分配次数？稀疏队列要多占多少内存？ | 保留公开接口、零容量直交、顺序、取消与资源契约 |
-| 有界任务与异步清理 | 多个生产者能否靠现有组件限制在途工作、汇总错误，并在取消时排空后清理？ | 先验证组合，再决定是否需要独立接口 |
-| 分段缓冲与预读 | 真实短读、跨段消费和慢消费者下，能否在减少复制的同时控制保留内存？ | 隔离验证，保持当前 IO 接口和维护状态 |
+| [有界通道](../forge-utilities.md#消息通道) | 小消息积压后按需分块，排空后释放 | 满批分配减少。单项往返可能更慢，未满块的峰值内存可能增加 |
+| [任务与异步清理](../forge-cookbook.md#限制在途任务并等待异步清理) | 用现有组件限制已接纳与未取结果的总数，排空后显式关闭 | 还需限制待准入数，消费者退出后由所有者接管 |
+| [分段缓冲与预读](../forge-cookbook.md#用预读窗口处理分段输入) | 先由调用方持有窗口，按底层块核算共享切片 | 收益依赖输入节奏和消费者积压，未扩大 IO 接口 |
 
 ## 暂停的工作
 
 - [Execution 一致性台账](execution-conformance-ledger.md)记录与草案的差异。
-  D3b.1 已完成。D3b.2–D3b.4 和 D3c 的生产者部分需要一起规划，先约定复核轮数。
+  D3b.1 已完成。D3b.2–D3b.4 和 D3c 的生产者部分有了[整体验收建议](execution-conformance-ledger.md#d3-剩余工作如何一起验收)，仍待重启决定。
   下方收敛清单的 `done` 只覆盖当次清单。
 - 默认并行调度后端停在 I1a′ 的 G1 决策点。主干沿用 I2a，
   使用 `get_parallel_scheduler()` 的程序提供
@@ -39,9 +39,9 @@
 | 文档 | 类型 | 状态 | 最后核对 | 提交 |
 | --- | --- | --- | --- | --- |
 | [coroutine-native-io](coroutine-native-io.md) | 计划 | active | 2026-11-13 | `5e4a9eb` |
-| [execution-conformance-ledger](execution-conformance-ledger.md) | 台账 | active | 2026-11-13 | `5e4a9eb` |
+| [execution-conformance-ledger](execution-conformance-ledger.md) | 台账 | active | 2026-12-13 | `f6683ab9` |
 | [execution-stop-token-allocator-design](execution-stop-token-allocator-design.md) | 设计记录 | active | 2026-11-13 | `5e4a9eb` |
-| [execution-wd-convergence-checklist](execution-wd-convergence-checklist.md) | 计划 | done | 2026-11-13 | `5e4a9eb` |
+| [execution-wd-convergence-checklist](execution-wd-convergence-checklist.md) | 计划 | done | 2026-12-13 | `f6683ab9` |
 | [forge-backend-proof-policy](forge-backend-proof-policy.md) | 设计记录 | active | 2026-11-13 | `5e4a9eb` |
 | [forge-io-backend-spi](forge-io-backend-spi.md) | 设计记录 | superseded | 2026-11-13 | `5e4a9eb` |
 | [forge-io-design-notes](forge-io-design-notes.md) | 设计记录 | active | 2026-11-13 | `5e4a9eb` |

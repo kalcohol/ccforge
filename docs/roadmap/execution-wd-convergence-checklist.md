@@ -1,6 +1,6 @@
 # `std::execution` 当前 WD 收敛清单
 
-> 状态：done；最后核对：2026-11-13，基线 `5e4a9eb`；取代关系：无。状态分类不代表正文已全部重新审计。
+> 状态：done；最后核对：2026-12-13，基线 `f6683ab9`；取代关系：无。状态分类不代表正文已全部重新审计。
 > 当前范围和暂停决定见[路线图索引](README.md)。
 
 这份清单记录 execution backport 从早期 Forge/stdexec-era 混合 surface 收敛到当前
@@ -40,15 +40,15 @@ working-draft-shaped subset 的执行口径。它与更完整的
 | Non-copyable lvalue sender convenience | Native-shaped code 要求显式 `std::move(sndr)`。 | 标准形状 backport 路径对 non-copyable lvalue sender 要求显式 move；`forge::async_scope` 保留已文档化的 Forge-only convenience。 | 示例和测试显式写 `std::move`；不要在标准 adaptor 里恢复 destructive lvalue connect。 |
 | Domain dispatch | 完整递归 current-WD model。 | `connect` 先应用 sender completion-domain recursion，再应用 receiver start-domain recursion；非 default-domain 的 completion-signature query 会先重算 transformed sender。 | 保持 `connect` 和 completion-signature 测试，包括 rawless source sender 经 transform 获救的路径。 |
 | `task`, `task_scheduler`, `with_error` | 已进入 current working draft。 | 负责人已重开，按分阶段试点引入：`task_scheduler` 的普通调度（E1）、`task` 的 frame 所有权和终止交付（F）以及 frame 分配（G1）、环境、start scheduler 选择和 stop token（G2）以及类表面和封闭的十个 await 操作数（H1）已实现，尚未发布 `__cpp_lib_task`。 | 其他 await 组合和 native handoff 属于后续批次；逐行状态见 [conformance ledger](execution-conformance-ledger.md#f-task-frame-and-terminal-notes)。 |
-| `inplace_stop_callback` construction | Current WD 要求 callback storage 就地持有，并带条件 `noexcept`。 | 为保持已验证的 request-stop / deregistration / reentrant self-destroy 行为，当前 control block 会分配，构造也不是该条件 `noexcept`。 | 作为已接受 conformance deviation 保留；没有 correctness bug、consumer requirement 或完整 ownership proof 时不重写。 |
+| `inplace_stop_callback` construction | 就地保存 callback，构造带条件 `noexcept`。 | 已实现，见[停止回调设计](inplace-stop-callback-design.md)。 | 保留注册、注销、重入销毁及 source 生存期测试。 |
 
 ## 标准 surface 清理顺序
 
 1. `as_awaitable` 按 current dispatch order 收敛，并用普通 awaiter、sender bridge 和同步完成测试固定顺序。
 2. `schedule_from` 采用单参数 departure marker；`continues_on` 经 marker 接入 completion-domain customization。
 3. `transform_sender` / `apply_sender` 公开 current-shaped CPO，并使 connect、completion signatures 和 awaitable bridge 共用递归模型。
-4. task family 先过稳定性与 ownership gate；未通过时只记录 deferred，不占用 `std::execution` 名字。
-5. `inplace_stop_callback` 的零分配改写必须先证明 reentrant ownership；否则保留已接受偏差。
+4. 标准 `task` 按上表分阶段交付，资格范围见[台账](execution-conformance-ledger.md#f-task-frame-and-terminal-notes)。
+5. `inplace_stop_callback` 已就地保存回调，后续修改遵守[停止协议的验证约束](../../formal/stop_token/README.md)。
 6. `spawn`、scope、join、token wrap 和 non-WD surface 清理继续保持既有 current-shaped 结果。
 
 ## 聚焦验证映射

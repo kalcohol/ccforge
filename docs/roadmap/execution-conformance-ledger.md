@@ -1,16 +1,28 @@
 # `std::execution` 一致性台账
 
-> 状态：active；最后核对：2026-11-13，基线 `5e4a9eb`；取代关系：无。状态分类不代表正文已全部重新审计。
+> 状态：active；最后核对：2026-12-13，基线 `f6683ab9`；取代关系：无。状态分类不代表正文已全部重新审计。
 
 
 这份台账记录最近几轮 runtime hardening 后，Forge execution backport 的当前状态。它刻意与
 用户向的 [`std::execution`](../backports/execution.md) 文档分开：后者说明如何使用，本文是为
 future native handoff 和 conformance work 保留的工程审计记录。
 
-当前收敛清单见
+早期收敛清单见
 [`execution-wd-convergence-checklist.md`](execution-wd-convergence-checklist.md)。
 Owner 已接受为了贴近当前 working draft 而做 breaking API change，因此下表的
 "native-handoff action" 优先标准收敛，而不是保留旧 extension spelling。
+
+## 本次核对范围
+
+2026-12-13 对照仓库实现和项目决议，核对了以下几组容易误读的记录。
+
+- CC.1a 已交付异常规格选择与终端调度器直接返回。环境和值类别、签名形式与
+  `connect` 的其余工作见 [R1–R11 和延后项](#cc1-residuals)，需与涉及的锁定路径一起复核。
+- 标准 `task` 的分阶段实现见 [F 至 H1 的记录](#f-task-frame-and-terminal-notes)。
+  `forge::task` 是独立的冻结扩展。普通调度和批量路由的覆盖范围也须分开看。
+- [I2a](#i2a-parallel-frontend-with-a-supplied-backend) 使用程序提供的后端。
+  默认后端的 G1 决策点与标准 `task` 的 G1 帧分配批次无关。
+- [D3 剩余工作](#d3-剩余工作如何一起验收) 只作整体规划，未重启实现。
 
 ## 当前实现状态
 
@@ -224,7 +236,7 @@ Batch F implements the frame-ownership and terminal-delivery core of `std::execu
 - **Cv-qualified `start_scheduler_type` on the await path.** A const or volatile object alias is accepted. Senders with ordinary value results are awaited as under any other scheduler. Awaiting `read_env(get_start_scheduler)` under a `volatile` alias is not supported: its value result has the volatile type, which `continues_on` cannot store.
 - **Resumption depth.** Observational, not a guarantee. With an inline start scheduler, 64 successive awaits of `just()` in one task give one finite trace on every build. Whether each resumption runs deeper on the machine stack than the one before depends on the compiler and its optimization level: Clang 19 measured a nesting of one at `-O0`, at `-O2` and under TSan; GCC 16 measured one at `-O2` and 64, one level for each await, at `-O0` and at `-O1` under TSan. Under ASan the measure is not usable on either compiler. A long run of awaits that complete synchronously can therefore use stack in proportion to its length in an unoptimized GCC build. The test publishes a number only when its measure tells eight nested calls from eight successive ones in that build, and otherwise reports the measurement as unavailable.
 
-### 未实现 / 暂不纳入的 current-draft surface
+### 分阶段实现和单独跟踪的接口
 
 | Surface | 处置 | 原因 / 后续条件 |
 | --- | --- | --- |
@@ -286,8 +298,12 @@ Stage 3 was to add an opt-in default backend. Its first implementation step, I1a
 under its stop rule before its final code review and full verification, because statements
 in its documentation were inaccurate after the permitted fix pass. The pool core, its tests
 and its protocol model are kept on branch `archive/i1a-default-backend`; the review records
-are archived outside the repository. Master keeps the program-supplied backend. A restart
-needs a new plan approved by the project lead.
+are archived outside the repository. Master keeps the program-supplied backend.
+
+The separately approved I1a′ restart stopped at the G1 decision point after its
+independent review. The candidate remains isolated. Further work requires an
+explicit decision by the project lead. The default backend cannot land before I1b
+is accepted.
 
 ### Búzios 决议与批次 D3a
 
@@ -299,9 +315,9 @@ needs a new plan approved by the project lead.
 - 2026-11-21 Búzios LWG Motion 1 将 [P4453R1](https://wg21.link/P4453R1)
   同时纳入 C++26 re-DIS 与 C++29 working draft。D3a 按
   [编辑 PR #9416](https://github.com/cplusplus/draft/pull/9416) 实现 `std::get_scheduler_allocator_t`
-  与查询对象，包含 PR 补入的对象定义。`[task.state]` 的 start scheduler 选择及查询结果的
-  生存期规则随尚未实现的标准 `task` family 一并延后。论文 §3 说明 `parallel_scheduler`
-  的 allocator 设计，没有规范性变更。
+  与查询对象，包含 PR 补入的对象定义。`[task.state]` 的 start scheduler 选择和查询结果生存期在 D3a 时延后，
+  后续实现和已验证的边界见[标准 `task` 的 G2 记录](#f-task-frame-and-terminal-notes)。
+  论文 §3 说明 `parallel_scheduler` 的 allocator 设计，没有规范性变更。
 - D3a 将 allocator 查询的 `simple-allocator` 修正为 `[allocator.requirements.general]`
   的字面要求。分配结果的解引用须为 `value_type&`，deallocate 表达式只须良构，
   并保留 `copy_constructible` 与 `equality_comparable` 两项要求。原先排除 fancy pointer
@@ -474,6 +490,33 @@ Sender attributes 的转发视图保留 `get_env(sndr)` 的确切类型（引用
   这与 `[meta.trans.other]` 对 common_type 的对称要求冲突；没有可移植的 canonical 类型
   顺序。本实现保留首次出现顺序，只承诺候选集合相同和 transform 行为相同。
 
+### D3 剩余工作如何一起验收
+
+**仍暂停。** 以下是重启建议。D3b.1 的命名查询沿用现有实现。
+D3b.2–D3b.4 和 D3c 的生产者部分共同决定一个组合对外报告的完成位置。
+以下各行共用一份验收表和一次合入决定。归档分支只提供对照。
+
+| 范围 | 代表组合 | 必须核对的结果 |
+| --- | --- | --- |
+| D3b.2 工厂 | `just`、`just_error`、`just_stopped`、`read_env` | 逐个标明哪些完成通道存在，哪些查询适用 |
+| D3b.3 单输入适配器 | `then`、`upon_*`、`bulk*`、`into_variant`、`stopped_as_*`、`write_env` | 按每个可调用重载判断是否可能报错，核对消失、新增和保留的通道 |
+| D3b.4 调度和嵌套 | `let_*`、`starts_on`、两种 `on`、`continues_on`、`affine`、`schedule_from` | 区分前驱与后继的实际环境，分别覆盖内联完成、调度交接和调度未成功的适用路径 |
+| D3c 生产者 | `when_all`、`associate`、`spawn_future`、计数作用域包装、调度器及受影响的 Forge 生产者 | 同时核对直接查询和经上述组合观察到的调度器与域。冻结组件只作兼容对照 |
+
+重启时先选定有限的实际组合。每行记录发送者和值类别、接收环境、值、错误及停止三种
+完成签名，对应的查询结果，以及连接后实际交付的位置。分别核对显式传环境和省略环境的
+查询。交换域候选的顺序、混合可能抛出与不抛出的重载，并用负向编译对照确认未用通道
+不会触发查询。对两种 wait 保持现有回退，另行核对普通值和变体值的消费结果。
+
+从[测试注册表](../../test/execution/CMakeLists.txt)选取查询、属性转发、调度器环境、
+域、调度交接、批量路由、CC.1、协程桥和消费者相关测试。重新配置以运行负向探针。
+按[测试指南](../testing.md)核对原生接管与各平台。若触及锁定实现，随修改重验相应模型。
+协议模型不能代替属性与签名的编译和运行对照。
+
+建议整批最多两轮独立复核。第一轮核对完整表及复核者独立选择的组合，集中修订一次。
+第二轮重跑全表并复核修订。遇到需要扩大范围、缺少必要证据或第二轮仍有阻塞项时，
+保留候选和检查结果，交负责人决定。轮数按整批计算。
+
 ### Other Residuals
 
 - `spawn_future` 会为 shared state 和 consumer record 使用 `get_allocator`，并直接按
@@ -510,7 +553,8 @@ stdexec 属于可选参考实现探测，不代表 native handoff 完成。流�
 
 ## 快照范围与待复查事项
 
-这是 2026-08-23 快照，之后的提交未复审；下一次工作草案快照审计时需重新核对整个台账，需负责人另行决定。
+全量草案对照的基线是 2026-08-23。之后按各批次增补，覆盖范围见各节。
+下一次全量草案复审仍需负责人另行决定。
 
 `spawn_future` 的 allocator 只覆盖 shared state 和 consumer record，不覆盖溢出子 op 或 callback 控制块。
 
