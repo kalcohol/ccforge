@@ -36,6 +36,8 @@ else()
     if(SURFACE_CASE MATCHES "^no_shadow_root(_no_mdspan)?$")
         list(APPEND expected_probes "CONSTANT_WRAPPER=(COMPLETE|PARTIAL)" HIVE=PARTIAL
             OPTIONAL_REF=PARTIAL INPLACE_VECTOR=PARTIAL)
+    elseif(SURFACE_CASE STREQUAL "missing_from_range")
+        list(APPEND expected_probes INPLACE_VECTOR=UNAVAILABLE)
     endif()
 endif()
 if(DEFINED PARENT_CACHE AND NOT PARENT_CACHE STREQUAL "")
