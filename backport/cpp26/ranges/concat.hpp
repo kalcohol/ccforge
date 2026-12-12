@@ -140,7 +140,6 @@ class concat_view : public view_interface<concat_view<Views...>> {
 
     template<bool Const>
     class __iterator : public __forge_concat::__category<__cv<Const, Views>...> {
-        friend class concat_view;
         template<bool> friend class __iterator;
         using __parent_t = __cv<Const, concat_view>;
         using __props = __forge_concat::__properties<__cv<Const, Views>...>;
@@ -157,10 +156,16 @@ class concat_view : public view_interface<concat_view<Views...>> {
         __parent_t* __parent = nullptr;
         __storage __it;
 
+        // Keep construction internal even on compilers that check access
+        // at the call site of a constexpr factory.
+        struct __key { explicit __key() = default; };
+
+    public:
         template<size_t I, class It>
-        constexpr __iterator(__parent_t* parent, in_place_index_t<I> tag, It&& pos)
+        constexpr __iterator(__key, __parent_t* parent, in_place_index_t<I> tag, It&& pos)
             : __parent(parent), __it(tag, std::forward<It>(pos)) {}
 
+    private:
         // Dispatch by index, since adjacent ranges can use identical iterators.
         template<size_t I = 0, class F>
         constexpr decltype(auto) __dispatch(F&& f) const {
@@ -235,6 +240,22 @@ class concat_view : public view_interface<concat_view<Views...>> {
         }
 
     public:
+        static constexpr auto __first(__parent_t& self) {
+            __iterator it(__key{}, &self, in_place_index<0>, ranges::begin(std::get<0>(self.__views)));
+            it.template __satisfy<0>();
+            return it;
+        }
+
+        static constexpr auto __end(__parent_t& self) {
+            using Last = tuple_element_t<__last, tuple<Views...>>;
+            if constexpr ((forward_range<__cv<Const, Views>> && ...) && common_range<__cv<Const, Last>>) {
+                return __iterator(__key{}, &self, in_place_index<__last>,
+                                  ranges::end(std::get<__last>(self.__views)));
+            } else {
+                return default_sentinel;
+            }
+        }
+
         __iterator() = default;
         constexpr __iterator(__iterator<!Const> other)
             requires Const && (convertible_to<iterator_t<Views>, iterator_t<const Views>> && ...)
@@ -289,8 +310,9 @@ class concat_view : public view_interface<concat_view<Views...>> {
             return x.__it == y.__it;
         }
         friend constexpr bool operator==(const __iterator& x, default_sentinel_t) {
-            return x.__it.index() == __last
-                && std::get<__last>(x.__it) == ranges::end(x.template __base<__last>());
+            constexpr auto last = sizeof...(Views) - 1;
+            return x.__it.index() == last
+                && std::get<last>(x.__it) == ranges::end(x.template __base<last>());
         }
 
         friend constexpr bool operator<(const __iterator& x, const __iterator& y)
@@ -355,24 +377,6 @@ class concat_view : public view_interface<concat_view<Views...>> {
         }
     };
 
-    template<bool Const, class Self>
-    static constexpr auto __first(Self& self) {
-        __iterator<Const> it(&self, in_place_index<0>, ranges::begin(std::get<0>(self.__views)));
-        it.template __satisfy<0>();
-        return it;
-    }
-
-    template<bool Const, class Self>
-    static constexpr auto __end(Self& self) {
-        using Last = tuple_element_t<__last, tuple<Views...>>;
-        if constexpr ((forward_range<__cv<Const, Views>> && ...) && common_range<__cv<Const, Last>>) {
-            return __iterator<Const>(&self, in_place_index<__last>,
-                ranges::end(std::get<__last>(self.__views)));
-        } else {
-            return default_sentinel;
-        }
-    }
-
     template<class Tuple, class Query>
     static constexpr auto __count(Tuple& bases, const Query& query) {
         return std::apply([&](auto&... v) {
@@ -385,19 +389,19 @@ public:
     constexpr explicit concat_view(Views... views) : __views(std::move(views)...) {}
 
     constexpr auto begin() requires (!(__forge_ranges::simple_view<Views> && ...)) {
-        return __first<false>(*this);
+        return __iterator<false>::__first(*this);
     }
     constexpr auto begin() const
         requires (range<const Views> && ...) && __forge_concat::__concatable<const Views...> {
-        return __first<true>(*this);
+        return __iterator<true>::__first(*this);
     }
 
     constexpr auto end() requires (!(__forge_ranges::simple_view<Views> && ...)) {
-        return __end<false>(*this);
+        return __iterator<false>::__end(*this);
     }
     constexpr auto end() const
         requires (range<const Views> && ...) && __forge_concat::__concatable<const Views...> {
-        return __end<true>(*this);
+        return __iterator<true>::__end(*this);
     }
 
     constexpr auto size() requires (sized_range<Views> && ...) {
