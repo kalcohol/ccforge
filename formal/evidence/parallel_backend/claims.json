@@ -504,7 +504,8 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "fragment": "error(w, 'R1: operation block accessed outside its lifetime')"
+          "lines": "413-415",
+          "digest": "72271f354402b2ba"
         }
       ]
     },
@@ -580,7 +581,8 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "fragment": "last receiver access is not ordered before the cleanup (E-3, E-5)"
+          "lines": "2133-2138",
+          "digest": "878dc3ecc4b78b54"
         }
       ]
     },
@@ -1175,7 +1177,7 @@
     },
     {
       "id": "PB-0070",
-      "status": "active",
+      "status": "retired",
       "assertion": "S7 requires T before any call that can fail, the slot block before the core, launchers in slot order after the core, and no launcher call after a policy call of the attempt threw.",
       "pointers": [
         {
@@ -1406,8 +1408,8 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2308",
-          "digest": "7c4a73d800b9117d"
+          "lines": "2330-2333",
+          "digest": "e06d1044458f4826"
         }
       ]
     },
@@ -4626,6 +4628,12 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
+          "lines": "1393-1409",
+          "digest": "7ec24eacb42041f0"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
           "fragment": "if not 1 <= k <= bound:"
         },
         {
@@ -5475,7 +5483,7 @@
     },
     {
       "id": "PB-0258",
-      "status": "active",
+      "status": "retired",
       "assertion": "`core_pointer_before_construction`, a model counterpart of V08 on reuse, fails with D3 on 2 of 154 configurations.",
       "pointers": [
         {
@@ -13457,6 +13465,130 @@
           "path": "formal/parallel_backend/model.py",
           "lines": "1492-1498",
           "digest": "fed99f98eca83a50"
+        }
+      ]
+    },
+    {
+      "id": "PB-0613",
+      "status": "active",
+      "assertion": "S7 checks that T has been sampled before a fallible policy call.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "lines": "331-349",
+          "digest": "10c0116f1b8ddb02"
+        }
+      ]
+    },
+    {
+      "id": "PB-0614",
+      "status": "active",
+      "assertion": "S7 checks for the slot block before core construction.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "lines": "331-351",
+          "digest": "ed73bfbc265ccfc0"
+        }
+      ]
+    },
+    {
+      "id": "PB-0615",
+      "status": "active",
+      "assertion": "S7 checks that launchers run in slot order after core construction.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "lines": "331-357",
+          "digest": "ff12a0491197e820"
+        }
+      ]
+    },
+    {
+      "id": "PB-0616",
+      "status": "active",
+      "assertion": "S7 rejects a launcher call when the attempt has a recorded fault in `w.att[i][4]`.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "lines": "331-357",
+          "digest": "ff12a0491197e820"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "lines": "1215-1246",
+          "digest": "9a3efaf296bca7d9"
+        }
+      ]
+    },
+    {
+      "id": "PB-0617",
+      "status": "active",
+      "assertion": "`core_pointer_before_construction` fails with D3 on 2 of 154 configurations.",
+      "pointers": [
+        {
+          "kind": "run",
+          "selector": "count(who=core_pointer_before_construction,outcome=fail)",
+          "expect": 2
+        },
+        {
+          "kind": "run",
+          "selector": "list(first,who=core_pointer_before_construction,outcome=fail)",
+          "expect": [
+            "D3"
+          ]
+        },
+        {
+          "kind": "run",
+          "selector": "uniform(who,kind=mutant)",
+          "expect": 154
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/mutants.py",
+          "fragment": "'core_pointer_before_construction': ('__core_ is assigned the storage address before the core construction call that may throw', 'm04_core_transient'),"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "lines": "1146-1167",
+          "digest": "0b2a77048e130e95"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/scenarios.py",
+          "lines": "263-265",
+          "digest": "59fc65daeaade3f8"
+        }
+      ]
+    },
+    {
+      "id": "PB-0618",
+      "status": "active",
+      "assertion": "The quick filter keeps control rows, mutant rows matching the nominated scenario, and base rows in `QUICK_BASE` with mode other than `sc_stale`.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/tiers.py",
+          "lines": "6-10",
+          "digest": "cb20531abf4faa19"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/tiers.py",
+          "lines": "36-56",
+          "digest": "ce9532b7ab255c26"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/mutants.py",
+          "lines": "138-138",
+          "digest": "834a8b3317bde857"
         }
       ]
     }

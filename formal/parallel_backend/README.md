@@ -177,7 +177,9 @@ exclusions and the `pred-wait-wake` loop [claim:PB-0557] [claim:PB-0095] [claim:
 
 ### M-07 · catalogue
 
-“T10-62” [signed:T10-r3:173#c1]. Check the catalogue against the full comparison for a kill of each edit [claim:PB-0140].
+“T10-62” [signed:T10-r3:173#c1]. The quick filter keeps controls, mutant rows matching the nominated scenario and `QUICK_BASE` rows in modes other than plain `sc_stale` [claim:PB-0618].
+In a whole tier, a mutant declared killed must retain a killing configuration [signed:SPEC-r2:360-362]. Check that condition in [the runner](../engine/runner.py#L241-L247) when running without the `--only` filter.
+Compare the issued full results separately [claim:PB-0140].
 “A survivor needs its covering protection checked as an invariant plus a combined control that fails.” [signed:T10-r3:144#a] Use the [control comparisons](#control-comparisons) and
 [first reports](#reading-first-reports) to check how the edit becomes observable.
 
@@ -218,7 +220,7 @@ protected field names other than `cred` [claim:PB-0596]. For direct assignments 
 | Duty | Check and residual |
 |---|---|
 | Election | S1/S2 exclude sizing before READY and launch after READY [claim:PB-0045] [claim:PB-0161]. S3/S4 require exclusive attempts and ownership of the phase store [claim:PB-0162] [claim:PB-0163]. N4 ties ATTEMPTING to the elected owner before its store [claim:PB-0165]. S8 checks the winning exchange [claim:PB-0071]. |
-| Policy calls | S7 checks owner and mark, call order and repetition. Target sampling may occur at most once per run and precedes fallible calls [claim:PB-0495] [claim:PB-0070]. D1–D3 protect retained lifetime, construction and reuse [claim:PB-0083] [claim:PB-0167] [claim:PB-0073]. See CL-06 through CL-08. |
+| Policy calls | S7 checks owner and mark, call order and repetition. Target sampling may occur at most once per run and precedes fallible calls [claim:PB-0495] [claim:PB-0613]. Check block, core and slot order [claim:PB-0614] [claim:PB-0615]. For the launch guard use the attempt’s recorded fault [claim:PB-0616]. Distinguish a swallowed detach exception [claim:PB-0433] [claim:PB-0574]. D1–D3 protect retained lifetime, construction and reuse [claim:PB-0083] [claim:PB-0167] [claim:PB-0073]. See CL-06 through CL-08. |
 | Re-entry | S5 checks the caller against the elected owner. S6 forbids the inner call from storing the phase, waking waiters or clearing the mark [claim:PB-0046] [claim:PB-0164]. N1/N2 order store, notify and clear before reporting the owner’s fault. N7 checks that sequence before the owner’s first T10 action [claim:PB-0047] [claim:PB-0048] [claim:PB-0072]. |
 | Worker handoff | W2 matches the published count to constructed workers at READY [claim:PB-0067]. The missing construction edge fails HB [claim:PB-0009]. S9 and the worker self-test restrict start-state access [claim:PB-0081] [claim:PB-0064]. Use CL-11 for the source outside `step_worker`. |
 
