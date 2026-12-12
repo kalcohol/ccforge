@@ -304,7 +304,7 @@ struct __into_variant_sender {
     // An invalid rvalue child connection must not retry the const-lvalue path.
     template<class R> void connect(R) && = delete;
 
-    struct __site_map {
+    struct __site_map : __forge_sites::__mapping<> {
         template<class Sig, class CS>
         using result = std::conditional_t<
             std::same_as<typename __forge_sites::__signature<Sig>::tag, set_value_t>,

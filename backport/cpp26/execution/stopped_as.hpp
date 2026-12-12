@@ -299,7 +299,7 @@ struct __optional_sender {
         return {};
     }
 
-    struct __site_map {
+    struct __site_map : __forge_sites::__mapping<set_stopped_t, true> {
         template<class Sig, class CS>
         using result = std::conditional_t<
             std::same_as<Sig, set_stopped_t()>,
@@ -395,7 +395,7 @@ struct __error_sender {
     template<class Self, class... Env>
     static constexpr auto get_completion_signatures() noexcept -> __cs<Env...> { return {}; }
 
-    struct __site_map {
+    struct __site_map : __forge_sites::__mapping<void, true, true> {
         template<class Sig, class CS>
         using result = typename __error_cs<completion_signatures<Sig>, Err>::type;
     };

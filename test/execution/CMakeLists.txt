@@ -1017,6 +1017,18 @@ forge_add_execution_runtime_test(test_execution_connect_cc1_resolver
     test_execution_connect_cc1_resolver.cpp execution_connect_cc1_resolver OWNER STD)
 forge_add_execution_runtime_test(test_execution_inline_completion_sites
     test_execution_inline_completion_sites.cpp execution_inline_completion_sites OWNER STD)
+function(forge_check_completion_site_demands)
+    set(_source test_execution_completion_site_demands.cpp)
+    forge_expect_execution_cxx_source_compiles(FORGE_EXECUTION_SITE_DEMAND_CONTROL
+        ${_source} ON "Unrelated completion queries must remain lazy" OWNER STD)
+    set(_base "${CMAKE_REQUIRED_DEFINITIONS}")
+    foreach(_case IN ITEMS QUERY CALLBACK)
+        set(CMAKE_REQUIRED_DEFINITIONS ${_base} -DFORGE_TEST_${_case}_ACTIVE=1)
+        forge_expect_execution_cxx_source_compiles(FORGE_EXECUTION_SITE_DEMAND_${_case}
+            ${_source} OFF "The active ${_case} must instantiate the guarded expression" OWNER STD)
+    endforeach()
+endfunction()
+forge_check_completion_site_demands()
 forge_add_execution_runtime_test(test_execution_adaptor_completion_sites
     test_execution_adaptor_completion_sites.cpp execution_adaptor_completion_sites OWNER STD)
 forge_add_execution_runtime_test(test_execution_producer_completion_sites

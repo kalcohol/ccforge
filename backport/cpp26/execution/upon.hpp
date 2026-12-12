@@ -290,7 +290,7 @@ struct __sender {
     // An invalid rvalue child connection must not retry the const-lvalue path.
     template<class R> void connect(R) && = delete;
 
-    struct __site_map {
+    struct __site_map : __forge_sites::__mapping<std::conditional_t<IsError, set_error_t, set_stopped_t>> {
         template<class Sig, class CS>
         using result = typename __completion_sigs<Fn, IsError, completion_signatures<Sig>>::type;
     };

@@ -140,7 +140,16 @@ struct __direct {
     constexpr decltype(auto) operator()(Env&& e) const noexcept { return static_cast<Env&&>(e); }
 };
 
-struct __keep {
+// Query value and stopped paths structurally. Only a channel whose
+// membership depends on throwing or storage needs the typed row transform.
+template<class Recovered = void, bool Copies = false, bool StopsAsError = false>
+struct __mapping {
+    using recovered = Recovered;
+    static constexpr bool copies = Copies;
+    static constexpr bool stops_as_error = StopsAsError;
+};
+
+struct __keep : __mapping<> {
     template<class Sig, class>
     using result = completion_signatures<Sig>;
 };
@@ -205,10 +214,18 @@ struct __leaf {
 };
 
 template<class Source, class Policy = __keep, class View = __forward>
+struct __attrs;
+
+template<class T>
+inline constexpr bool __mapped = false;
+template<class S, class P, class V>
+inline constexpr bool __mapped<__attrs<S, P, V>> = true;
+
+template<class Source, class Policy, class View>
 struct __attrs {
     using child_attrs = env_of_t<Source>;
     using nested = std::remove_cvref_t<child_attrs>;
-    static constexpr bool chain = requires { typename Source::__site_map; };
+    static constexpr bool chain = __mapped<nested> && requires { typename Source::__site_map; };
     __forge_env_detail::__attrs_operand<child_attrs> child;
     [[no_unique_address]] View view;
 
@@ -229,29 +246,82 @@ struct __attrs {
     template<class... Env>
     using __bottom_t = decltype(__bottom<Env...>());
 
-    template<class... Env>
+    template<bool Borrow>
+    using __source_t = std::conditional_t<Borrow && !Policy::copies, const Source&, Source>;
+
+    template<bool Borrow, class... Env>
     static consteval auto __inputs() {
         if constexpr (chain) {
-            return nested::template __rows<typename View::template context<Env>...>();
-        } else if constexpr (sender_in<Source, typename View::template context<Env>...>) {
-            using cs = completion_signatures_of_t<Source, typename View::template context<Env>...>;
+            return nested::template __rows<Borrow && !Policy::copies,
+                                           typename View::template context<Env>...>();
+        } else if constexpr (sender_in<__source_t<Borrow>, typename View::template context<Env>...>) {
+            using cs = completion_signatures_of_t<__source_t<Borrow>,
+                                                   typename View::template context<Env>...>;
             return decltype(__initial(cs{})){};
         } else {
             return __forge_meta::type_list<>{};
         }
     }
 
-    template<class... Env>
+    template<bool Borrow, class... Env>
     static consteval auto __rows() {
-        if constexpr (requires { __apply<Policy>(__inputs<Env...>()); }) {
-            return decltype(__apply<Policy>(__inputs<Env...>())){};
+        if constexpr (requires { __apply<Policy>(__inputs<Borrow, Env...>()); }) {
+            return decltype(__apply<Policy>(__inputs<Borrow, Env...>())){};
         } else {
             return __forge_meta::type_list<>{};
         }
     }
 
+    template<class Tag, bool Borrow, class... Env>
+    static consteval auto __incoming() {
+        if constexpr (chain) {
+            return nested::template __paths<Tag, Borrow && !Policy::copies,
+                                            typename View::template context<Env>...>();
+        } else {
+            return decltype(__origins<Tag>(__inputs<Borrow, Env...>())){};
+        }
+    }
+
+    template<class Tag, bool Borrow, class... Env>
+    static consteval auto __paths() {
+        using recovered = typename Policy::recovered;
+        if constexpr (std::same_as<Tag, set_stopped_t> &&
+                      (std::same_as<recovered, set_stopped_t> || Policy::stops_as_error)) {
+            return __forge_meta::type_list<>{};
+        } else if constexpr (std::same_as<Tag, set_value_t> &&
+                             (std::same_as<recovered, set_stopped_t> || std::same_as<recovered, set_error_t>)) {
+            return __merge_t<decltype(__incoming<Tag, Borrow, Env...>()),
+                             decltype(__incoming<recovered, Borrow, Env...>())>{};
+        } else if constexpr (std::same_as<Tag, set_error_t> && Policy::stops_as_error) {
+            return __merge_t<decltype(__incoming<Tag, Borrow, Env...>()),
+                             decltype(__incoming<set_stopped_t, Borrow, Env...>())>{};
+        } else if constexpr (std::same_as<Tag, set_error_t> && !std::same_as<Policy, __keep>) {
+            return decltype(__origins<Tag>(__rows<Borrow, Env...>())){};
+        } else {
+            return __incoming<Tag, Borrow, Env...>();
+        }
+    }
+
+    // get_env sees a const sender for both connect overloads. Never publish
+    // an origin that would change or disappear on the const-lvalue path.
     template<class Tag, class... Env>
-    using __from = decltype(__origins<Tag>(__rows<Env...>()));
+    static consteval auto __agreed() {
+        using moved = decltype(__paths<Tag, false, Env...>());
+        if constexpr (!Policy::copies && std::copy_constructible<Source> &&
+                      !std::same_as<moved, __forge_meta::type_list<>>) {
+            using borrowed = decltype(__paths<Tag, true, Env...>());
+            if constexpr (!std::same_as<moved, borrowed>) {
+                return __forge_meta::type_list<>{};
+            } else {
+                return moved{};
+            }
+        } else {
+            return moved{};
+        }
+    }
+
+    template<class Tag, class... Env>
+    using __from = decltype(__agreed<Tag, Env...>());
 
     template<class Tag, class... Env>
     using __domain_t = typename decltype(__bottom_t<Env...>::domains(__from<Tag, Env...>{}))::type;
@@ -265,7 +335,7 @@ struct __attrs {
             return child.__env.__scheduler(from, view(static_cast<Env&&>(env))...);
         } else {
             return std::execution::get_completion_scheduler<Origin>(
-                child.__env, view(static_cast<Env&&>(env))...);
+                std::as_const(child.__env), view(static_cast<Env&&>(env))...);
         }
     }
 
