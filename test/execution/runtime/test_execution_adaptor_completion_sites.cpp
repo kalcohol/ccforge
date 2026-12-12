@@ -158,6 +158,7 @@ TEST(AdaptorCompletionSites, StopOverlayRemovesTheOnlyStoppedPath) {
     static_assert(absent<S, decltype(attrs), decltype(env)>);
     EXPECT_EQ(ex::get_completion_scheduler<V>(attrs, env), loop.get_scheduler());
 }
+
 struct by_category {
     using sender_concept = ex::sender_tag;
     template<class Self, class... Env>
@@ -165,8 +166,11 @@ struct by_category {
         using T = std::conditional_t<std::is_lvalue_reference_v<Self>, double, int>;
         return ex::completion_signatures<V(T)>{};
     }
-    sites attrs;
-    sites get_env() const noexcept { return attrs; }
+    auto get_env() const noexcept { return ex::get_env(ex::just()); }
+    template<class R>
+    auto connect(R r) && { return ex::connect(ex::just(1), std::move(r)); }
+    template<class R>
+    auto connect(R r) const& { return ex::connect(ex::just(1.0), std::move(r)); }
 };
 
 TEST(AdaptorCompletionSites, CategoryDependentErrorDoesNotEscapeGetEnv) {
@@ -175,7 +179,59 @@ TEST(AdaptorCompletionSites, CategoryDependentErrorDoesNotEscapeGetEnv) {
                                 ex::completion_signatures_of_t<const sender&, empty>>);
     static_assert(absent<E, ex::env_of_t<sender>>);
     static_assert(absent<E, ex::env_of_t<sender>, empty>);
-    static_assert(std::invocable<ex::get_completion_scheduler_t<V>, ex::env_of_t<sender>, empty>);
+    static_assert(std::invocable<ex::get_completion_domain_t<V>, ex::env_of_t<sender>, empty>);
+}
+
+struct move_only_handler {
+    move_only_handler() = default;
+    move_only_handler(move_only_handler&&) = default;
+    template<class T>
+    auto operator()(T n) && {
+        static_assert(std::same_as<T, int>);
+        if (n == 1) throw n;
+        return n;
+    }
+};
+
+TEST(AdaptorCompletionSites, AnUncopyableHandlerRulesOutTheBorrowingPath) {
+    auto sender = ex::then(by_category{}, move_only_handler{});
+    static_assert(!std::copy_constructible<decltype(sender)>);
+    static_assert(std::same_as<decltype(ex::get_completion_domain<E>(ex::get_env(sender), empty{})),
+                               ex::default_domain>);
+    int signal = 0;
+    auto op = ex::connect(std::move(sender), receiver{&signal});
+    ex::start(op);
+    EXPECT_EQ(signal, -1);
+}
+
+struct aggregate_receiver {
+    using receiver_concept = ex::receiver_tag;
+    int* signal;
+    template<class... Args>
+    void set_value(Args&&...) && noexcept { *signal = 1; }
+    void set_error(int err) && noexcept { *signal = err; }
+    void set_stopped() && noexcept { *signal = -1; }
+};
+
+TEST(AdaptorCompletionSites, ConversionsKeepTheReachableAggregateChannels) {
+    ex::run_loop loop;
+    auto all = ex::when_all(ex::just_error(42), ex::schedule(loop.get_scheduler()));
+    auto sender = ex::into_variant(all);
+    auto check = [](const auto& s) {
+        using attrs = decltype(ex::get_env(s));
+        static_assert(absent<V, attrs, empty> && absent<S, attrs, empty>);
+        static_assert(std::invocable<ex::get_completion_domain_t<E>, attrs, empty>);
+    };
+    check(all);
+    check(sender);
+    check(ex::continues_on(all, loop.get_scheduler()));
+    int signal = 0;
+    auto op = ex::connect(std::move(sender), aggregate_receiver{&signal});
+    ex::start(op);
+    EXPECT_EQ(signal, 0);
+    loop.finish();
+    loop.run();
+    EXPECT_EQ(signal, 42);
 }
 
 struct payload {
