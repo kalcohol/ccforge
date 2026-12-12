@@ -38,7 +38,15 @@
 #endif
 
 #if defined(FORGE_BACKPORT_INDIRECT_HPP_INCLUDED) || defined(FORGE_BACKPORT_POLYMORPHIC_HPP_INCLUDED)
-#  include <memory_resource>
+#  if defined(_MSVC_STL_VERSION)
+// The aliases only need a declaration. Loading <memory_resource> while
+// MSVC is defining its synchronization headers can re-enter those headers.
+namespace std::pmr {
+template<class T> class polymorphic_allocator;
+}
+#  else
+#    include <memory_resource>
+#  endif
 namespace std::pmr {
 #  if defined(FORGE_BACKPORT_INDIRECT_HPP_INCLUDED)
 template<class T>
