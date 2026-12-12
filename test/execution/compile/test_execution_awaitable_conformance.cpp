@@ -70,7 +70,7 @@ template<class... ValueSigs>
 struct bridge_source {
     using sender_concept = ex::sender_tag;
 
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr auto get_completion_signatures() noexcept
         -> ex::completion_signatures<ValueSigs...> { return {}; }
 
@@ -110,8 +110,8 @@ static_assert(std::same_as<awaitable_result<lvalue_adapted_sender>, lvalue_adapt
 
 template<bool SingleForLvalues>
 struct category_values : a::lvalue_sender {
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept -> std::conditional_t<
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept -> std::conditional_t<
         std::is_lvalue_reference_v<Self> == SingleForLvalues,
         ex::completion_signatures<ex::set_value_t(int)>,
         ex::completion_signatures<ex::set_value_t(int), ex::set_value_t(int&)>> { return {}; }

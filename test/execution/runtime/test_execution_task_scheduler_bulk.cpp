@@ -444,7 +444,7 @@ struct recording_sender {
     Child child;
     Fn fn;
 
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr auto get_completion_signatures() noexcept {
         return ex::completion_signatures<ex::set_value_t(), ex::set_error_t(std::exception_ptr),
                                          ex::set_stopped_t()>{};
@@ -1517,8 +1517,8 @@ struct contextual_source {
     };
     attrs get_env() const noexcept { return {input}; }
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept {
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept {
         if constexpr (Datums) return ex::completion_signatures<
             ex::set_value_t(tracked_datum&, const tracked_datum&, const tracked_datum&&,
                 tracked_datum&&, std::unique_ptr<int>),
@@ -2048,8 +2048,8 @@ struct stopped_only_source {
 
     attrs get_env() const noexcept { return {scheduler}; }
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept -> ex::completion_signatures<ex::set_stopped_t()> {
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept -> ex::completion_signatures<ex::set_stopped_t()> {
         return {};
     }
 
@@ -2192,7 +2192,7 @@ struct cv_source {
     ex::task_scheduler get_env() const noexcept { return scheduler; }
 
     template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    static constexpr auto get_completion_signatures() noexcept
         -> ex::completion_signatures<ex::set_value_t(decltype(std::declval<const Env&>().query(cv_forwarding{})))> {
         return {};
     }
@@ -2255,8 +2255,8 @@ struct tagged_datum_source {
 
     ex::task_scheduler get_env() const noexcept { return scheduler; }
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept
         -> ex::completion_signatures<ex::set_value_t(Tag&, const int&)> { return {}; }
 
     template<class R>

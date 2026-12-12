@@ -96,8 +96,8 @@ struct throwing_value_sender {
 struct stack_value_sender {
     using sender_concept = std::execution::sender_tag;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<std::execution::set_value_t(int)> {
         return {};
     }
@@ -199,8 +199,8 @@ struct on_child_domain {};
 struct inline_error_sender {
     using sender_concept = std::execution::sender_tag;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<std::execution::set_error_t(int)> {
         return {};
     }
@@ -249,8 +249,8 @@ struct borrowed_let_sender {
     const borrowed_on_attributes* attrs;
     int* reads;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept {
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept {
         if constexpr (std::same_as<Completion, std::execution::set_stopped_t>) {
             return std::execution::completion_signatures<Completion()>{};
         } else {
@@ -465,8 +465,8 @@ struct continues_source {
     using sender_concept = std::execution::sender_tag;
     continues_hop_state* state;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept {
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept {
         using arg = std::conditional_t<Reference, const T&, T>;
         if constexpr (Error) {
             return std::execution::completion_signatures<std::execution::set_error_t(arg)>{};
@@ -553,8 +553,8 @@ struct continues_schedule_sender {
             const noexcept -> continues_scheduler { return scheduler; }
     };
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept {
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept {
         return std::execution::completion_signatures<
             std::execution::set_value_t(), std::execution::set_error_t(int),
             std::execution::set_stopped_t()>{};
@@ -660,16 +660,16 @@ void expect_continues_destruction(const continues_hop_state& state, bool schedul
 TEST(ReadEnvTest, SenderExists) {
     auto sndr = std::execution::read_env(std::get_stop_token);
     static_assert(std::execution::sender<decltype(sndr)>);
-    using cs_t = decltype(std::execution::get_completion_signatures(
-        sndr, std::execution::env<>{}));
+    using cs_t = decltype(std::execution::get_completion_signatures<
+        decltype((sndr)), std::execution::env<>>());
     static_assert(!has_exception_ptr_error<cs_t>::value);
     SUCCEED();
 }
 
 TEST(ReadEnvTest, ThrowingQueryCompletesWithError) {
     auto sndr = std::execution::read_env(throwing_query{});
-    using cs_t = decltype(std::execution::get_completion_signatures(
-        sndr, std::execution::env<>{}));
+    using cs_t = decltype(std::execution::get_completion_signatures<
+        decltype((sndr)), std::execution::env<>>());
     static_assert(has_exception_ptr_error<cs_t>::value);
     EXPECT_THROW(std::this_thread::sync_wait(std::move(sndr)), std::runtime_error);
 }
@@ -679,8 +679,8 @@ TEST(ThenTest, NothrowHandlerDoesNotAdvertiseExceptionPtr) {
               | std::execution::then([](int value) noexcept {
                     return value + 1;
                 });
-    using cs_t = decltype(std::execution::get_completion_signatures(
-        sndr, std::execution::env<>{}));
+    using cs_t = decltype(std::execution::get_completion_signatures<
+        decltype((sndr)), std::execution::env<>>());
     static_assert(!has_exception_ptr_error<cs_t>::value);
 }
 
@@ -706,8 +706,8 @@ TEST(UponErrorTest, ErrorHandledWithoutThrow) {
 TEST(UponErrorTest, ReportsHandledErrorAsValueSignature) {
     auto sndr = std::execution::just_error(42)
               | std::execution::upon_error([](int) { return 3.14; });
-    using cs_t = decltype(std::execution::get_completion_signatures(
-        sndr, std::execution::env<>{}));
+    using cs_t = decltype(std::execution::get_completion_signatures<
+        decltype((sndr)), std::execution::env<>>());
 
     static_assert(std::is_same_v<cs_t,
         std::execution::completion_signatures<
@@ -718,8 +718,8 @@ TEST(UponErrorTest, ReportsHandledErrorAsValueSignature) {
 TEST(UponErrorTest, NothrowHandlerDoesNotAdvertiseExceptionPtr) {
     auto sndr = std::execution::just_error(42)
               | std::execution::upon_error([](int) noexcept { return 3.14; });
-    using cs_t = decltype(std::execution::get_completion_signatures(
-        sndr, std::execution::env<>{}));
+    using cs_t = decltype(std::execution::get_completion_signatures<
+        decltype((sndr)), std::execution::env<>>());
     static_assert(!has_exception_ptr_error<cs_t>::value);
 }
 
@@ -745,8 +745,8 @@ TEST(UponStoppedTest, StoppedHandledWithoutThrow) {
 TEST(UponStoppedTest, ReportsHandledStoppedAsValueSignature) {
     auto sndr = std::execution::just_stopped()
               | std::execution::upon_stopped([] { return 7; });
-    using cs_t = decltype(std::execution::get_completion_signatures(
-        sndr, std::execution::env<>{}));
+    using cs_t = decltype(std::execution::get_completion_signatures<
+        decltype((sndr)), std::execution::env<>>());
 
     static_assert(std::is_same_v<cs_t,
         std::execution::completion_signatures<
@@ -757,8 +757,8 @@ TEST(UponStoppedTest, ReportsHandledStoppedAsValueSignature) {
 TEST(UponStoppedTest, NothrowHandlerDoesNotAdvertiseExceptionPtr) {
     auto sndr = std::execution::just_stopped()
               | std::execution::upon_stopped([]() noexcept { return 7; });
-    using cs_t = decltype(std::execution::get_completion_signatures(
-        sndr, std::execution::env<>{}));
+    using cs_t = decltype(std::execution::get_completion_signatures<
+        decltype((sndr)), std::execution::env<>>());
     static_assert(!has_exception_ptr_error<cs_t>::value);
 }
 
@@ -834,8 +834,8 @@ TEST(LetValueTest, ReportsInnerSenderSignatures) {
               | std::execution::let_value([](int) {
                     return std::execution::just(3.14);
                 });
-    using cs_t = decltype(std::execution::get_completion_signatures(
-        sndr, std::execution::env<>{}));
+    using cs_t = decltype(std::execution::get_completion_signatures<
+        decltype((sndr)), std::execution::env<>>());
 
     static_assert(std::is_same_v<cs_t,
         std::execution::completion_signatures<
@@ -872,8 +872,8 @@ TEST(LetErrorTest, ReportsInnerSenderSignatures) {
               | std::execution::let_error([](int) {
                     return std::execution::just_stopped();
                 });
-    using cs_t = decltype(std::execution::get_completion_signatures(
-        sndr, std::execution::env<>{}));
+    using cs_t = decltype(std::execution::get_completion_signatures<
+        decltype((sndr)), std::execution::env<>>());
 
     static_assert(std::is_same_v<cs_t,
         std::execution::completion_signatures<
@@ -897,8 +897,8 @@ TEST(LetStoppedTest, ReportsInnerSenderSignatures) {
               | std::execution::let_stopped([] {
                     return std::execution::just(7);
                 });
-    using cs_t = decltype(std::execution::get_completion_signatures(
-        sndr, std::execution::env<>{}));
+    using cs_t = decltype(std::execution::get_completion_signatures<
+        decltype((sndr)), std::execution::env<>>());
 
     static_assert(std::is_same_v<cs_t,
         std::execution::completion_signatures<
@@ -986,8 +986,8 @@ TEST(StartsOnTest, ChildEnvironmentReportsDefaultConstructedTargetDomain) {
 TEST(OnTest, FirstFormReturnsToReceiverStartScheduler) {
     auto sndr = std::execution::on(
         std::execution::inline_scheduler{}, std::execution::just(42));
-    using cs_t = decltype(std::execution::get_completion_signatures(
-        sndr, start_scheduler_env{}));
+    using cs_t = decltype(std::execution::get_completion_signatures<
+        decltype((sndr)), start_scheduler_env>());
     static_assert(std::is_same_v<cs_t,
         std::execution::completion_signatures<
             std::execution::set_value_t(int)>>);
@@ -1105,8 +1105,8 @@ TEST(OnTest, ClosureFormReturnsToChildCompletionScheduler) {
         std::execution::then([] {
             return 9;
         }));
-    using cs_t = decltype(std::execution::get_completion_signatures(
-        sndr, std::execution::env<>{}));
+    using cs_t = decltype(std::execution::get_completion_signatures<
+        decltype((sndr)), std::execution::env<>>());
     static_assert(std::is_same_v<cs_t,
         std::execution::completion_signatures<
             std::execution::set_value_t(int),
@@ -1184,8 +1184,8 @@ TEST(OnTest, ClosureFormReturnsToTransferredChildCompletionScheduler) {
 
 TEST(AffineTest, CompletesOnRequestedScheduler) {
     auto sndr = std::execution::affine(std::execution::just(5));
-    using cs_t = decltype(std::execution::get_completion_signatures(
-        sndr, start_scheduler_env{}));
+    using cs_t = decltype(std::execution::get_completion_signatures<
+        decltype((sndr)), start_scheduler_env>());
     static_assert(std::is_same_v<cs_t,
         std::execution::completion_signatures<
             std::execution::set_value_t(int)>>);
@@ -1653,8 +1653,8 @@ struct optional_stopped_sender {
     using sender_concept = std::execution::sender_tag;
     bool stopped = true;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_value_t(int), std::execution::set_stopped_t()> {
         return {};
@@ -1701,8 +1701,8 @@ TEST(StoppedAsOptionalTest, SupportsPipeForm) {
 
 TEST(StoppedAsOptionalTest, WrapsSingleValueInOptional) {
     auto sndr = std::execution::stopped_as_optional(std::execution::just(42));
-    using cs_t = decltype(std::execution::get_completion_signatures(
-        sndr, std::execution::env<>{}));
+    using cs_t = decltype(std::execution::get_completion_signatures<
+        decltype((sndr)), std::execution::env<>>());
     static_assert(std::is_same_v<cs_t,
         std::execution::completion_signatures<
             std::execution::set_value_t(std::optional<int>)>>);
@@ -1716,8 +1716,8 @@ TEST(StoppedAsOptionalTest, WrapsSingleValueInOptional) {
 
 TEST(StoppedAsOptionalTest, WrapsMultiValueInOptionalTuple) {
     auto sndr = std::execution::stopped_as_optional(std::execution::just(1, 2));
-    using cs_t = decltype(std::execution::get_completion_signatures(
-        sndr, std::execution::env<>{}));
+    using cs_t = decltype(std::execution::get_completion_signatures<
+        decltype((sndr)), std::execution::env<>>());
     static_assert(std::is_same_v<cs_t,
         std::execution::completion_signatures<
             std::execution::set_value_t(std::optional<std::tuple<int, int>>)>>);
@@ -1732,8 +1732,8 @@ TEST(StoppedAsOptionalTest, WrapsMultiValueInOptionalTuple) {
 
 TEST(StoppedAsOptionalTest, ConvertsStoppedToEmptyOptional) {
     auto sndr = std::execution::stopped_as_optional(optional_stopped_sender{});
-    using cs_t = decltype(std::execution::get_completion_signatures(
-        sndr, std::execution::env<>{}));
+    using cs_t = decltype(std::execution::get_completion_signatures<
+        decltype((sndr)), std::execution::env<>>());
     static_assert(std::is_same_v<cs_t,
         std::execution::completion_signatures<
             std::execution::set_value_t(std::optional<int>)>>);
@@ -1746,8 +1746,8 @@ TEST(StoppedAsOptionalTest, ConvertsStoppedToEmptyOptional) {
 
 TEST(StoppedAsOptionalTest, ValueConstructionThrowCompletesWithError) {
     auto sndr = std::execution::stopped_as_optional(throwing_value_sender{});
-    using cs_t = decltype(std::execution::get_completion_signatures(
-        sndr, std::execution::env<>{}));
+    using cs_t = decltype(std::execution::get_completion_signatures<
+        decltype((sndr)), std::execution::env<>>());
     static_assert(has_exception_ptr_error<cs_t>::value);
 
     EXPECT_THROW((void)std::this_thread::sync_wait(std::move(sndr)), std::runtime_error);
@@ -1755,8 +1755,8 @@ TEST(StoppedAsOptionalTest, ValueConstructionThrowCompletesWithError) {
 
 TEST(StoppedAsErrorTest, ConvertsStoppedToError) {
     auto sndr = std::execution::stopped_as_error(std::execution::just_stopped(), 42);
-    using cs_t = decltype(std::execution::get_completion_signatures(
-        sndr, std::execution::env<>{}));
+    using cs_t = decltype(std::execution::get_completion_signatures<
+        decltype((sndr)), std::execution::env<>>());
     static_assert(std::is_same_v<cs_t,
         std::execution::completion_signatures<std::execution::set_error_t(int)>>);
 

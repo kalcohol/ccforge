@@ -210,8 +210,8 @@ struct synchronous_sender {
     using sender_concept = ex::sender_tag;
     probe* state;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept {
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept {
         if constexpr (Completion == completion_kind::value) {
             return ex::completion_signatures<ex::set_value_t(int)>{};
         } else if constexpr (Completion == completion_kind::error) {

@@ -43,8 +43,8 @@ struct test_schedule_sender {
         ex::set_value_t(), ex::set_error_t(int), ex::set_stopped_t()>;
     test_scheduler<Bytes, Alignment> scheduler;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept -> completion_signatures { return {}; }
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept -> completion_signatures { return {}; }
     auto get_env() const noexcept {
         return ex::prop(ex::get_completion_scheduler<ex::set_value_t>, scheduler);
     }
@@ -151,8 +151,8 @@ struct multi_sender {
     using completion_signatures = ex::completion_signatures<
         ex::set_value_t(), ex::set_value_t(int), ex::set_value_t(int, double),
         ex::set_value_t(const int&)>;
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept -> completion_signatures { return {}; }
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept -> completion_signatures { return {}; }
     auto get_env() const noexcept -> ex::env<> { return {}; }
     template<class R>
     struct op : ex::__forge_detail::__immovable {
@@ -257,8 +257,8 @@ TEST(ExecutionStaticOpstateTransfer, SyncWaitDrivesRunLoop) {
 struct failing_child {
     using sender_concept = ex::sender_tag;
     using completion_signatures = ex::completion_signatures<ex::set_value_t(int)>;
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept -> completion_signatures { return {}; }
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept -> completion_signatures { return {}; }
     template<class R>
     struct op {
         using operation_state_concept = ex::operation_state_tag;

@@ -164,8 +164,8 @@ struct constexpr_attributes {
 
 struct constexpr_source {
     using sender_concept = ex::sender_tag;
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept -> ex::completion_signatures<ex::set_value_t(int)> {
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept -> ex::completion_signatures<ex::set_value_t(int)> {
         return {};
     }
     constexpr auto get_env() const noexcept -> constexpr_attributes { return {21}; }

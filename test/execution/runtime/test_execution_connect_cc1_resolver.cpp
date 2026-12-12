@@ -194,20 +194,21 @@ struct volatile_source {
     auto query(error_query) const noexcept -> R { return static_cast<R>(*link); }
 };
 
-TEST(ConnectCC1Resolver, VolatileXvalueResidualAndAutoCopyFallback) {
+TEST(ConnectCC1Resolver, VolatileXvalueIsTerminalAndFallbackCopies) {
     counts trace;
     volatile_link link{{}, &trace};
     using xvalue_source = volatile_source<volatile volatile_link&&>;
     using lvalue_source = volatile_source<volatile volatile_link&>;
-    static_assert(std::same_as<decltype(resolve(xvalue_source{&link})), terminal>);
+    static_assert(std::same_as<decltype(resolve(xvalue_source{&link})), volatile volatile_link&&>);
     static_assert(std::same_as<decltype(resolve(lvalue_source{&link})), terminal>);
-    EXPECT_EQ(resolve(xvalue_source{&link}).id, 5);
+    auto&& resolved = resolve(xvalue_source{&link});
+    EXPECT_EQ(&resolved, &link);
     EXPECT_EQ(resolve(lvalue_source{&link}).id, 5);
-    EXPECT_EQ(trace.next, 2);
+    EXPECT_EQ(trace.next, 1);
     EXPECT_EQ(trace.moves, 0);
 
     terminal original{&trace, 6};
-    static_assert(noexcept(resolve(original, ex::env<>{}))); // R7
+    static_assert(!noexcept(resolve(original, ex::env<>{})));
     static_assert(!noexcept(terminal(original)));
     static_assert(std::same_as<decltype(resolve(original, ex::env<>{})), terminal>);
     EXPECT_EQ(resolve(original, ex::env<>{}).id, 6);

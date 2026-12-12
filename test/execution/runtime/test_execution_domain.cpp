@@ -75,7 +75,7 @@ struct direct_value_sender {
 
     int value = 42;
 
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<std::execution::set_value_t(int)> {
         return {};
@@ -291,7 +291,7 @@ struct sender_domain_sender : direct_value_sender {
 struct transform_only_sender {
     using sender_concept = std::execution::sender_tag;
 
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<std::execution::set_value_t(int)> {
         return {};
@@ -311,9 +311,10 @@ struct transformed_sender : direct_value_sender {
 struct signature_source_sender {
     using sender_concept = std::execution::sender_tag;
 
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr auto get_completion_signatures() noexcept
-        -> std::execution::completion_signatures<std::execution::set_value_t(int)> {
+        -> std::execution::completion_signatures<
+            std::execution::set_value_t(double), std::execution::set_stopped_t()> {
         return {};
     }
 
@@ -325,7 +326,7 @@ struct signature_source_sender {
 struct signature_transformed_sender {
     using sender_concept = std::execution::sender_tag;
 
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<std::execution::set_value_t(double)> {
         return {};
@@ -362,7 +363,7 @@ struct rawless_signature_source_sender {
 struct rawless_signature_transformed_sender {
     using sender_concept = std::execution::sender_tag;
 
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<std::execution::set_value_t(double)> {
         return {};
@@ -413,10 +414,10 @@ struct explicit_empty_signature_attributes {
 struct explicit_empty_signature_source {
     using sender_concept = std::execution::sender_tag;
 
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
-            std::execution::set_value_t(int)> {
+            std::execution::set_value_t(double), std::execution::set_stopped_t()> {
         return {};
     }
 
@@ -476,7 +477,7 @@ struct injected_env {
 struct env_observing_sender {
     using sender_concept = std::execution::sender_tag;
 
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<std::execution::set_value_t(int)> {
         return {};
@@ -697,7 +698,7 @@ struct sender_tag_transform_source : direct_value_sender {
 };
 
 struct sender_tag_signature_source : sender_tag_transform_source {
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_value_t(int),
@@ -925,7 +926,7 @@ struct throwing_connect_domain_source {
     using sender_concept = std::execution::sender_tag;
     using source = decltype(std::execution::read_env(std::execution::get_domain));
     template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures_of_t<source, Env> { return {}; }
     template<class R>
     auto connect(R receiver) const noexcept(false) -> std::execution::connect_result_t<source, R> {
@@ -1385,9 +1386,12 @@ TEST(DefaultDomainTest, DomainCanInjectEnvWithWriteEnv) {
 }
 
 TEST(DefaultDomainTest, GetCompletionSignaturesUsesTransformedSender) {
-    using cs_t = decltype(std::execution::get_completion_signatures(
-        signature_source_sender{},
-        signature_domain_env{}));
+    static_assert(std::is_same_v<
+        std::execution::completion_signatures_of_t<signature_source_sender>,
+        std::execution::completion_signatures<
+            std::execution::set_value_t(double), std::execution::set_stopped_t()>>);
+    using cs_t = decltype(std::execution::get_completion_signatures<
+        signature_source_sender, signature_domain_env>());
     static_assert(std::is_same_v<
         cs_t,
         std::execution::completion_signatures<
@@ -1395,9 +1399,8 @@ TEST(DefaultDomainTest, GetCompletionSignaturesUsesTransformedSender) {
 }
 
 TEST(DefaultDomainTest, GetCompletionSignaturesAllowsRawlessSourceAfterTransform) {
-    using cs_t = decltype(std::execution::get_completion_signatures(
-        rawless_signature_source_sender{},
-        rawless_signature_domain_env{}));
+    using cs_t = decltype(std::execution::get_completion_signatures<
+        rawless_signature_source_sender, rawless_signature_domain_env>());
     static_assert(std::is_same_v<
         cs_t,
         std::execution::completion_signatures<
@@ -1405,6 +1408,8 @@ TEST(DefaultDomainTest, GetCompletionSignaturesAllowsRawlessSourceAfterTransform
 }
 
 TEST(DefaultDomainTest, ExplicitEmptyEnvUsesCompletionDomainTransform) {
+    // [exec.getcomplsigs] permits the transform to drop a stopped completion
+    // from the environment-independent set while preserving the value type.
     using raw_cs_t = std::execution::completion_signatures_of_t<
         explicit_empty_signature_source>;
     using transformed_cs_t = std::execution::completion_signatures_of_t<
@@ -1414,7 +1419,7 @@ TEST(DefaultDomainTest, ExplicitEmptyEnvUsesCompletionDomainTransform) {
     static_assert(std::is_same_v<
         raw_cs_t,
         std::execution::completion_signatures<
-            std::execution::set_value_t(int)>>);
+            std::execution::set_value_t(double), std::execution::set_stopped_t()>>);
     static_assert(std::is_same_v<
         transformed_cs_t,
         std::execution::completion_signatures<

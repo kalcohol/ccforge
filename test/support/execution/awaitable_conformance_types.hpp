@@ -57,7 +57,7 @@ struct bad_suspend : int_awaiter {
 // and member-signature paths must stop before probing either customization.
 struct recursive_marked {
     using sender_concept = ex::sender_tag;
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr auto get_completion_signatures() noexcept
         -> ex::completion_signatures<ex::set_value_t(int), ex::set_error_t(std::exception_ptr),
             ex::set_stopped_t(), ex::set_error_t(long)> { return {}; }
@@ -119,8 +119,8 @@ auto await_domain::transform_sender(ex::set_value_t, raw_sender&&, const Env&) c
 
 struct start_sender {
     using sender_concept = ex::sender_tag;
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept
         -> ex::completion_signatures<ex::set_value_t(int), ex::set_error_t(std::exception_ptr),
             ex::set_stopped_t()> { return {}; }
 };
@@ -139,8 +139,8 @@ struct start_receiver : receiver {
 // The erasure's copyable-source policy borrows this sender as an lvalue.
 struct lvalue_sender {
     using sender_concept = ex::sender_tag;
-    template<class Self, class Env> requires std::is_lvalue_reference_v<Self>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class...> requires std::is_lvalue_reference_v<Self>
+    static constexpr auto get_completion_signatures() noexcept
         -> ex::completion_signatures<ex::set_value_t(int)> { return {}; }
     template<class R>
     struct operation {
@@ -158,7 +158,7 @@ struct bridge_adaptor_source {
     using sender_concept = ex::sender_tag;
     S* prepared;
 
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr auto get_completion_signatures() noexcept
         -> ex::completion_signatures<ex::set_value_t(int)> { return {}; }
 
@@ -188,7 +188,7 @@ template<bool Adapt, bool Member> struct adaptor_env {
 };
 template<bool Adapt, bool Member> struct adapted_sender {
     using sender_concept = ex::sender_tag;
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr auto get_completion_signatures() noexcept
         -> ex::completion_signatures<ex::set_value_t(int)> { return {}; }
     auto get_env() const noexcept -> adaptor_env<Adapt, Member> { return {}; }

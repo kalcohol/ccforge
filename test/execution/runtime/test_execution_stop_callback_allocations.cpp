@@ -26,8 +26,8 @@ struct allocation_sender {
     using sender_concept = std::execution::sender_tag;
     throwing_payload* value;
     int channel;
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_value_t(throwing_payload&),
             std::execution::set_error_t(throwing_payload&),

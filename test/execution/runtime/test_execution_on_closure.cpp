@@ -53,8 +53,8 @@ struct tracked_schedule_sender {
     using sender_concept = ex::sender_tag;
     capture_state* state;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept
         -> ex::completion_signatures<ex::set_value_t()> { return {}; }
 
     auto get_env() const noexcept -> tracked_scheduler_attrs { return {state}; }

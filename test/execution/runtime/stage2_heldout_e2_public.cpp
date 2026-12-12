@@ -33,7 +33,7 @@ struct probe_scheduler {
             R receiver;
             void start() & noexcept { ex::set_value(std::move(receiver)); }
         };
-        template<class Self, class Env>
+        template<class Self, class...>
         static constexpr auto get_completion_signatures() noexcept
             -> ex::completion_signatures<ex::set_value_t()> { return {}; }
         template<ex::receiver R>
@@ -287,7 +287,7 @@ struct AttrChild {
         R receiver;
         void start() & noexcept { ex::set_value(std::move(receiver)); }
     };
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr auto get_completion_signatures() noexcept
         -> ex::completion_signatures<ex::set_value_t()> { return {}; }
     Attrs get_env() const noexcept { return attrs; }
@@ -1584,7 +1584,7 @@ struct LateTs {
             ex::set_value(std::move(receiver));
         }
     };
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr auto get_completion_signatures() noexcept
         -> ex::completion_signatures<ex::set_value_t()> { return {}; }
     ts_attrs get_env() const noexcept { return {ts}; }

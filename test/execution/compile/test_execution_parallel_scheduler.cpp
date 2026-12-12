@@ -37,9 +37,9 @@ struct child {
     using sender_concept = ex::sender_tag;
     Scheduler scheduler;
     attrs<Scheduler> get_env() const noexcept { return {scheduler}; }
-    template<class Self, class Env>
+    template<class Self, class...>
         requires (!std::is_void_v<Values>)
-    static auto get_completion_signatures() noexcept -> Values { return {}; }
+    static constexpr auto get_completion_signatures() noexcept -> Values { return {}; }
     template<class R> auto connect(R r) const {
         if constexpr (std::same_as<Values, ex::completion_signatures<ex::set_value_t()>>) {
             return ex::connect(ex::just(), std::move(r));

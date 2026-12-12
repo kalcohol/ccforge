@@ -141,7 +141,7 @@ struct unit_child {
     using sender_concept = ex::sender_tag;
     ex::parallel_scheduler scheduler;
     Attrs get_env() const noexcept { return Attrs{scheduler}; }
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr ex::completion_signatures<ex::set_value_t()> get_completion_signatures() noexcept {
         return {};
     }
@@ -161,7 +161,7 @@ struct mo_child {
     using sender_concept = ex::sender_tag;
     ex::parallel_scheduler scheduler;
     ps_attrs get_env() const noexcept { return {scheduler}; }
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr auto get_completion_signatures() noexcept {
         if constexpr (Ref) return ex::completion_signatures<ex::set_value_t(MO&)>{};
         else return ex::completion_signatures<ex::set_value_t(MO)>{};
@@ -185,7 +185,7 @@ struct ref_child {
     using sender_concept = ex::sender_tag;
     ex::parallel_scheduler scheduler;
     ps_attrs get_env() const noexcept { return {scheduler}; }
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr ex::completion_signatures<ex::set_value_t(int&)> get_completion_signatures() noexcept {
         return {};
     }

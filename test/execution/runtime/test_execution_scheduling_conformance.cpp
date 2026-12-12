@@ -91,8 +91,8 @@ TEST(ExecutionSchedulingConformance, AffineSchedulesThroughMutableOwnedScheduler
 }
 struct domain_source {
     using sender_concept = ex::sender_tag;
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept
         -> ex::completion_signatures<ex::set_value_t(int)> { return {}; }
 };
 struct scheduler_domain {
@@ -132,8 +132,8 @@ TEST(ExecutionSchedulingConformance, DeletedEnvironmentAddressPreservesScheduler
 struct distinct_schedule_sender {
     using sender_concept = ex::sender_tag;
     bool fail;
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept
         -> ex::completion_signatures<ex::set_value_t(), ex::set_error_t(long)> { return {}; }
     template<class R> struct operation {
         using operation_state_concept = ex::operation_state_tag;

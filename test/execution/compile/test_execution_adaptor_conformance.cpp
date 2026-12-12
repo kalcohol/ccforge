@@ -53,8 +53,8 @@ struct throwing_move {
 template<class... Sigs>
 struct signature_sender {
     using sender_concept = ex::sender_tag;
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept -> ex::completion_signatures<Sigs...> { return {}; }
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept -> ex::completion_signatures<Sigs...> { return {}; }
 };
 
 template<class S>
@@ -108,8 +108,8 @@ struct declared_throwing_scheduler {
 };
 struct declared_throwing_schedule_sender {
     using sender_concept = ex::sender_tag;
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept -> ex::completion_signatures<ex::set_value_t()> { return {}; }
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept -> ex::completion_signatures<ex::set_value_t()> { return {}; }
     auto get_env() const noexcept {
         return ex::prop{ex::get_completion_scheduler<ex::set_value_t>, declared_throwing_scheduler{}};
     }
@@ -259,11 +259,13 @@ struct oracle_successor {
 using guarded_successor = decltype(ex::let_value(ex::just(1), oracle_successor{}));
 static_assert(signatures_without_connection<guarded_successor>);
 
-// [exec.snd.expos]/28: prvalue get-state bypasses a possibly throwing
-// data move/copy on the allocator path. Valid receivers always move nothrow.
+// Prvalue get-state bypasses the throwing move on the allocator path.
+// [exec.connect] first transforms the sender, which can move an rvalue.
 using throwing_data = decltype(ex::just(throwing_move{}));
+static_assert(noexcept(std::declval<throwing_data>().connect(allocated_receiver{})));
+static_assert(!noexcept(ex::transform_sender(std::declval<throwing_data>(), allocated_receiver{}.get_env())));
 static_assert(!noexcept(ex::connect(std::declval<throwing_data>(), receiver{})));
-static_assert(noexcept(ex::connect(std::declval<throwing_data>(), allocated_receiver{})));
+static_assert(!noexcept(ex::connect(std::declval<throwing_data>(), allocated_receiver{})));
 static_assert(noexcept(ex::connect(std::declval<const throwing_data&>(), allocated_receiver{})));
 struct throwing_receiver : allocated_receiver {
     throwing_receiver() = default;
@@ -343,8 +345,8 @@ static_assert(nested_noexcept<nested_departure>);
 // its rvalue path; a preliminary copy would select the wrong one.
 struct category_child {
     using sender_concept = ex::sender_tag;
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept -> std::conditional_t<
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept -> std::conditional_t<
         std::is_lvalue_reference_v<Self>, ex::completion_signatures<ex::set_value_t(long)>,
         ex::completion_signatures<ex::set_value_t(int)>> { return {}; }
     template<class R>

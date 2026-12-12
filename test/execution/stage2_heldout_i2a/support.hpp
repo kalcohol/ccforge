@@ -370,7 +370,7 @@ struct child {
 
     Attrs get_env() const noexcept { return attrs; }
 
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr Sigs get_completion_signatures() noexcept { return {}; }
 
     template<class R>

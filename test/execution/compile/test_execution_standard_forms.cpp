@@ -23,7 +23,7 @@ struct custom_closure : ex::sender_adaptor_closure<custom_closure> {
 struct sender_with_closure_base : ex::sender_adaptor_closure<sender_with_closure_base> {
     using sender_concept = ex::sender_tag;
 
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr auto get_completion_signatures() noexcept
         -> ex::completion_signatures<ex::set_value_t()> { return {}; }
 

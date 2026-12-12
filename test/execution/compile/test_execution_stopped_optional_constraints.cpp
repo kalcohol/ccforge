@@ -23,16 +23,22 @@ template<class S>
 constexpr bool accepts_all_forms =
     direct_optional<S> && piped_optional<S>;
 
+// Force the query itself to be a constant expression, including on compilers
+// that elide evaluation of an empty class template argument.
 template<class S, class Env>
-concept direct_optional_in = requires(S&& source, Env&& env) {
-    ex::get_completion_signatures(
-        ex::stopped_as_optional(static_cast<S&&>(source)), static_cast<Env&&>(env));
+concept constant_signatures = std::bool_constant<(
+    static_cast<void>(ex::get_completion_signatures<S, Env>()), true)>::value;
+
+template<class S, class Env>
+concept direct_optional_in = requires(S&& source) {
+    requires constant_signatures<
+        decltype(ex::stopped_as_optional(static_cast<S&&>(source))), Env>;
 };
 
 template<class S, class Env>
-concept piped_optional_in = requires(S&& source, Env&& env) {
-    ex::get_completion_signatures(
-        static_cast<S&&>(source) | ex::stopped_as_optional, static_cast<Env&&>(env));
+concept piped_optional_in = requires(S&& source) {
+    requires constant_signatures<
+        decltype(static_cast<S&&>(source) | ex::stopped_as_optional), Env>;
 };
 
 template<class S, class Env>

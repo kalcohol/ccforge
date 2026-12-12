@@ -256,8 +256,8 @@ struct source {
 
     attributes<Sch> get_env() const noexcept { return {scheduler}; }
 
-    template<class Self, class Env>
-    static Sigs get_completion_signatures() noexcept { return {}; }
+    template<class Self, class...>
+    static constexpr Sigs get_completion_signatures() noexcept { return {}; }
 
     template<class R>
     struct op {

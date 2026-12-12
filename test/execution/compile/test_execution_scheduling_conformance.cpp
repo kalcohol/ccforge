@@ -40,8 +40,8 @@ static_assert(std::same_as<ex::connect_result_t<const custom&, receiver>,
     ex::connect_result_t<decltype(ex::just(2L)), receiver>>);
 struct fallible_sender {
     using sender_concept = ex::sender_tag;
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept
         -> ex::completion_signatures<ex::set_value_t(), ex::set_error_t(int)> { return {}; }
 };
 struct fallible_scheduler {
@@ -78,8 +78,8 @@ static_assert(completion_query<cancellable, ex::set_stopped_t, stop_env>);
 struct immovable { immovable(immovable&&) = delete; immovable(const immovable&) = delete; };
 struct uncopyable_sender {
     using sender_concept = ex::sender_tag;
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept -> ex::completion_signatures<ex::set_value_t(immovable&)> { return {}; }
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept -> ex::completion_signatures<ex::set_value_t(immovable&)> { return {}; }
 };
 static_assert(!ex::sender_in<decltype(ex::continues_on(uncopyable_sender{}, ex::inline_scheduler{}))>);
 using missing = decltype(ex::read_env(std::get_allocator));
@@ -119,8 +119,8 @@ static_assert(!ex::sender_in<affine_value, mutable_prop_env>);
 
 struct domain_source {
     using sender_concept = ex::sender_tag;
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept
         -> ex::completion_signatures<ex::set_value_t(int)> { return {}; }
 };
 struct scheduler_domain {
@@ -175,7 +175,7 @@ static_assert(answers<departure_attrs, forwarding_key> && !answers<departure_att
 struct environment_source {
     using sender_concept = ex::sender_tag;
     template<class Self, class Env>
-    static auto get_completion_signatures() noexcept {
+    static constexpr auto get_completion_signatures() noexcept {
         if constexpr (requires(const Env& env) { env.query(forwarding_key{}); }) {
             return ex::completion_signatures<ex::set_value_t()>{};
         } else {
@@ -203,8 +203,8 @@ static_assert(schedulable<wrapper&> && schedulable<const wrapper&> && schedulabl
 template<bool Connected, class Error>
 struct category_schedule_sender {
     using sender_concept = ex::sender_tag;
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept
         -> ex::completion_signatures<ex::set_value_t(), ex::set_error_t(Error)> { return {}; }
     template<class R> requires Connected
     auto connect(R r) const noexcept -> ex::connect_result_t<decltype(ex::just()), R> {

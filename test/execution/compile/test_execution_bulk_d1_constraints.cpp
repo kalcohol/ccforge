@@ -25,7 +25,7 @@ struct alternatives {
     using signatures = ex::completion_signatures<ex::set_value_t(int),
                                                  ex::set_value_t(int, long)>;
 
-    template<class, class>
+    template<class, class...>
     static constexpr auto get_completion_signatures() noexcept {
         return signatures{};
     }

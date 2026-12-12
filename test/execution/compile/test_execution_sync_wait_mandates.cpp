@@ -22,7 +22,7 @@ struct value_sender {
 
     auto get_env() const noexcept -> attributes { return {}; }
 
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr auto get_completion_signatures() noexcept
         -> ex::completion_signatures<Sigs...> { return {}; }
 

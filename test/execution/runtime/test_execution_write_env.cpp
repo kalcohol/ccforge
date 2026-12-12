@@ -246,8 +246,8 @@ struct borrowed_attrs_sender {
     using sender_concept = std::execution::sender_tag;
     const borrowed_sender_attrs* attributes;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<std::execution::set_value_t(int)> {
         return {};
     }
@@ -389,8 +389,8 @@ TEST(WriteEnvTest, InjectedEnvOverridesReceiverEnv) {
 
     auto sndr = std::execution::write_env(
         std::execution::read_env(std::execution::get_scheduler), env);
-    using cs_t = decltype(std::execution::get_completion_signatures(
-        sndr, std::execution::env<>{}));
+    using cs_t = decltype(std::execution::get_completion_signatures<
+        decltype((sndr)), std::execution::env<>>());
     static_assert(std::is_same_v<cs_t,
         std::execution::completion_signatures<
             std::execution::set_value_t(std::execution::inline_scheduler)>>);
@@ -585,8 +585,8 @@ TEST(UnstoppableTest, OverridesReceiverStopTokenWithNeverStopToken) {
             std::execution::read_env(std::get_stop_token)),
         env);
 
-    using cs_t = decltype(std::execution::get_completion_signatures(
-        sndr, std::execution::env<>{}));
+    using cs_t = decltype(std::execution::get_completion_signatures<
+        decltype((sndr)), std::execution::env<>>());
     static_assert(std::is_same_v<cs_t,
         std::execution::completion_signatures<
             std::execution::set_value_t(const std::never_stop_token&)>>);

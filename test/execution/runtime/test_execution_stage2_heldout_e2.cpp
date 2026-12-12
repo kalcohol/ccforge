@@ -267,7 +267,7 @@ struct plain_sender {
         R receiver;
         void start() & noexcept { ex::set_value(std::move(receiver)); }
     };
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr auto get_completion_signatures() noexcept
         -> ex::completion_signatures<ex::set_value_t()> { return {}; }
     template<ex::receiver R>

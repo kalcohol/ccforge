@@ -16,9 +16,7 @@
 namespace {
 
 template<class Sender>
-using signatures_t = decltype(std::execution::get_completion_signatures(
-    std::declval<Sender>(),
-    std::execution::env<>{}));
+using signatures_t = decltype(std::execution::get_completion_signatures<Sender, std::execution::env<>>());
 
 template<bool Nothrow>
 struct unchunked_category_callback {

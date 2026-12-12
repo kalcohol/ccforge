@@ -294,8 +294,8 @@ struct indeterminate_sender {
         query(ex::get_completion_domain_t<Tag>, Es&&...) const noexcept { return {}; }
     };
     attributes get_env() const noexcept { return {}; }
-    template<class Self, class E>
-    static auto get_completion_signatures() -> ex::completion_signatures<ex::set_value_t(int)> { return {}; }
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() -> ex::completion_signatures<ex::set_value_t(int)> { return {}; }
     template<class R>
     struct operation : ex::__forge_detail::__immovable {
         using operation_state_concept = ex::operation_state_tag;
@@ -491,8 +491,8 @@ struct on_child {
         }
     };
     attributes get_env() const noexcept { return {}; }
-    template<class Self, class E>
-    static auto get_completion_signatures() -> ex::completion_signatures<ex::set_value_t(int)> { return {}; }
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() -> ex::completion_signatures<ex::set_value_t(int)> { return {}; }
     template<ex::receiver R>
     auto connect(R r) const { return ex::connect(ex::just(42), std::move(r)); }
 };

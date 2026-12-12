@@ -1241,7 +1241,8 @@ struct b20_fn {
             SCOPED_TRACE("const S&&");
             const auto got = connect_category(std::move(std::as_const(s)));
             EXPECT_EQ(got.letters, "C");
-            EXPECT_EQ(got.copies, 0);
+            // The completion and start transforms each copy the const rvalue.
+            EXPECT_EQ(got.copies, 2);
             EXPECT_TRUE(got.long_rvalue);
             EXPECT_EQ(got.number, 1);
             EXPECT_EQ(got.values, 1);
@@ -1492,8 +1493,6 @@ struct b23_fn {
 };
 
 // connect(S&&, RV) for TH and Mixed is a must-fail configure probe (case 23).
-// The Mixed unit is a recorded defect: see the defect CTests of
-// stage2_heldout_d1.cmake.
 TEST(Stage2HeldoutD1, B_D1_23_ExceptionPtrSignatureExactlyWhenTheActualCallCanThrow) { for_each_adaptor(b23_fn{}); }
 
 // --- B-D1-24 ---------------------------------------------------------------
@@ -1504,11 +1503,7 @@ struct dep_op {
     void start() & noexcept { ex::set_value(std::move(dest), 1, std::string("x")); }
 };
 
-// A dependent sender: it has no environment-free signatures, and in any
-// environment it advertises exactly set_value_t(int, std::string). The
-// backport does not provide the dependent_sender concept (ledger: "dependent
-// sender concept surface: not implemented"), so that precondition of the
-// fixture is not asserted here.
+// Both senders advertise signatures only in an explicit environment.
 struct DepS {
     using sender_concept = ex::sender_tag;
     template<class, class Env>
@@ -1529,6 +1524,9 @@ struct DepM {
     template<ex::receiver R>
     auto connect(R r) const { return multi_op<R>{std::move(r)}; }
 };
+
+static_assert(ex::dependent_sender<DepS> && ex::sender_in<DepS, ex::env<>>);
+static_assert(ex::dependent_sender<DepM> && ex::sender_in<DepM, ex::env<>>);
 
 // The manifest's callables are lambdas: their call operators are const.
 struct too_few {

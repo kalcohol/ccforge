@@ -847,8 +847,8 @@ static_assert(std::same_as<ex::completion_signatures_of_t<loop_sender, stop_prop
 // Direct attribute-helper tests supply an independent source signature oracle.
 struct attribute_source {
     using sender_concept = ex::sender_tag;
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept
         -> ex::completion_signatures<ex::set_value_t(), ex::set_stopped_t()> { return {}; }
 };
 using attrs = ex::__forge_continues_on::__completion_attrs<ex::inline_scheduler, answer, attribute_source>;
@@ -904,8 +904,8 @@ template<class Attrs, class Tag = ex::set_value_t>
 struct transfer_source {
     using sender_concept = ex::sender_tag;
     Attrs get_env() const noexcept { return {}; }
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept {
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept {
         if constexpr (std::same_as<Tag, ex::set_error_t>) {
             return ex::completion_signatures<ex::set_error_t(int)>{};
         } else {

@@ -29,9 +29,13 @@ struct typed_sender {
         ex::completion_signatures<ex::set_value_t(int, int), ex::set_error_t(int), ex::set_stopped_t()>,
         ex::completion_signatures<ex::set_value_t(int), ex::set_error_t(int), ex::set_stopped_t()>>;
 
+    template<class Self>
+        requires (!Dependent)
+    static constexpr auto get_completion_signatures() noexcept -> signatures { return {}; }
+
     template<class Self, class Env>
-        requires (!Dependent || requires(const Env& env) { env.query(optional_query{}); })
-    static auto get_completion_signatures() noexcept -> signatures { return {}; }
+        requires Dependent && requires(const Env& env) { env.query(optional_query{}); }
+    static constexpr auto get_completion_signatures() noexcept -> signatures { return {}; }
 
     auto get_env() const noexcept -> ex::env<> { return {}; }
 
@@ -124,8 +128,8 @@ struct reference_sender {
     using sender_concept = ex::sender_tag;
     const throwing_copy* value;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept
         -> ex::completion_signatures<ex::set_value_t(const throwing_copy&)> { return {}; }
 
     auto get_env() const noexcept -> ex::env<> { return {}; }

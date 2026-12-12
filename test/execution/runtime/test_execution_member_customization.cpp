@@ -40,7 +40,7 @@ struct member_sender {
 
     int value;
 
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr auto get_completion_signatures() noexcept -> completions {
         return {};
     }
@@ -98,8 +98,7 @@ static_assert(std::execution::__forge_sender_to<member_sender, member_receiver>)
 using member_cs_t = std::execution::completion_signatures_of_t<
     member_sender, std::execution::env<>>;
 static_assert(std::is_same_v<member_cs_t, member_sender::completions>);
-using member_envless_cs_t = decltype(std::execution::get_completion_signatures(
-    std::declval<member_sender>()));
+using member_envless_cs_t = decltype(std::execution::get_completion_signatures<member_sender>());
 static_assert(std::is_same_v<member_envless_cs_t, member_sender::completions>);
 static_assert(std::execution::scheduler<member_scheduler>);
 

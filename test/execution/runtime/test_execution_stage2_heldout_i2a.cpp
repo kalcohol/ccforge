@@ -893,7 +893,7 @@ struct DChild {
 
     ps_attrs get_env() const noexcept { return attrs; }
 
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr sigs<ex::set_value_t(Trk&, const Trk&, Trk, const TrkNC&&)>
     get_completion_signatures() noexcept { return {}; }
 
@@ -1923,7 +1923,7 @@ struct connect_throws {
     using sender_concept = ex::sender_tag;
     ps_attrs attrs;
     ps_attrs get_env() const noexcept { return attrs; }
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr sigs<ex::set_value_t()> get_completion_signatures() noexcept { return {}; }
     template<class R>
     child<sigs<ex::set_value_t()>, send_nothing>::op<R> connect(R) const { throw int{52}; }

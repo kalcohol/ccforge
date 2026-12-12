@@ -19,8 +19,8 @@ struct schedule_receiver {
         using scheduler_concept = ex::scheduler_tag;
         struct schedule_sender {
             using sender_concept = ex::sender_tag;
-            template<class Self, class Env>
-            static auto get_completion_signatures() noexcept
+            template<class Self, class...>
+            static constexpr auto get_completion_signatures() noexcept
                 -> ex::completion_signatures<ex::set_value_t(), ex::set_error_t(int)> { return {}; }
             template<class R> struct op : ex::__forge_detail::__immovable {
                 using operation_state_concept = ex::operation_state_tag;

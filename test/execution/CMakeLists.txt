@@ -62,6 +62,22 @@ forge_add_execution_compile_probe(test_execution_env_queries
     test_execution_env_queries.cpp execution_env_queries_compile)
 forge_add_execution_runtime_test(test_execution_scheduler_env_queries
     test_execution_scheduler_env_queries.cpp execution_scheduler_env_queries)
+function(forge_check_connect_requirements)
+    set(_source test_execution_connect_requirements.cpp)
+    forge_expect_execution_cxx_source_compiles(FORGE_CONNECT_REQUIREMENTS_CONTROL
+        ${_source} ON "Valid constant queries and evaluated connections must compile" OWNER STD)
+    set(_base "${CMAKE_REQUIRED_DEFINITIONS}")
+    foreach(_case IN ITEMS OLD_SIGNATURE_NAME OLD_SIGNATURE_CALL OLD_SIGNATURE_SINGLE
+            INVALID_OPERATION REFERENCE_OPERATION MISSING_VALUE_ENV MISSING_ERROR
+            OBJECT_ENV LVALUE_ENV CONST_ENV VOLATILE_DESTINATION TRANSFORMED_RECEIVER
+            ASSOCIATED_OBJECT_ENV)
+        set(CMAKE_REQUIRED_DEFINITIONS ${_base} -DFORGE_TEST_${_case}=1)
+        forge_expect_execution_cxx_source_compiles(FORGE_CONNECT_REJECT_${_case}
+            ${_source} OFF "The invalid connection or old query ${_case} must be rejected" OWNER STD)
+    endforeach()
+endfunction()
+forge_check_connect_requirements()
+
 forge_add_execution_compile_probe(test_execution_member_dispatch
     test_execution_member_dispatch.cpp execution_member_dispatch_compile)
 
@@ -999,3 +1015,5 @@ if(MSVC)
 endif()
 forge_add_execution_runtime_test(test_execution_connect_cc1_resolver
     test_execution_connect_cc1_resolver.cpp execution_connect_cc1_resolver OWNER STD)
+forge_add_execution_runtime_test(test_execution_connect_cc2
+    test_execution_connect_cc2.cpp execution_connect_cc2 OWNER STD)

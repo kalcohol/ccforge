@@ -98,7 +98,7 @@ struct immediate_runtime_value_awaiter {
 struct sender_awaiter {
     using sender_concept = std::execution::sender_tag;
 
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_value_t(int)> {
@@ -114,7 +114,7 @@ struct sender_awaiter {
 struct member_co_await_sender {
     using sender_concept = std::execution::sender_tag;
 
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_value_t(int)> {
@@ -130,7 +130,7 @@ struct member_co_await_sender {
 struct free_co_await_sender {
     using sender_concept = std::execution::sender_tag;
 
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_value_t(int)> {
@@ -148,7 +148,7 @@ auto operator co_await(free_co_await_sender&&) noexcept
 struct member_as_awaitable_sender {
     using sender_concept = std::execution::sender_tag;
 
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_value_t(int)> {
@@ -191,7 +191,7 @@ struct completion_await_env {
 struct completion_adapted_sender {
     using sender_concept = std::execution::sender_tag;
 
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_value_t(int)> {
@@ -238,7 +238,7 @@ struct borrowed_completion_await_env {
 struct borrowed_completion_adapted_sender {
     using sender_concept = std::execution::sender_tag;
 
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_value_t(int)> {
@@ -323,7 +323,7 @@ struct multi_value_sender {
 
     bool use_double = false;
 
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_value_t(int),
@@ -362,7 +362,7 @@ struct empty_or_int_sender {
 
     bool use_empty = false;
 
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_value_t(),

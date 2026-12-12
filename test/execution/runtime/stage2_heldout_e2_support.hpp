@@ -406,7 +406,7 @@ struct WSch {
             }
         };
 
-        template<class Self, class Env>
+        template<class Self, class...>
         static constexpr auto get_completion_signatures() noexcept
             -> ex::completion_signatures<ex::set_value_t()> { return {}; }
         template<ex::receiver R>
@@ -513,7 +513,7 @@ struct WTerm {
     world* w;
     Req request;
 
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr auto get_completion_signatures() noexcept {
         if constexpr (Err == 1) {
             return ex::completion_signatures<ex::set_value_t(), ex::set_error_t(EP), ex::set_stopped_t()>{};
@@ -842,7 +842,7 @@ struct TsChild {
         void start() & noexcept { fire(receiver); }
     };
 
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr auto get_completion_signatures() noexcept -> Sigs { return {}; }
     ts_attrs get_env() const noexcept { return {ts}; }
     template<ex::receiver R>

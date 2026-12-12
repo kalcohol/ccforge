@@ -229,7 +229,7 @@ struct traced_scheduler {
         trace* events;
 
         template<class Self, class Env>
-        static auto get_completion_signatures() noexcept {
+        static constexpr auto get_completion_signatures() noexcept {
             if constexpr (std::unstoppable_token<std::stop_token_of_t<Env>>) {
                 return ex::completion_signatures<ex::set_value_t()>{};
             } else {

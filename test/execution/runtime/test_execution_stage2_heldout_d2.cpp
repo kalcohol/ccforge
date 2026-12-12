@@ -1237,11 +1237,10 @@ template<bulk_tag Tag>
 void d2_21(bool shape) {
     SCOPED_TRACE(::testing::Message() << "tag " << tag_index<Tag> << " shape " << shape);
     using D = Rec<V_ALL>;
-    // RDep has only the environment form of the signature query. The manifest
-    // also asserts ex::dependent_sender<RDep<D>>; the backport does not provide
-    // that concept (ledger: "dependent-sender concept surface: not
-    // implemented"), so that one assertion is not expressible here.
+    // RDep has only the environment form of the signature query.
     static_assert(ex::sender<RDep<D>>);
+    static_assert(ex::dependent_sender<RDep<D>>);
+    static_assert(!ex::sender_in<RDep<D>>);
     static_assert(ex::sender_in<RDep<D>, E0>);
     static_assert(same_set<ex::completion_signatures_of_t<RDep<D>, E0>, ex::completion_signatures<ex::set_value_t()>>);
     static_assert(a_names<decltype(cpo<Tag>()(RDep<D>{}, ex::seq, shape, BoolF{})), E0, D>);

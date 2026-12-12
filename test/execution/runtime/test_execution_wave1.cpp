@@ -148,8 +148,8 @@ struct member_allocator_attrs {
 struct member_allocator_sender {
     using sender_concept = std::execution::sender_tag;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<std::execution::set_value_t()> {
         return {};
     }
@@ -200,8 +200,8 @@ struct never_started_op {
 struct throwing_connect_sender {
     using sender_concept = std::execution::sender_tag;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_value_t()> {
         return {};
@@ -290,8 +290,8 @@ struct mutable_schedule_sender {
         }
     };
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<std::execution::set_value_t()> {
         return {};
     }
@@ -463,8 +463,8 @@ struct child_domain_sender {
 
     int identity = 0;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_value_t()> {
         return {};
@@ -596,8 +596,8 @@ TEST(RunLoopTest, UnstoppableEnvironmentOnlyRequiresValueCompletion) {
 TEST(IntoVariantTest, WrapsValue) {
     auto sndr = std::execution::into_variant(std::execution::just(42));
     using var_t = std::variant<std::tuple<int>>;
-    using cs_t = decltype(std::execution::get_completion_signatures(
-        sndr, std::execution::env<>{}));
+    using cs_t = decltype(std::execution::get_completion_signatures<
+        decltype((sndr)), std::execution::env<>>());
     static_assert(std::is_same_v<cs_t,
         std::execution::completion_signatures<
             std::execution::set_value_t(var_t)>>);
@@ -620,8 +620,8 @@ TEST(IntoVariantTest, SupportsPipeForm) {
 TEST(IntoVariantTest, ReportsConstructionFailureAsError) {
     auto sndr = std::execution::into_variant(throwing_value_sender{});
     using var_t = std::variant<std::tuple<throwing_move_value>>;
-    using cs_t = decltype(std::execution::get_completion_signatures(
-        sndr, std::execution::env<>{}));
+    using cs_t = decltype(std::execution::get_completion_signatures<
+        decltype((sndr)), std::execution::env<>>());
     static_assert(std::is_same_v<cs_t,
         std::execution::completion_signatures<
             std::execution::set_value_t(var_t),
@@ -644,8 +644,8 @@ TEST(IntoVariantTest, ErrorOnlySenderDoesNotInstantiateEmptyVariant) {
 TEST(IntoVariantTest, DoesNotDuplicateExceptionPtrErrorSignature) {
     auto sndr = std::execution::into_variant(
         std::execution::just_error(std::exception_ptr{}));
-    using cs_t = decltype(std::execution::get_completion_signatures(
-        sndr, std::execution::env<>{}));
+    using cs_t = decltype(std::execution::get_completion_signatures<
+        decltype((sndr)), std::execution::env<>>());
 
     static_assert(std::is_same_v<cs_t,
         std::execution::completion_signatures<
@@ -768,8 +768,8 @@ TEST(StartsOnTest, DeclaresOnlySchedulerErrors) {
     auto sndr = std::execution::starts_on(
         error_stopped_scheduler{},
         std::execution::just(42));
-    using cs_t = decltype(std::execution::get_completion_signatures(
-        sndr, std::execution::env<>{}));
+    using cs_t = decltype(std::execution::get_completion_signatures<
+        decltype((sndr)), std::execution::env<>>());
 
     static_assert(std::is_same_v<cs_t,
         std::execution::completion_signatures<
@@ -1012,8 +1012,8 @@ TEST(ContinuesOnTest, DeclaresSchedulerErrorsWithoutSetupError) {
     auto sndr = std::execution::continues_on(
         std::execution::just(42),
         error_stopped_scheduler{});
-    using cs_t = decltype(std::execution::get_completion_signatures(
-        sndr, std::execution::env<>{}));
+    using cs_t = decltype(std::execution::get_completion_signatures<
+        decltype((sndr)), std::execution::env<>>());
 
     static_assert(std::is_same_v<cs_t,
         std::execution::completion_signatures<
@@ -1041,8 +1041,8 @@ TEST(UnstoppableTest, WrappedSchedulerErrorStillPropagates) {
         std::execution::continues_on(
             std::execution::just(8),
             error_stopped_scheduler{}));
-    using cs_t = decltype(std::execution::get_completion_signatures(
-        sndr, std::execution::env<>{}));
+    using cs_t = decltype(std::execution::get_completion_signatures<
+        decltype((sndr)), std::execution::env<>>());
 
     static_assert(std::is_same_v<cs_t,
         std::execution::completion_signatures<

@@ -132,10 +132,10 @@ static_assert(std::execution::operation_state<potentially_throwing_destructor_op
 // Completion-signature probes for just(42).
 namespace {
 
-using just_int_cs_t = decltype(std::execution::get_completion_signatures(
-    std::execution::just(42), std::execution::env<>{}));
-using just_int_envless_cs_t = decltype(std::execution::get_completion_signatures(
-    std::execution::just(42)));
+using just_int_cs_t = decltype(std::execution::get_completion_signatures<
+    decltype(std::execution::just(42)), std::execution::env<>>());
+using just_int_envless_cs_t = decltype(std::execution::get_completion_signatures<
+    decltype(std::execution::just(42))>());
 using just_int_alias_cs_t = std::execution::completion_signatures_of_t<
     decltype(std::execution::just(42))>;
 using just_int_value_types_t = std::execution::value_types_of_t<
@@ -164,8 +164,8 @@ struct type_pack {};
 struct mixed_completion_sender {
     using sender_concept = std::execution::sender_tag;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_stopped_t(),
             std::execution::set_value_t(int),
@@ -190,9 +190,9 @@ struct rvalue_only_sender {
     rvalue_only_sender(rvalue_only_sender&&) noexcept = default;
     rvalue_only_sender(const rvalue_only_sender&) = delete;
 
-    template<class Self, class Env>
+    template<class Self, class...>
         requires (!std::is_lvalue_reference_v<Self>)
-    static auto get_completion_signatures() noexcept
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_value_t(int)> {
         return {};
@@ -414,8 +414,8 @@ static_assert(std::execution::sends_stopped<
     decltype(std::execution::just_stopped())>);
 
 // just_stopped() should produce completion_signatures<set_stopped_t()>.
-using just_stopped_cs_t = decltype(std::execution::get_completion_signatures(
-    std::execution::just_stopped(), std::execution::env<>{}));
+using just_stopped_cs_t = decltype(std::execution::get_completion_signatures<
+    decltype(std::execution::just_stopped()), std::execution::env<>>());
 static_assert(std::is_same_v<just_stopped_cs_t,
     std::execution::completion_signatures<std::execution::set_stopped_t()>>);
 
@@ -465,7 +465,7 @@ struct sync_wait_multi_value_sender {
 
     bool use_double = false;
 
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_value_t(int),
@@ -507,7 +507,7 @@ struct sync_wait_empty_or_int_sender {
 
     bool use_empty = false;
 
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_value_t(),
@@ -541,7 +541,7 @@ struct sync_wait_duplicate_value_op {
 struct sync_wait_duplicate_value_sender {
     using sender_concept = std::execution::sender_tag;
 
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_value_t(int),
@@ -583,7 +583,7 @@ struct sync_wait_throwing_value_op {
 struct sync_wait_throwing_value_sender {
     using sender_concept = std::execution::sender_tag;
 
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_value_t(sync_wait_throwing_value)> {
@@ -602,7 +602,7 @@ struct sync_wait_error_code_sender {
     using sender_concept = std::execution::sender_tag;
     std::error_code error;
 
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_value_t(), std::execution::set_error_t(std::error_code)> {

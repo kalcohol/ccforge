@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <execution>
+#include <initializer_list>
 #include <memory>
 #include <stdexcept>
 #include <thread>
@@ -13,8 +14,8 @@ struct transformed {
     using sender_concept = std::execution::sender_tag;
     awaitable_tests::lvalue_sender member;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<std::execution::set_value_t(int)> { return {}; }
 
     auto get_env() const noexcept {
@@ -31,8 +32,8 @@ namespace bridge_prepared_adl {
 struct sender {
     using sender_concept = std::execution::sender_tag;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<std::execution::set_value_t(int)> { return {}; }
 
     template<std::execution::receiver R>
@@ -363,8 +364,8 @@ struct category_sender {
     category_sender(category_sender&& other) noexcept
         : counts(other.counts), value(std::exchange(other.value, -1)) { ++counts->moves; }
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept -> std::conditional_t<
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept -> std::conditional_t<
         std::is_lvalue_reference_v<Self>,
         ex::completion_signatures<ex::set_value_t(int)>,
         ex::completion_signatures<ex::set_value_t(long)>> { return {}; }
@@ -474,8 +475,8 @@ struct owner_member_sender {
     owner_lifetime* lifetime;
     int value = 53;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept
         -> ex::completion_signatures<ex::set_value_t(int)> { return {}; }
 
     template<class R>
@@ -514,8 +515,8 @@ struct transformed_owner {
         : member{std::exchange(other.member.lifetime, nullptr), other.member.value} {}
     ~transformed_owner() { if (member.lifetime) member.lifetime->destroyed = true; }
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept
         -> ex::completion_signatures<ex::set_value_t(int)> { return {}; }
 
     auto get_env() const noexcept {
@@ -565,16 +566,36 @@ TEST(AwaitableSender, CompletionAdaptorCanBorrowMemberOfTransformedTemporary) {
 
 enum chain_stage : std::size_t {
     promise_env_stage, transformed_stage, sender_env_stage, adaptor_stage,
-    prepared_stage, operation_stage, stage_count
+    prepared_stage, connect_env_stage, completion_pass, start_pass, operation_stage, stage_count
 };
 enum class chain_borrow { adaptor_member, env_member, promise_env, prepared_value };
+
+struct chain_order {
+    std::array<chain_stage, stage_count> stages{};
+    std::size_t size = 0;
+
+    void record(chain_stage stage) noexcept {
+        if (size < stages.size()) stages[size] = stage;
+        ++size;
+    }
+    void expect(std::initializer_list<chain_stage> expected) const {
+        ASSERT_EQ(size, expected.size());
+        ASSERT_LE(size, stages.size());
+        std::size_t i = 0;
+        for (auto stage : expected) {
+            EXPECT_EQ(stages[i], stage);
+            ++i;
+        }
+    }
+};
 
 struct chain_trace {
     std::array<int, stage_count> constructed{};
     std::array<int, stage_count> destroyed{};
-    std::array<chain_stage, stage_count> teardown{};
-    std::size_t teardown_size = 0;
+    chain_order setup;
+    chain_order teardown;
     int prepared_moves = 0;
+    const int* adaptor_value = nullptr;
     int adaptor_calls = 0;
     int connect_calls = 0;
     int value = 0;
@@ -597,18 +618,14 @@ struct chain_event {
 
     chain_event(chain_trace& trace, chain_stage stage) noexcept : trace(&trace), stage(stage) {
         ++trace.constructed[stage];
+        trace.setup.record(stage);
     }
     chain_event(chain_event&& other) noexcept
-        : trace(std::exchange(other.trace, nullptr)), stage(other.stage) {
-        if (trace && stage == prepared_stage) ++trace->prepared_moves;
-    }
+        : trace(std::exchange(other.trace, nullptr)), stage(other.stage) {}
     ~chain_event() {
         if (!trace) return;
         ++trace->destroyed[stage];
-        if (trace->teardown_size < trace->teardown.size()) {
-            trace->teardown[trace->teardown_size] = stage;
-        }
-        ++trace->teardown_size;
+        trace->teardown.record(stage);
     }
 };
 
@@ -616,7 +633,10 @@ struct chain_promise_env {
     chain_event event;
     int value = 61;
 
-    explicit chain_promise_env(chain_trace& trace) noexcept : event(trace, promise_env_stage) {}
+    // The bridge keeps the first environment. connect obtains a distinct
+    // temporary from its receiver when it transforms the prepared sender.
+    explicit chain_promise_env(chain_trace& trace) noexcept
+        : event(trace, trace.constructed[promise_env_stage] ? connect_env_stage : promise_env_stage) {}
     chain_promise_env(chain_promise_env&&) = delete;
 };
 
@@ -626,8 +646,8 @@ struct chain_sender {
     const int* borrowed = nullptr;
     int member_value = 59;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept
         -> ex::completion_signatures<ex::set_value_t(int)> { return {}; }
 
     template<class R>
@@ -642,7 +662,8 @@ struct chain_sender {
             event.trace->complete = [](void* pending) noexcept {
                 auto& op = *static_cast<operation*>(pending);
                 auto& trace = *op.event.trace;
-                const bool alive = trace.owners_alive();
+                const bool alive = trace.owners_alive() &&
+                    (!trace.adaptor_value || op.borrowed == trace.adaptor_value);
                 EXPECT_TRUE(alive);
                 trace.pending = nullptr;
                 ex::set_value(std::move(op.receiver), alive ? *op.borrowed : -1);
@@ -655,6 +676,8 @@ struct chain_sender {
     auto connect(R r) const & noexcept -> operation<R> {
         ++trace->connect_calls;
         EXPECT_TRUE(trace->owners_alive());
+        EXPECT_EQ(trace->constructed[connect_env_stage], 1);
+        EXPECT_EQ(trace->destroyed[connect_env_stage], 0);
         return {{*trace, operation_stage}, borrowed ? borrowed : &member_value, std::move(r)};
     }
 };
@@ -664,6 +687,14 @@ struct chain_prepared_value : chain_sender {
 
     chain_prepared_value(chain_trace& trace, const int* value) noexcept
         : chain_sender{&trace, value}, event(trace, prepared_stage) {}
+
+    // Track each object's lifetime separately. Only the borrow travels through
+    // the two default-domain passes; its backing value stays in the adaptor.
+    chain_prepared_value(chain_prepared_value&& other) noexcept
+        : chain_sender{other.trace, std::exchange(other.borrowed, nullptr)},
+          event(*other.trace, ++other.trace->prepared_moves == 1 ? completion_pass : start_pass) {
+        EXPECT_NE(borrowed, nullptr);
+    }
 };
 
 template<chain_borrow From>
@@ -691,6 +722,7 @@ struct chain_adaptor {
         } else if constexpr (From == chain_borrow::promise_env) {
             return (sender.member);
         } else {
+            trace.adaptor_value = &value;
             return chain_prepared_value{trace, &value};
         }
     }
@@ -716,8 +748,8 @@ struct chain_transformed {
     chain_event event;
     chain_sender member;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept
         -> ex::completion_signatures<ex::set_value_t(int)> { return {}; }
 
     auto get_env() const noexcept -> chain_sender_env<From> {
@@ -739,8 +771,8 @@ struct chain_source {
 
     auto get_env() const noexcept { return ex::prop(ex::get_completion_domain<ex::set_value_t>, domain{}); }
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept
         -> ex::completion_signatures<ex::set_value_t(int)> { return {}; }
 };
 
@@ -764,6 +796,8 @@ chain_task await_chain(chain_trace& trace) {
     auto bridge = ex::as_awaitable(chain_source<From>{}, promise);
     EXPECT_EQ(trace.adaptor_calls, 1);
     EXPECT_EQ(trace.connect_calls, 0);
+    EXPECT_EQ(trace.constructed[connect_env_stage], 0);
+    EXPECT_EQ(trace.prepared_moves, 0);
     EXPECT_TRUE(trace.owners_alive());
     if (!trace.owners_alive()) co_return; // Do not connect through a dead backing object.
     trace.value = co_await bridge;
@@ -774,11 +808,29 @@ template<chain_borrow From>
 void check_chain_value(chain_trace& trace, int expected) {
     await_chain<From>(trace);
     ASSERT_NE(trace.pending, nullptr);
+    if constexpr (From == chain_borrow::prepared_value) {
+        trace.setup.expect({promise_env_stage, transformed_stage, sender_env_stage, adaptor_stage,
+            prepared_stage, connect_env_stage, completion_pass, start_pass, operation_stage});
+        EXPECT_EQ(trace.prepared_moves, 2);
+        trace.teardown.expect({completion_pass, start_pass, connect_env_stage});
+    } else {
+        trace.setup.expect({promise_env_stage, transformed_stage, sender_env_stage, adaptor_stage,
+            connect_env_stage, operation_stage});
+        EXPECT_EQ(trace.prepared_moves, 0);
+        trace.teardown.expect({connect_env_stage});
+    }
     trace.complete(trace.pending);
     EXPECT_EQ(trace.value, expected);
     EXPECT_EQ(trace.adaptor_calls, 1);
     EXPECT_EQ(trace.connect_calls, 1);
     EXPECT_EQ(trace.destroyed, trace.constructed);
+    if constexpr (From == chain_borrow::prepared_value) {
+        trace.teardown.expect({completion_pass, start_pass, connect_env_stage, operation_stage,
+            prepared_stage, adaptor_stage, sender_env_stage, transformed_stage, promise_env_stage});
+    } else {
+        trace.teardown.expect({connect_env_stage, operation_stage, adaptor_stage,
+            sender_env_stage, transformed_stage, promise_env_stage});
+    }
 }
 
 TEST(AwaitableSender, CompletionAdaptorCanBorrowItsOwnSenderMember) {
@@ -799,10 +851,6 @@ TEST(AwaitableSender, TransformedSenderCanBorrowPromiseEnvironment) {
 TEST(AwaitableSender, PreparedPrvalueCanBorrowAdaptorAndUnwindsInReverseOrder) {
     chain_trace trace;
     check_chain_value<chain_borrow::prepared_value>(trace, 67);
-    EXPECT_EQ(trace.prepared_moves, 0);
-    EXPECT_EQ(trace.teardown_size, stage_count);
-    EXPECT_EQ(trace.teardown, (std::array{operation_stage, prepared_stage, adaptor_stage,
-        sender_env_stage, transformed_stage, promise_env_stage}));
 }
 
 TEST(AwaitableSender, ThrowingAdaptorUnwindsConstructedIntermediatesOnce) {
@@ -813,11 +861,9 @@ TEST(AwaitableSender, ThrowingAdaptorUnwindsConstructedIntermediatesOnce) {
                  std::runtime_error);
     EXPECT_EQ(trace.adaptor_calls, 1);
     EXPECT_EQ(trace.connect_calls, 0);
-    EXPECT_EQ(trace.constructed, (std::array{1, 1, 1, 1, 0, 0}));
+    trace.setup.expect({promise_env_stage, transformed_stage, sender_env_stage, adaptor_stage});
     EXPECT_EQ(trace.destroyed, trace.constructed);
-    EXPECT_EQ(trace.teardown_size, 4u);
-    EXPECT_EQ(trace.teardown, (std::array{adaptor_stage, sender_env_stage, transformed_stage,
-        promise_env_stage, promise_env_stage, promise_env_stage}));
+    trace.teardown.expect({adaptor_stage, sender_env_stage, transformed_stage, promise_env_stage});
 }
 
 TEST(AwaitableSender, ThrowingTransformUnwindsPartiallyConstructedChain) {
@@ -828,10 +874,9 @@ TEST(AwaitableSender, ThrowingTransformUnwindsPartiallyConstructedChain) {
                  std::runtime_error);
     EXPECT_EQ(trace.adaptor_calls, 0);
     EXPECT_EQ(trace.connect_calls, 0);
-    EXPECT_EQ(trace.constructed, (std::array{1, 0, 0, 0, 0, 0}));
+    trace.setup.expect({promise_env_stage});
     EXPECT_EQ(trace.destroyed, trace.constructed);
-    EXPECT_EQ(trace.teardown_size, 1u);
-    EXPECT_EQ(trace.teardown[0], promise_env_stage);
+    trace.teardown.expect({promise_env_stage});
 }
 
 struct intermediate_adl_source {
@@ -850,8 +895,8 @@ struct prepared_adl_source {
     using sender_concept = ex::sender_tag;
     int* adaptor_calls;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept
         -> ex::completion_signatures<ex::set_value_t(int)> { return {}; }
 
     auto get_env() const noexcept {

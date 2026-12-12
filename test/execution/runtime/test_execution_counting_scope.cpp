@@ -352,7 +352,7 @@ struct pending_sender {
 
     bool* started = nullptr;
 
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_value_t(),
@@ -392,7 +392,7 @@ struct throwing_connect_error {};
 struct throwing_connect_sender {
     using sender_concept = std::execution::sender_tag;
 
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_value_t()> {
@@ -421,7 +421,7 @@ struct increment_sender {
 
     std::atomic<int>* counter = nullptr;
 
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<std::execution::set_value_t()> {
         return {};
@@ -461,7 +461,7 @@ struct move_only_increment_sender {
     std::unique_ptr<int> value;
     int* observed = nullptr;
 
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<std::execution::set_value_t()> {
         return {};
@@ -497,7 +497,7 @@ struct manual_void_sender {
     std::shared_ptr<manual_state> state;
     std::atomic<bool>* operation_destroyed = nullptr;
 
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_value_t(),
@@ -1386,8 +1386,8 @@ struct registration_probe_sender {
     bool* registered_during_work;
     int channel;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_value_t(int),
             std::execution::set_error_t(int),
@@ -1479,8 +1479,8 @@ struct prestart_stop_observation {
 struct prestart_stop_sender {
     using sender_concept = std::execution::sender_tag;
     prestart_stop_observation* observed;
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<std::execution::set_value_t()> { return {}; }
     template<class R>
     struct op : std::execution::__forge_detail::__immovable {
@@ -1568,8 +1568,8 @@ struct stop_registration_sender {
     using sender_concept = std::execution::sender_tag;
     stop_registration_observation* observed;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<std::execution::set_value_t()> { return {}; }
 
     template<class R>
@@ -2059,8 +2059,8 @@ namespace {
 struct counted_connection_sender {
     using sender_concept = std::execution::sender_tag;
     using completion_signatures = std::execution::completion_signatures<std::execution::set_value_t()>;
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept -> completion_signatures { return {}; }
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept -> completion_signatures { return {}; }
     int* connects;
     template<class R> struct op {
         using operation_state_concept = std::execution::operation_state_tag;
