@@ -25,6 +25,7 @@
 #include "sender_adaptor_closure.hpp"
 #include "concepts.hpp"
 #include "detail/adaptor.hpp"
+#include "detail/completion_sites.hpp"
 #include "env.hpp"
 
 #include <exception>
@@ -289,8 +290,13 @@ struct __sender {
     // An invalid rvalue child connection must not retry the const-lvalue path.
     template<class R> void connect(R) && = delete;
 
+    struct __site_map {
+        template<class Sig, class CS>
+        using result = typename __completion_sigs<Fn, IsError, completion_signatures<Sig>>::type;
+    };
+
     auto get_env() const noexcept {
-        return __forge_env_detail::__fwd_attrs_view<env_of_t<S>>::__of(__sndr);
+        return __forge_sites::__attrs<S, __site_map>::__of(__sndr);
     }
 };
 

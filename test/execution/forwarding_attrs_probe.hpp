@@ -72,7 +72,12 @@ inline constexpr actual_query<false> actual_nonforwarding{0};
 
 struct argument { int value = 3; };
 struct actual_query_failure {};
-struct receiver_env {};
+// Both the original receiver environment and its forwarding view carry
+// this marker. A bare env<> does not.
+struct site_marker : std::forwarding_query_t {};
+struct receiver_env {
+    void query(site_marker) const noexcept {}
+};
 struct member_domain {};
 struct tag_domain {};
 struct domain_failure {};
@@ -126,7 +131,9 @@ struct attributes {
         ++state->raw_domain_calls;
         throw domain_failure{};
     }
-    tag_domain query(ex::get_completion_domain_t<ex::set_value_t>, const receiver_env&) const noexcept {
+    template<class Tag, class Env>
+        requires (!std::is_void_v<Tag>) && requires(const Env& e) { e.query(site_marker{}); }
+    tag_domain query(ex::get_completion_domain_t<Tag>, const Env&) const noexcept {
         ++state->raw_domain_calls;
         return {};
     }

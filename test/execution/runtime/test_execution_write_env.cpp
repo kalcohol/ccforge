@@ -229,7 +229,11 @@ struct tag_reference_env_holder {
     }
 };
 
+struct borrow_query : std::forwarding_query_t {};
+struct private_query {};
 struct borrowed_sender_attrs {
+    const borrowed_sender_attrs& query(borrow_query) const noexcept { return *this; }
+    int query(private_query) const noexcept { return 1; }
     std::execution::inline_scheduler scheduler;
 
     borrowed_sender_attrs() = default;
@@ -264,15 +268,19 @@ struct borrowed_attrs_sender {
 
 } // namespace
 
+template<class Env>
+concept exposes_private_query = requires(const Env& env) { env.query(private_query{}); };
+
 TEST(WriteEnvTest, PreservesBorrowedNoncopyableSenderAttributes) {
     borrowed_sender_attrs attributes;
     auto sender = std::execution::write_env(
         borrowed_attrs_sender{&attributes}, std::execution::env<>{});
-    static_assert(std::same_as<std::execution::env_of_t<decltype(sender)>,
-                               const borrowed_sender_attrs&>);
+    using attrs = std::execution::env_of_t<decltype(sender)>;
+    static_assert(std::copy_constructible<attrs>);
+    static_assert(exposes_private_query<borrowed_sender_attrs> && !exposes_private_query<attrs>);
     static_assert(noexcept(std::execution::get_env(sender)));
     const auto& observed = std::execution::get_env(sender);
-    EXPECT_EQ(&observed, &attributes);
+    EXPECT_EQ(&observed.query(borrow_query{}), &attributes);
     EXPECT_EQ(std::execution::get_completion_scheduler<std::execution::set_value_t>(
                   observed), attributes.scheduler);
     auto result = std::this_thread::sync_wait(std::move(sender));

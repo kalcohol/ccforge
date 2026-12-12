@@ -476,12 +476,15 @@ struct wrong_env {};
 
 template<class Domain, class S, class Env>
 void check_factory_sender(S sender, Env env, tag_counts start, expected_lowering lowering = {}) {
-    // Pin the current absence for the actual bulk attributes, independently
-    // of the effective default routing observed by connect below.
-    static_assert(!has_value_route<S, Env>);
+    // The inline factory reports the receiver domain through bulk.
+    static_assert(value_route_is<Domain, S, Env>);
     static_assert(std::same_as<decltype(ex::get_domain(env)), Domain>);
     record = {};
-    check_run<int_value>(std::move(sender), env, {.start = start}, lowering);
+    if constexpr (std::same_as<Domain, start_scheduler_domain>) {
+        check_run<int_value>(std::move(sender), env, {.value = plain, .terminal_connect = plain});
+    } else {
+        check_run<int_value>(std::move(sender), env, {.start = start}, lowering);
+    }
     EXPECT_EQ(record.result, 16);
     EXPECT_TRUE(record.received_original);
     check_items(0);
@@ -652,5 +655,6 @@ TEST(ExecutionBulkRouting, FactoryRootAndStartSchedulerOnlyUseTheDefault) {
     const start_scheduler_only env;
     EXPECT_EQ(ex::get_start_scheduler(env), recording_scheduler<start_scheduler_domain>{});
     check_factory(env);
-    check_factory<start_scheduler_domain>(ex::env{ex::prop{ex::get_domain, start_scheduler_domain{}}}, chunked);
+    check_factory<start_domain>(ex::env{ex::prop{ex::get_domain, start_domain{}}}, chunked);
+    check_factory<start_scheduler_domain>(ex::env{ex::prop{ex::get_domain, start_scheduler_domain{}}});
 }

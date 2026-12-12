@@ -25,6 +25,7 @@
 #include "concepts.hpp"
 #include "env.hpp"
 #include "detail/adaptor.hpp"
+#include "detail/completion_sites.hpp"
 
 #include <concepts>
 #include <type_traits>
@@ -182,8 +183,19 @@ struct __sender {
     // An invalid rvalue child connection must not retry the const-lvalue path.
     template<class R> void connect(R) && = delete;
 
-    decltype(auto) get_env() const noexcept {
-        return std::execution::get_env(__sndr);
+    using __site_map = __forge_sites::__keep;
+    struct __overlay {
+        const OverrideEnv* env;
+        template<class Env>
+        using context = __joined_env<OverrideEnv, Env>;
+        template<class Env>
+        constexpr auto operator()(Env&& e) const noexcept -> context<Env> {
+            return {env, __forge_env_detail::__fwd_env_view<Env>::__borrow(e)};
+        }
+    };
+
+    auto get_env() const noexcept {
+        return __forge_sites::__attrs<S, __site_map, __overlay>::__of(__sndr, __overlay{std::addressof(__env)});
     }
 };
 

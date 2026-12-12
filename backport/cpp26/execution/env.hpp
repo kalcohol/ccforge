@@ -667,6 +667,14 @@ struct __completion_query_allowed<__fwd_attrs_view<Env>, Tag, Envs...>
 template<class Attrs, class Tag, class... Envs>
 struct __completion_scheduler_allowed : __completion_query_allowed<Attrs, Tag, Envs...> {};
 
+template<class Env, class Tag, class... Envs>
+struct __completion_scheduler_allowed<__fwd_view<Env>, Tag, Envs...>
+    : __completion_scheduler_allowed<std::remove_cv_t<Env>, Tag, Envs...> {};
+
+template<class Env, class Tag, class... Envs>
+struct __completion_scheduler_allowed<__fwd_attrs_view<Env>, Tag, Envs...>
+    : __completion_scheduler_allowed<std::remove_cvref_t<Env>, Tag, Envs...> {};
+
 template<class Q, class S, class... Envs>
 concept __try_queryable = __queryable<Q, S, Envs...> || __queryable<Q, S>;
 

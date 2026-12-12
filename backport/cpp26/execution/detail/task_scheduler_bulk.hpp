@@ -113,6 +113,15 @@ struct __bulk_just {
     }
 };
 
+} // namespace std::execution::__forge_task_scheduler
+
+namespace std::execution::__forge_bulk {
+template<class Sch>
+struct __site_view<__forge_task_scheduler::__bulk_just<Sch>>
+    : std::type_identity<__forge_sites::__direct> {};
+} // namespace std::execution::__forge_bulk
+
+namespace std::execution::__forge_task_scheduler {
 #if FORGE_NATIVE_EXECUTION_POLICY_OBJECTS
 template<class S>
 struct __bulk_request_scheduler {};

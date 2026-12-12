@@ -26,6 +26,7 @@
 #include "concepts.hpp"
 #include "env.hpp"
 #include "detail/adaptor.hpp"
+#include "detail/completion_sites.hpp"
 #include "detail/value_result.hpp"
 #include "sync_wait.hpp"
 
@@ -303,8 +304,18 @@ struct __into_variant_sender {
     // An invalid rvalue child connection must not retry the const-lvalue path.
     template<class R> void connect(R) && = delete;
 
+    struct __site_map {
+        template<class Sig, class CS>
+        using result = std::conditional_t<
+            std::same_as<typename __forge_sites::__signature<Sig>::tag, set_value_t>,
+            __forge_meta::__concat_unique_cs_t<
+                completion_signatures<set_value_t(__variant_type_of_t<CS>)>,
+                __forge_meta::__non_value_completion_signatures_t<__iv_cs_t<completion_signatures<Sig>>>>,
+            completion_signatures<Sig>>;
+    };
+
     auto get_env() const noexcept {
-        return __forge_env_detail::__fwd_attrs_view<env_of_t<S>>::__of(__sndr);
+        return __forge_sites::__attrs<S, __site_map>::__of(__sndr);
     }
 };
 

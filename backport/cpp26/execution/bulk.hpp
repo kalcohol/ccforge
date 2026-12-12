@@ -26,6 +26,7 @@
 #include "concepts.hpp"
 #include "env.hpp"
 #include "detail/adaptor.hpp"
+#include "detail/completion_sites.hpp"
 
 #include <cstddef>
 #include <exception>
@@ -43,6 +44,11 @@ struct bulk_chunked_t;
 struct bulk_unchunked_t;
 
 struct __serial_policy {};
+
+// The private just-like request of [exec.task.scheduler] asks its stored
+// scheduler in the eraser's context before the bulk operation is lowered.
+template<class S>
+struct __site_view : std::type_identity<__forge_sites::__forward> {};
 
 template<class Policy>
 using __policy_t = std::conditional_t<
@@ -305,8 +311,18 @@ struct __sender : Data {
     // An invalid rvalue child connection must not retry the const-lvalue path.
     template<class R> void connect(R) && = delete;
 
+    struct __site_map {
+        template<class Sig, class CS>
+        using result = std::conditional_t<!std::same_as<Tag, bulk_t> &&
+            __value_may_throw<std::same_as<Tag, bulk_chunked_t>,
+                typename Data::__shape_type, typename Data::__fn_type, Sig>::value,
+            completion_signatures<Sig, set_error_t(std::exception_ptr)>,
+            completion_signatures<Sig>>;
+    };
+
     auto get_env() const noexcept {
-        return __forge_env_detail::__fwd_attrs_view<env_of_t<S>>::__of(__sndr);
+        return __forge_sites::__attrs<S, __site_map,
+            typename __site_view<S>::type>::__of(__sndr);
     }
 
     template<std::size_t I, class Self>

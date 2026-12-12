@@ -25,6 +25,7 @@
 #include "concepts.hpp"
 #include "detail.hpp"
 #include "detail/adaptor.hpp"
+#include "detail/completion_sites.hpp"
 
 #include <cstddef>
 #include <tuple>
@@ -80,8 +81,10 @@ struct __sender {
         return {};
     }
 
-    auto get_env() const noexcept -> __forge_env_detail::__fwd_attrs_view<env_of_t<S>> {
-        return __forge_env_detail::__fwd_attrs_view<env_of_t<S>>::__of(__sndr_);
+    using __site_map = __forge_sites::__keep;
+
+    auto get_env() const noexcept {
+        return __forge_sites::__attrs<S, __site_map>::__of(__sndr_);
     }
 
     template<class Child, class R>

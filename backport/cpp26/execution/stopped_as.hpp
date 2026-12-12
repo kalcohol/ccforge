@@ -26,6 +26,7 @@
 #include "concepts.hpp"
 #include "env.hpp"
 #include "detail/adaptor.hpp"
+#include "detail/completion_sites.hpp"
 #include "just.hpp"
 #include "let.hpp"
 
@@ -298,8 +299,19 @@ struct __optional_sender {
         return {};
     }
 
+    struct __site_map {
+        template<class Sig, class CS>
+        using result = std::conditional_t<
+            std::same_as<Sig, set_stopped_t()>,
+            completion_signatures<set_value_t(typename __first_optional_type<CS>::type)>,
+            __forge_meta::__concat_unique_cs_t<typename __optional_sig<Sig>::type,
+                std::conditional_t<__optional_sig<Sig>::may_throw,
+                    completion_signatures<set_error_t(std::exception_ptr)>,
+                    completion_signatures<>>>>;
+    };
+
     auto get_env() const noexcept {
-        return __forge_env_detail::__fwd_attrs_view<env_of_t<S>>::__of(__sndr);
+        return __forge_sites::__attrs<S, __site_map>::__of(__sndr);
     }
 };
 
@@ -383,8 +395,13 @@ struct __error_sender {
     template<class Self, class... Env>
     static constexpr auto get_completion_signatures() noexcept -> __cs<Env...> { return {}; }
 
+    struct __site_map {
+        template<class Sig, class CS>
+        using result = typename __error_cs<completion_signatures<Sig>, Err>::type;
+    };
+
     auto get_env() const noexcept {
-        return __forge_env_detail::__fwd_attrs_view<env_of_t<S>>::__of(__sndr);
+        return __forge_sites::__attrs<S, __site_map, __forge_sites::__direct>::__of(__sndr);
     }
 };
 

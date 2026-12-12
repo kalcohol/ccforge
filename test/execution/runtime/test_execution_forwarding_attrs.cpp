@@ -175,8 +175,11 @@ TEST(ExecutionForwardingAttrs, RawDomainQueryPreservesThrowingMemberAndNoexceptB
     auto raw_value_domain = attrs.query(ex::get_completion_domain<ex::set_value_t>, receiver_env{});
     static_assert(std::is_same_v<decltype(raw_value_domain), tag_domain>);
     static_assert(noexcept(attrs.query(ex::get_completion_domain<ex::set_value_t>, receiver_env{})));
-    EXPECT_EQ(state.raw_domain_calls, 2);
+    // The adaptor derives the tag domain from the child query's type.
+    EXPECT_EQ(state.raw_domain_calls, 1);
     (void)ex::get_completion_domain<ex::set_value_t>(attrs, receiver_env{});
+    EXPECT_EQ(state.raw_domain_calls, 1);
+    (void)ex::get_env(source<>{&state}).query(ex::get_completion_domain<ex::set_value_t>, receiver_env{});
     EXPECT_EQ(state.raw_domain_calls, 2);
 }
 
