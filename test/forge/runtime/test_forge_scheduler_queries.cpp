@@ -232,4 +232,75 @@ TEST(QueryConformanceTest, ErasureAndStrandDoNotPromiseALocationForEveryChannel)
     serial.shutdown();
     observe(serial.get_scheduler(), false, channel::stopped, caller);
 }
+
+template<class Scope, class Tag, class Env>
+void check_deferred_join(forge::static_thread_pool& issuer, Env env, channel terminal) {
+    Scope scope;
+    auto hold = scope.get_token().try_associate();
+    auto sender = scope.join();
+    auto attrs = ex::get_env(sender);
+    using query = ex::get_completion_scheduler_t<Tag>;
+    static_assert(!member_scheduler<Tag, decltype(attrs), Env>);
+    static_assert(!std::invocable<query, decltype(attrs), Env>);
+    static_assert(std::same_as<decltype(ex::get_completion_domain<Tag>(attrs, env)),
+                               ex::indeterminate_domain<>>);
+    observation seen;
+    auto op = ex::connect(std::move(sender), receiver{seen, env});
+    ASSERT_TRUE(issuer.__submit([&] { ex::start(op); }));
+    issuer.wait();
+    EXPECT_EQ(seen.calls, 0);
+    // The waiting join submits its schedule operation here, outside the
+    // issuer. An inline rejection therefore reaches this thread.
+    hold = {};
+    seen.check(terminal, std::this_thread::get_id());
+}
+
+TEST(QueryConformanceTest, JoinCannotReuseASchedulerFallbackOrTheOriginalSubmitter) {
+    forge::static_thread_pool issuer{1}, target{1};
+    forge::strand serial{issuer.get_scheduler()};
+    const auto strand = serial.get_scheduler();
+    serial.shutdown();
+    target.shutdown();
+    auto closed_strand = ex::prop{ex::get_start_scheduler, strand};
+    auto closed_pool = ex::env{ex::prop{ex::get_scheduler, issuer.get_scheduler()},
+                               ex::prop{ex::get_domain, caller_domain{}},
+                               ex::prop{ex::get_start_scheduler, target.get_scheduler()}};
+    auto no_backend = ex::prop{ex::get_start_scheduler, forge::any_scheduler{}};
+    auto attrs = ex::get_env(ex::schedule(strand));
+    static_assert(!std::invocable<ex::get_completion_scheduler_t<stopped>,
+                                  decltype(attrs), decltype(closed_strand)>);
+    EXPECT_EQ(ex::get_completion_scheduler<stopped>(strand, closed_strand), strand);
+    auto both = [&]<class Scope> {
+        check_deferred_join<Scope, stopped>(issuer, closed_strand, channel::stopped);
+        check_deferred_join<Scope, stopped>(issuer, closed_pool, channel::stopped);
+        check_deferred_join<Scope, error>(issuer, no_backend, channel::error);
+    };
+    both.template operator()<ex::simple_counting_scope>();
+    both.template operator()<ex::counting_scope>();
+}
+
+TEST(QueryConformanceTest, RejectedTransferIsDeliveredByTheSubmittingPredecessor) {
+    ex::run_loop queue;
+    forge::static_thread_pool issuer{1}, target{1};
+    target.shutdown();
+    auto env = ex::env{ex::prop{ex::get_scheduler, issuer.get_scheduler()},
+                       ex::prop{ex::get_domain, caller_domain{}}};
+    auto sender = ex::continues_on(ex::schedule(queue.get_scheduler()), target.get_scheduler());
+    using signatures = ex::completion_signatures<ex::set_value_t(), stopped()>;
+    static_assert(std::same_as<ex::completion_signatures_of_t<decltype(sender), decltype(env)>,
+                               signatures>);
+    auto attrs = ex::get_env(sender);
+    EXPECT_EQ(ex::get_completion_scheduler<ex::set_value_t>(attrs, env), target.get_scheduler());
+    EXPECT_EQ(ex::get_completion_scheduler<stopped>(attrs, env), queue.get_scheduler());
+    static_assert(std::same_as<decltype(ex::get_completion_domain<stopped>(attrs, env)),
+                               ex::default_domain>);
+    observation seen;
+    auto op = ex::connect(std::move(sender), receiver{seen, env});
+    ASSERT_TRUE(issuer.__submit([&] { ex::start(op); }));
+    issuer.wait();
+    EXPECT_EQ(seen.calls, 0);
+    queue.finish();
+    queue.run();
+    seen.check(channel::stopped, std::this_thread::get_id());
+}
 } // namespace

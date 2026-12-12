@@ -333,6 +333,46 @@ TEST(ProducerSites, JoinDistinguishesImmediateValueFromTheStartScheduler) {
     joins<ex::counting_scope>();
 }
 
+struct counted_schedule {
+    using scheduler_concept = ex::scheduler_tag;
+    ex::run_loop::scheduler target;
+    int* calls;
+
+    auto schedule() const noexcept {
+        ++*calls;
+        return ex::schedule(target);
+    }
+    auto query(ex::get_forward_progress_guarantee_t) const noexcept {
+        return ex::get_forward_progress_guarantee(target);
+    }
+    auto query(ex::get_completion_scheduler_t<V>) const noexcept { return target; }
+    auto query(ex::get_completion_scheduler_t<S>) const noexcept { return target; }
+    friend bool operator==(const counted_schedule&, const counted_schedule&) noexcept = default;
+};
+
+TEST(ProducerSites, JoinDoesNotScheduleWhileQueryingAQueuedStop) {
+    ex::run_loop queue;
+    int calls = 0;
+    ex::simple_counting_scope scope;
+    auto hold = scope.get_token().try_associate();
+    std::inplace_stop_source stop;
+    auto env = ex::env{ex::prop{ex::get_start_scheduler, counted_schedule{queue.get_scheduler(), &calls}},
+                       ex::prop{std::get_stop_token, stop.get_token()}};
+    auto join = scope.join();
+    EXPECT_EQ(ex::get_completion_scheduler<S>(ex::get_env(join), env), queue.get_scheduler());
+    EXPECT_EQ(calls, 0);
+    trace events;
+    auto op = ex::connect(std::move(join), receiver{events, env});
+    EXPECT_EQ(calls, 1);
+    ex::start(op);
+    stop.request_stop();
+    hold = {};
+    EXPECT_EQ(events.calls, 0);
+    events.drain(queue, site::a);
+    events.check(signal::stopped, site::a);
+    EXPECT_EQ(calls, 1);
+}
+
 TEST(ProducerSites, FutureComputesDomainsWithTheSubmittedEnvironmentAndMergesReadyDelivery) {
     for (bool ready : {false, true}) {
         ex::simple_counting_scope scope;
@@ -388,6 +428,32 @@ TEST(ProducerSites, PrivateStopSourceIsNotApproximatedWithAnEmptyToken) {
     EXPECT_EQ(events.calls, 0);
     events.drain(a, site::a);
     events.check(signal::value, site::a);
+}
+
+// Asking about a stopped path must not instantiate a value-only body.
+struct unused_value {
+    template<class... Args>
+    auto operator()(Args...) const {
+        static_assert(sizeof...(Args) != 0, "unused value callback");
+        return 1;
+    }
+};
+
+TEST(ProducerSites, StoppedQueriesDoNotInstantiateUnrelatedValueBodies) {
+    ex::run_loop queue;
+    auto child = ex::then(ex::schedule(queue.get_scheduler()), unused_value{});
+    auto group = ex::when_all(child);
+    EXPECT_EQ(ex::get_completion_scheduler<S>(ex::get_env(group), empty{}), queue.get_scheduler());
+    static_assert(std::same_as<decltype(ex::get_completion_domain<S>(
+        ex::get_env(group), empty{})), normal>);
+    std::inplace_stop_source stop;
+    auto context = ex::prop{std::get_stop_token, stop.get_token()};
+    ex::simple_counting_scope scope;
+    {
+        auto associated = ex::associate(std::move(child), scope.get_token());
+        domain_only<S, normal>(ex::get_env(associated), context);
+    }
+    EXPECT_TRUE(std::this_thread::sync_wait(scope.join()).has_value());
 }
 
 TEST(ProducerSites, SingleChildAndVariantRetainAnUnambiguousScheduler) {
@@ -461,6 +527,10 @@ TEST(ProducerSites, UnavoidableFailureExcludesValueAndStoppedAndMergesDistinctDo
     ex::run_loop a;
     auto all = ex::when_all(ex::just_error(1), ex::schedule(a.get_scheduler()));
     auto env = ex::prop{ex::get_domain, caller_domain{}};
+    // The aggregate's declared set is broader than what these children
+    // can deliver. The first child unconditionally chooses the error.
+    using declared = ex::completion_signatures<V(), E(int), S()>;
+    static_assert(std::same_as<ex::completion_signatures_of_t<decltype(all), decltype(env)>, declared>);
     auto attrs = ex::get_env(all);
     static_assert(absent<V, decltype(attrs), decltype(env)>);
     static_assert(absent<S, decltype(attrs), decltype(env)>);
@@ -471,6 +541,29 @@ TEST(ProducerSites, UnavoidableFailureExcludesValueAndStoppedAndMergesDistinctDo
     EXPECT_EQ(events.calls, 0);
     events.drain(a, site::a);
     events.check(signal::error, site::a);
+}
+
+TEST(ProducerSites, WrappingAnUnavoidableErrorCannotReintroduceValue) {
+    ex::simple_counting_scope scope;
+    ex::run_loop queue;
+    {
+        auto all = ex::when_all(ex::just_error(1), ex::schedule(queue.get_scheduler()));
+        auto linked = ex::associate(all, scope.get_token());
+        auto future = ex::spawn_future(std::move(all), scope.get_token());
+        static_assert(absent<V, ex::env_of_t<decltype(linked)>, empty>);
+        static_assert(absent<V, ex::env_of_t<decltype(future)>, empty>);
+        domain_only<E, normal>(ex::get_env(future), empty{});
+        trace first, second;
+        auto op = ex::connect(std::move(linked), receiver{first, empty{}});
+        auto consume = ex::connect(std::move(future), receiver{second, empty{}});
+        ex::start(op);
+        ex::start(consume);
+        first.current = site::a;
+        second.drain(queue, site::a);
+        first.check(signal::error, site::a);
+        second.check(signal::error, site::a);
+    }
+    EXPECT_TRUE(std::this_thread::sync_wait(scope.join()).has_value());
 }
 
 TEST(ProducerSites, FutureStopCanDeliverBeforeTheProducerDrains) {

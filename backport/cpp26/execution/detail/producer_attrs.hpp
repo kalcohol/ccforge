@@ -44,7 +44,17 @@ concept __can_copy = requires {
 
 template<class Tag, class S, class... Envs>
 concept __sends = __forge_env_detail::__completion_tag<Tag> &&
-    sender_in<S, Envs...> && (__present<Tag>(completion_signatures_of_t<S, Envs...>{}));
+    (__forge_sites::__possible<Tag, S, Envs...>());
+
+// Library site maps can answer a stopped query without instantiating a
+// value callback. Other sources still have to provide their signatures.
+template<class S, class... Envs>
+concept __structural = requires {
+    std::remove_cvref_t<env_of_t<S>>::template __possible<set_stopped_t, Envs...>();
+};
+
+template<class S, class... Envs>
+concept __source_available = __structural<S, Envs...> || sender_in<S, Envs...>;
 
 template<class Env>
 using __inline_domain_t = decltype(std::execution::get_domain(std::declval<Env>()));
@@ -62,6 +72,15 @@ template<class S>
 struct __associate_attrs {
     __forge_env_detail::__attrs_operand<env_of_t<S>> __child;
     explicit __associate_attrs(const S& s) noexcept : __child(s) {}
+
+    template<class Tag, class... Envs>
+    static consteval bool __possible() {
+        if constexpr (std::same_as<Tag, set_stopped_t>) {
+            return __source_available<S, Envs...>;
+        } else {
+            return __sends<Tag, S, Envs...>;
+        }
+    }
 
     template<class Query, class... Args>
         requires __ordinary<Query, S, Args...>
@@ -88,7 +107,7 @@ struct __associate_attrs {
     }
 
     template<class Env>
-        requires sender_in<S, Env>
+        requires __source_available<S, Env>
     auto query(get_completion_domain_t<set_stopped_t>, Env&&) const noexcept {
         if constexpr (__sends<set_stopped_t, S, Env>) {
             return __forge_domain::__common_domain_t<
@@ -99,7 +118,7 @@ struct __associate_attrs {
     }
 
     template<class Env>
-        requires sender_in<S, Env> && (!__sends<set_stopped_t, S, Env>) &&
+        requires __source_available<S, Env> && (!__sends<set_stopped_t, S, Env>) &&
                  requires(Env&& e) {
                      { auto(std::execution::get_scheduler(static_cast<Env&&>(e))) } noexcept;
                  }
@@ -108,14 +127,32 @@ struct __associate_attrs {
     }
 };
 
-// A join either completes immediately or runs the schedule operation built
-// from get_start_scheduler. The last association's thread is not a third site.
+// The schedule operation is built at join.connect but may be started by
+// an arbitrary thread releasing the last association. Preserve receiver
+// properties (including its stop token) without attributing the submitter's
+// scheduler or domain to the original join caller.
+template<class Env>
+struct __release_env {
+    const std::remove_reference_t<Env>* __base;
+
+    auto query(get_domain_t) const noexcept -> indeterminate_domain<> { return {}; }
+
+    template<class Q, class... Args>
+        requires (!std::same_as<std::remove_cvref_t<Q>, get_scheduler_t> &&
+                  !std::same_as<std::remove_cvref_t<Q>, get_domain_t>) &&
+                 __forge_env_detail::__raw_queryable<Q, Env, Args...>
+    decltype(auto) query(Q&& q, Args&&... args) const
+        noexcept(__forge_env_detail::__nothrow_raw_queryable<Q, Env, Args...>) {
+        return __base->query(static_cast<Q&&>(q), static_cast<Args&&>(args)...);
+    }
+};
+
 template<template<class> class Scheduled>
 struct __join_attrs {
     template<class Tag, class Env>
         requires __sends<Tag, Scheduled<Env>, Env>
     auto query(get_completion_domain_t<Tag>, Env&&) const noexcept {
-        using D = __forge_domain::__compl_domain_t<Tag, Scheduled<Env>, Env>;
+        using D = __forge_domain::__compl_domain_t<Tag, Scheduled<Env>, __release_env<Env>>;
         if constexpr (std::same_as<Tag, set_value_t>) {
             return __forge_domain::__common_domain_t<__inline_domain_t<Env>, D>{};
         } else {
@@ -123,16 +160,38 @@ struct __join_attrs {
         }
     }
 
+    // Never schedule just to ask an attribute. Check for direct evidence
+    // on both objects before using the start scheduler's query. The public
+    // scheduler-as-self fallback alone does not identify a delivery site.
+    template<class Tag, class Env>
+    static consteval bool __located() {
+        using query_t = get_completion_scheduler_t<Tag>;
+        using attrs = std::remove_cvref_t<env_of_t<Scheduled<Env>>>;
+        using sch = std::remove_cvref_t<decltype(
+            std::execution::get_start_scheduler(std::declval<Env>()))>;
+        using submit = __release_env<Env>;
+        using namespace __forge_env_detail;
+        if constexpr (__try_queryable<query_t, const attrs&, Env> &&
+                      __try_queryable<query_t, const attrs&, submit> &&
+                      __try_queryable<query_t, const sch&, submit> &&
+                      __can_copy<Tag, attrs, Env> && __can_copy<Tag, attrs, submit> &&
+                      __can_copy<Tag, sch, submit>) {
+            using result = std::decay_t<std::invoke_result_t<query_t, const sch&, submit>>;
+            return std::same_as<result, std::decay_t<std::invoke_result_t<query_t, const attrs&, Env>>> &&
+                   std::same_as<result, std::decay_t<std::invoke_result_t<query_t, const attrs&, submit>>> &&
+                   __forge_sites::__leaf<sch, submit>::template __stable<result, Env>();
+        } else {
+            return false;
+        }
+    }
+
     template<class Tag, class Env>
         requires (!std::same_as<Tag, set_value_t>) && __sends<Tag, Scheduled<Env>, Env> &&
-                 requires(Env&& e) {
-                     { auto(std::execution::get_completion_scheduler<Tag>(
-                         std::execution::get_start_scheduler(static_cast<Env&&>(e)),
-                         static_cast<Env&&>(e))) } noexcept;
-                 }
+                 (__located<Tag, Env>())
     auto query(get_completion_scheduler_t<Tag>, Env&& e) const noexcept {
+        const auto& start = std::execution::get_start_scheduler(static_cast<Env&&>(e));
         return std::execution::get_completion_scheduler<Tag>(
-            std::execution::get_start_scheduler(static_cast<Env&&>(e)), static_cast<Env&&>(e));
+            start, __release_env<Env>{std::addressof(e)});
     }
 };
 
@@ -146,6 +205,11 @@ struct __stop_attrs {
 
     __stop_attrs(const S& s, std::inplace_stop_token scope) noexcept
         : __child(s), __scope(scope) {}
+
+    template<class Tag, class... Envs>
+    static consteval bool __possible() {
+        return __sends<Tag, S&&, Child<Envs>...>;
+    }
 
     template<class Query, class... Args>
         requires __ordinary<Query, S, Args...>
@@ -236,16 +300,25 @@ consteval bool __value_throws(completion_signatures<Sigs...>) {
 // submission overlay is part of its type, never the consumer environment.
 template<class State>
 struct __future_attrs {
+    // A local refusal or callback can add stopped and error, never value.
+    template<class Tag, class...>
+    static consteval bool __possible() {
+        if constexpr (std::same_as<Tag, set_value_t>) {
+            return __sends<Tag, typename State::started_sender_t, __empty_env>;
+        } else {
+            return __present<Tag>(typename State::output_cs_t{});
+        }
+    }
+
     template<class Tag, class Env>
-        requires __forge_env_detail::__completion_tag<Tag> &&
-                 (__present<Tag>(typename State::output_cs_t{}))
+        requires __forge_env_detail::__completion_tag<Tag> && (__possible<Tag>())
     auto query(get_completion_domain_t<Tag>, Env&&) const noexcept {
         using S = typename State::started_sender_t;
         using CS = typename State::upstream_cs_t;
         constexpr bool store_error = std::same_as<Tag, set_error_t> &&
-            __value_throws<true>(CS{});
+            __sends<set_value_t, S, __empty_env> && __value_throws<true>(CS{});
         constexpr auto sites = __sites<__inline_domain_t<Env>>{} +
-            __site<__present<Tag>(CS{}), Tag, S, __empty_env>() +
+            __site<__sends<Tag, S, __empty_env>, Tag, S, __empty_env>() +
             __site<store_error, set_value_t, S, __empty_env>();
         if constexpr (std::same_as<Tag, set_stopped_t>) {
             return typename decltype(sites + __stop_callback<Env>())::type{};
@@ -255,20 +328,32 @@ struct __future_attrs {
     }
 };
 
-template<class Tag, class CS>
+template<class Tag, class S, class Env>
 consteval bool __causes() {
-    return __present<Tag>(CS{}) || (std::same_as<Tag, set_error_t> && __value_throws(CS{}));
+    if constexpr (std::same_as<Tag, set_error_t> && __sends<set_value_t, S, Env>) {
+        return __sends<Tag, S, Env> || __value_throws(completion_signatures_of_t<S, Env>{});
+    } else {
+        return __sends<Tag, S, Env>;
+    }
 }
 
 template<template<class> class Child, class... Ss>
 struct __all_domains {
+    template<class Tag, class S, class Env>
+    static consteval bool __valid_child() {
+        if constexpr (!std::same_as<Tag, set_error_t> && __structural<S, Env>) {
+            return true;
+        } else if constexpr (sender_in<S, Env>) {
+            return __forge_meta::__value_count<completion_signatures_of_t<S, Env>> < 2;
+        } else {
+            return false;
+        }
+    }
+
     template<class Tag, class Env>
     static consteval bool __reaches() {
         if constexpr (!__forge_env_detail::__completion_tag<Tag> ||
-                      !(sender_in<Ss&&, Child<Env>> && ...)) {
-            return false;
-        } else if constexpr (((__forge_meta::__value_count<
-                                   completion_signatures_of_t<Ss&&, Child<Env>>> > 1) || ...)) {
+                      !(__valid_child<Tag, Ss&&, Child<Env>>() && ...)) {
             return false;
         } else if constexpr (std::same_as<Tag, set_value_t>) {
             return (__sends<Tag, Ss&&, Child<Env>> && ...);
@@ -276,26 +361,31 @@ struct __all_domains {
             return (__sends<Tag, Ss&&, Child<Env>> || ...) &&
                 ((__sends<set_value_t, Ss&&, Child<Env>> || __sends<Tag, Ss&&, Child<Env>>) && ...);
         } else {
-            return (__causes<Tag, completion_signatures_of_t<Ss&&, Child<Env>>>() || ...);
+            return (__causes<Tag, Ss&&, Child<Env>>() || ...);
         }
     }
 
     // The last completion credit need not be released by the child that
-    // selected the result. An earlier error wins even over a later stop.
+    // selected the result. Only error needs to inspect value storage.
     template<class Tag, class Env, class S>
     static consteval auto __last() {
-        using CS = completion_signatures_of_t<S&&, Child<Env>>;
-        constexpr bool error = std::same_as<Tag, set_error_t>;
-        constexpr int causes = (0 + ... + int(__causes<Tag, completion_signatures_of_t<
-            Ss&&, Child<Env>>>()));
-        constexpr bool other = causes > int(__causes<Tag, CS>());
-        constexpr bool value = __present<set_value_t>(CS{}) &&
-            (std::same_as<Tag, set_value_t> || other || (error && __value_throws(CS{})));
-        constexpr bool stopped = __present<set_stopped_t>(CS{}) &&
-            (std::same_as<Tag, set_stopped_t> || (error && other));
-        return __site<value, set_value_t, S&&, Child<Env>>() +
-               __site<error && __present<set_error_t>(CS{}), set_error_t, S&&, Child<Env>>() +
-               __site<stopped, set_stopped_t, S&&, Child<Env>>();
+        using R = Child<Env>;
+        if constexpr (std::same_as<Tag, set_value_t>) {
+            return __site<true, set_value_t, S&&, R>();
+        } else {
+            constexpr int causes = (0 + ... + int(__causes<Tag, Ss&&, R>()));
+            constexpr bool other = causes > int(__causes<Tag, S&&, R>());
+            if constexpr (std::same_as<Tag, set_stopped_t>) {
+                return __site<other && __sends<set_value_t, S&&, R>, set_value_t, S&&, R>() +
+                       __site<__sends<set_stopped_t, S&&, R>, set_stopped_t, S&&, R>();
+            } else {
+                constexpr bool value = __sends<set_value_t, S&&, R> &&
+                    (other || __value_throws(completion_signatures_of_t<S&&, R>{}));
+                return __site<value, set_value_t, S&&, R>() +
+                       __site<__sends<set_error_t, S&&, R>, set_error_t, S&&, R>() +
+                       __site<other && __sends<set_stopped_t, S&&, R>, set_stopped_t, S&&, R>();
+            }
+        }
     }
 
     template<class Tag, class Env>
@@ -382,9 +472,14 @@ struct __all_attrs<Child, S> {
 
     template<class Tag, class Env>
     static consteval auto __source() {
-        using CS = completion_signatures_of_t<S&&, Child<Env>>;
-        if constexpr (std::same_as<Tag, set_error_t> && __value_throws(CS{})) {
-            return std::type_identity<std::conditional_t<__present<Tag>(CS{}), void, set_value_t>>{};
+        if constexpr (std::same_as<Tag, set_error_t> && __sends<set_value_t, S&&, Child<Env>>) {
+            using CS = completion_signatures_of_t<S&&, Child<Env>>;
+            if constexpr (__value_throws(CS{})) {
+                return std::type_identity<std::conditional_t<
+                    __sends<Tag, S&&, Child<Env>>, void, set_value_t>>{};
+            } else {
+                return std::type_identity<Tag>{};
+            }
         } else {
             return std::type_identity<Tag>{};
         }
