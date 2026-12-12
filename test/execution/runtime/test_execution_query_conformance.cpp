@@ -223,7 +223,9 @@ TEST(QueryConformanceTest, CompletionSchedulerPassesGlobalTagsAtEveryHop) {
     EXPECT_EQ(trace.link_calls, 0);
     EXPECT_EQ(evaluations, 3);
 
-    EXPECT_EQ(copied_query(ex::inline_scheduler{}, environment()), ex::inline_scheduler{});
+    static_assert(!std::invocable<decltype(copied_query), ex::inline_scheduler, ex::env<>>);
+    const auto value_query = ex::get_completion_scheduler<ex::set_value_t>;
+    EXPECT_EQ(value_query(ex::inline_scheduler{}, environment()), ex::inline_scheduler{});
     EXPECT_EQ(evaluations, 4);
 }
 TEST(QueryConformanceTest, PropMovesItsMoveOnlyValue) {

@@ -23,6 +23,7 @@
 #pragma once
 
 #include "completion_sites.hpp"
+#include "value_result.hpp"
 
 #include <memory>
 #include <tuple>

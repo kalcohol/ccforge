@@ -511,11 +511,16 @@ constexpr bool loop_domain_parity =
     noexcept(Q{}(std::declval<const loop_env&>(), std::declval<Envs>()...)) &&
     noexcept(Q{}(std::declval<const loop_scheduler&>(), std::declval<Envs>()...));
 static_assert(loop_domain_parity<value_domain_query, ex::env<>>);
-static_assert(loop_domain_parity<stopped_domain_query, ex::env<>>);
+using stoppable_env = ex::prop<std::get_stop_token_t, std::inplace_stop_token>;
+static_assert(loop_domain_parity<stopped_domain_query, stoppable_env>);
+static_assert(!cpo_answers<loop_env, stopped_domain_query, ex::env<>>);
+static_assert(!cpo_answers<loop_scheduler, stopped_domain_query, ex::env<>>);
 static_assert(loop_domain_parity<ex::get_completion_domain_t<>, ex::env<>>);
 static_assert(loop_domain_parity<value_domain_query, ex::prop<ex::get_domain_t, domain>>);
 static_assert(loop_domain_parity<value_domain_query, const answer&, ex::env<>>);
-static_assert(loop_domain_parity<stopped_domain_query, const answer&, ex::env<>>);
+static_assert(loop_domain_parity<stopped_domain_query, const stoppable_env&, ex::env<>>);
+static_assert(!cpo_answers<loop_env, stopped_domain_query, const answer&, ex::env<>>);
+static_assert(!cpo_answers<loop_scheduler, stopped_domain_query, const answer&, ex::env<>>);
 static_assert(!cpo_answers<loop_env, ex::get_completion_domain_t<missing>, ex::env<>>);
 static_assert(!cpo_answers<loop_scheduler, ex::get_completion_domain_t<missing>, ex::env<>>);
 
