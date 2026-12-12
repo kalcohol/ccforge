@@ -15,6 +15,7 @@
 
 | 状态 | 组件 |
 | --- | --- |
+| **Experimental** | [`synchronized`](#synchronized)（独立试用） |
 | **Experimental · maintained** | `split`；类型擦除（`any_sender`、`erased_sender`、`any_receiver`、`any_scheduler`、`any_stop_token`）；`unique_resource`；`static_thread_pool`；`strand`；消息通道（`channel.hpp`，含 `bounded_channel`） |
 | **Experimental · frozen pending decision** | `task`、`system_context`、`async_scope`、`start_detached`；整个 IO 层（含协程适配、流、IO 类型擦除和 OS 后端） |
 | **Experimental · frozen pending explicit promotion** | `single_thread_context`、`timer_context`、`runtime_context`、`resource_context`、`resource_policy`、`wait_result`、SIMD 别名（`simd_abi`、`simd_native_abi`）、`empty_env`、`sync_wait`、`transfer_just`、`bulk*` |
@@ -53,6 +54,43 @@ IO backend umbrella 使用独立头：
 IO vocabulary、memory streams、coroutine bridge 和 combinators 使用
 `<forge/io/...>` direct headers，不受 OS backend gate 控制。详见
 [`forge::io`](forge-io.md)。
+
+## Synchronized
+
+`forge::synchronized<T, Mutex = std::mutex>` 把一个值和保护它的互斥量放在一起。
+链接 `forge::forge`，直接包含 `<forge/synchronized.hpp>`。下面的代码在同一次加锁中
+更新两个字段，随后在另一次加锁中取出一致的快照。
+
+```cpp
+#include <forge/synchronized.hpp>
+#include <utility>
+
+struct totals { int batches = 0, items = 0; };
+forge::synchronized<totals> progress;
+
+void record(int items) {
+    progress.with_lock([items] (totals& state) {
+        ++state.batches;
+        state.items += items;
+    });
+}
+
+totals snapshot() {
+    return std::as_const(progress).with_lock([](const totals& state) { return state; });
+}
+```
+
+包装对象不可复制或移动。可以对 `T` 做值初始化，传入已有的值，或用
+`std::in_place, args...` 原地构造不可移动的对象。自定义互斥量必须可默认构造且满足
+`BasicLockable`。在非 `volatile` 的左值上调用 `with_lock` 时，回调接收 `T&`，
+对 `const` 包装对象则接收 `const T&`。两者都同步获取独占锁，可能阻塞调用线程。
+
+回调可返回 `void` 或独立的值，返回值构造完毕后才解锁。异常会向外传播，锁会释放，
+已写入的更改会保留。接口拒绝直接返回引用，调用方还须避免通过指针、视图、迭代器
+或捕获引用的闭包把受保护对象的别名带出回调。
+
+使用默认互斥量时，回调不可重入同一对象。把等待、异步挂起和 IO 放在回调外，
+只在持锁时处理共享数据。完整示例见[两个线程更新进度](../example/forge_synchronized_example.cpp)。
 
 ## Unique resource
 

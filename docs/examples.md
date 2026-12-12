@@ -55,6 +55,7 @@
 | [forge_runtime_context_example.cpp](../example/forge_runtime_context_example.cpp) | forge runtime context 的接口组合与完成结果 | `forge_runtime_context` / `example_forge_runtime_context_smoke` | FORGE_ENABLE_FORGE_RUNTIME | [说明](forge-utilities.md) |
 | [forge_single_thread_context_example.cpp](../example/forge_single_thread_context_example.cpp) | forge single thread context 的接口组合与完成结果 | `forge_single_thread_context` / `example_forge_single_thread_context_smoke` | FORGE_ENABLE_FORGE_RUNTIME | [说明](forge-utilities.md) |
 | [forge_strand_example.cpp](../example/forge_strand_example.cpp) | forge strand 的接口组合与完成结果 | `forge_strand` / `example_forge_strand_smoke` | FORGE_ENABLE_FORGE_RUNTIME | [说明](forge-utilities.md) |
+| [forge_synchronized_example.cpp](../example/forge_synchronized_example.cpp) | 两个线程更新同一份进度并取出一致的快照 | `forge_synchronized` / `example_forge_synchronized_smoke` | 无额外条件 | [说明](forge-utilities.md#synchronized) |
 | [forge_system_context_example.cpp](../example/forge_system_context_example.cpp) | forge system context 的接口组合与完成结果 | `forge_system_context` / `example_forge_system_context_smoke` | FORGE_ENABLE_FORGE_RUNTIME | [说明](forge-utilities.md) |
 | [forge_task_example.cpp](../example/forge_task_example.cpp) | forge task 的接口组合与完成结果 | `forge_task` / `example_forge_task_smoke` | FORGE_ENABLE_FORGE_RUNTIME | [说明](forge-utilities.md) |
 | [forge_thread_pool_example.cpp](../example/forge_thread_pool_example.cpp) | forge thread pool 的接口组合与完成结果 | `forge_thread_pool` / `example_forge_thread_pool_smoke` | FORGE_ENABLE_FORGE_RUNTIME | [说明](forge-utilities.md) |

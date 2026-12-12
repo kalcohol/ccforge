@@ -30,6 +30,7 @@ missing native support injects Forge's backport headers.
 | `std::submdspan` and padded layouts | `<mdspan>` | current C++26 draft surface |
 | `std::linalg` | `<linalg>` | practical BLAS level 1/2/3 subset |
 | `std::constant_wrapper` | `<utility>` | C++26 + P4206 DR backport |
+| `forge::synchronized` | `<forge/synchronized.hpp>` | [Access shared state under an exclusive lock](docs/forge-utilities.md#synchronized) |
 | `forge::unique_resource` | `<forge/unique_resource.hpp>` | scoped resource ownership; [usage and migration](docs/forge-utilities.md#unique-resource) |
 | `forge::` runtime utilities | `<forge/execution.hpp>` | structured async support layer: pool, scope, channel, strand, timer |
 | `forge::io` | `<forge/io.hpp>` | Linux epoll and io_uring, Windows IOCP; no OS readiness/completion backend on macOS/BSD (portable byte-stream/coroutine targets still build) |
