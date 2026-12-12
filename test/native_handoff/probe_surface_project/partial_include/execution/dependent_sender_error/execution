@@ -1,0 +1,5 @@
+#pragma once
+
+namespace std::execution {
+struct dependent_sender_error;
+}

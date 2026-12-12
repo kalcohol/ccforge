@@ -19,6 +19,50 @@ _forge_check_native_program("
     #error incomplete senders feature surface
     #endif
 
+    namespace ex = std::execution;
+
+    // Exercise [exec.getcomplsigs] on user-defined senders. A type alias
+    // alone does not require the public query to be a constant expression.
+    struct query_environment {};
+
+    struct fixed_sender {
+        using sender_concept = ex::sender_tag;
+        ex::env<> get_env() const noexcept { return {}; }
+
+        template<class Self>
+        static consteval auto get_completion_signatures() {
+            return ex::completion_signatures<ex::set_value_t(int)>{};
+        }
+    };
+
+    struct dependent_sender {
+        using sender_concept = ex::sender_tag;
+        ex::env<> get_env() const noexcept { return {}; }
+
+        template<class Self, class Env>
+            requires std::same_as<Env, query_environment>
+        static consteval auto get_completion_signatures() {
+            return ex::completion_signatures<ex::set_value_t()>{};
+        }
+    };
+
+    template<class Sender, class Expected, class... Env>
+    consteval bool check_signatures() {
+        static_cast<void>(ex::get_completion_signatures<Sender, Env...>());
+        return ex::sender_in<Sender, Env...> &&
+            std::same_as<decltype(ex::get_completion_signatures<Sender, Env...>()), Expected> &&
+            std::same_as<ex::completion_signatures_of_t<Sender, Env...>, Expected>;
+    }
+
+    using fixed_signatures = ex::completion_signatures<ex::set_value_t(int)>;
+    static_assert(check_signatures<fixed_sender, fixed_signatures>());
+    static_assert(!ex::dependent_sender<fixed_sender>);
+    static_assert(check_signatures<fixed_sender, fixed_signatures, query_environment>());
+    static_assert(ex::dependent_sender<dependent_sender>);
+    static_assert(!ex::sender_in<dependent_sender>);
+    static_assert(check_signatures<dependent_sender,
+        ex::completion_signatures<ex::set_value_t()>, query_environment>());
+
     struct callback_fn {
         void operator()() noexcept {}
     };
@@ -346,6 +390,20 @@ macro(_forge_probe_execution_name _result _qualified_name)
     int main() { return 0; }
 " ${_result})
 endmacro()
+# A library can declare only a signature query or its associated concepts
+# before it advertises the feature macro or any of the usual core markers.
+if(NOT FORGE_SENDERS_PARTIAL)
+    foreach(_forge_signature_name IN ITEMS get_completion_signatures dependent_sender dependent_sender_error)
+        unset(_forge_signature_declared CACHE)
+        _forge_probe_execution_name(_forge_signature_declared std::execution::${_forge_signature_name})
+        if(_forge_signature_declared)
+            set(FORGE_SENDERS_PARTIAL TRUE)
+            break()
+        endif()
+    endforeach()
+    unset(_forge_signature_declared CACHE)
+    unset(_forge_signature_name)
+endif()
 macro(_forge_probe_execution_macro _result _macro_name)
     _forge_check_native_declaration("
     #include <execution>

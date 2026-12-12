@@ -111,7 +111,10 @@ struct synthetic_signatures<2> {
 template<size_t Arity>
 struct synthetic_sender {
     using sender_concept = sender_tag;
-    using completion_signatures = typename synthetic_signatures<Arity>::type;
+    template<class Self, class... Envs>
+    static consteval typename synthetic_signatures<Arity>::type get_completion_signatures() {
+        return {};
+    }
 
     int value = 0;
 };
@@ -122,9 +125,6 @@ concept sender = requires {
 } && derived_from<
     typename remove_cvref_t<Sender>::sender_concept,
     sender_tag>;
-
-template<class Sender, class... Envs>
-concept sender_in = sender<Sender>;
 
 struct default_domain {
     template<class Tag, sender Sender, class... Args>
@@ -189,31 +189,54 @@ constexpr decltype(auto) apply_sender(
     }
 }
 
-// The synthetic senders name their signatures with an alias. A sender layered
-// on this core answers through the static member the draft specifies.
+// This fixture models the static-member forms only. The legacy variant
+// still answers all of the original alias queries without a public function.
 template<class Sender, class... Envs>
-struct synthetic_signatures_of {};
-
-template<class Sender, class... Envs>
-    requires requires { typename remove_cvref_t<Sender>::completion_signatures; }
-struct synthetic_signatures_of<Sender, Envs...> {
-    using type = typename remove_cvref_t<Sender>::completion_signatures;
+concept has_signatures = requires {
+    remove_reference_t<Sender>::template get_completion_signatures<Sender, Envs...>();
 };
 
 template<class Sender, class... Envs>
-    requires (!requires { typename remove_cvref_t<Sender>::completion_signatures; }) &&
-             requires {
-                 remove_cvref_t<Sender>::template get_completion_signatures<Sender, Envs...>();
-             }
-struct synthetic_signatures_of<Sender, Envs...> {
-    using type = decltype(
-        remove_cvref_t<Sender>::template get_completion_signatures<Sender, Envs...>());
-};
+concept sender_in = sender<Sender> && sizeof...(Envs) <= 1 &&
+    (has_signatures<Sender, Envs...> || has_signatures<Sender>);
+
+#ifdef FORGE_TEST_LEGACY_SIGNATURES
+template<class Sender, class... Envs>
+    requires sender_in<Sender, Envs...>
+using completion_signatures_of_t = decltype(
+    remove_reference_t<Sender>::template get_completion_signatures<Sender, Envs...>());
+#else
+struct dependent_sender_error : exception {};
+
+template<class Sender>
+#ifdef FORGE_TEST_MISSING_DEPENDENCY
+concept dependent_sender = false;
+#else
+concept dependent_sender = sender<Sender> && !sender_in<Sender>;
+#endif
 
 template<class Sender, class... Envs>
     requires sender_in<Sender, Envs...>
-using completion_signatures_of_t =
-    typename synthetic_signatures_of<Sender, Envs...>::type;
+#ifndef FORGE_TEST_RUNTIME_SIGNATURES
+consteval
+#endif
+auto get_completion_signatures() {
+    using S = remove_reference_t<Sender>;
+    if constexpr (has_signatures<Sender, Envs...>) {
+        return S::template get_completion_signatures<Sender, Envs...>();
+    } else {
+#ifdef FORGE_TEST_MISSING_FALLBACK
+        return completion_signatures<>{};
+#else
+        return S::template get_completion_signatures<Sender>();
+#endif
+    }
+}
+
+template<class Sender, class... Envs>
+    requires sender_in<Sender, Envs...>
+using completion_signatures_of_t = decltype(get_completion_signatures<Sender, Envs...>());
+#endif
 
 template<class Receiver>
 concept receiver = requires {
@@ -383,8 +406,8 @@ public:
 
 struct just_t {
     template<class Value>
-    [[nodiscard]] synthetic_sender<1> operator()(Value&&) const {
-        return {42};
+    [[nodiscard]] synthetic_sender<1> operator()(Value&& value) const {
+        return {static_cast<int>(value)};
     }
 };
 
@@ -442,8 +465,8 @@ namespace std::this_thread {
 
 struct sync_wait_t {
     [[nodiscard]] optional<tuple<int>> operator()(
-        execution::synthetic_sender<1>) const {
-        return tuple{42};
+        execution::synthetic_sender<1> sender) const {
+        return tuple{sender.value};
     }
 
     [[nodiscard]] optional<tuple<int, int>> operator()(

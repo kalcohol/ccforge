@@ -96,6 +96,12 @@ Native handoff 的回归应优先看“是否正确让位”和“是否正确�
   `std::get_scheduler_allocator` 对象及其类型，以及对 allocator 环境的实际调用与精确结果类型、stop token、
   transfer/composition、精确 completion/result shape 和 `std::this_thread::sync_wait`，
   并能承载 Forge 自有的 `any_stop_token`。
+  按 [`exec.getcomplsigs`](https://eel.is/c++draft/exec.getcomplsigs)，完整探针还会
+  在常量求值中调用 `std::execution::get_completion_signatures<S, Env...>()`。
+  它核对带环境的调用能回退到单模板实参静态成员，并用只接受指定环境的发送者
+  检查 `dependent_sender`、`sender_in` 与查询结果。仅有签名别名或仅能运行期
+  查询的实现按部分原生处理。独立声明查询、`dependent_sender` 或
+  `dependent_sender_error` 也会触发让位。
   `native_handoff_senders_missing_scheduler_allocator_configure` 验证仅缺少该查询的
   fixture 降为 PARTIAL；仅提供该查询的类型、仅提供对象、或同时提供两者的独立 fixture
   也都必须命中 PARTIAL。

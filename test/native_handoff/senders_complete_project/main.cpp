@@ -9,10 +9,15 @@
 #error The senders fixture must report the native completeness result.
 #endif
 
-#ifdef FORGE_TEST_OMIT_SCHEDULER_ALLOCATOR
+#ifdef FORGE_TEST_PARTIAL_SENDERS
 static_assert(FORGE_NATIVE_SENDERS_COMPLETE == 0);
 #else
 static_assert(FORGE_NATIVE_SENDERS_COMPLETE == 1);
+static_assert(std::same_as<decltype(std::execution::get_completion_signatures<
+                               decltype(std::execution::just(1))>()),
+                           std::execution::completion_signatures<std::execution::set_value_t(int)>>);
+#endif
+#ifndef FORGE_TEST_OMIT_SCHEDULER_ALLOCATOR
 static_assert(std::same_as<decltype(std::get_scheduler_allocator), const std::get_scheduler_allocator_t>);
 #endif
 

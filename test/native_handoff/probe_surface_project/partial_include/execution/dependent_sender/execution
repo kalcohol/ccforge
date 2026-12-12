@@ -1,0 +1,6 @@
+#pragma once
+
+namespace std::execution {
+template<class Sender>
+concept dependent_sender = false;
+}

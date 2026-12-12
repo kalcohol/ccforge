@@ -73,7 +73,8 @@ foreach(simd_case IN ITEMS partial cpp26)
 endforeach()
 
 if(NOT MSVC)
-    foreach(senders_case IN ITEMS complete missing_scheduler_allocator)
+    foreach(senders_case IN ITEMS complete missing_scheduler_allocator
+            legacy_signatures runtime_signatures missing_fallback missing_dependency)
         add_test(
             NAME native_handoff_senders_${senders_case}_configure
             COMMAND ${CMAKE_COMMAND}
@@ -81,6 +82,7 @@ if(NOT MSVC)
                 -DBINARY_DIR=${CMAKE_CURRENT_BINARY_DIR}/senders_${senders_case}_project
                 -DFORGE_ROOT_DIR=${CMAKE_SOURCE_DIR}
                 -DSENDERS_CASE=${senders_case}
+                -DCROSSCOMPILING=${CMAKE_CROSSCOMPILING}
                 -DCXX_STANDARD=${CMAKE_CXX_STANDARD}
                 "-DGENERATOR=${CMAKE_GENERATOR}"
                 "-DCXX_COMPILER=${CMAKE_CXX_COMPILER}"
@@ -100,6 +102,9 @@ if(NOT MSVC)
         "independent_roots|connect"
         "independent_roots|start"
         "independent_roots|get_env"
+        "independent_roots|get_completion_signatures"
+        "independent_roots|dependent_sender"
+        "independent_roots|dependent_sender_error"
         "independent_roots|get_scheduler_allocator"
         "independent_roots|get_scheduler_allocator_type"
         "independent_roots|get_scheduler_allocator_object"
