@@ -78,8 +78,8 @@
 //     environment, then Self alone, before awaitable synthesis.
 //   - connect checks the operation and advertised completions on an evaluated
 //     call. Expression probes need not instantiate those checks.
-//   - task is qualified for its class surface and for a closed list of
-//     ten one-level await operands. Other compositions are not qualified.
+//   - task coverage includes ten one-level await operands, nested awaits,
+//     reverse-order child delivery and resumption across schedulers.
 //     No task feature macro is defined. See "task, with_error".
 //
 // DEVIATIONS from current working draft [exec]:

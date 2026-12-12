@@ -346,8 +346,8 @@ static_assert(ex::sender_in<Read, Context>);
 - `std::execution::task`、`task_scheduler` 和 `with_error` 按分阶段试点引入，尚未发布
   `__cpp_lib_task`。`task_scheduler` 的普通调度（E1）和 `task` 的 frame 所有权与终止
   交付（F）、frame 分配（G1）、环境、start scheduler 选择和 stop token（G2）以及类表面和
-  await 路径（H1）已实现。await 路径只对封闭的十个单层操作数完成了资格验证，其他组合不在
-  第一阶段的验证范围内；逐行状态见
+  await 路径（H1）已实现。第一阶段验证了十个单层操作数。后续增加了组合等待和跨线程恢复测试，
+  逐项范围见
   [conformance ledger](../roadmap/execution-conformance-ledger.md#f-task-frame-and-terminal-notes)。
   `forge::task` 与 `forge::io::io_task` 是不同契约的 Forge extensions，与这组标准类型
   相互独立。标准 `task` 有四条设计约束，它们来自草案本身（[P4007R3](https://wg21.link/P4007R3)
@@ -611,11 +611,16 @@ holder 删除拷贝与移动赋值，即使 tag 自身支持 const 赋值也保�
 
 **第一阶段的范围**（H1）：
 
-- `co_await` 路径只对十种单层操作数完成了资格验证：`just()`、`just(v)`、`then(just(v), f)`、
+- `co_await` 路径的首批验证覆盖十种单层操作数，包括 `just()`、`just(v)`、`then(just(v), f)`、
   `just_error(ep)`、`just_stopped()`、`read_env(get_start_scheduler)`、子 task、带成员
   `affine()` 的 sender（以上在 inline 和非 inline 的 start scheduler 下）、
   `continues_on(just(v), w)`（非 inline start scheduler）以及具名的可拷贝左值 sender（inline
-  start scheduler）。其他组合不在验证范围内。
+  start scheduler）。
+- [组合测试](../../test/execution/runtime/test_execution_task_integration.cpp)覆盖三个场景。使用
+  `inline_scheduler` 启动时，任务在交付 `then(schedule(worker), f)` 的执行代理上恢复。
+  使用排队调度器时，两个子任务逆序完成，`when_all` 仍按传参顺序交付。嵌套任务再等待
+  `starts_on`，分别验证成功、错误和停止。默认 `task` 还在独立线程的 `run_loop` 和
+  `sync_wait` 之间验证工作线程与恢复线程的身份。其他组合仍需单独验证。
 - [task.class]/4 对 scheduler、allocator 和 stop source 的完整要求在 `connect` 时检查；类实例化时
   只检查前两者是类类型。Environment 可以是类或 union。
 - cv 限定的 `start_scheduler_type` 可用，但 `volatile` 别名下不支持
