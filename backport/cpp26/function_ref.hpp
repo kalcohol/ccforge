@@ -65,13 +65,15 @@ inline constexpr bool __wrapper<constant_wrapper<V, F>> = true;
 template<class T>
 concept __constexpr_param = requires { typename constant_wrapper<T::value>; };
 
-template<class Self, bool Const, bool Nothrow, class R, class... A>
+template<bool Const, bool Nothrow, class R, class... A>
 class __impl {
+    using Self = conditional_t<Const, function_ref<R(A...) const noexcept(Nothrow)>,
+                               function_ref<R(A...) noexcept(Nothrow)>>;
     using __thunk_type = R (*)(__entity, A&&...) noexcept(Nothrow);
     __thunk_type __thunk;
     __entity __bound;
 
-    template<class, bool, bool, class, class...>
+    template<bool, bool, class, class...>
     friend class __impl;
 
     template<class T>
@@ -179,10 +181,9 @@ public:
 
 template<class R, bool Nothrow, class... A>
 class function_ref<R(A...) noexcept(Nothrow)>
-    : private __forge_function_ref::__impl<function_ref<R(A...) noexcept(Nothrow)>,
-                                          false, Nothrow, R, A...> {
-    using __base = __forge_function_ref::__impl<function_ref, false, Nothrow, R, A...>;
-    template<class, bool, bool, class, class...>
+    : private __forge_function_ref::__impl<false, Nothrow, R, A...> {
+    using __base = __forge_function_ref::__impl<false, Nothrow, R, A...>;
+    template<bool, bool, class, class...>
     friend class __forge_function_ref::__impl;
 
 public:
@@ -202,10 +203,9 @@ public:
 
 template<class R, bool Nothrow, class... A>
 class function_ref<R(A...) const noexcept(Nothrow)>
-    : private __forge_function_ref::__impl<function_ref<R(A...) const noexcept(Nothrow)>,
-                                          true, Nothrow, R, A...> {
-    using __base = __forge_function_ref::__impl<function_ref, true, Nothrow, R, A...>;
-    template<class, bool, bool, class, class...>
+    : private __forge_function_ref::__impl<true, Nothrow, R, A...> {
+    using __base = __forge_function_ref::__impl<true, Nothrow, R, A...>;
+    template<bool, bool, class, class...>
     friend class __forge_function_ref::__impl;
 
 public:
