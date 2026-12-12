@@ -95,6 +95,10 @@ closure 的隐式转换参与 pipe。按 [`[exec.adapt.obj]/2`](https://eel.is/c
 注入 `<execution>`；原生 core 完整而缺少 task 时，Forge 不在原生 core 上补 task。各种情形的
 选择见 [task cohort 的让位](../native-handoff.md#execution-的-task-cohort)。
 
+完整探针在常量求值中检查固定签名和依赖环境的签名。若原生实现只声明
+`get_completion_signatures`、`dependent_sender` 或 `dependent_sender_error` 中的一个，
+也按部分原生让位。
+
 ## 覆盖范围
 
 ### 已实现
@@ -116,12 +120,12 @@ closure 的隐式转换参与 pipe。按 [`[exec.adapt.obj]/2`](https://eel.is/c
   的多个参数形成 `optional<tuple<...>>`。无 value、零参数 value 或多个 value 候选
   不满足该约束。当前实现将 shape 验证延迟到实际环境下的 completion-signature
   查询或 `connect`；创建 adaptor 时不猜测 `empty_env`。这是一项已接受的 creation
-  Mandate 延迟偏差，尚未实现 WD `make-sender` 的无环境 / 环境依赖分类。
+  Mandate 延迟偏差。创建该 adaptor 时尚未使用通用 `make-sender` 的分类规则。
 - 调度器：`inline_scheduler`、`run_loop`（mutex+cv，跨工具链可移植）
 - Stop tokens：`inplace_stop_source/token/callback`、`never_stop_token`、stoppable concepts
 - Allocator 查询：`std::get_allocator`、`std::get_scheduler_allocator`
 - 普通 awaitable 可满足 `sender`：优先 sender marker，保留 `enable_sender` specialization；
-  completion signatures 在 domain transform 与 member forms 后从 await-result 合成，
+  签名查询在静态成员均不可用时从 await-result 合成完成签名，
   始终包含 `set_error_t(exception_ptr)` 与 `set_stopped_t()`。无环境查询不使用 promise
   的 `await_transform`；有环境时使用只用于类型计算的 promise。
 - Coroutine 桥：`as_awaitable`、`with_awaitable_senders`（需要 C++20 coroutines；
@@ -131,7 +135,8 @@ closure 的隐式转换参与 pipe。按 [`[exec.adapt.obj]/2`](https://eel.is/c
   提供 continuation / stopped 传播接口。`as_awaitable` 按 direct/transformed
   `as_awaitable` member、普通 awaiter（含 member/free `operator co_await`）、
   sender bridge 和 identity fallback 的顺序分派
-- 基础设施：`completion_signatures_of_t`、`value_types_of_t`、`error_types_of_t`、
+- 基础设施包括 `get_completion_signatures`、`completion_signatures_of_t`、`sender_in`、
+  `dependent_sender`、`dependent_sender_error`、`value_types_of_t`、`error_types_of_t`、
   `sends_stopped`、`enable_sender`、`std::forwarding_query`、
   `get_start_scheduler`、`get_delegation_scheduler`、`get_forward_progress_guarantee`、
   `get_completion_scheduler`、`get_completion_domain`、`get_await_completion_adaptor`、
@@ -141,6 +146,46 @@ closure 的隐式转换参与 pipe。按 [`[exec.adapt.obj]/2`](https://eel.is/c
   sender-env completion-domain 选取、public recursive `transform_sender`、
   domain-first/tag-fallback `apply_sender`
 - Async scope subset：`simple_counting_scope`、`counting_scope`（独立 stop-aware scope）
+
+### 按类型查询完成签名
+
+`std::execution::get_completion_signatures<S, Env...>()` 是 `consteval` 函数模板。
+查询只需要类型，无须构造 sender 或环境。要判断某个组合能否在常量求值中给出签名，
+先检查 `sender_in`。只看函数的返回类型无法验证这一点。
+
+```cpp
+#include <execution>
+namespace ex = std::execution;
+
+using S = decltype(ex::just(42));
+static_assert(ex::sender_in<S>);
+constexpr auto signatures = ex::get_completion_signatures<S>();
+using in_empty_env = ex::completion_signatures_of_t<S, ex::env<>>;
+
+using Read = decltype(ex::read_env(ex::get_scheduler));
+static_assert(ex::dependent_sender<Read>);
+static_assert(!ex::sender_in<Read>);
+using Context = decltype(ex::env{ex::prop{ex::get_scheduler, ex::inline_scheduler{}}});
+static_assert(ex::sender_in<Read, Context>);
+```
+
+省略环境时，`Self` 是原样的 `S`，保留 `S&`、`S&&` 等区别，不做 domain 变换。
+显式提供一个 `Env` 时，包括 `env<>`，`Self` 取
+`decltype(transform_sender(std::declval<S>(), std::declval<Env>()))`。
+环境模板实参始终保持原样。`value_types_of_t`、`error_types_of_t` 和
+`sends_stopped` 的默认环境仍是 `env<>`。
+
+自定义 sender 在 `std::remove_reference_t<Self>` 上提供静态成员模板。
+环境无关时可写 `template<class Self> static consteval auto get_completion_signatures()`，
+依赖环境时可写 `template<class Self, class Env> static constexpr auto get_completion_signatures()`，
+并用约束限定支持的环境。有环境时先找 `<Self, Env>`，找不到再找 `<Self>`。
+没有匹配的静态成员时才尝试从 awaitable 合成签名。选中的成员必须能在常量求值中
+返回有效的 `completion_signatures`，其结果无效时不会再试下一种形式。
+
+无环境查询既找不到成员又不能合成签名时，以 `dependent_sender_error` 标记环境依赖。
+`dependent_sender<S>` 不保证在任意环境都能得到签名。缺少常量求值异常支持的工具链
+只能识别上述缺少无环境查询的情形，不能识别自定义成员主动抛出的该异常。
+[迁移表](#已移除扩展与迁移)给出了旧调用和旧成员的替换方式。
 
 ## 限制与偏差
 
@@ -176,9 +221,8 @@ closure 的隐式转换参与 pipe。按 [`[exec.adapt.obj]/2`](https://eel.is/c
   `connect` 对自定义 source 也检查原表达式类别是否满足 `sender`。即使自定义成员能借用
   对象，immovable source 和不可复制的左值也不能经 CPO 连接。
 - Execution domain 支持仍是 draft 子集：`connect_t` 已按 receiver env 选取 start
-  domain，并按 sender env 选取 completion domain，支持 start/completion 两阶段
-  recursive `transform_sender`；public `transform_sender(sender, env)`、`connect_t` 与
-  completion-signature computation 共用这套顺序。`default_domain` 优先调用 sender tag
+  domain，并按 sender env 选取 completion domain。`transform_sender(sender, env)`、
+  `connect` 和带环境的完成签名查询都先递归应用 completion domain，再应用 start domain。`default_domain` 优先调用 sender tag
   的 tagged transform，`apply_sender` 优先调用显式 domain customization，再回退到
   algorithm tag customization。自定义 domain 在 completion 与 start 两阶段均使用
   `transform_sender(tag, sndr, env)`。Scheduler-derived start domain 由
@@ -190,26 +234,19 @@ closure 的隐式转换参与 pipe。按 [`[exec.adapt.obj]/2`](https://eel.is/c
   检查分类结果，并以相同的 cv/ref 把 query 转交给环境，环境本身以 const 左值查询；读取恒定对象状态的
   constexpr 分类成员在带相同 cv/ref 的值初始化实例上求值。
   详细边界见[环境查询分类](../roadmap/execution-conformance-ledger.md#实际-query-分类)。
-  `get_completion_signatures(sender, env)` 会先按同一 transform 模型得到最终 sender 类型，
-  再读取 completion signatures；非 default-domain 路径只检查 transformed sender，
-  异常规格为 potentially throwing，不实例化原 sender 的签名定制 (S5)。
-  CC.1a 保留基线的 domain 快速路径判定和静态双参数调用的环境模板实参，两者均使用
-  `remove_cvref_t<Env>`。签名选择和验证保持原样：先尝试该静态调用，再尝试实例成员，
-  两者均不可用才进行 awaitable 合成。选中的调用若返回无效类型则不回退，静态签名列表的
-  引用结果仍无效。无环境时，静态双参数和实例成员仍使用 `env<>`。
-  精确静态调用、静态单参数、静态结果验证及移除实例形式留给 signature-forms 批次。
-  表达式式查询仍无法区分右值引用环境与对象环境。R2、R3/P-R3 与 R11
-  （含 `associate` 的精确查询限制）见
-  [CC.1 residuals](../roadmap/execution-conformance-ledger.md#cc1-residuals)。
-- `connect` 的 domain 判定、候选检查和异常计算仍使用去除 receiver cv/ref 后的 const
-  左值所给出的环境类型。自定义路径在运行时仍对具名 receiver 调用一次 `get_env`，
-  默认路径不调用 transform。CC.1a 不新增 volatile 右值环境的绑定限制，也不改变
-  `get_env`、`env_of_t` 或 volatile 右值 receiver 的 connect 路径。精确 cv/ref 的
-  domain 判定、环境绑定检查、推导后的 transform `noexcept` 和 `affine` 的精确环境
-  lowering 均留给 signature-forms 批次。Connect 结果仍由 `auto` 推导，尚未强制
-  /6.1、/6.8 或 /6.9。
-  Awaitable 路径仍检查已变换 sender 的签名可用性及 receiver 对该列表的支持，也检查
-  coroutine 实际发送的完成。
+- `connect(sndr, rcvr)` 以原 receiver 表达式的类别取得环境，`env_of_t<R>` 是
+  `decltype(get_env(std::declval<R>()))`。即使使用默认 domain，连接也要查询环境并变换
+  sender。默认变换在没有标签定制时借用左值，每一阶段均可物化右值，`noexcept` 计入实际变换和所选连接。
+  返回 `volatile E&&` 的环境无法绑定变换所需的 `const Env&`。另一种情形是 receiver
+  本身为 volatile 右值，此时 `get_env` 直接给出 `env<>`，同一对象作为左值时仍可调用
+  `const volatile` 成员。定制变换终止于 xvalue 时，回移会在释放中间对象前按值保存结果。
+  这可能改变 `Self` 和移动次数，见[签名与连接偏差](../roadmap/execution-conformance-ledger.md#cc1-residuals)。
+- 变换后的 sender 优先使用成员 `connect`，否则尝试协程连接。成员结果保留精确类型，
+  求值时要求它满足 `operation_state`，包括拒绝引用结果。两条路径都按原 sender 与
+  `env_of_t<R>` 检查 `sender_in`，并要求 receiver 接收声明的每一种完成。
+  `connect_result_t`、`noexcept(connect(...))` 或 `requires` 只查询表达式，
+  不会触发连接函数体中的这些断言。成员自身的约束仍会参与检查。
+  协程路径还要能按值传入变换后的 sender 与 receiver，并能接收协程实际交付的完成。
 - `bulk` / `bulk_unchunked` / `bulk_chunked` 只在原生 `<execution>` 提供 policy 对象时
   声明 current-WD 的 policy 重载。仅有头文件或 policy trait 不足以开启重载。
   Backport wrapper 按翻译单元读取 libc++ 的 PSTL 配置或 libstdc++ / MSVC STL 的
@@ -294,9 +331,8 @@ closure 的隐式转换参与 pipe。按 [`[exec.adapt.obj]/2`](https://eel.is/c
   （`forwarding_query(Q{})` 良构但非常量时为 ill-formed），随后以 const 左值查询
   `get_env(rcvr)` 的结果。
   两个环境的类型只取决于所选环境和去除引用与 const 的 receiver environment 类型，与 receiver
-  类型及环境是否被借用无关。对非 volatile 的环境，successor 在签名推导和实际连接中看到
-  同一个环境类型。转发视图保留 volatile 左值环境，但共享 domain 快速路径和静态
-  signature 成员的环境模板实参仍去除 cv/ref，因此静态签名与实际连接的环境可能不同。
+  类型及环境是否被借用无关。转发视图保留 volatile 左值环境的限定，
+  静态签名使用传入的确切环境类型。
   `get_scheduler` 由 receiver environment 提供，选中的 completion scheduler 通过
   `get_start_scheduler` 提供。
 - `on(scheduler, sender)` 转发 child 的非 completion forwarding attributes，并屏蔽 child
@@ -489,6 +525,9 @@ Completion-scheduler CPO 限制 completion tag 为 value / error / stopped，先
 `TRY-QUERY`，再递归解析 scheduler 的 value completion scheduler，直到查询不可用或
 同型 scheduler 比较相等。环境参数只求值一次。无查询且输入本身满足 scheduler 时，
 非空环境参数使 CPO 返回输入 scheduler 的副本，见 `[exec.get.compl.sched]/5.2`。
+此时 `noexcept` 取决于副本构造。递归遇到 volatile 右值答案时直接返回该答案。
+同一 scheduler 类型的混合 cv 或引用与值混合答案仍有按值返回的限制，见
+[台账 R6](../roadmap/execution-conformance-ledger.md#cc1-residuals)。
 Completion-domain 的 scheduler 回退经过这条完整 CPO；domain 查询仍只选择类型，
 不求值查询返回对象，结果通过不抛异常的默认构造产生。
 `get_scheduler(env)` 也经 completion-scheduler CPO 解析环境直接提供的 scheduler，
@@ -633,7 +672,7 @@ exception_ptr 与 stopped 两种完成，因此两种环境都声明它们），
 故 receiver-move 项恒为 true。allocator 的存在本身不会给 let 或 starts_on 增加 exception_ptr。分配与 noexcept 的措辞问题列入台账。
 
 `just*`、`read_env`、`then`、`upon_*`、`bulk_chunked`、`bulk_unchunked` 和 `into_variant`
-的 `connect` 根据 receiver/data 构造及 child 连接条件声明 `noexcept`；发生 tag lowering 的
+的成员 `connect` 根据 receiver/data 构造及 child 连接条件声明 `noexcept`。发生 tag lowering 的
 `bulk`、`let_*`、`starts_on`、`on` 等保持 potentially throwing。
 `then`、`upon_*`、bulk、`into_variant` 和 `stopped_as_optional` 的 child 与签名均使用
 FWD-ENV；`let` predecessor 与 `stopped_as_error` child 按 `[exec.let]/10` 使用未过滤环境。
@@ -762,8 +801,8 @@ stop token、scheduler、queryable 或 progress 结果要求。类型 Mandates �
 查询 CPO、`read_env` 与 `write_env` 支持底层表达式允许的常量求值。
 `read_env` 按 `Q()(env)` 的左值环境规则检查参与条件，缺失查询、void
 结果、不可默认构造的 query 均使 `sender_in` 不成立。实际 value 类型与条件 error channel
-取自保存的 `Q&` 对 `get_env(rcvr)` 的调用，保留 receiver environment 的值类别；
-尚不实现 dependent-sender 诊断类型。
+取自保存的 `Q&` 对 `get_env(rcvr)` 的调用，保留 receiver environment 的值类别。
+`read_env` 的静态签名成员需要环境，省略环境时归入 `dependent_sender`。
 
 `scheduler<Sch>` 按原表达式类别调用 `schedule`，要求 copyable、queryable、sender
 结果及 forward progress；`schedule_result_t<Sch>` 暴露相应结果类型。Progress CPO
@@ -889,7 +928,17 @@ P3682 将 `split` 从工作草案移除；该接口现由 Forge 头文件提供�
 | `tag_invoke(start_t, O&)` | `O::start() & noexcept` |
 | `tag_invoke(connect_t, S, R)` | 按 sender 的调用类别提供 `S::connect(R)` |
 | `tag_invoke(schedule_t, const Sch&)` | `Sch::schedule() const` |
-| `tag_invoke(get_completion_signatures_t, S, E)` | `S::get_completion_signatures<Self, Env...>()` 静态成员模板 |
+| `tag_invoke(get_completion_signatures_t, S, E)` | `S::get_completion_signatures<Self, Env>()` 静态成员模板 |
+| `get_completion_signatures_t` 或保存原查询对象 | 对具体类型使用 `get_completion_signatures<S, E>()`，只需结果类型时用 `completion_signatures_of_t<S, E>` |
+| `get_completion_signatures(s)` | `get_completion_signatures<decltype((s))>()`。若原来依赖隐含的空环境，显式传 `get_completion_signatures<decltype((s)), env<>>()` |
+| `get_completion_signatures(s, e)` | `get_completion_signatures<decltype((s)), decltype((e))>()`。查询某个 receiver 的环境时用 `env_of_t<R>` |
+| `s.get_completion_signatures(e)` 实例定制 | 将类型计算移到 `template<class Self, class Env> static constexpr auto get_completion_signatures()` |
+| 静态成员只接受 `remove_cvref_t<Env>` 或只能在运行期调用 | 接受确切的 `Env`，需要时在函数内去掉限定。使用 `constexpr` 或 `consteval` 返回签名列表 |
+| 无环境查询依赖双模板实参成员自动收到 `env<>` | 独立签名提供 `<Self>` 形式，环境相关签名由调用方显式传入环境类型 |
+| 依赖 `get_env(std::move(r))` 调用 volatile receiver 的成员 | 若要使用该对象的环境，以可连接的左值 `r` 查询并连接，或提供非 volatile 的 receiver |
+| `get_env` 返回 `volatile E&&` | 借用稳定存活的对象时返回 `volatile E&`，或按值返回非 volatile 的环境 |
+| 成员 `connect` 返回 `Op&`，或依赖 `connect_result_t` 丢弃 `const` | 按值返回 `Op`。若成员返回 `const Op`，调用方按 `connect_result_t<S, R>` 保留 `const`，提供可在该对象上调用的 `start()` |
+| `connect(bulk_sender, r)` 的回调可能抛出，`r` 只接收值 | 让 `r` 同时提供 `void set_error(std::exception_ptr) && noexcept`，并处理其余声明的完成 |
 
 当前 `continues_on` 是二参数 CPO。P3826R3 把原 `schedule_from` 的措辞移入
 `[exec.continues.on]` 后只规定了该形式。如后续 LWG 问题或提案恢复 pipeability，
@@ -909,7 +958,7 @@ senders。Forge 的 pipe closure 只绑定 shape 和 callback，应用时才把 
 无法形成 `sync_wait_with_variant` 所需的结果类型，调用违反其结果类型的 Mandate。
 
 `forge::empty_env` 在两种模式下均为 `std::execution::env<>`。
-`get_completion_signatures_t` 等 CPO 类型名另随接口形状迁移。
+签名查询的选择顺序与环境区别见[按类型查询完成签名](#按类型查询完成签名)。
 
 ### when_all 的 WD 存储环境
 
@@ -952,5 +1001,5 @@ prvalue：promise environment、变换结果、变换后 sender 的 environment�
 仍使用 bridge 自身的 awaiter；bridge 自身的连接、完成和销毁路径不依赖存储布局。
 [LWG 4357](https://cplusplus.github.io/LWG/issue4357) 要求 `[exec.connect]/5` 用
 `is_void_v` 判断结果类型，因此 cv-qualified `void` 也触发零参数 `set_value`。
-依赖 constexpr exceptions 的 completion-signature diagnostics
-仍以 SFINAE 表达，不宣称完整 C++26 consteval API。
+协程连接不会把已变换的 awaitable 作为新的原始 sender 再做一轮签名查询。
+原 sender 公布的额外完成在实际连接时仍须由 receiver 处理。
