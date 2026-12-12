@@ -420,6 +420,32 @@ MSVC 19.44 可以 configure，但在 P2300/domain/write_env 的 constrained CPO
 未设置 `STDEXEC_ROOT` 时脚本返回 77 并打印 `result=skipped`，方便把它接入本地
 可选验证而不把 skip 误判为失败。
 
+## Execution 多实现对照
+
+`scripts/probe-execution-comparison.sh` 是可选的 C++23 行为对照。它使用本地的
+[NVIDIA stdexec 225947df](https://github.com/NVIDIA/stdexec/tree/225947df8188fe48ebf04f5fd5084cf4bf76f7df)
+和 [Beman execution 92752700](https://github.com/bemanproject/execution/tree/9275270055b34aa9e319632128d89e8ea401858b)。
+使用这两个提交的原始 `include/` 目录。脚本通过 CMake 核对文件名和内容的 SHA-256
+摘要，换行转换或额外文件也会改变结果。运行需要 Bash、CMake、Ninja 和 `diff`。
+
+```bash
+STDEXEC_ROOT=../stdexec BEMAN_EXECUTION_ROOT=../execution \
+  bash scripts/probe-execution-comparison.sh
+```
+
+同一份[用例](../test/execution/comparison/behavior.cpp)分别编译为三个独立程序。
+Forge 消费者只链接 `forge::std` 和线程库，两个参考程序各自只添加本实现的头文件目录。
+对照覆盖移动值通过 `just | then`、`when_all` 的结果顺序、类型化错误、回调异常和停止。
+每次终态调用输出一行，三个程序分别与[预期记录](../test/execution/comparison/expected.txt)
+逐行比较。差异需结合标准措辞复核。脚本不下载依赖，也不参与原生接管判定或默认测试。
+
+| 退出码 | 含义 |
+| --- | --- |
+| 0 | 三个程序均匹配预期 |
+| 1 | 程序均已运行完毕，至少一份记录与预期不同 |
+| 2 | 参考头或版本不符，或配置、编译、运行未成功，无法比较行为 |
+| 77 | 任一参考根目录变量未设置，或工具链已接管 `<execution>` 中的 sender 接口 |
+
 ## Native handoff 与 partial-native guards
 
 改 wrapper、probe 或 feature-test macro 时，优先使用 lane-specific evidence，不要只看
