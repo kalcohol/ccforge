@@ -51,8 +51,8 @@ static_assert(std::is_reference_v<decltype(std::get_stop_token(
 
 struct stop_inline_sender {
     using sender_concept = std::execution::sender_tag;
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class Env = std::execution::env<>>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<std::execution::set_stopped_t()> { return {}; }
     template<class R> struct op {
         using operation_state_concept = std::execution::operation_state_tag;

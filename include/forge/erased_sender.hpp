@@ -493,8 +493,8 @@ public:
         return static_cast<bool>(state_);
     }
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept -> CompletionSignatures {
+    template<class Self, class Env = std::execution::env<>>
+    static constexpr auto get_completion_signatures() noexcept -> CompletionSignatures {
         return {};
     }
 

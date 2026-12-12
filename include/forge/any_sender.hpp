@@ -81,9 +81,9 @@ class any_sender_of {
 
         S* sender;
 
-        template<class Self, class Env>
+        template<class Self, class... Envs>
         static constexpr auto get_completion_signatures() noexcept
-            -> std::execution::completion_signatures_of_t<source_t, Env> {
+            -> std::execution::completion_signatures_of_t<source_t, Envs...> {
             return {};
         }
 
@@ -293,7 +293,7 @@ public:
     }
 
     // forge:: extension sender interface
-    template<class Self, class Env>
+    template<class Self, class Env = std::execution::env<>>
     static constexpr auto get_completion_signatures() noexcept -> CompletionSignatures {
         return {};
     }

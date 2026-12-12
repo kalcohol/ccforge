@@ -64,7 +64,7 @@ struct pending_sender {
 
     std::shared_ptr<pending_state> state;
 
-    template<class Self, class Env>
+    template<class Self, class Env = std::execution::env<>>
     static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<std::execution::set_value_t()> {
         return {};
@@ -266,7 +266,7 @@ struct never_started_op {
 struct throwing_connect_sender {
     using sender_concept = std::execution::sender_tag;
 
-    template<class Self, class Env>
+    template<class Self, class Env = std::execution::env<>>
     static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_value_t(),
@@ -307,7 +307,7 @@ struct inline_completion_sender {
 
     inline_completion_state* state = nullptr;
 
-    template<class Self, class Env>
+    template<class Self, class Env = std::execution::env<>>
     static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<std::execution::set_value_t()> {
         return {};

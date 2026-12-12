@@ -365,8 +365,8 @@ struct controlled_sender {
 
     std::shared_ptr<controlled_state> state;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class Env = std::execution::env<>>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_value_t(child_result),
             std::execution::set_error_t(std::exception_ptr),

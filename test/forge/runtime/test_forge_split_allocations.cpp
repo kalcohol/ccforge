@@ -32,8 +32,8 @@ template<class S>
 struct attributed_sender {
     using sender_concept = ex::sender_tag;
     using completion_signatures = typename S::completion_signatures;
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept -> completion_signatures { return {}; }
+    template<class Self, class Env = std::execution::env<>>
+    static constexpr auto get_completion_signatures() noexcept -> completion_signatures { return {}; }
     S source;
     allocation_counts* counts;
     auto get_env() const noexcept { return allocator_env(*counts); }

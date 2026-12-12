@@ -208,8 +208,8 @@ struct __pool_sender {
     using sender_concept = std::execution::sender_tag;
     std::shared_ptr<__pool_detail::__pool_state> pool;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept -> __completion_signatures {
+    template<class Self, class Env = std::execution::env<>>
+    static constexpr auto get_completion_signatures() noexcept -> __completion_signatures {
         return {};
     }
     auto get_env() const noexcept -> forge::empty_env { return {}; }
@@ -645,8 +645,8 @@ struct __sender {
 
     std::shared_ptr<__state> state;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept -> __completion_signatures {
+    template<class Self, class Env = std::execution::env<>>
+    static constexpr auto get_completion_signatures() noexcept -> __completion_signatures {
         return {};
     }
 

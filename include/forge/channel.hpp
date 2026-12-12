@@ -776,8 +776,8 @@ struct __send_sender {
     std::shared_ptr<__state<T>> state;
     std::optional<T> value;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class Env = std::execution::env<>>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_value_t(),
             std::execution::set_error_t(std::exception_ptr),
@@ -799,8 +799,8 @@ struct __recv_sender {
 
     std::shared_ptr<__state<T>> state;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class Env = std::execution::env<>>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_value_t(T),
             std::execution::set_stopped_t()> {

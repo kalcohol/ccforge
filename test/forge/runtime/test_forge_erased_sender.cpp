@@ -186,6 +186,10 @@ struct borrowed_operation_sender {
         , operation_destroyed(operation)
         , operation_outlived_sender(outlived) {}
 
+    // A copyable source is connected as an lvalue. The operation borrows
+    // that stored object, so even a temporary copy would trip the observer.
+    borrowed_operation_sender(const borrowed_operation_sender&) = default;
+
     borrowed_operation_sender(borrowed_operation_sender&& other) noexcept
         : sender_destroyed(std::exchange(other.sender_destroyed, nullptr))
         , operation_destroyed(other.operation_destroyed)
@@ -197,8 +201,8 @@ struct borrowed_operation_sender {
         }
     }
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class Env = std::execution::env<>>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<std::execution::set_value_t()> {
         return {};
     }
@@ -225,7 +229,7 @@ struct borrowed_operation_sender {
     };
 
     template<class R>
-    auto connect(R receiver) && -> operation<R> {
+    auto connect(R receiver) & -> operation<R> {
         return {sender_destroyed, operation_destroyed,
                 operation_outlived_sender, std::move(receiver)};
     }
@@ -269,8 +273,8 @@ struct multi_sender {
 
     bool use_string = false;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept -> multi_cs {
+    template<class Self, class Env = std::execution::env<>>
+    static constexpr auto get_completion_signatures() noexcept -> multi_cs {
         return {};
     }
 
@@ -307,8 +311,8 @@ struct multi_sender {
 struct zero_sender {
     using sender_concept = std::execution::sender_tag;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class Env = std::execution::env<>>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<std::execution::set_value_t()> {
         return {};
     }
@@ -336,8 +340,8 @@ struct zero_sender {
 struct error_sender {
     using sender_concept = std::execution::sender_tag;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class Env = std::execution::env<>>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_error_t(std::exception_ptr)> {
         return {};
@@ -372,8 +376,8 @@ struct reference_error_sender {
 
     std::error_code error = std::make_error_code(std::errc::timed_out);
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class Env = std::execution::env<>>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_error_t(const std::error_code&)> {
         return {};
@@ -406,8 +410,8 @@ struct rvalue_value_sender {
 
     std::string value{"rvalue"};
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class Env = std::execution::env<>>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_value_t(std::string&&)> {
         return {};
@@ -440,8 +444,8 @@ struct rvalue_value_sender {
 struct rvalue_error_sender {
     using sender_concept = std::execution::sender_tag;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class Env = std::execution::env<>>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_error_t(std::error_code&&)> {
         return {};
@@ -475,8 +479,8 @@ struct rvalue_error_sender {
 struct stopped_sender {
     using sender_concept = std::execution::sender_tag;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class Env = std::execution::env<>>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<std::execution::set_stopped_t()> {
         return {};
     }
@@ -504,8 +508,8 @@ struct stopped_sender {
 struct stop_probe_sender {
     using sender_concept = std::execution::sender_tag;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class Env = std::execution::env<>>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_value_t(bool, bool)> {
         return {};
@@ -548,9 +552,9 @@ struct move_only_sender {
     move_only_sender(const move_only_sender&) = delete;
     move_only_sender& operator=(const move_only_sender&) = delete;
 
-    template<class Self, class Env>
+    template<class Self, class Env = std::execution::env<>>
         requires (!std::is_lvalue_reference_v<Self>)
-    static auto get_completion_signatures() noexcept
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<std::execution::set_value_t(int)> {
         return {};
     }
@@ -602,8 +606,8 @@ struct throwing_connect_move_sender : move_only_sender {
 struct typed_error_sender {
     using sender_concept = std::execution::sender_tag;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class Env = std::execution::env<>>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<std::execution::set_error_t(int)> {
         return {};
     }
@@ -631,8 +635,8 @@ struct typed_error_sender {
 struct error_code_sender {
     using sender_concept = std::execution::sender_tag;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class Env = std::execution::env<>>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_error_t(std::error_code)> {
         return {};
@@ -667,8 +671,8 @@ using status = observing_receiver::status;
 struct status_sender {
     using sender_concept = std::execution::sender_tag;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class Env = std::execution::env<>>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<std::execution::set_error_t(status)> {
         return {};
     }
@@ -720,7 +724,7 @@ struct env_pruned_sender {
     using sender_concept = std::execution::sender_tag;
 
     template<class Self, class Env>
-    static auto get_completion_signatures() noexcept {
+    static constexpr auto get_completion_signatures() noexcept {
         using token_t = std::remove_cvref_t<decltype(
             std::get_stop_token(std::declval<const Env&>()))>;
         if constexpr (std::unstoppable_token<token_t>) {
@@ -760,14 +764,17 @@ struct env_pruned_sender {
     }
 };
 
+static_assert(std::execution::sender_in<env_pruned_sender, forge::empty_env>);
+static_assert(!std::execution::sender_in<env_pruned_sender>);
+
 struct reentrant_connect_sender {
     using sender_concept = std::execution::sender_tag;
 
     forge::erased_sender<zero_cs>** self = nullptr;
     bool* reentered = nullptr;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept -> zero_cs {
+    template<class Self, class Env = std::execution::env<>>
+    static constexpr auto get_completion_signatures() noexcept -> zero_cs {
         return {};
     }
 
@@ -1145,6 +1152,8 @@ TEST(ErasedSenderTest, SelfDestroyingCompletionRetainsBorrowedSourceThroughClean
             std::move(sender),
             self_destroying_zero_receiver{&context, &completed});
     });
+    EXPECT_FALSE(sender_destroyed);
+    EXPECT_FALSE(operation_destroyed);
 
     std::execution::start(op);
 

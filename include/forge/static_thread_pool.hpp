@@ -354,8 +354,8 @@ struct __sender {
     using sender_concept = std::execution::sender_tag;
     static_thread_pool* pool;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class Env = std::execution::env<>>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_value_t(),
             std::execution::set_stopped_t()> {

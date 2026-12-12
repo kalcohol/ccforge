@@ -12,6 +12,10 @@ using stop_env = decltype(ex::prop{std::get_stop_token, std::inplace_stop_token{
 
 using pool_sender = ex::schedule_result_t<forge::static_thread_pool::scheduler>;
 using strand_sender = ex::schedule_result_t<forge::strand::scheduler>;
+static_assert(std::same_as<ex::completion_signatures_of_t<pool_sender>,
+    ex::completion_signatures_of_t<pool_sender, empty>>);
+static_assert(std::same_as<ex::completion_signatures_of_t<strand_sender>,
+    ex::completion_signatures_of_t<strand_sender, empty>>);
 static_assert(std::same_as<ex::completion_signatures_of_t<pool_sender, empty>,
     ex::completion_signatures<ex::set_value_t(), ex::set_stopped_t()>>);
 static_assert(std::same_as<ex::completion_signatures_of_t<strand_sender, empty>,

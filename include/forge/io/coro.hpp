@@ -304,9 +304,7 @@ private:
     };
 
     using env_t = await_sender_receiver_env;
-    using completion_signatures_t = decltype(std::execution::get_completion_signatures(
-        std::declval<Sender>(),
-        std::declval<env_t>()));
+    using completion_signatures_t = std::execution::completion_signatures_of_t<Sender, env_t>;
     using value_t = single_value_or_variant_t<completion_signatures_t>;
     using op_t = std::execution::connect_result_t<Sender, receiver>;
 
@@ -847,8 +845,8 @@ public:
         , env_(std::move(env))
     {}
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept {
+    template<class Self, class Env = std::execution::env<>>
+    static constexpr auto get_completion_signatures() noexcept {
         if constexpr (std::is_void_v<T>) {
             return std::execution::completion_signatures<
                 std::execution::set_value_t(),
