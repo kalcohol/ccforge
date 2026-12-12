@@ -385,7 +385,7 @@ struct __sender {
     template<class Env>
     using __cs = typename __completion_sigs<Scheduler, S, Env>::type;
 
-    template<class Self, class Env>
+    template<class Self, class Env = __empty_env>
     static constexpr auto get_completion_signatures() noexcept -> __cs<Env> { return {}; }
 
     template<receiver R>

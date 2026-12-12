@@ -103,7 +103,7 @@ struct __bulk_just {
 
     constexpr __attrs get_env() const noexcept { return {__scheduler}; }
 
-    template<class Self, class Env>
+    template<class Self, class Env = __empty_env>
     static constexpr auto get_completion_signatures() noexcept
         -> completion_signatures<set_value_t()> { return {}; }
 
@@ -336,8 +336,8 @@ struct __task_bulk_sender {
     using __results = __bulk_results<__call,
         completion_signatures_of_t<__child, __forge_env_detail::__fwd_env_view<Env>>>;
 
-    template<class Env>
-    constexpr auto get_completion_signatures(Env&&) const noexcept
+    template<class Self, class Env = __empty_env>
+    static constexpr auto get_completion_signatures() noexcept
         -> typename __results<Env>::__signatures { return {}; }
 
     template<class R>

@@ -514,7 +514,7 @@ struct __sender {
     using __cs = typename __let_cs<S, Fn, Which, Env,
         completion_signatures_of_t<S, Env>>::type;
 
-    template<class Self, class Env>
+    template<class Self, class Env = __empty_env>
     static constexpr auto get_completion_signatures() noexcept -> __cs<Env> { return {}; }
 
     template<receiver R>

@@ -258,12 +258,13 @@ struct __sender {
     S __sndr;
     Fn __fn;
 
-    template<class Child, class Env>
+    template<class Child, class... Env>
     using __cs = typename __completion_sigs<Fn, IsError,
-        completion_signatures_of_t<Child, __forge_detail::__fwd_env_t<Env>>>::type;
+        completion_signatures_of_t<Child, __forge_detail::__fwd_env_t<Env>...>>::type;
 
-    template<class Self, class Env>
-    static constexpr auto get_completion_signatures() noexcept -> __cs<__forge_detail::__child_category_t<Self, S>, Env> { return {}; }
+    template<class Self, class... Env>
+    static constexpr auto get_completion_signatures() noexcept
+        -> __cs<__forge_detail::__child_category_t<Self, S>, Env...> { return {}; }
 
     template<receiver R>
         requires requires { typename __cs<S, env_of_t<R>>;

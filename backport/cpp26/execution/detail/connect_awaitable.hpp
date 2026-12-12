@@ -70,10 +70,8 @@ private:
 
 template<class S, class R>
 concept __connect_awaitable_available =
-    sender_in<S, env_of_t<R>> &&
-    __forge_receiver_of<R, completion_signatures_of_t<S, env_of_t<R>>> &&
-    std::constructible_from<std::decay_t<S>, S> &&
-    std::constructible_from<std::decay_t<R>, R> &&
+    std::is_convertible_v<S, std::decay_t<S>> &&
+    std::is_convertible_v<R, std::decay_t<R>> &&
     __is_awaitable<std::decay_t<S>, __connect_promise<std::decay_t<S>, std::decay_t<R>>> &&
     __forge_receiver_of<std::decay_t<R>, completion_signatures<
         typename __forge_cpo_detail::__await_value_signature<__await_result_t<

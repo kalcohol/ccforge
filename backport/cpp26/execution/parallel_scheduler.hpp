@@ -145,8 +145,8 @@ public:
         }
     }
 
-    template<class Env>
-    constexpr auto get_completion_signatures(Env&&) const noexcept
+    template<class Self, class Env = __empty_env>
+    static constexpr auto get_completion_signatures() noexcept
         -> typename __results<Env>::__signatures { return {}; }
 
     template<receiver R>
@@ -262,7 +262,7 @@ struct parallel_scheduler::__sender {
 
     __attrs get_env() const noexcept { return {__scheduler}; }
 
-    template<class Self, class Env>
+    template<class Self, class Env = __empty_env>
     static constexpr auto get_completion_signatures() noexcept
         -> __forge_parallel_scheduler::__signatures { return {}; }
 

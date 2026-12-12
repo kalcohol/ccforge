@@ -26,6 +26,7 @@
 #include "env.hpp"
 #include "detail/awaitable_helpers.hpp"
 
+#include <exception>
 #include <variant>
 
 namespace std::execution {
@@ -127,207 +128,6 @@ template<class T>
 inline constexpr bool __valid_completion_signatures = false;
 template<class... Sigs>
 inline constexpr bool __valid_completion_signatures<completion_signatures<Sigs...>> = true;
-} // namespace __forge_cpo_detail
-
-struct get_completion_signatures_t;
-
-namespace __forge_domain {
-
-template<class S, class Env>
-constexpr decltype(auto) __transform_sender_for_completion_signatures(
-    S&& sndr,
-    const Env& env);
-
-template<class S, class Env>
-consteval bool __completion_signatures_use_default_transform();
-
-} // namespace __forge_domain
-
-namespace __forge_cpo_detail {
-
-template<class S, class Env>
-concept __static_completion_signatures = requires {
-    std::remove_cvref_t<S>::template get_completion_signatures<S, std::remove_cvref_t<Env>>();
-};
-
-template<class S, class Env>
-concept __nothrow_static_completion_signatures = requires {
-    { std::remove_cvref_t<S>::template get_completion_signatures<S, std::remove_cvref_t<Env>>() } noexcept;
-};
-
-template<class S, class Env>
-concept __instance_completion_signatures = requires(S&& s, Env&& env) {
-    static_cast<S&&>(s).get_completion_signatures(static_cast<Env&&>(env));
-};
-
-template<class S, class Env>
-concept __nothrow_instance_completion_signatures = requires(S&& s, Env&& env) {
-    { static_cast<S&&>(s).get_completion_signatures(static_cast<Env&&>(env)) } noexcept;
-};
-
-template<class S, class Env>
-consteval bool __valid_member_completion_signatures() {
-    if constexpr (__static_completion_signatures<S, Env>) {
-        return __valid_completion_signatures<decltype(std::remove_cvref_t<S>
-            ::template get_completion_signatures<S, std::remove_cvref_t<Env>>())>;
-    } else if constexpr (__instance_completion_signatures<S, Env>) {
-        return __valid_completion_signatures<decltype(std::declval<S>()
-            .get_completion_signatures(std::declval<Env>()))>;
-    } else {
-        return false;
-    }
-}
-
-#if defined(__cpp_impl_coroutine) && __cpp_impl_coroutine >= 201902L
-template<class V>
-struct __await_value_signature { using type = set_value_t(V); };
-template<> struct __await_value_signature<void> { using type = set_value_t(); };
-template<> struct __await_value_signature<const void> : __await_value_signature<void> {};
-template<> struct __await_value_signature<volatile void> : __await_value_signature<void> {};
-template<> struct __await_value_signature<const volatile void> : __await_value_signature<void> {};
-
-template<class S, class... Env>
-    requires __forge_awaitable::__is_awaitable<S, __forge_awaitable::__env_promise<Env>...>
-using __await_completion_signatures = completion_signatures<
-    typename __await_value_signature<__forge_awaitable::__await_result_t<
-        S, __forge_awaitable::__env_promise<Env>...>>::type,
-    set_error_t(std::exception_ptr), set_stopped_t()>;
-#endif
-
-template<class S, class... Env>
-concept __await_signatures_available =
-#if defined(__cpp_impl_coroutine) && __cpp_impl_coroutine >= 201902L
-    __forge_awaitable::__is_awaitable<S, __forge_awaitable::__env_promise<Env>...>;
-#else
-    false;
-#endif
-
-template<class S, class Env>
-concept __member_signatures_selected = __static_completion_signatures<S, Env> ||
-    __instance_completion_signatures<S, Env>;
-
-template<class S, class Env>
-concept __raw_completion_signatures_available =
-    __valid_member_completion_signatures<S, Env>() ||
-    (!__member_signatures_selected<S, Env> && __await_signatures_available<S, Env>);
-
-template<class S, class Env>
-consteval bool __completion_signatures_noexcept() {
-    if constexpr (__static_completion_signatures<S, Env>) {
-        return __nothrow_static_completion_signatures<S, Env>;
-    } else if constexpr (__instance_completion_signatures<S, Env>) {
-        return __nothrow_instance_completion_signatures<S, Env>;
-    } else {
-        return true;
-    }
-}
-
-template<class S, class Env>
-    requires __raw_completion_signatures_available<S, Env>
-decltype(auto) __raw_completion_signatures(S&& s, Env&& env)
-    noexcept(__completion_signatures_noexcept<S, Env>());
-
-// A custom domain queries the replacement, not the original customization.
-template<class S, class Env>
-consteval bool __completion_query_noexcept() {
-    if constexpr (__forge_domain::__completion_signatures_use_default_transform<S, Env>()) {
-        return __completion_signatures_noexcept<S, Env>();
-    } else {
-        return false;
-    }
-}
-
-template<class S, class Env>
-using __completion_transformed_sender_t = decltype(
-    __forge_domain::__transform_sender_for_completion_signatures(
-        std::declval<S>(),
-        std::declval<std::remove_reference_t<Env>&>()));
-
-template<class S, class Env, class = void>
-struct __has_transformed_completion_signatures : std::false_type {};
-
-template<class S, class Env>
-struct __has_transformed_completion_signatures<
-    S,
-    Env,
-    std::void_t<__completion_transformed_sender_t<S, Env>>>
-    : std::bool_constant<
-          __raw_completion_signatures_available<
-              __completion_transformed_sender_t<S, Env>,
-              Env>> {};
-
-template<class S, class Env>
-concept __transformed_completion_signatures_available =
-    __has_transformed_completion_signatures<S, Env>::value;
-
-template<class S, class Env>
-decltype(auto) __transformed_completion_signatures(S&& s, Env&& env);
-
-} // namespace __forge_cpo_detail
-
-struct get_completion_signatures_t {
-    template<class S, class Env>
-        requires (
-            (__forge_domain::__completion_signatures_use_default_transform<S, Env>() &&
-             __forge_cpo_detail::__raw_completion_signatures_available<S, Env>) ||
-            (!__forge_domain::__completion_signatures_use_default_transform<S, Env>() &&
-             __forge_cpo_detail::__transformed_completion_signatures_available<S, Env>))
-    auto operator()(S&& s, Env&& env) const
-        noexcept(__forge_cpo_detail::__completion_query_noexcept<S, Env>()) {
-        if constexpr (__forge_domain::__completion_signatures_use_default_transform<S, Env>()) {
-            return __forge_cpo_detail::__raw_completion_signatures(
-                static_cast<S&&>(s), static_cast<Env&&>(env));
-        } else {
-            return __forge_cpo_detail::__transformed_completion_signatures(
-                static_cast<S&&>(s), static_cast<Env&&>(env));
-        }
-    }
-
-    template<class S>
-        requires (__forge_cpo_detail::__valid_member_completion_signatures<S, __empty_env>() ||
-                  (!__forge_cpo_detail::__member_signatures_selected<S, __empty_env> &&
-                   __forge_cpo_detail::__await_signatures_available<S>))
-    auto operator()(S&& s) const
-        noexcept(__forge_cpo_detail::__completion_signatures_noexcept<S, __empty_env>()) {
-        if constexpr (__forge_cpo_detail::__valid_member_completion_signatures<S, __empty_env>()) {
-            return __forge_cpo_detail::__raw_completion_signatures(
-                static_cast<S&&>(s), __empty_env{});
-        } else {
-#if defined(__cpp_impl_coroutine) && __cpp_impl_coroutine >= 201902L
-            return __forge_cpo_detail::__await_completion_signatures<S>{};
-#endif
-        }
-    }
-};
-inline constexpr get_completion_signatures_t get_completion_signatures{};
-
-namespace __forge_cpo_detail {
-
-template<class S, class Env>
-    requires __raw_completion_signatures_available<S, Env>
-decltype(auto) __raw_completion_signatures(S&& s, Env&& env)
-    noexcept(__completion_signatures_noexcept<S, Env>()) {
-    if constexpr (__static_completion_signatures<S, Env>) {
-        return std::remove_cvref_t<S>::template get_completion_signatures<S, std::remove_cvref_t<Env>>();
-    } else if constexpr (__instance_completion_signatures<S, Env>) {
-        return static_cast<S&&>(s).get_completion_signatures(static_cast<Env&&>(env));
-    } else {
-#if defined(__cpp_impl_coroutine) && __cpp_impl_coroutine >= 201902L
-        return __await_completion_signatures<S, Env>{};
-#endif
-    }
-}
-
-template<class S, class Env>
-decltype(auto) __transformed_completion_signatures(S&& s, Env&& env) {
-    auto& env_ref = env;
-    decltype(auto) transformed = __forge_domain::__transform_sender_for_completion_signatures(
-        static_cast<S&&>(s), env_ref);
-    return __raw_completion_signatures(
-        static_cast<decltype(transformed)&&>(transformed),
-        static_cast<Env&&>(env));
-}
-
 } // namespace __forge_cpo_detail
 
 namespace __forge_meta {
@@ -1083,89 +883,7 @@ concept __forge_receiver_of = __forge_concepts::receiver_of_impl<R, Completions>
 template<sender Sndr>
 using tag_of_t = __forge_domain::__tag_of_t<Sndr>;
 
-template<class S, class... Env>
-concept sender_in =
-    sender<S> &&
-    (sizeof...(Env) <= 1) &&
-    (__forge_queryable<Env> && ...) &&
-    requires {
-        std::execution::get_completion_signatures(std::declval<S>(), std::declval<Env>()...);
-    };
-
-template<class S, class... Env>
-    requires sender_in<S, Env...>
-using completion_signatures_of_t = decltype(
-    std::execution::get_completion_signatures(
-        std::declval<S>(),
-        std::declval<Env>()...));
-
-template<class S,
-         class Env = env<>,
-         template<class...> class Tuple = __forge_meta::__decayed_tuple,
-         template<class...> class Variant = __forge_meta::__variant_or_empty>
-    requires sender_in<S, Env>
-using value_types_of_t = typename __forge_meta::value_types_from<
-    completion_signatures_of_t<S, Env>, Tuple, Variant>::type;
-
-template<class S,
-         class Env = env<>,
-         template<class...> class Variant = __forge_meta::__variant_or_empty>
-    requires sender_in<S, Env>
-using error_types_of_t = typename __forge_meta::error_types_from<
-    completion_signatures_of_t<S, Env>, Variant>::type;
-
-template<class S, class Env = env<>>
-    requires sender_in<S, Env>
-inline constexpr bool sends_stopped =
-    __forge_meta::sends_stopped_from<completion_signatures_of_t<S, Env>>::value;
-
-} // namespace std::execution
-#include "detail/connect_awaitable.hpp"
-namespace std::execution {
-
-struct connect_t;
-
 namespace __forge_domain {
-
-template<class S, class R>
-concept __member_connect = requires(S&& s, R&& r) {
-    static_cast<S&&>(s).connect(static_cast<R&&>(r));
-};
-
-template<class S, class R>
-concept __nothrow_member_connect = requires(S&& s, R&& r) {
-    { static_cast<S&&>(s).connect(static_cast<R&&>(r)) } noexcept;
-};
-
-template<class S, class R>
-concept __direct_connectable =
-    __member_connect<S, R>
-#if defined(__cpp_impl_coroutine) && __cpp_impl_coroutine >= 201902L
-    || __forge_awaitable::__connect_awaitable_available<S, R>
-#endif
-    ;
-
-template<class S, class R>
-consteval bool __direct_noexcept() {
-    if constexpr (__member_connect<S, R>) {
-        return __nothrow_member_connect<S, R>;
-    } else {
-        return false; // A coroutine frame uses the global allocator.
-    }
-}
-
-template<class R>
-using __receiver_env_t = decltype(
-    std::execution::get_env(std::declval<const std::remove_cvref_t<R>&>()));
-
-template<class R>
-using __receiver_domain_t = decltype(
-    std::execution::get_domain(std::declval<const __receiver_env_t<R>&>()));
-
-template<class R>
-concept __default_receiver_domain =
-    receiver<R> &&
-    std::same_as<std::remove_cvref_t<__receiver_domain_t<R>>, default_domain>;
 
 template<class D, class Tag, class S, class Env>
 concept __tagged_transform_sender = requires(D& domain, Tag tag, S&& sndr, const Env& env) {
@@ -1274,11 +992,11 @@ template<class T>
 using __forwarded_argument_t = std::conditional_t<
     std::is_lvalue_reference_v<T>, T, std::remove_reference_t<T>>;
 
-template<class S, class Result>
+// An xvalue returned by a customization can refer to an intermediate owned
+// by this transform. Materialize it before that intermediate goes away.
+template<class Result>
 using __stable_transform_result_t = std::conditional_t<
-    std::is_lvalue_reference_v<S> && std::is_lvalue_reference_v<Result>,
-    Result,
-    std::remove_cvref_t<Result>>;
+    std::is_rvalue_reference_v<Result>, std::remove_reference_t<Result>, Result>;
 
 template<class D, class Tag, class S, class Env>
 consteval bool __transform_recurse_noexcept() {
@@ -1288,13 +1006,9 @@ consteval bool __transform_recurse_noexcept() {
 
     if constexpr (std::same_as<std::remove_cvref_t<result_t>,
                                std::remove_cvref_t<S>>) {
-        using stable_t = __stable_transform_result_t<S, result_t>;
-        if constexpr (std::is_reference_v<stable_t>) {
-            return once_noexcept;
-        } else {
-            return once_noexcept &&
-                   std::is_nothrow_constructible_v<stable_t, result_t&&>;
-        }
+        return once_noexcept &&
+               (!std::is_rvalue_reference_v<result_t> ||
+                std::is_nothrow_constructible_v<__stable_transform_result_t<result_t>, result_t>);
     } else if constexpr (std::same_as<std::remove_cvref_t<Tag>, start_t>) {
         using next_domain_t = decltype(__start_domain_for(
             std::declval<const Env&>()));
@@ -1316,27 +1030,11 @@ consteval bool __transform_recurse_noexcept() {
 template<class D, class Tag, class S, class Env>
     requires std::same_as<
         std::remove_cvref_t<__transform_once_result_t<D, Tag, S, Env>>,
-        std::remove_cvref_t<S>> &&
-        (std::is_reference_v<__stable_transform_result_t<
-             S, __transform_once_result_t<D, Tag, S, Env>>> ||
-         std::constructible_from<
-             __stable_transform_result_t<
-                 S, __transform_once_result_t<D, Tag, S, Env>>,
-             __transform_once_result_t<D, Tag, S, Env>&&>)
+        std::remove_cvref_t<S>>
 constexpr auto __transform_recurse(D& domain, Tag tag, S&& sndr, const Env& env)
     noexcept(__transform_recurse_noexcept<D, Tag, S, Env>())
-        -> __stable_transform_result_t<
-            S, __transform_once_result_t<D, Tag, S, Env>> {
-    decltype(auto) transformed = __transform_sender_once(
-        domain, tag, static_cast<S&&>(sndr), env);
-    using result_t = decltype(transformed);
-    using stable_t = __stable_transform_result_t<S, result_t>;
-
-    if constexpr (std::is_reference_v<stable_t>) {
-        return static_cast<result_t&&>(transformed);
-    } else {
-        return stable_t(static_cast<result_t&&>(transformed));
-    }
+        -> __stable_transform_result_t<__transform_once_result_t<D, Tag, S, Env>> {
+    return __transform_sender_once(domain, tag, static_cast<S&&>(sndr), env);
 }
 
 template<class D, class Tag, class S, class Env>
@@ -1407,31 +1105,6 @@ constexpr decltype(auto) __transform_sender_for_connect(
         env);
 }
 
-template<class S, class Env>
-constexpr decltype(auto) __transform_sender_for_completion_signatures(
-    S&& sndr,
-    const Env& env) {
-    return __transform_sender_for_connect(static_cast<S&&>(sndr), env);
-}
-
-template<class S, class Env>
-consteval bool __completion_signatures_use_default_transform() {
-    using env_t = std::remove_cvref_t<Env>;
-    using completion_domain_t = decltype(__completion_domain_for(
-        std::declval<S>(), std::declval<const env_t&>()));
-    using start_domain_t = decltype(__start_domain_for(
-        std::declval<const env_t&>()));
-    return std::same_as<std::remove_cvref_t<completion_domain_t>, default_domain> &&
-           std::same_as<std::remove_cvref_t<start_domain_t>, default_domain> &&
-           !__sender_tag_transformable<set_value_t, S, env_t> &&
-           !__sender_tag_transformable<start_t, S, env_t>;
-}
-
-template<class S, class R>
-using __sender_completion_domain_for_t =
-    decltype(__completion_domain_for(
-        std::declval<S>(), std::declval<const __receiver_env_t<R>&>()));
-
 } // namespace __forge_domain
 
 template<class S, class Env>
@@ -1500,45 +1173,205 @@ constexpr decltype(auto) apply_sender(
     }
 }
 
+struct dependent_sender_error : std::exception {};
+
+namespace __forge_cpo_detail {
+
+#if defined(__cpp_impl_coroutine) && __cpp_impl_coroutine >= 201902L
+template<class V>
+struct __await_value_signature { using type = set_value_t(V); };
+template<> struct __await_value_signature<void> { using type = set_value_t(); };
+template<> struct __await_value_signature<const void> : __await_value_signature<void> {};
+template<> struct __await_value_signature<volatile void> : __await_value_signature<void> {};
+template<> struct __await_value_signature<const volatile void> : __await_value_signature<void> {};
+
+template<class S, class... Env>
+    requires __forge_awaitable::__is_awaitable<S, __forge_awaitable::__env_promise<Env>...>
+using __await_completion_signatures = completion_signatures<
+    typename __await_value_signature<__forge_awaitable::__await_result_t<
+        S, __forge_awaitable::__env_promise<Env>...>>::type,
+    set_error_t(std::exception_ptr), set_stopped_t()>;
+#endif
+
+template<class S, class... Env>
+concept __await_signatures_available =
+#if defined(__cpp_impl_coroutine) && __cpp_impl_coroutine >= 201902L
+    __forge_awaitable::__is_awaitable<S, __forge_awaitable::__env_promise<Env>...>;
+#else
+    false;
+#endif
+
+template<class S, class... Env>
+concept __static_signatures = requires {
+    std::remove_reference_t<S>::template get_completion_signatures<S, Env...>();
+};
+
+template<class S, class... Env>
+consteval auto __checked_signatures() {
+    using result_t = decltype(
+        std::remove_reference_t<S>::template get_completion_signatures<S, Env...>());
+    if constexpr (__valid_completion_signatures<std::remove_cvref_t<result_t>>) {
+        return std::remove_reference_t<S>::template get_completion_signatures<S, Env...>();
+    } else {
+        throw std::exception{};
+        return completion_signatures<>{};
+    }
+}
+
+template<class S, class... Env>
+consteval auto __signatures_for() {
+    if constexpr (__static_signatures<S, Env...>) {
+        return __checked_signatures<S, Env...>();
+    } else if constexpr (__static_signatures<S>) {
+        return __checked_signatures<S>();
+#if defined(__cpp_impl_coroutine) && __cpp_impl_coroutine >= 201902L
+    } else if constexpr (__await_signatures_available<S, Env...>) {
+        return __await_completion_signatures<S, Env...>{};
+#endif
+    } else {
+        if constexpr (sizeof...(Env) == 0) {
+            throw dependent_sender_error{};
+        } else {
+            throw std::exception{};
+        }
+        return completion_signatures<>{};
+    }
+}
+
+
+template<class S, class Env>
+concept __transformable_for_signatures = requires {
+    std::execution::transform_sender(std::declval<S>(), std::declval<Env>());
+};
+
+} // namespace __forge_cpo_detail
+
+// [exec.getcomplsigs] A query with no environment never transforms the sender.
+template<class S, class... Env>
+    requires (sizeof...(Env) <= 1) &&
+             (__forge_cpo_detail::__transformable_for_signatures<S, Env> && ...)
+consteval auto get_completion_signatures() {
+    if constexpr (sizeof...(Env) == 0) {
+        return __forge_cpo_detail::__signatures_for<S>();
+    } else {
+        using new_sender_t = decltype(std::execution::transform_sender(
+            std::declval<S>(), std::declval<Env>()...));
+        return __forge_cpo_detail::__signatures_for<new_sender_t, Env...>();
+    }
+}
+
+template<class S, class... Env>
+concept sender_in =
+    sender<S> &&
+    (sizeof...(Env) <= 1) &&
+    (__forge_queryable<Env> && ...) &&
+    // Force evaluation even on implementations that elide an empty class NTTP.
+    std::bool_constant<(
+        static_cast<void>(std::execution::get_completion_signatures<S, Env...>()), true)>::value;
+
+namespace __forge_cpo_detail {
+
+template<class S>
+consteval bool __is_dependent_sender() {
+#if defined(__cpp_constexpr_exceptions) && __cpp_constexpr_exceptions >= 202411L && \
+    defined(__cpp_lib_constexpr_exceptions) && __cpp_lib_constexpr_exceptions >= 202502L
+    try {
+        std::execution::get_completion_signatures<S>();
+        return false;
+    } catch (dependent_sender_error&) {
+        return true;
+    }
+#else
+    // C++23 can identify the missing-query case, but cannot catch a
+    // dependent_sender_error thrown from a user-defined customization.
+    return !__static_signatures<S> && !__await_signatures_available<S>;
+#endif
+}
+
+} // namespace __forge_cpo_detail
+
+template<class S>
+concept dependent_sender = sender<S> &&
+    std::bool_constant<__forge_cpo_detail::__is_dependent_sender<S>()>::value;
+
+template<class S, class... Env>
+    requires sender_in<S, Env...>
+using completion_signatures_of_t = decltype(std::execution::get_completion_signatures<S, Env...>());
+
+template<class S,
+         class Env = env<>,
+         template<class...> class Tuple = __forge_meta::__decayed_tuple,
+         template<class...> class Variant = __forge_meta::__variant_or_empty>
+    requires sender_in<S, Env>
+using value_types_of_t = typename __forge_meta::value_types_from<
+    completion_signatures_of_t<S, Env>, Tuple, Variant>::type;
+
+template<class S,
+         class Env = env<>,
+         template<class...> class Variant = __forge_meta::__variant_or_empty>
+    requires sender_in<S, Env>
+using error_types_of_t = typename __forge_meta::error_types_from<
+    completion_signatures_of_t<S, Env>, Variant>::type;
+
+template<class S, class Env = env<>>
+    requires sender_in<S, Env>
+inline constexpr bool sends_stopped =
+    __forge_meta::sends_stopped_from<completion_signatures_of_t<S, Env>>::value;
+
+} // namespace std::execution
+#include "detail/connect_awaitable.hpp"
+namespace std::execution {
+
+struct connect_t;
+
 namespace __forge_domain {
 
 template<class S, class R>
-concept __default_connect_domains =
-    receiver<R> &&
-    __completion_signatures_use_default_transform<S, __receiver_env_t<R>>();
+concept __member_connect = requires(S&& s, R&& r) {
+    static_cast<S&&>(s).connect(static_cast<R&&>(r));
+};
 
 template<class S, class R>
-using __transformed_sender_for_t =
-    decltype(__transform_sender_for_connect(
-        std::declval<S>(), std::declval<__receiver_env_t<R>&>()));
+concept __nothrow_member_connect = requires(S&& s, R&& r) {
+    { static_cast<S&&>(s).connect(static_cast<R&&>(r)) } noexcept;
+};
 
 template<class S, class R>
-concept __domain_connectable =
-    receiver<R> &&
-    (!__default_connect_domains<S, R>) &&
-    requires {
-        typename __transformed_sender_for_t<S, R>;
-    } &&
-    __direct_connectable<__transformed_sender_for_t<S, R>, R>;
+concept __direct_connectable =
+    __member_connect<S, R>
+#if defined(__cpp_impl_coroutine) && __cpp_impl_coroutine >= 201902L
+    || __forge_awaitable::__connect_awaitable_available<S, R>
+#endif
+    ;
 
 template<class S, class R>
-concept __connectable =
-    sender<S> &&
-    receiver<R> &&
-    ((__default_connect_domains<S, R> && __direct_connectable<S, R>) ||
-     __domain_connectable<S, R>);
-
-template<class S, class R>
-consteval bool __connect_noexcept() {
-    if constexpr (__default_connect_domains<S, R>) {
-        return __direct_noexcept<S, R>();
+consteval bool __direct_noexcept() {
+    if constexpr (__member_connect<S, R>) {
+        return __nothrow_member_connect<S, R>;
     } else {
-        return __transform_sender_for_connect_noexcept<S, __receiver_env_t<R>>() &&
-               __direct_noexcept<__transformed_sender_for_t<S, R>, R>();
+        return false; // A coroutine frame uses the global allocator.
     }
 }
 
 template<class S, class R>
+using __transformed_sender_for_t = decltype(std::execution::transform_sender(
+    std::declval<S>(), std::execution::get_env(std::declval<R>())));
+
+template<class S, class R>
+concept __connectable =
+    sender<S> && receiver<R> &&
+    requires { typename __transformed_sender_for_t<S, R>; } &&
+    __direct_connectable<__transformed_sender_for_t<S, R>, R>;
+
+template<class S, class R>
+consteval bool __connect_noexcept() {
+    return noexcept(std::execution::transform_sender(
+               std::declval<S>(), std::execution::get_env(std::declval<R>()))) &&
+           __direct_noexcept<__transformed_sender_for_t<S, R>, R>();
+}
+
+template<class S, class R>
+    requires __direct_connectable<S, R>
 decltype(auto) __direct_connect(S&& s, R&& r)
     noexcept(__direct_noexcept<S, R>()) {
     if constexpr (__member_connect<S, R>) {
@@ -1552,14 +1385,9 @@ decltype(auto) __direct_connect(S&& s, R&& r)
 }
 
 template<class S, class R>
-decltype(auto) __domain_connect(S&& s, R&& r)
-    noexcept(__connect_noexcept<S, R>()) {
-    decltype(auto) env = std::execution::get_env(r);
-    decltype(auto) ts = __transform_sender_for_connect(static_cast<S&&>(s), env);
-    return __direct_connect(
-        static_cast<decltype(ts)&&>(ts),
-        static_cast<R&&>(r));
-}
+    requires __connectable<S, R>
+using __connect_result_t = decltype(__direct_connect(
+    std::declval<__transformed_sender_for_t<S, R>>(), std::declval<R>()));
 
 } // namespace __forge_domain
 
@@ -1567,12 +1395,24 @@ struct connect_t {
     template<class S, class R>
         requires __forge_domain::__connectable<S, R>
     auto operator()(S&& s, R&& r) const
-        noexcept(__forge_domain::__connect_noexcept<S, R>()) {
-        if constexpr (__forge_domain::__default_connect_domains<S, R>) {
-            return __forge_domain::__direct_connect(static_cast<S&&>(s), static_cast<R&&>(r));
-        } else {
-            return __forge_domain::__domain_connect(static_cast<S&&>(s), static_cast<R&&>(r));
+        noexcept(__forge_domain::__connect_noexcept<S, R>())
+        -> __forge_domain::__connect_result_t<S, R> {
+        // [exec.connect] The Mandates apply to an evaluated call. A fresh
+        // signature query on the transformed sender would transform it twice.
+        using env_t = env_of_t<R>;
+        using new_sender_t = __forge_domain::__transformed_sender_for_t<S, R>;
+        if constexpr (__forge_domain::__member_connect<new_sender_t, R>) {
+            static_assert(operation_state<__forge_domain::__connect_result_t<S, R>>,
+                          "the member connect result must model operation_state");
         }
+        static_assert(sender_in<S, env_t>, "connect requires sender_in in the receiver environment");
+        if constexpr (sender_in<S, env_t>) {
+            static_assert(__forge_receiver_of<R, completion_signatures_of_t<S, env_t>>,
+                          "connect requires a receiver for the sender's completion signatures");
+        }
+        return __forge_domain::__direct_connect(
+            std::execution::transform_sender(static_cast<S&&>(s), std::execution::get_env(static_cast<R&&>(r))),
+            static_cast<R&&>(r));
     }
 };
 inline constexpr connect_t connect{};

@@ -271,15 +271,15 @@ struct __into_variant_sender {
 
     S __sndr;
 
-    template<class Child, class Env>
-    using __cs = __iv_cs_t<completion_signatures_of_t<Child, __forge_detail::__fwd_env_t<Env>>>;
+    template<class Child, class... Env>
+    using __cs = __iv_cs_t<completion_signatures_of_t<Child, __forge_detail::__fwd_env_t<Env>...>>;
     template<class Child, class R>
     using __recv = __into_variant_recv<R, __variant_type_of_t<
         completion_signatures_of_t<Child, __forge_detail::__fwd_env_t<env_of_t<R>>>>>;
 
-    template<class Self, class Env>
+    template<class Self, class... Env>
     static constexpr auto get_completion_signatures() noexcept
-        -> __cs<__forge_detail::__child_category_t<Self, S>, Env> { return {}; }
+        -> __cs<__forge_detail::__child_category_t<Self, S>, Env...> { return {}; }
 
     template<class Child, class R>
     using __op = __forge_detail::__receiver_op<Child, R, __recv<Child, R>>;

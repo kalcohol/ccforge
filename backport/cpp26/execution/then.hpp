@@ -238,12 +238,13 @@ struct then_sender {
     [[no_unique_address]] S sndr_;
     [[no_unique_address]] Fn fn_;
 
-    template<class Child, class Env>
+    template<class Child, class... Env>
     using __cs = transform_completion_signatures_t<Fn,
-        completion_signatures_of_t<Child, __forge_detail::__fwd_env_t<Env>>>;
+        completion_signatures_of_t<Child, __forge_detail::__fwd_env_t<Env>...>>;
 
-    template<class Self, class Env>
-    static constexpr auto get_completion_signatures() noexcept -> __cs<__forge_detail::__child_category_t<Self, S>, Env> { return {}; }
+    template<class Self, class... Env>
+    static constexpr auto get_completion_signatures() noexcept
+        -> __cs<__forge_detail::__child_category_t<Self, S>, Env...> { return {}; }
 
     template<receiver R>
         requires requires { typename __cs<S, env_of_t<R>>;

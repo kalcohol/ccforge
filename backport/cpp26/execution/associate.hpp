@@ -150,14 +150,12 @@ struct __sender {
 
     ~__sender() noexcept = default;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept {
-        using self_t = std::remove_cvref_t<Self>;
-        using up_cs_t = decltype(std::execution::get_completion_signatures(
-            std::declval<typename self_t::wrapped_sender_t>(),
-            std::declval<Env>()));
+    template<class Self, class... Env>
+        requires sender_in<typename std::remove_cvref_t<Self>::wrapped_sender_t, Env...>
+    static constexpr auto get_completion_signatures() noexcept {
+        using wrapped_t = typename std::remove_cvref_t<Self>::wrapped_sender_t;
         return __forge_meta::__concat_unique_cs_t<
-            up_cs_t,
+            completion_signatures_of_t<wrapped_t, Env...>,
             completion_signatures<set_stopped_t()>>{};
     }
 

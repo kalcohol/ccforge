@@ -144,7 +144,7 @@ namespace __forge_scope_detail {
 struct __test_sender {
     using sender_concept = sender_tag;
 
-    template<class Self, class Env>
+    template<class Self, class... Env>
     static constexpr auto get_completion_signatures() noexcept
         -> completion_signatures<set_value_t()> {
         return {};
@@ -869,19 +869,19 @@ struct __stop_sender {
     std::inplace_stop_token __token;
     S __sndr;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept {
-        using self_t = std::remove_cvref_t<Self>;
-        using downstream_token_t = std::remove_cvref_t<decltype(
-            std::get_stop_token(std::declval<Env>()))>;
-        using child_token_t = std::conditional_t<
-            std::unstoppable_token<downstream_token_t>, std::inplace_stop_token,
-            __fused_stop_token<downstream_token_t>>;
-        using child_env_t = __stop_env<Env, child_token_t>;
-        using up_cs_t = completion_signatures_of_t<
-            typename self_t::source_t&&,
-            child_env_t>;
-        return up_cs_t{};
+    template<class Env>
+    using __token_t = std::remove_cvref_t<decltype(
+        std::get_stop_token(std::declval<Env>()))>;
+
+    template<class Env>
+    using __child_env_t = __stop_env<Env, std::conditional_t<
+        std::unstoppable_token<__token_t<Env>>, std::inplace_stop_token,
+        __fused_stop_token<__token_t<Env>>>>;
+
+    template<class Self, class... Env>
+    static constexpr auto get_completion_signatures() noexcept
+        -> completion_signatures_of_t<S&&, __child_env_t<Env>...> {
+        return {};
     }
 
     template<receiver R>

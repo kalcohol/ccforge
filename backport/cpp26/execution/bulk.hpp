@@ -264,13 +264,13 @@ struct __sender : Data {
     [[no_unique_address]] Tag __tag;
     [[no_unique_address]] S __sndr;
 
-    template<class Child, class Env>
+    template<class Child, class... Env>
     using __cs = typename __signatures<Tag, Data,
-        completion_signatures_of_t<Child, __forge_detail::__fwd_env_t<Env>>>::type;
+        completion_signatures_of_t<Child, __forge_detail::__fwd_env_t<Env>...>>::type;
 
-    template<class Self, class Env>
+    template<class Self, class... Env>
     static constexpr auto get_completion_signatures() noexcept
-        -> __cs<__forge_detail::__child_category_t<Self, S>, Env> { return {}; }
+        -> __cs<__forge_detail::__child_category_t<Self, S>, Env...> { return {}; }
 
     template<class Child, class R>
     using __operation = __op<Tag, Child, Data, R>;

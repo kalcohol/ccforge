@@ -143,8 +143,7 @@ void __launch(S sndr, Token token, Alloc alloc) {
     using state_alloc_t = typename traits_t::template rebind_alloc<state_t>;
     using state_traits_t = std::allocator_traits<state_alloc_t>;
 
-    using cs_t = decltype(std::execution::get_completion_signatures(
-        std::declval<source_t>(), std::declval<__empty_env>()));
+    using cs_t = completion_signatures_of_t<source_t, __empty_env>;
     static_assert(__spawnable_completions_v<cs_t>,
         "std::execution::spawn requires a sender that completes with set_value() or set_stopped()");
 

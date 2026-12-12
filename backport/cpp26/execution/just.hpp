@@ -59,7 +59,7 @@ struct sender {
     using sender_concept = sender_tag;
     std::tuple<Vs...> values_;
 
-    template<class Self, class Env>
+    template<class Self, class... Env>
     static constexpr auto get_completion_signatures() noexcept
         -> completion_signatures<set_value_t(Vs...)> {
         return {};
@@ -120,7 +120,7 @@ struct sender {
     using sender_concept = sender_tag;
     E error_;
 
-    template<class Self, class Env>
+    template<class Self, class... Env>
     static constexpr auto get_completion_signatures() noexcept
         -> completion_signatures<set_error_t(E)> {
         return {};
@@ -171,7 +171,7 @@ struct operation : __forge_detail::__immovable {
 struct sender {
     using sender_concept = sender_tag;
 
-    template<class Self, class Env>
+    template<class Self, class... Env>
     static constexpr auto get_completion_signatures() noexcept
         -> completion_signatures<set_stopped_t()> {
         return {};
