@@ -30,6 +30,7 @@ missing native support injects Forge's backport headers.
 | `std::dims`, `std::aligned_accessor`, `std::is_sufficiently_aligned` | `<mdspan>`, `<memory>` | [Dimensions and alignment](docs/backports/mdspan.md) |
 | `std::submdspan` and padded layouts | `<mdspan>` | current C++26 draft surface |
 | `std::linalg` | `<linalg>` | practical BLAS level 1/2/3 subset |
+| `std::saturating_*` | `<numeric>` | [Integer saturation arithmetic](docs/backports/saturation-arithmetic.md) |
 | `std::constant_wrapper` | `<utility>` | C++26 + P4206 DR backport |
 | `forge::synchronized` | `<forge/synchronized.hpp>` | [Access shared state under an exclusive lock](docs/forge-utilities.md#synchronized) |
 | `forge::unique_resource` | `<forge/unique_resource.hpp>` | scoped resource ownership; [usage and migration](docs/forge-utilities.md#unique-resource) |

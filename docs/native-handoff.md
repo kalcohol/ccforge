@@ -33,6 +33,8 @@ surface；`forge::forge` 在此基础上再加入 `include/forge` 的非标准�
 
 同一轮核对中，GCC 16 的 C++26 模式对 `std::indirect` 报告部分原生、对 `std::polymorphic` 报告完整原生，两项均让位。其他三组配置分别注入两个回移。详见[值语义的间接存储](backports/value-ownership.md)。
 
+`SATURATION_ARITHMETIC` 按 P4052 的五个新名称探测。仅提供 `202311L` 旧名称的标准库可由 Forge 补齐新名称，详见[整数饱和运算](backports/saturation-arithmetic.md)。
+
 ## 三态探测
 
 `forge.cmake` 以构建所用的 `-std` 通过 `check_cxx_source_compiles()` 做完整探测 + 痕迹探测：

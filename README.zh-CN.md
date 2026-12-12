@@ -29,6 +29,7 @@ CC Forge 是一个 C++23 header-only 库，提供面向 C++26 的标准库 backp
 | `std::dims`, `std::aligned_accessor`, `std::is_sufficiently_aligned` | `<mdspan>`, `<memory>` | [维度与对齐](docs/backports/mdspan.md) |
 | `std::submdspan` 与 padded layouts | `<mdspan>` | 当前 C++26 draft surface |
 | `std::linalg` | `<linalg>` | 实用 BLAS level 1/2/3 子集 |
+| `std::saturating_*` | `<numeric>` | [整数饱和运算](docs/backports/saturation-arithmetic.md) |
 | `std::constant_wrapper` | `<utility>` | C++26 + P4206 DR backport |
 | `forge::synchronized` | `<forge/synchronized.hpp>` | [在独占锁保护下访问共享数据](docs/forge-utilities.md#synchronized) |
 | `forge::unique_resource` | `<forge/unique_resource.hpp>` | 按作用域管理资源所有权，[用法和迁移](docs/forge-utilities.md#unique-resource) |

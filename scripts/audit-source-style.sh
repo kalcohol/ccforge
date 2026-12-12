@@ -26,7 +26,7 @@ is_source_file() {
     case "$1" in
         *.py|*.c|*.cc|*.cpp|*.cxx|*.h|*.hpp|*.cmake|*.cmake.in|*.sh|*.bash|*.ps1|\
         CMakeLists.txt|*/CMakeLists.txt|\
-        backport/execution|backport/linalg|backport/mdspan|backport/simd|backport/utility)
+        backport/execution|backport/linalg|backport/mdspan|backport/simd|backport/utility|backport/numeric)
             return 0
             ;;
         *)
