@@ -458,6 +458,10 @@ Forge 消费者只链接 `forge::std` 和线程库，两个参考程序各自只
   的工具链上的 backport inject path。
 - `scripts/verify-native.sh gcc-exec` 是当前 libstdc++ execution backport lane；native
   `std::execution` 还不是常规 mainstream lane。
+- `<execution>` 的完整原生探针还要在常量求值中取得固定签名与依赖环境的签名，
+  核对 `sender_in`、`dependent_sender` 和 `completion_signatures_of_t`。
+  单独声明 `get_completion_signatures`、`dependent_sender` 或 `dependent_sender_error`
+  已足以触发部分原生让位。详见[原生接管](native-handoff.md)。
 - `scripts/probe-stdexec-feasibility.sh` 只是 optional reference probe，因为 stdexec 使用
   自己的 `stdexec::` headers 和 namespace。
 
@@ -637,7 +641,8 @@ transform 的选择回归。`execution_standard_forms_compile` 构建标准调�
 `execution_standard_forms` 运行这些调用。
 配置阶段通过 [标准移除探针](../test/execution/compile/test_execution_reject_removed_names.cpp)
 和 [Forge 移除探针](../test/forge/compile/test_forge_reject_removed_observers.cpp)
-分别检查第 1–33 项和第 34–35 项。未显式限定的名称按
+分别检查第 1–33 项和第 34–35 项。旧签名查询类型和值参数形式
+另由[签名与连接探针](#完成签名与连接)检查。未显式限定的名称按
 `std::execution` 中的旧拼写检查，scope 成员按所属类型检查。
 
 | 编号 | 检查移除的名称或调用形式 |
@@ -802,8 +807,9 @@ completion-scheduler 选择。在 receiver 缺少 scheduler 时，inline predece
 `starts_on`、两种形式的 `on`、`continues_on`、`write_env`、共享 adaptor、
 `stopped_as_error`、`affine`、锁定的 `associate` 与用户包装 sender 检查 successor / child
 环境类型只取决于去除引用与 const 的环境类型（借用、右值引用和按值的环境得到同一类型，签名与
-连接对非 volatile 的控制环境一致；基线的 volatile 左值和右值引用组继续验证借用及
-const volatile 查询）、
+连接对非 volatile 的控制环境一致）。它还检查 volatile 与 const volatile 左值环境的
+借用，`then`、`let_value`、`continues_on` 和 `write_env` 各自拒绝无法绑定的 volatile
+右值引用环境。`affine` 对照签名与实际运行的调度器。其余检查包括
 物化环境由 `get_env` 的纯右值直接初始化并归 operation state 所有（转发构造函数的环境与库的
 tag 类型）、视图副本在原视图销毁后仍有效且不调用环境的复制或移动、各 adaptor
 对 child 的参与检查、数组环境，以及静态 signature 成员的常量求值。配置期
@@ -822,22 +828,40 @@ constexpr forwarding 分类、借用结果的引用身份，以及经 FWD-ENV �
 包含从 CPO 副本调用、`get_scheduler` 的底层成员只求值一次、completion-scheduler
 初始 tag 与递归 value tag、pack 优先及 unary 回退、同型相等与不等、跨类型递归和终端借用引用。
 `get_scheduler_allocator` 的两个分支均验证所选对象。两种 allocator 查询均接受 fancy pointer
-和非 `void` deallocate。两个静态签名正控制仍使用去除 cv/ref 的环境模板实参。
+和非 `void` deallocate。静态签名检查精确匹配环境实参，分别区分对象、
+左值引用、const 左值引用和右值引用。
 
-CC.1a 的 `execution_connect_cc1` 验证自定义 domain 的签名异常规格不实例化原 sender 的
-签名定制 (CC1-06)，并保留可绑定的 receiver 环境类型控制及 coroutine 实际 stopped
-完成的要求 (CC1-15)。`ConnectCC1Preservation` 固定 volatile 左值环境的直接和关联签名、交付及
-`let_value` 组合后的 scope join，验证 volatile 左值及右值 receiver 的成员连接保持基线，
-并固定默认 domain 下 volatile 右值 receiver 的可用 coroutine 连接。
-`execution_connect_cc1_resolver` 检查 scheduler 终端的 constexpr 和直接构造、递归次数、借用身份
-及保留的混合类型答案。`execution_connect_cc1_sweep` 和 `SplitTest.CC1LibrarySweep` 在三个环境下
-检查双向签名集合相等及计数交付。启用 policy 时覆盖 policy bulk，实验配置另有
-`execution_connect_cc1_sweep_experimental`。六个 D1 `defect_23` 仍为预期失败。
-静态签名新形式、精确的 volatile domain 判定、A5b 的绑定检查及四个 adaptor 的负控制、
-推导后的 transform `noexcept` (CC1-07(ii))、`affine` 的精确环境 lowering 和附加
-用例、volatile 右值 receiver 的 `get_env`/`env_of_t` 与 connect 路径，以及 coroutine
-签名谓词的调整均留给 signature-forms 批次。该批次还保留最后一轮评审的
-`associate`、coroutine 和 `run_loop` 组合探针。
+### 完成签名与连接
+
+重新配置启用 execution 测试的构建目录，才能检查配置期正反例。只重跑 CTest
+不会重新编译这些探针。M 的覆盖可分三部分核对。
+
+- [连接要求探针](../test/execution/compile/test_execution_connect_requirements.cpp)
+  的 `FORGE_CONNECT_REQUIREMENTS_CONTROL` 要求正例编译并链接。
+  `FORGE_CONNECT_REJECT_*` 分别拒绝旧的 `get_completion_signatures_t`、一个或两个
+  值参数的查询、无效或引用类型的操作结果、缺少签名或未接收全部完成等情形。
+  用例把 `connect_result_t`、`requires` 和 `noexcept` 与实际连接分开，
+  只在求值的调用中触发 `connect` 的 Mandates。还对照了 `associate` 内外、
+  volatile 右值 receiver 与 start domain 换成 awaitable 的情况，确保不会对变换结果
+  重新发起一轮签名查询。
+- `execution_connect_cc2` 检查静态成员优先、实例成员不参与、非常量或无效结果
+  不回退，以及无环境和 `E&&` 在直接查询、嵌套包装与 `associate` 中的差别。
+  运行时对照 start domain 返回稳定左值，以及直接连接和 `when_all` 组合中
+  不可移动的 `Op` 与 `const Op`。`execution_stopped_optional_constraints_compile`
+  对直接与管道两种形式强制求值查询，另用四个拒绝单元检查实际调用。
+- [B-D1-23](../test/execution/stage2_heldout_d1.cmake) 每个有 policy 对象的模式下
+  对 `bulk`、`bulk_chunked`、`bulk_unchunked` 各检查 TH、MIXED 两种回调。
+  六个正例必须编译链接，六个缺少 `exception_ptr` 完成的连接必须编译失败。
+  这些检查已从 `WILL_FAIL` 移到配置期，核对结果时不要再按旧的 CTest 条数计数。
+
+`execution_connect_cc1` 检查定制 domain 替换 sender 后不实例化原签名成员、
+receiver 环境类别和协程实际发送的 stopped。`ConnectCC1Preservation` 对照
+volatile 左值环境在直接、关联和 `let_value` 组合中的签名与交付，完成后等待 scope
+排空。另对照 volatile 左值 receiver 选择协程连接和 volatile 右值使用空环境。
+`execution_connect_cc1_resolver` 检查终端直接构造、递归次数、借用身份、R6 的混合
+答案、volatile 右值终止及副本回退的异常规格。`execution_connect_cc1_sweep` 与
+`SplitTest.CC1LibrarySweep` 检查三个环境下的双向签名集合相等和交付次数。
+启用 policy 时覆盖 policy bulk，实验配置另有 `execution_connect_cc1_sweep_experimental`。
 
 普通 Forge runtime、erasure 和 IO 测试使用成员定制。`forge_task_member_queries`
 涵盖 task promise 的查询。`forge_member_queries` 编译探针随
@@ -1089,6 +1113,8 @@ member / ADL co_await、as_awaitable member、domain transform 与 noexcept。
 配套 runtime `execution_awaitable_conformance`
 覆盖 value / void / error / stopped completion 内销毁 coroutine operation、跨线程恢复后自毁、
 when_all 混合 awaitable / sender 和 scope wrap / associate / spawn_future。
+准备链用例区分桥保留的 promise 环境与连接期间的临时环境，检查两阶段变换中的移动、
+实际借值地址和完成前后的销毁顺序。抛出时只销毁已构造的中间对象。
 `forge_task` 的 backport 专用用例覆盖 split 重放，以及 Forge scope、resource_context、
 start_detached、any_sender_of、erased_sender、wait_result、task 与 IO bridge。
 两条 sanitizer lanes 均选择这两个 runtime 目标。
