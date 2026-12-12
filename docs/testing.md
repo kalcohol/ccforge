@@ -1097,8 +1097,9 @@ class-type（含 cv/ref）、continuation handler 返回类型、固定 exceptio
 ### 可控时间与协程测量
 
 `forge_manual_time` 用测试专用的时钟逐步推进 sender，检查同一截止时间的顺序、嵌套调度、
-`split` 的共享结果，以及通道收取和停止请求的两种先后次序。它不依赖休眠，也不替代
-`forge_timer_context` 的真实线程测试。
+`split` 的共享结果，以及通道收取和停止请求的两种先后次序。用 `elapse(dt)` 只推进时钟，
+`step()` 触发一个到期的计时器，`run_ready()` 执行所有已到期的计时器并返回执行次数。
+`advance(dt)` 则沿途按各自的截止时间依次触发。测试保留了 `forge_timer_context` 的真实线程覆盖。
 
 同时启用 Forge runtime 和 IO 测试后，可以在不同编译器和优化级别下重复以下测量。
 
