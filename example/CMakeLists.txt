@@ -110,6 +110,7 @@ if(FORGE_EXAMPLE_HAS_MDSPAN)
 endif()
 
 if(FORGE_ENABLE_EXTENSIONS)
+    forge_add_example(forge_synchronized forge_synchronized_example.cpp OWNER FORGE THREADS)
     forge_add_example(forge_unique_resource_example forge_unique_resource_example.cpp OWNER FORGE)
     forge_example_standard_gate(SENDERS _forge_senders_available)
     if(_forge_senders_available)
