@@ -53,20 +53,24 @@ foreach(hive_case none macro_old macro_current limits template pmr complete brok
         TIMEOUT ${FORGE_TEST_TIMEOUT_SECONDS})
 endforeach()
 
-add_test(
-    NAME native_handoff_partial_simd_configure
-    COMMAND ${CMAKE_COMMAND}
-        -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/partial_simd_project
-        -DBINARY_DIR=${CMAKE_CURRENT_BINARY_DIR}/partial_simd_project
-        -DFORGE_ROOT_DIR=${CMAKE_SOURCE_DIR}
-        -DCXX_STANDARD=${CMAKE_CXX_STANDARD}
-        "-DGENERATOR=${CMAKE_GENERATOR}"
-        "-DCXX_COMPILER=${CMAKE_CXX_COMPILER}"
-        "-DMAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}"
-        -P ${CMAKE_CURRENT_SOURCE_DIR}/verify_partial_simd.cmake)
-set_tests_properties(native_handoff_partial_simd_configure PROPERTIES
-    LABELS forge_fixture_parallel
-    TIMEOUT ${FORGE_TEST_TIMEOUT_SECONDS})
+foreach(simd_case IN ITEMS partial cpp26)
+    add_test(
+        NAME native_handoff_${simd_case}_simd_configure
+        COMMAND ${CMAKE_COMMAND}
+            -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/simd_project
+            -DBINARY_DIR=${CMAKE_CURRENT_BINARY_DIR}/${simd_case}_simd_project
+            -DFORGE_ROOT_DIR=${CMAKE_SOURCE_DIR}
+            -DSIMD_CASE=${simd_case}
+            -DCXX_STANDARD=${CMAKE_CXX_STANDARD}
+            "-DPARENT_CACHE=${CMAKE_CURRENT_BINARY_DIR}/hive_parent_$<CONFIG>.cmake"
+            "-DGENERATOR=${CMAKE_GENERATOR}"
+            "-DCXX_COMPILER=${CMAKE_CXX_COMPILER}"
+            "-DMAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}"
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/verify_simd.cmake)
+    set_tests_properties(native_handoff_${simd_case}_simd_configure PROPERTIES
+        LABELS forge_fixture_parallel
+        TIMEOUT ${FORGE_TEST_TIMEOUT_SECONDS})
+endforeach()
 
 if(NOT MSVC)
     foreach(senders_case IN ITEMS complete missing_scheduler_allocator)

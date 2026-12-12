@@ -1,0 +1,69 @@
+#pragma once
+
+// Synthetic C++26 declarations for the handoff probe and portable example.
+// Only the example's operations need numerical semantics. Deliberately omit
+// iota, the bitops macro and the backport's extra pointer overloads.
+#include <array>
+#include <bit>
+#include <cmath>
+#include <complex>
+#include <span>
+#include <utility>
+
+#undef __cpp_lib_simd
+#undef __cpp_lib_simd_bitops
+#undef __cpp_lib_simd_complex
+#undef __cpp_lib_simd_permutations
+#define __cpp_lib_simd 202603L
+#define __cpp_lib_simd_complex 202502L
+#define __cpp_lib_simd_permutations 202506L
+
+namespace std::simd {
+template<class T, size_t N = 4>
+struct basic_vec {
+    T data[N];
+
+    constexpr explicit basic_vec(T x) : data{} {
+        for (auto& lane : data) lane = x;
+    }
+    template<class F>
+    constexpr explicit basic_vec(F f) : data{} {
+        [&]<size_t... I>(index_sequence<I...>) {
+            ((data[I] = f(integral_constant<size_t, I>{})), ...);
+        }(make_index_sequence<N>{});
+    }
+    basic_vec(const basic_vec<float, N>&, const basic_vec<float, N>&) : data{} {}
+    constexpr T operator[](size_t i) const { return data[i]; }
+};
+
+template<class T, size_t N = 4>
+using vec = basic_vec<T, N>;
+
+inline vec<float> operator+(vec<float> a, vec<float> b) {
+    return vec<float>([&](auto i) { return a[i] + b[i]; });
+}
+inline vec<bool> operator>(vec<float> a, vec<float> b) {
+    return vec<bool>([&](auto i) { return a[i] > b[i]; });
+}
+inline vec<bool> operator==(vec<float>, vec<float>) { return vec<bool>(true); }
+inline int reduce_count(vec<bool> v) { return v[0] + v[1] + v[2] + v[3]; }
+inline float reduce(vec<float> v) { return v[0]; }
+inline vec<float> sin(vec<float> v) { return v; }
+inline vec<int> popcount(vec<unsigned>) { return vec<int>(0); }
+inline vec<float> real(vec<complex<float>>) { return vec<float>(0.0f); }
+
+template<class V> V partial_load(const float* p, ptrdiff_t) { return V(*p); }
+inline void partial_store(vec<float>, float*, ptrdiff_t) {}
+template<class V> V unchecked_load(span<const float, 8> r) { return V(r[0]); }
+inline void unchecked_store(vec<float>, array<float, 8>&) {}
+inline vec<float> partial_gather_from(span<const float, 8> r, vec<int>) {
+    return vec<float>(r[0]);
+}
+inline void partial_scatter_to(vec<float>, array<float, 8>&, vec<int>) {}
+inline vec<float> permute(vec<float> v, vec<int>) { return v; }
+} // namespace std::simd
+
+namespace std {
+using simd::popcount;
+using simd::sin;
+} // namespace std

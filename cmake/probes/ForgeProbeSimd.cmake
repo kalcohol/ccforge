@@ -1,5 +1,7 @@
 # std::simd (P1928). Probe a core declaration rather than header presence:
 # some libraries install an empty <simd> outside C++26 mode.
+# Sample C++26 [simd.syn]. Later iota and bitops additions are independent
+# of the C++26 handoff, as are the backport's pointer-only conveniences.
 check_cxx_source_compiles("
     #include <simd>
     #include <array>
@@ -7,11 +9,8 @@ check_cxx_source_compiles("
     #include <cmath>
     #include <complex>
     #include <span>
-    #if !defined(__cpp_lib_simd) || __cpp_lib_simd < 202606L
+    #if !defined(__cpp_lib_simd) || __cpp_lib_simd < 202603L
     #error incomplete simd core surface
-    #endif
-    #if !defined(__cpp_lib_simd_bitops) || __cpp_lib_simd_bitops < 202607L
-    #error incomplete simd bit surface
     #endif
     #if !defined(__cpp_lib_simd_complex) || __cpp_lib_simd_complex < 202502L
     #error incomplete simd complex surface
@@ -33,23 +32,24 @@ check_cxx_source_compiles("
         auto top_level_counted = std::popcount(bits);
         complex4 complex_values(float4(1.0f), float4(2.0f));
         auto real_values = std::simd::real(complex_values);
-        auto sequence = std::simd::iota<float4>;
         std::array<float, 8> input{};
         std::array<float, 8> output{};
         std::span<const float, 8> input_view(input);
-        std::simd::vec<int, 4> indices(0);
+        std::simd::vec<int, 4> indices([](auto i) {
+            return static_cast<int>(decltype(i)::value);
+        });
         auto loaded = std::simd::partial_load<float4>(input.data(), 4);
         std::simd::partial_store(loaded, output.data(), 4);
-        auto unchecked = std::simd::unchecked_load<float4>(input.data());
-        std::simd::unchecked_store(unchecked, output.data());
+        auto unchecked = std::simd::unchecked_load<float4>(input_view);
+        std::simd::unchecked_store(unchecked, output);
         auto gathered = std::simd::partial_gather_from(input_view, indices);
-        std::simd::partial_scatter_to(gathered, output.data(), 8, indices);
+        std::simd::partial_scatter_to(gathered, output, indices);
         auto permuted = std::simd::permute(v, indices);
         return static_cast<int>(
             sum + std::simd::reduce_count(mask) + math[0] +
             top_level_math[0] + static_cast<float>(counted[0]) +
             static_cast<float>(top_level_counted[0]) + real_values[0] +
-            sequence[0] + gathered[0] + permuted[0] + output[0]);
+            gathered[0] + permuted[0] + output[0]);
     }
 " FORGE_SIMD_FULL)
 check_cxx_source_compiles("

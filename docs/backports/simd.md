@@ -1,6 +1,6 @@
 # `std::simd` backport 说明
 
-当前 `std::simd` backport 已覆盖 [simd.syn] 公开表面。
+`std::simd` 以 C++26 的 `[simd.syn]` 为原生让位基线。回移实现还提供下文列出的 C++29 功能。
 
 ## 如何使用
 
@@ -18,9 +18,30 @@ auto doubled = values + values;
 
 ## 特性宏
 
-包含 `<simd>` 后定义 `__cpp_lib_simd = 202606L`、`__cpp_lib_simd_bitops = 202607L`、`__cpp_lib_simd_complex = 202502L`、`__cpp_lib_simd_permutations = 202506L`。
+| 包含 `<simd>` 后的特性宏 | [C++26 DIS](https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2026/n5050.pdf) 原生探测下限 | Forge 回移值 |
+| --- | --- | --- |
+| `__cpp_lib_simd` | `202603L` | `202606L` |
+| `__cpp_lib_simd_complex` | `202502L` | `202502L` |
+| `__cpp_lib_simd_permutations` | `202506L` | `202506L` |
+| `__cpp_lib_simd_bitops` | 无要求 | `202607L` |
+
+[Brno 通过的 C++29 提案](https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2026/n5055.html)
+中，P3319R6 增加 `iota<T>`，核心宏升至 `202606L`。
+P3793R2 的 `shl` / `shr` 对应 `__cpp_lib_simd_bitops >= 202606L`，
+P3772R2 的 `bit_reverse`、`bit_repeat`、`bit_compress` 和 `bit_expand`
+对应 `__cpp_lib_simd_bitops >= 202607L`。需要这些功能的调用方应分别检查对应宏。
 
 ## Native 让位
+
+`ForgeProbeSimd.cmake` 检查三项 C++26 宏和一组代表性调用，包括归约、数学函数、
+`popcount`、复数、加载、存储、聚集、散射和排列。通过后使用原生 `<simd>`，
+启用 `simd_example`。若只检测到部分原生支持，则警告并让位，跳过两个 SIMD 示例。
+两种原生路径均由宿主决定其余功能和宏。没有原生支持时注入回移，
+同时启用 `simd_complete_example` 及包含后续功能的回移测试。
+
+`native_handoff_cpp26_simd_configure` 使用仅提供探测和示例所需签名的合成头，
+检查 C++26 原生交接与示例构建。`native_handoff_partial_simd_configure`
+覆盖声明不全的宿主。两项测试只验证交接机制。
 
 统一策略见 [native handoff](../native-handoff.md)。`FORGE_FORCE_SIMD_BACKPORT` 只用于诊断，具有 ODR 风险。
 
@@ -37,9 +58,6 @@ auto doubled = values + values;
 - **创建与可见性**：`iota<T>` variable template、两个 `basic_vec` deduction guides，
   以及 `[simd.syn]` 要求加入顶层 `std` overload set 的 math/bit/complex declarations
 - **参考实现**：逐元素运算依赖编译器自动向量化；mask/select、浮点归约和数学函数不保证生成向量代码
-- **Feature macros**：定义 `__cpp_lib_simd = 202606L`、
-  `__cpp_lib_simd_bitops = 202607L`、`__cpp_lib_simd_complex = 202502L` 和
-  `__cpp_lib_simd_permutations = 202506L`
 
 special-math 向量重载在有效域内逐 lane 遵循对应的标量特殊函数语义。
 [simd.math] 对标量域错误所对应的 lane 不规定结果，也不保证通过 `errno` 报告。
