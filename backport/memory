@@ -28,6 +28,10 @@
 #  include_next <memory>
 #endif
 
+#if !defined(FORGE_HAS_NATIVE_IS_SUFFICIENTLY_ALIGNED) && !defined(__cpp_lib_is_sufficiently_aligned)
+#  include "cpp26/is_sufficiently_aligned.hpp"
+#endif
+
 // Each vocabulary type may arrive independently. Keep the native declarations
 // and defer the aliases until both primary templates have been considered.
 #if !defined(FORGE_HAS_NATIVE_INDIRECT) && !defined(__cpp_lib_indirect)
