@@ -28,6 +28,13 @@ namespace std::execution {
 
 class inline_scheduler;
 
+namespace __forge_env_detail {
+// A contextual fallback to the scheduler itself only applies to value.
+template<class Tag, class... Envs>
+    requires (std::same_as<Tag, set_error_t> || std::same_as<Tag, set_stopped_t>)
+struct __completion_query_allowed<inline_scheduler, Tag, Envs...> : std::false_type {};
+} // namespace __forge_env_detail
+
 namespace __forge_inline {
 
 struct __attrs {

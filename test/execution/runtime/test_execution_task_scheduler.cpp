@@ -59,7 +59,16 @@ consteval bool completion_attributes_match() {
     constexpr bool has_domain = requires(ex::task_scheduler& s, Envs&&... envs) {
         ex::get_completion_domain<Tag>(ex::get_env(ex::schedule(s)), std::forward<Envs>(envs)...);
     };
-    return has_scheduler == Available && has_domain == Available;
+    constexpr bool has_erased_scheduler = requires(ex::task_scheduler& s, Envs&&... envs) {
+        ex::get_completion_scheduler<Tag>(s, std::forward<Envs>(envs)...);
+    };
+    constexpr bool has_erased_domain = requires(ex::task_scheduler& s, Envs&&... envs) {
+        ex::get_completion_domain<Tag>(s, std::forward<Envs>(envs)...);
+    };
+    // Stopped can be delivered by the wrapped scheduler on a different agent.
+    return has_scheduler == (Available && std::same_as<Tag, ex::set_value_t>) &&
+           has_domain == Available && has_erased_scheduler == has_scheduler &&
+           has_erased_domain == has_domain;
 }
 
 static_assert(completion_attributes_match<ex::set_value_t, true>());
@@ -474,13 +483,17 @@ TEST(ExecutionTaskScheduler, E02_E04_ConcreteEqualityProgressAndAttributes) {
     EXPECT_EQ(ex::get_completion_scheduler<ex::set_value_t>(ex::get_env(ex::schedule(a)), ex::env<>{}),
               ex::get_completion_scheduler<ex::set_value_t>(a, ex::env<>{}));
     EXPECT_EQ(ex::get_completion_scheduler<ex::set_value_t>(ex::get_env(ex::schedule(a)), context), a);
-    EXPECT_EQ(ex::get_completion_scheduler<ex::set_stopped_t>(ex::get_env(ex::schedule(a)), context), a);
+    static_assert(!std::invocable<ex::get_completion_scheduler_t<ex::set_stopped_t>, attrs, stoppable_env&>);
+    static_assert(!std::invocable<ex::get_completion_scheduler_t<ex::set_stopped_t>,
+                                  ex::task_scheduler&, stoppable_env&>);
     static_assert(std::same_as<decltype(ex::get_completion_domain<ex::set_value_t>(a)), domain>);
     static_assert(std::same_as<decltype(ex::get_completion_domain<ex::set_value_t>(
                                    ex::get_env(ex::schedule(a)), ex::env<>{})),
                                decltype(ex::get_completion_domain<ex::set_value_t>(a, ex::env<>{}))>);
     static_assert(std::same_as<decltype(ex::get_completion_domain<ex::set_stopped_t>(
-                                   ex::get_env(ex::schedule(a)), context)), domain>);
+                                   ex::get_env(ex::schedule(a)), context)), ex::indeterminate_domain<>>);
+    static_assert(std::same_as<decltype(ex::get_completion_domain<ex::set_stopped_t>(a, context)),
+                               ex::indeterminate_domain<>>);
 }
 
 TEST(ExecutionTaskScheduler, TS07_ComparesWithAffineCompletionScheduler) {

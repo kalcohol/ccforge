@@ -342,6 +342,20 @@ using __signatures = std::conditional_t<__stoppable_env<Env>,
 
 class task_scheduler;
 
+namespace __forge_env_detail {
+template<class... Envs>
+struct __completion_query_allowed<task_scheduler, set_error_t, Envs...> : std::false_type {};
+
+template<class Env, class... Rest>
+struct __completion_query_allowed<task_scheduler, set_stopped_t, Env, Rest...>
+    : std::bool_constant<__forge_task_scheduler::__stoppable_env<Env>> {};
+
+// The proxy forwards stopped wherever the wrapped scheduler delivers it.
+// The erased handle only identifies the resource for successful work.
+template<class... Envs>
+struct __completion_scheduler_allowed<task_scheduler, set_stopped_t, Envs...> : std::false_type {};
+} // namespace __forge_env_detail
+
 namespace __forge_task_scheduler {
 
 template<class Sch>
@@ -413,6 +427,12 @@ public:
     task_scheduler query(get_completion_scheduler_t<set_value_t>) const noexcept { return *this; }
     __ts_domain query(get_completion_domain_t<set_value_t>) const noexcept { return {}; }
 
+    template<class Env, class... Rest>
+        requires __forge_task_scheduler::__stoppable_env<Env>
+    indeterminate_domain<> query(get_completion_domain_t<set_stopped_t>, Env&&, Rest&&...) const noexcept {
+        return {};
+    }
+
     friend bool operator==(const task_scheduler& __lhs, const task_scheduler& __rhs) noexcept {
         return __lhs.__backend_->__type() == __rhs.__backend_->__type() &&
                __lhs.__backend_->__equals(__rhs.__backend_->__scheduler_address());
@@ -452,13 +472,9 @@ struct task_scheduler::__sender {
 
         template<class Env, class... Rest>
             requires __forge_task_scheduler::__stoppable_env<Env>
-        task_scheduler query(get_completion_scheduler_t<set_stopped_t>, Env&&, Rest&&...) const noexcept {
-            return __scheduler;
+        indeterminate_domain<> query(get_completion_domain_t<set_stopped_t>, Env&&, Rest&&...) const noexcept {
+            return {};
         }
-
-        template<class Env, class... Rest>
-            requires __forge_task_scheduler::__stoppable_env<Env>
-        __ts_domain query(get_completion_domain_t<set_stopped_t>, Env&&, Rest&&...) const noexcept { return {}; }
     };
 
     __attrs get_env() const noexcept { return {__scheduler}; }

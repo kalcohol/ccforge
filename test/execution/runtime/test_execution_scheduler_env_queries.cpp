@@ -686,8 +686,13 @@ TEST(SchedulerEnvQueriesTest, RunLoopSchedulerAndAttributesHaveValueAndStoppedPa
     // TRY-QUERY falls back to unary queries when environment arguments are supplied.
     EXPECT_EQ(ex::get_completion_scheduler<ex::set_value_t>(scheduler, ex::env<>{}),
               ex::get_completion_scheduler<ex::set_value_t>(attrs, ex::env<>{}));
-    EXPECT_EQ(ex::get_completion_scheduler<ex::set_stopped_t>(scheduler, ex::env<>{}),
-              ex::get_completion_scheduler<ex::set_stopped_t>(attrs, ex::env<>{}));
+    using stopped = ex::get_completion_scheduler_t<ex::set_stopped_t>;
+    static_assert(!std::invocable<stopped, decltype(scheduler), ex::env<>>);
+    static_assert(!std::invocable<stopped, decltype(attrs), ex::env<>>);
+    std::inplace_stop_source source;
+    auto context = ex::prop{std::get_stop_token, source.get_token()};
+    EXPECT_EQ(ex::get_completion_scheduler<ex::set_stopped_t>(scheduler, context), scheduler);
+    EXPECT_EQ(ex::get_completion_scheduler<ex::set_stopped_t>(attrs, context), scheduler);
 }
 
 TEST(SchedulerEnvQueriesTest, InlineScheduleLetAndWriteEnvReachTheChildEnvironment) {

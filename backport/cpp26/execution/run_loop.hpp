@@ -242,3 +242,5 @@ inline auto __env::query(get_completion_scheduler_t<set_stopped_t>) const noexce
 } // namespace __forge_run_loop
 
 } // namespace std::execution
+
+#include "detail/run_loop_attrs.hpp"
