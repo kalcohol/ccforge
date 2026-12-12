@@ -15,6 +15,10 @@
 #include <utility>
 #include <vector>
 
+#ifndef FORGE_TEST_RANGES_CONCAT_CORE_ONLY
+#include "../support/reserve_hint.hpp"
+#endif
+
 #ifdef FORGE_BACKPORT_RANGES_CONCAT_HPP_INCLUDED
 struct concat_position {
     int n{};
@@ -150,6 +154,8 @@ TEST(RangesConcat, SizeHintsAndSentinelDistance) {
     const auto hinted = rv::concat(hint_range{a}, a);
     static_assert(!rg::sized_range<decltype(hinted)>);
     EXPECT_EQ(hinted.reserve_hint(), 8u);
+    const auto from_union = rv::concat(ranges_test::hinted_union{a}, a);
+    EXPECT_EQ(from_union.reserve_hint(), 8u);
     auto pair = rv::concat(a, a);
     EXPECT_EQ(std::as_const(pair).reserve_hint(), 6u);
     EXPECT_EQ(std::default_sentinel - pair.begin(), 6);

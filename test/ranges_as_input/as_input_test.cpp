@@ -13,6 +13,10 @@
 
 #include <gtest/gtest.h>
 
+#ifndef FORGE_TEST_RANGES_AS_INPUT_CORE_ONLY
+#include "../support/reserve_hint.hpp"
+#endif
+
 namespace {
 namespace ranges = std::ranges;
 namespace views = std::views;
@@ -188,6 +192,11 @@ static_assert(ranges::as_input_view(mutable_hint{}).reserve_hint() == 8);
 static_assert(ranges::as_input_view(sized{}).reserve_hint() == 4);
 static_assert(ranges::as_input_view(member_hint{}).reserve_hint() == 5);
 static_assert(ranges::as_input_view(adl_hint{}).reserve_hint() == 7);
+static_assert([] {
+    int item = 0;
+    const auto view = views::as_input(ranges_test::hinted_union{&item});
+    return view.reserve_hint() == 5;
+}());
 static_assert([] {
     int data[3]{};
     const auto view = views::as_input(data);

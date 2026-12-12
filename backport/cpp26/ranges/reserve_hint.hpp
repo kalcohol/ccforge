@@ -61,7 +61,7 @@ concept __member_hint = requires(R& r) {
 void reserve_hint() = delete;
 
 template<class R>
-concept __adl_hint = (is_class_v<R> || is_enum_v<R>) && requires(R& r) {
+concept __adl_hint = (is_class_v<R> || is_union_v<R> || is_enum_v<R>) && requires(R& r) {
     { auto(reserve_hint(r)) } -> __integer_like;
 };
 

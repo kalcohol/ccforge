@@ -31,6 +31,7 @@ static_assert(example());
 
 `reserve_hint()` 对有大小的范围返回大小，否则按
 [容量估计规则](https://eel.is/c++draft/range.prim.size.hint)依次尝试成员和 ADL 自由函数。
+联合体类型的视图也可以通过友元函数 `reserve_hint(const V&)` 提供估计值。
 支持 `__cpp_lib_ranges_reserve_hint` 的标准库直接提供查询。较老的标准库上由私有辅助函数
 实现视图成员所需的左值查询，不额外声明公共的 `std::ranges::reserve_hint`、
 `std::ranges::approximately_sized_range` 或该宏。
