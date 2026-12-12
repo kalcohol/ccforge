@@ -7,6 +7,7 @@
 #include <new>
 #include <optional>
 #include <ranges>
+#include <span>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -195,6 +196,25 @@ TEST(InplaceVector, ConstructsAppendsInsertsAndAssignsRanges) {
   std::istringstream replacement("9 8");
   values.assign_range(std::ranges::istream_view<int>(replacement));
   EXPECT_TRUE(std::ranges::equal(values, std::array{9, 8}));
+}
+
+TEST(InplaceVector, RangesToConsumesSinglePassInputAndChecksCapacity) {
+#if defined(__cpp_lib_ranges_to_container) && __cpp_lib_ranges_to_container >= 202202L
+  std::istringstream input("1 2 3 4 5 6 7");
+  auto odds = std::ranges::istream_view<int>(input)
+            | std::views::filter([](int n) { return n % 2 != 0; });
+  static_assert(!std::ranges::forward_range<decltype(odds)>);
+  static_assert(!std::ranges::common_range<decltype(odds)>);
+  auto values = odds | std::ranges::to<IntVector>();
+  EXPECT_TRUE(std::ranges::equal(values, std::array{1, 3, 5, 7}));
+
+  // Keep the extent dynamic so exceeding capacity is a runtime condition.
+  const std::array source{1, 2, 3, 4, 5};
+  const std::span<const int> items(source);
+  EXPECT_THROW((void)std::ranges::to<IntVector>(items), std::bad_alloc);
+#else
+  GTEST_SKIP() << "The standard library lacks C++23 ranges::to";
+#endif
 }
 
 TEST(InplaceVector, CopiesAliasedValuesAndPreservesEarlierIterators) {
