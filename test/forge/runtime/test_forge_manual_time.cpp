@@ -4,6 +4,7 @@
 
 #include <array>
 #include <chrono>
+#include <cstddef>
 #include <exception>
 #include <execution>
 #include <optional>
@@ -87,14 +88,30 @@ public:
         return {this, delay};
     }
 
+    // Make timers eligible without dispatching their completions.
+    void elapse(duration elapsed) noexcept { now_ += elapsed; }
+
+    // A step fires one due timer, including any inline receiver work.
+    bool step() noexcept {
+        if (!pending_ || pending_->deadline > now_) return false;
+        auto* item = pending_;
+        pending_ = item->next;
+        item->complete(*item);
+        return true;
+    }
+
+    std::size_t run_ready() noexcept {
+        std::size_t count = 0;
+        while (step()) ++count;
+        return count;
+    }
+
     void advance(duration elapsed) noexcept {
         const auto target = now_ + elapsed;
         while (pending_ && pending_->deadline <= target) {
-            auto* item = pending_;
-            pending_ = item->next;
-            // Nested scheduling uses this event's deadline as the current time.
-            now_ = item->deadline;
-            item->complete(*item);
+            // Visit each deadline, but never rewind past a prior elapse().
+            if (now_ < pending_->deadline) now_ = pending_->deadline;
+            step();
         }
         now_ = target;
     }
@@ -172,6 +189,88 @@ TEST(ForgeManualTimeTest, EqualDeadlinesStayFifoWhenSharedSenderReschedules) {
     EXPECT_EQ(later.counts(), completed);
     EXPECT_EQ(first.received, 42);
     EXPECT_EQ(second.received, 42);
+}
+
+TEST(ForgeManualTimeTest, OverdueTimersRescheduleFromDispatchTime) {
+    for (bool drain_ready : {true, false}) {
+        SCOPED_TRACE(drain_ready);
+        manual_clock clock;
+        std::vector<int> order;
+        completion immediate, delayed;
+        auto chain = [&](int id, auto delay) {
+            return std::execution::let_value(clock.schedule_after(id * 1ms), [&, id, delay] {
+                order.push_back(id);
+                return std::execution::then(clock.schedule_after(delay), [&, id] {
+                    order.push_back(id + 2);
+                });
+            });
+        };
+        auto first = std::execution::connect(chain(1, 0ms), recording_receiver{&immediate});
+        auto second = std::execution::connect(chain(2, 1ms), recording_receiver{&delayed});
+        std::execution::start(first);
+        std::execution::start(second);
+
+        clock.elapse(5ms);
+        EXPECT_TRUE(order.empty());
+        if (drain_ready) {
+            EXPECT_EQ(clock.run_ready(), 3u);
+        } else {
+            clock.advance(0ms);
+        }
+        EXPECT_EQ(order, (std::vector{1, 2, 3}));
+        EXPECT_EQ(immediate.counts(), completed);
+        EXPECT_EQ(delayed.counts(), pending);
+        EXPECT_FALSE(clock.step());
+
+        clock.advance(1ms);
+        EXPECT_EQ(order, (std::vector{1, 2, 3, 4}));
+        EXPECT_EQ(delayed.counts(), completed);
+        EXPECT_EQ(clock.run_ready(), 0u);
+    }
+}
+
+TEST(ForgeManualTimeTest, InterruptBlockedSendBetweenEqualDeadlineTimers) {
+    for (bool close_channel : {true, false}) {
+        SCOPED_TRACE(close_channel);
+        manual_clock clock;
+        forge::bounded_channel<int> channel{1};
+        ASSERT_TRUE(channel.try_send(1));
+        std::inplace_stop_source stop;
+        completion sent, received;
+        auto send_op = std::execution::connect(
+            std::execution::let_value(clock.schedule_after(2ms), [&] {
+                return channel.async_send(2);
+            }),
+            recording_receiver{&sent, stop.get_token()});
+        auto receive_op = std::execution::connect(
+            std::execution::let_value(clock.schedule_after(2ms), [&] {
+                return channel.async_recv();
+            }),
+            recording_receiver{&received});
+        std::execution::start(send_op);
+        std::execution::start(receive_op);
+
+        clock.elapse(1ms);
+        EXPECT_FALSE(clock.step());
+        clock.elapse(1ms);
+        EXPECT_TRUE(clock.step());
+        EXPECT_EQ(sent.counts(), pending);
+        EXPECT_EQ(received.counts(), pending);
+        if (close_channel) {
+            channel.close();
+        } else {
+            EXPECT_TRUE(stop.request_stop());
+        }
+        EXPECT_EQ(sent.counts(), stopped);
+        EXPECT_EQ(received.counts(), pending);
+
+        EXPECT_TRUE(clock.step());
+        EXPECT_EQ(received.counts(), completed);
+        EXPECT_EQ(received.received, 1);
+        EXPECT_FALSE(channel.try_recv().has_value());
+        EXPECT_EQ(sent.counts(), stopped);
+        EXPECT_FALSE(clock.step());
+    }
 }
 
 TEST(ForgeManualTimeTest, ChannelReceiveCompletesOnceForEitherDeadlineOrder) {
