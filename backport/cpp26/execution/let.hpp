@@ -24,6 +24,7 @@
 
 #include "sender_adaptor_closure.hpp"
 #include "concepts.hpp"
+#include "continues_on.hpp"
 #include "detail/op_holder.hpp"
 #include "detail/adaptor.hpp"
 #include "env.hpp"
@@ -500,6 +501,114 @@ struct __op : __forge_detail::__immovable {
     }
 };
 
+// Keep a scheduler origin separate from its domain. The latter is a
+// tag, but two completion channels with the same domain (or even the same
+// scheduler type) can use different resources.
+struct __successor {};
+
+// Different tags delivered by the same final hop have an identical
+// scheduler instance. Keep the original tag for querying the actual value.
+struct __destination {};
+template<class Tag, class Attrs, class Env>
+struct __identity : std::type_identity<Tag> {};
+template<class Tag, class Scheduler, class Child, class Source, class Env>
+struct __identity<Tag, __forge_continues_on::__completion_attrs<Scheduler, Child, Source>, Env> {
+    using attrs = __forge_continues_on::__completion_attrs<Scheduler, Child, Source>;
+    using type = std::conditional_t<attrs::template __at_destination<Tag, Env>, __destination, Tag>;
+};
+
+template<class Origin, class Domain, class Identity = Origin>
+struct __site {
+    using origin = Origin;
+    using domain = Domain;
+    using identity = Identity;
+};
+
+template<class List>
+struct __sites {};
+
+template<class First, class... More>
+struct __sites<__forge_meta::type_list<First, More...>> {
+    using origin = std::conditional_t<
+        (std::same_as<typename First::identity, typename More::identity> && ...),
+        typename First::origin, void>;
+    using domain = __forge_domain::__common_domain_t<typename First::domain, typename More::domain...>;
+};
+
+// Use the same invocation and connection as __let_sig. An inline factory
+// completes on the agent that invoked fn, even if get_scheduler(outer)
+// denotes another resource. A dynamic successor only supplies type evidence.
+template<class S, class Fn, class Which, class Tag, class Env>
+struct __locations {
+    template<class T>
+    using __predecessor = __site<T, __forge_domain::__compl_domain_t<T, S, Env>,
+        typename __identity<T, env_of_t<S>, Env>::type>;
+
+    template<class Sig>
+    static consteval auto __for_input() {
+        using input = __set_cpo_t<Which>;
+        using step = __let_sig<S, Fn, Which, Env, Sig>;
+        if constexpr (!__forge_sites::__has<Tag, typename step::type>::value) {
+            return __forge_meta::type_list<>{};
+        } else if constexpr (!__matches_which<Which, Sig>::value) {
+            return __forge_meta::type_list<__predecessor<Tag>>{};
+        } else {
+            using inner = typename step::inner_sender_t;
+            using connected = __connected_env_t<typename step::primary_env, Env>;
+            using outputs = completion_signatures_of_t<inner, connected>;
+            if constexpr (__forge_continues_on::__inline_sites<std::remove_cvref_t<env_of_t<inner>>> ||
+                          !__forge_sites::__has<Tag, outputs>::value) {
+                // Includes a failure to save the arguments, invoke or connect.
+                return __forge_meta::type_list<__predecessor<input>>{};
+            } else {
+                using next = __site<__successor, __forge_domain::__compl_domain_t<Tag, inner, connected>>;
+                if constexpr (!step::nothrow && std::same_as<Tag, set_error_t>) {
+                    return __forge_meta::type_list<__predecessor<input>, next>{};
+                } else {
+                    return __forge_meta::type_list<next>{};
+                }
+            }
+        }
+    }
+
+    template<class... Sigs>
+        requires (requires { typename __let_sig<S, Fn, Which, Env, Sigs>::type; } && ...)
+    static auto __collect(completion_signatures<Sigs...>) {
+        return __sites<typename __merge_types<__forge_meta::type_list<>,
+            decltype(__for_input<Sigs>())...>::type>{};
+    }
+};
+
+template<class S, class Fn, class Which, class Tag, class Env>
+using __locations_t = decltype(__locations<S, Fn, Which, Tag, Env>::__collect(
+    std::declval<completion_signatures_of_t<S, Env>>()));
+
+template<class S, class Fn, class Which>
+struct __attrs
+    : __forge_continues_on::__ordinary_attrs<env_of_t<S>, __attrs<S, Fn, Which>> {
+
+    template<class Tag, class Env>
+    using __where = __locations_t<S, Fn, Which, Tag, Env>;
+
+    template<class Tag, class Env>
+        requires __forge_env_detail::__completion_tag<Tag> &&
+                 requires { typename __where<Tag, Env>::domain; }
+    constexpr auto __query(get_completion_domain_t<Tag>, Env&&) const noexcept {
+        return typename __where<Tag, Env>::domain{};
+    }
+
+    template<class Tag, class Env>
+        requires __forge_env_detail::__completion_tag<Tag> &&
+                 requires(const __attrs& a, Env&& env) {
+                     std::execution::get_completion_scheduler<typename __where<Tag, Env>::origin>(
+                         a.__child.__env, static_cast<Env&&>(env));
+                 }
+    constexpr auto __query(get_completion_scheduler_t<Tag>, Env&& env) const noexcept {
+        return std::execution::get_completion_scheduler<typename __where<Tag, Env>::origin>(
+            this->__child.__env, static_cast<Env&&>(env));
+    }
+};
+
 template<class S, class Fn, class Which>
 struct __sender {
     using sender_concept = sender_tag;
@@ -532,7 +641,7 @@ struct __sender {
     }
 
     auto get_env() const noexcept {
-        return __forge_env_detail::__fwd_attrs_view<env_of_t<S>>::__of(__sndr);
+        return __attrs<S, Fn, Which>{{__forge_env_detail::__attrs_operand<env_of_t<S>>(__sndr)}};
     }
 };
 

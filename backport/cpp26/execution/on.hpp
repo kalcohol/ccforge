@@ -176,6 +176,55 @@ struct __starts_on_op : __forge_detail::__immovable {
     }
 };
 
+// [exec.starts.on] has the same sites as the let_value lowering. Unlike
+// an arbitrary continuation, the moved child is already available here.
+template<class Scheduler, class S>
+struct __starts_attrs
+    : __forge_continues_on::__ordinary_attrs<env_of_t<S>, __starts_attrs<Scheduler, S>> {
+    [[no_unique_address]] Scheduler __sch;
+    using __predecessor = __starts_predecessor_t<Scheduler>;
+    using __start_attrs = env_of_t<__predecessor>;
+
+    template<class Tag, class Env>
+    using __where = __forge_let::__locations_t<__predecessor, __move_child<Scheduler, S>,
+        __forge_let::__value_tag, Tag, Env>;
+
+    template<class Env>
+    using __connected = __forge_let::__connected_env_t<__starts_primary_env_t<Scheduler, Env>, Env>;
+
+    template<class Tag, class Env>
+        requires __forge_env_detail::__completion_tag<Tag> &&
+                 requires { typename __where<Tag, Env>::domain; }
+    constexpr auto __query(get_completion_domain_t<Tag>, Env&&) const noexcept {
+        return typename __where<Tag, Env>::domain{};
+    }
+
+    template<class Tag, class Env>
+        requires __forge_env_detail::__completion_tag<Tag> &&
+                 requires { typename __where<Tag, Env>::origin; } &&
+                 __forge_env_detail::__completion_tag<typename __where<Tag, Env>::origin> &&
+                 (__start_attrs::template __can_locate<typename __where<Tag, Env>::origin, Env>())
+    constexpr auto __query(get_completion_scheduler_t<Tag>, Env&& env) const noexcept {
+        return __start_attrs::template __destination<typename __where<Tag, Env>::origin>(
+            __sch, static_cast<Env&&>(env));
+    }
+
+    template<class Tag, class Env>
+        requires __forge_env_detail::__completion_tag<Tag> &&
+                 std::same_as<typename __where<Tag, Env>::origin, __forge_let::__successor> &&
+                 requires(const __starts_attrs& a) {
+                     std::execution::get_completion_scheduler<Tag>(a.__child.__env,
+                         std::declval<__connected<Env>>());
+                 }
+    auto __query(get_completion_scheduler_t<Tag>, Env&& env) const noexcept {
+        auto primary = __forge_let::__make_let_env<__forge_let::__value_tag>(
+            std::execution::continues_on(std::execution::just(), __sch), env);
+        // The query can refer into the local overlay. Return a copy.
+        return std::execution::get_completion_scheduler<Tag>(this->__child.__env,
+            __connected<Env>{std::addressof(primary), std::addressof(env)});
+    }
+};
+
 template<class Scheduler, class S>
 struct __starts_on_sender {
     using sender_concept = sender_tag;
@@ -202,7 +251,8 @@ struct __starts_on_sender {
         return __starts_on_op<Scheduler, S, R>(__sch, __sndr, std::move(r));
     }
     auto get_env() const noexcept {
-        return __forge_env_detail::__fwd_attrs_view<env_of_t<S>>::__of(__sndr);
+        return __starts_attrs<Scheduler, S>{
+            {__forge_env_detail::__attrs_operand<env_of_t<S>>(__sndr)}, __sch};
     }
 };
 
@@ -276,17 +326,48 @@ struct __op : __forge_detail::__immovable {
     }
 };
 
-// FWD-ENV(get_env(child)) without the child's completion queries.
 template<class ChildEnv>
-struct __attrs {
-    __forge_env_detail::__attrs_operand<ChildEnv> __child;
-    template<class Query, class... As>
-        requires (!__forge_continues_on::__completion_query_v<std::remove_cvref_t<Query>>) &&
-                 __forge_env_detail::__qualified_fwd_env_query<Query> &&
-                 __forge_env_detail::__raw_queryable<Query, ChildEnv, As...>
-    constexpr decltype(auto) query(Query&& q, As&&... as) const
-        noexcept(__forge_env_detail::__nothrow_raw_queryable<Query, ChildEnv, As...>) {
-        return __child.__call(static_cast<Query&&>(q), static_cast<As&&>(as)...);
+using __attrs = __forge_continues_on::__ordinary_attrs<ChildEnv>;
+
+template<class Scheduler, class S>
+struct __start_return {
+    template<class Env>
+    using composed = __composed_sender_t<Scheduler, S,
+        decltype(std::execution::get_start_scheduler(std::declval<Env>()))>;
+
+    template<class Env>
+    static auto __home(const __forge_env_detail::__attrs_operand<env_of_t<S>>&, Env&& env) noexcept {
+        return std::execution::get_start_scheduler(static_cast<Env&&>(env));
+    }
+};
+
+// Both forms lower to a final continues_on. Consult its type, without
+// applying the closure or connecting its result. Only the actual return
+// scheduler is needed to answer a scheduler query.
+template<class S, class Route>
+struct __return_attrs
+    : __forge_continues_on::__ordinary_attrs<env_of_t<S>, __return_attrs<S, Route>> {
+
+    template<class Env>
+    using __last = env_of_t<typename Route::template composed<Env>>;
+
+    template<class Tag, class Env>
+        requires __forge_env_detail::__completion_tag<Tag> &&
+                 requires {
+                     std::execution::get_completion_domain<Tag>(
+                         std::declval<__last<Env>>(), std::declval<Env>());
+                 }
+    constexpr auto __query(get_completion_domain_t<Tag>, Env&&) const noexcept {
+        return decltype(std::execution::get_completion_domain<Tag>(
+            std::declval<__last<Env>>(), std::declval<Env>())){};
+    }
+
+    template<class Tag, class Env>
+        requires __forge_env_detail::__completion_tag<Tag> &&
+                 (__last<Env>::template __can_locate<Tag, Env>())
+    auto __query(get_completion_scheduler_t<Tag>, Env&& env) const noexcept {
+        auto home = Route::__home(this->__child, static_cast<Env&&>(env));
+        return __last<Env>::template __destination<Tag>(home, static_cast<Env&&>(env));
     }
 };
 
@@ -320,8 +401,9 @@ struct __sender {
         return __op<Scheduler, S, R>{__sch, __sndr, std::move(r)};
     }
 
-    auto get_env() const noexcept -> __attrs<env_of_t<S>> {
-        return {__forge_env_detail::__attrs_operand<env_of_t<S>>(__sndr)};
+    auto get_env() const noexcept {
+        return __return_attrs<S, __start_return<Scheduler, S>>{
+            {__forge_env_detail::__attrs_operand<env_of_t<S>>(__sndr)}};
     }
 };
 
@@ -400,6 +482,19 @@ struct __closure_op : __forge_detail::__immovable {
 };
 
 template<class S, class Scheduler, class Closure>
+struct __closure_return {
+    template<class Env>
+    using composed = __closure_composed_sender_t<S, Scheduler, Closure,
+        __completion_scheduler_t<S, Env>>;
+
+    template<class Env>
+    static auto __home(const __forge_env_detail::__attrs_operand<env_of_t<S>>& child, Env&& env) noexcept {
+        return std::execution::get_completion_scheduler<set_value_t>(
+            child.__env, static_cast<Env&&>(env));
+    }
+};
+
+template<class S, class Scheduler, class Closure>
 struct __closure_sender {
     using sender_concept = sender_tag;
     using source_t = S;
@@ -442,7 +537,8 @@ struct __closure_sender {
     }
 
     auto get_env() const noexcept {
-        return std::execution::get_env(__sndr);
+        return __return_attrs<S, __closure_return<S, Scheduler, Closure>>{
+            {__forge_env_detail::__attrs_operand<env_of_t<S>>(__sndr)}};
     }
 };
 

@@ -126,6 +126,54 @@ auto __lower(S&& source, Env&& environment) -> __result_t<S, Env> {
     }
 }
 
+// A member customization can produce a completely different sender. Its
+// attributes cannot be obtained by evaluating affine() early. For a known
+// inline result the stateless factory attributes need no such evaluation.
+template<class S>
+struct __attrs
+    : __forge_continues_on::__ordinary_attrs<env_of_t<S>, __attrs<S>> {
+
+    template<class Other, class Env>
+    static consteval bool __same_route() {
+        if constexpr (!std::copy_constructible<S>) return true;
+        else if constexpr (!__has_affine_member<S> && !__has_affine_member<Other>) return true;
+        else if constexpr (!sender_in<__result_t<Other, Env>, Env>) return true;
+        else return std::same_as<__result_t<S, Env>, __result_t<Other, Env>>;
+    }
+
+    template<class Tag, class Env>
+    static consteval bool __reachable() {
+        if constexpr (!__forge_env_detail::__completion_tag<Tag> || !__valid_env<Env>) return false;
+        else if constexpr (!sender_in<__result_t<S, Env>, Env>) return false;
+        else if constexpr (!(__same_route<S&, Env>() && __same_route<const S&, Env>() &&
+                             __same_route<const S, Env>())) return false;
+        else return __forge_sites::__has<Tag, completion_signatures_of_t<__result_t<S, Env>, Env>>::value;
+    }
+
+    template<class Tag, class Env>
+        requires (__reachable<Tag, Env>())
+    constexpr auto __query(get_completion_domain_t<Tag>, Env&&) const noexcept {
+        return __forge_domain::__compl_domain_t<Tag, __result_t<S, Env>, Env>{};
+    }
+
+    template<class Tag, class Env>
+        requires (__reachable<Tag, Env>()) && (!__has_affine_member<S>) &&
+                 (env_of_t<__result_t<S, Env>>::template __can_locate<Tag, Env>())
+    auto __query(get_completion_scheduler_t<Tag>, Env&& env) const noexcept {
+        // Expose the start scheduler, not our internal unstoppable wrapper.
+        return std::execution::get_start_scheduler(static_cast<Env&&>(env));
+    }
+
+    template<class Tag, class Env>
+        requires (__reachable<Tag, Env>()) && __has_affine_member<S> &&
+                 std::same_as<env_of_t<__result_t<S, Env>>,
+                     __forge_sites::__inline_attrs<std::remove_cvref_t<__result_t<S, Env>>>> &&
+                 requires { std::execution::get_scheduler(std::declval<Env>()); }
+    auto __query(get_completion_scheduler_t<Tag>, Env&& env) const noexcept {
+        return std::execution::get_scheduler(static_cast<Env&&>(env));
+    }
+};
+
 template<class S>
 struct __sender {
     using sender_concept = sender_tag;
@@ -177,7 +225,9 @@ struct __sender {
     template<class R> void connect(R) const& = delete;
     template<class R> void connect(R) && = delete;
     template<class R> void connect(R) const&& = delete;
-    auto get_env() const noexcept -> __empty_env { return {}; }
+    auto get_env() const noexcept {
+        return __attrs<S>{{__forge_env_detail::__attrs_operand<env_of_t<S>>(__source)}};
+    }
 };
 
 } // namespace __forge_affine

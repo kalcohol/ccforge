@@ -24,6 +24,7 @@
 
 #include "concepts.hpp"
 #include "env.hpp"
+#include "detail/completion_sites.hpp"
 #include "just.hpp"
 #include "run_loop.hpp"
 #include "schedule_from.hpp"
@@ -95,19 +96,6 @@ struct __completion_sigs<Scheduler, S, Env, void> {
     using type = __forge_meta::__concat_unique_cs_t<typename source::source_completions,
         __forge_meta::__non_value_completion_signatures_t<scheduled>, typename source::exception_completion>;
 };
-
-template<class Tag, class Sig>
-struct __has_tag : std::false_type {};
-
-template<class Tag, class... As>
-struct __has_tag<Tag, Tag(As...)> : std::true_type {};
-
-template<class Tag, class CS>
-struct __has_completion : std::false_type {};
-
-template<class Tag, class... Sigs>
-struct __has_completion<Tag, completion_signatures<Sigs...>>
-    : std::bool_constant<(__has_tag<Tag, Sigs>::value || ...)> {};
 
 template<class... Envs>
 struct __first_env { using type = env<>; };
@@ -251,6 +239,44 @@ inline constexpr bool __completion_query_v<get_completion_domain_t<CPO>> = true;
 template<class Env>
 using __query_env_t = __fwd_env_t<Env>;
 
+// Recognize inline factories through the site-preserving adaptors. This
+// describes where start() runs, not get_scheduler of an outer environment.
+template<class Attrs>
+inline constexpr bool __inline_sites = false;
+template<class Factory>
+inline constexpr bool __inline_sites<__forge_sites::__inline_attrs<Factory>> = true;
+template<class S, class Policy, class View>
+inline constexpr bool __inline_sites<__forge_sites::__attrs<S, Policy, View>> =
+    __inline_sites<std::remove_cvref_t<env_of_t<S>>>;
+
+// A single-child adaptor retains its child's ordinary forwarding queries.
+// Completion queries belong exclusively to the adaptor's own routing rules.
+struct __no_sites {};
+template<class ChildEnv, class Routes = __no_sites>
+struct __ordinary_attrs {
+    __forge_env_detail::__attrs_operand<ChildEnv> __child;
+
+    // Keep both query overloads together. Importing query via using next
+    // to another overload with deduced return type fails on MSVC.
+    template<class Query, class Env>
+        requires __forge_sites::__channel_query<std::remove_cvref_t<Query>> &&
+                 requires(const Routes& routes, Query q, Env&& e) {
+                     routes.__query(q, static_cast<Env&&>(e));
+                 }
+    constexpr auto query(Query q, Env&& env) const noexcept {
+        return static_cast<const Routes&>(*this).__query(q, static_cast<Env&&>(env));
+    }
+
+    template<class Query, class... As>
+        requires (!__forge_sites::__channel_query<std::remove_cvref_t<Query>>) &&
+                 __forge_env_detail::__qualified_fwd_env_query<Query> &&
+                 __forge_env_detail::__raw_queryable<Query, ChildEnv, As...>
+    constexpr decltype(auto) query(Query&& q, As&&... as) const
+        noexcept(__forge_env_detail::__nothrow_raw_queryable<Query, ChildEnv, As...>) {
+        return __child.__call(static_cast<Query&&>(q), static_cast<As&&>(as)...);
+    }
+};
+
 template<class Scheduler, class ChildEnv, class Source>
 struct __completion_attrs;
 
@@ -301,53 +327,122 @@ struct __completion_attrs {
     [[no_unique_address]] Scheduler __sch;
     __forge_env_detail::__attrs_operand<ChildEnv> __child;
 
-    template<class CPO, class... Envs>
+    // The operation saves every child result (including a storage failure)
+    // and delivers it from the schedule sender's *value* completion. A
+    // stopped/error schedule instead completes the operation directly.
+    template<class... Envs>
+    using __signatures = __completion_sigs<Scheduler, Source, typename __first_env<Envs...>::type>;
+
+    template<class Tag, class... Envs>
     static consteval bool __can_query() {
-        using environment = typename __first_env<Envs...>::type;
-        if constexpr (requires { typename __completion_sigs<Scheduler, Source, environment>::type; }) {
-            using signatures = typename __completion_sigs<Scheduler, Source, environment>::type;
-            using scheduled = typename __completion_sigs<Scheduler, Source, environment>::scheduled;
-            if constexpr (std::same_as<CPO, void>) return true;
-            else return __has_completion<CPO, signatures>::value &&
-                (!std::same_as<CPO, set_error_t> || !__has_completion<set_error_t, scheduled>::value);
+        if constexpr (requires { typename __signatures<Envs...>::type; }) {
+            return std::same_as<Tag, void> ||
+                __forge_sites::__has<Tag, typename __signatures<Envs...>::type>::value;
         } else return false;
     }
 
-    template<class CPO, class... Envs>
-        requires (__can_query<CPO, Envs...>())
-    constexpr auto query(get_completion_scheduler_t<CPO>, Envs&&...) const noexcept -> Scheduler {
-        return __sch;
+    // The direct member historically accepts a probe with env<>. A unary
+    // public query needs evidence independent of that particular context.
+    template<class Tag, class... Envs>
+    static consteval bool __public_channel() {
+        if constexpr (sizeof...(Envs) == 0 && !std::same_as<Tag, void>) {
+            if constexpr (!sender_in<Source> || !sender_in<__schedule_sender_t>) return false;
+            else if constexpr (!__can_query<Tag>()) return false;
+            else return std::same_as<completion_signatures_of_t<Source>,
+                            completion_signatures_of_t<Source, __fwd_env_t<env<>>>> &&
+                        std::same_as<completion_signatures_of_t<__schedule_sender_t>,
+                            typename __signatures<>::scheduled>;
+        } else return __can_query<Tag, Envs...>();
     }
 
-    template<class CPO, class... Envs>
-        requires (__can_query<CPO, Envs...>()) &&
-                 (__forge_env_detail::__queryable<
-                      get_completion_domain_t<CPO>,
-                      const __schedule_attrs_t&,
-                      __query_env_t<Envs>...> ||
-                  __forge_env_detail::__queryable<
-                      get_completion_domain_t<CPO>,
-                      const Scheduler&,
-                      __query_env_t<Envs>...>)
-    auto query(get_completion_domain_t<CPO>, Envs&&... envs) const
-        noexcept(__domain_query_nothrow<CPO, Envs...>()) {
-        if constexpr (__forge_env_detail::__queryable<
-                          get_completion_domain_t<CPO>,
-                          const __schedule_attrs_t&,
-                          __query_env_t<Envs>...>) {
-            auto scheduler = __sch;
-            auto sched_sender = std::execution::schedule(scheduler);
-            // The attributes can be a reference to a noncopyable object.
-            decltype(auto) attrs = std::execution::get_env(sched_sender);
-            return std::execution::get_completion_domain<CPO>(
-                attrs, __query_env_t<Envs>::__borrow(envs)...);
-        } else if constexpr (__forge_env_detail::__queryable<
-                                 get_completion_domain_t<CPO>,
-                                 const Scheduler&,
-                                 __query_env_t<Envs>...>) {
-            return std::execution::get_completion_domain<CPO>(
-                __sch, __query_env_t<Envs>::__borrow(envs)...);
-        }
+    template<class Tag, class... Envs>
+    static constexpr bool __rejected =
+        !std::same_as<Tag, set_value_t> &&
+        __forge_sites::__has<Tag, typename __signatures<Envs...>::scheduled>::value;
+
+    template<class Tag, class... Envs>
+    static constexpr bool __delivered =
+        __forge_sites::__has<Tag, typename __signatures<Envs...>::source::source_completions>::value ||
+        __forge_sites::__has<Tag, typename __signatures<Envs...>::source::exception_completion>::value;
+
+    template<class Tag, class... Envs>
+    static constexpr bool __at_destination = !__rejected<Tag, Envs...> ||
+        // run_loop tests the stop token while executing the queued item.
+        (std::same_as<Scheduler, run_loop::scheduler> && std::same_as<Tag, set_stopped_t>);
+
+    template<class Tag, class... Envs>
+    static consteval bool __can_locate() {
+        if constexpr (!__can_query<Tag, Envs...>()) return false;
+        else if constexpr (__at_destination<Tag, Envs...>) return true;
+        else if constexpr (__delivered<Tag, Envs...>) return false;
+        // For a refusal the destination is not evidence. Require a direct
+        // scheduler answer, not the public CPO's scheduler-as-self fallback.
+        else return __forge_env_detail::__completion_scheduler_allowed<
+                Scheduler, Tag, __query_env_t<Envs>...>::value &&
+            __forge_env_detail::__try_queryable<get_completion_scheduler_t<Tag>,
+                const Scheduler&, __query_env_t<Envs>...>;
+    }
+
+    template<class Tag, class... Envs>
+        requires (__can_locate<Tag, Envs...>())
+    static constexpr auto __destination(const Scheduler& target, Envs&&... envs) noexcept {
+        if constexpr (!__at_destination<Tag, Envs...>) {
+            return std::execution::get_completion_scheduler<Tag>(
+                target, __query_env_t<Envs>::__borrow(envs)...);
+        } else return target;
+    }
+
+    template<class Tag, class... Envs>
+        requires (__can_locate<Tag, Envs...>())
+    constexpr auto query(get_completion_scheduler_t<Tag>, Envs&&... envs) const noexcept {
+        return __destination<Tag>(__sch, static_cast<Envs&&>(envs)...);
+    }
+
+    template<class Tag, class... Envs>
+    static constexpr bool __schedule_domain =
+        __forge_env_detail::__queryable<get_completion_domain_t<Tag>,
+            const __schedule_attrs_t&, __query_env_t<Envs>...>;
+
+    template<class Tag, class... Envs>
+    static constexpr bool __scheduler_domain =
+        __forge_env_detail::__queryable<get_completion_domain_t<Tag>,
+            const Scheduler&, __query_env_t<Envs>...>;
+
+    // Explicit void-domain customizations participate independently. A
+    // scheduler offering only the value domain stays a public CPO fallback.
+    template<class Tag>
+    using __delivery_tag = std::conditional_t<std::same_as<Tag, void>, void, set_value_t>;
+
+    template<class Tag, class... Envs>
+        requires (__can_query<Tag, Envs...>()) && (!__rejected<Tag, Envs...>) &&
+                 (__schedule_domain<__delivery_tag<Tag>, Envs...> ||
+                  (__scheduler_domain<__delivery_tag<Tag>, Envs...> && __scheduler_domain<Tag, Envs...>))
+    auto query(get_completion_domain_t<Tag>, Envs&&...) const
+        noexcept(__domain_query_nothrow<__delivery_tag<Tag>, Envs...>()) {
+        // Domain queries are type-only. Do not schedule, even when a caller
+        // uses the attribute member directly.
+        using T = __delivery_tag<Tag>;
+        using attrs = std::conditional_t<__schedule_domain<T, Envs...>, __schedule_attrs_t, Scheduler>;
+        return decltype(std::execution::get_completion_domain<T>(
+            std::declval<const attrs&>(), std::declval<__query_env_t<Envs>>()...)){};
+    }
+
+    template<class Tag, class... Envs>
+        requires (__can_query<Tag, Envs...>()) && __rejected<Tag, Envs...> &&
+                 (sizeof...(Envs) != 0 ||
+                  (requires { std::execution::get_completion_domain<Tag>(
+                       std::declval<const __schedule_attrs_t&>()); } &&
+                   (!__delivered<Tag, Envs...> || requires {
+                       std::execution::get_completion_domain<set_value_t>(
+                           std::declval<const __schedule_attrs_t&>());
+                   })))
+    auto query(get_completion_domain_t<Tag>, Envs&&...) const noexcept {
+        using rejected = __forge_domain::__compl_domain_t<Tag, __schedule_sender_t, __query_env_t<Envs>...>;
+        if constexpr (__delivered<Tag, Envs...>) {
+            using delivered = __forge_domain::__compl_domain_t<set_value_t, __schedule_sender_t,
+                __query_env_t<Envs>...>;
+            return __forge_domain::__common_domain_t<delivered, rejected>{};
+        } else return rejected{};
     }
 
     // Completion queries belong to the destination even when its answer is
@@ -370,7 +465,16 @@ template<class Scheduler, class ChildEnv, class Source, class Tag, class... Envs
 struct __completion_query_allowed<
     __forge_continues_on::__completion_attrs<Scheduler, ChildEnv, Source>, Tag, Envs...>
     : std::bool_constant<__forge_continues_on::__completion_attrs<
-          Scheduler, ChildEnv, Source>::template __can_query<Tag, Envs...>()> {};
+          Scheduler, ChildEnv, Source>::template __public_channel<Tag, Envs...>()> {};
+template<class Scheduler, class ChildEnv, class Source, class Tag, class... Envs>
+struct __completion_scheduler_allowed<
+    __forge_continues_on::__completion_attrs<Scheduler, ChildEnv, Source>, Tag, Envs...>
+    : std::bool_constant<[] {
+          using attrs = __forge_continues_on::__completion_attrs<Scheduler, ChildEnv, Source>;
+          if constexpr (attrs::template __public_channel<Tag, Envs...>()) {
+              return attrs::template __can_locate<Tag, Envs...>();
+          } else return false;
+      }()> {};
 } // namespace __forge_env_detail
 namespace __forge_continues_on {
 
