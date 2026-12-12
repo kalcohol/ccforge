@@ -329,6 +329,11 @@ coroutine-native completion backend proof 落地。详细语义见 [`forge::io`]
   `try_send` 被拒绝（满、closed、stopped）时不消费 rvalue 实参，调用方的对象保持
   原样可重试。
 
+容量按消息条数计。通道不会按容量预先分配整块存储。小消息在积压时可以共享
+按需分配的缓冲块，排空后释放。大消息和需要分配器参与构造的消息仍逐项存放。
+一个未填满的块可能比相同数量的单独节点占用更多字节。块大小与分配次数属于
+实现细节。容量不限制等待发送的操作数，生产者还需单独控制未完成的提交。
+
 `bounded_channel` 会观察 receiver stop token：operation `start()` 前如果 token 已请求，
 会直接 `set_stopped()`；如果 send/recv 已经进入 pending 队列且 token 后续请求停止，
 channel 会把该 pending operation 从队列移除并在 mutex 外完成 `set_stopped()`。不带
