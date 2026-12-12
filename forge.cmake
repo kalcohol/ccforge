@@ -146,6 +146,13 @@ if(FORGE_NEEDS_BACKPORT)
     endif()
 
     if(_FORGE_PACKAGE_MODE)
+        # Match the source target's ordinary include path. Imported targets
+        # default to a system path, which Zig searches after bundled libc++.
+        if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.25)
+            set_property(TARGET ${_FORGE_STD_TARGET} PROPERTY SYSTEM FALSE)
+        elseif(CMAKE_VERSION VERSION_GREATER_EQUAL 3.23)
+            set_property(TARGET ${_FORGE_STD_TARGET} PROPERTY IMPORTED_NO_SYSTEM TRUE)
+        endif()
         target_include_directories(${_FORGE_STD_TARGET} BEFORE INTERFACE
             "${FORGE_BACKPORT_DIR}")
     else()
