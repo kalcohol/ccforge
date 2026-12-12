@@ -8,6 +8,6 @@
 | execution | [execution](execution.md) |
 | simd | [simd](simd.md) |
 | linalg | [linalg](linalg.md) |
-| submdspan、padded layouts、constant_wrapper | [mdspan 扩展](mdspan.md) |
+| dims、aligned_accessor、is_sufficiently_aligned、submdspan、padded layouts、constant_wrapper | [mdspan 扩展](mdspan.md) |
 
 集成方式见[安装与选项](../install-options.md)，探测策略见[native handoff](../native-handoff.md)。

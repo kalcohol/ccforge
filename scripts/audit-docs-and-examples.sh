@@ -339,6 +339,8 @@ def macro_page(macro):
         return 'MEMORY'
     if macro == '__cpp_lib_inplace_vector':
         return 'INPLACE_VECTOR'
+    if macro in {'__cpp_lib_aligned_accessor', '__cpp_lib_is_sufficiently_aligned'}:
+        return 'MDSPAN_ALIGNMENT'
     if macro == '__cpp_lib_linalg':
         return 'LINALG'
     return 'SIMD' if 'simd' in macro else 'CONSTANT_WRAPPER' if 'constant_wrapper' in macro else 'SUBMDSPAN' if 'submdspan' in macro else 'HIVE'
@@ -536,7 +538,7 @@ with tempfile.TemporaryDirectory(dir='build/review') as fresh:
 print('[doc-audit] fresh-checkout startup: PASS')
 
 pages = {k: Path('docs/backports/'+v+'.md').read_text() for k,v in {
- 'SIMD':'simd','SENDERS':'execution','CONSTANT_WRAPPER':'mdspan',
+ 'SIMD':'simd','SENDERS':'execution','CONSTANT_WRAPPER':'mdspan','MDSPAN_ALIGNMENT':'mdspan',
  'MDSPAN_PADDED_LAYOUTS':'mdspan','SUBMDSPAN':'mdspan','LINALG':'linalg','HIVE':'hive',
  'INPLACE_VECTOR':'inplace-vector','MEMORY':'value-ownership'}.items()}
 native = Path('docs/native-handoff.md').read_text()
