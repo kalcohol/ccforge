@@ -153,6 +153,7 @@ if(FORGE_ENABLE_EXTENSIONS)
                 forge_timer_context
                 forge_runtime_context
                 forge_async_scope
+                forge_async_drain
                 forge_channel
                 forge_resource_context
                 forge_strand

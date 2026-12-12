@@ -336,6 +336,33 @@ receiver 在不再需要完成参数后，可以在 `set_value` / `set_error` / 
 不再执行（包括 awaiting expression 后的代码和用户 `catch(...)`），frame 与局部对象
 保持在等待点，由拥有它的 operation 析构；该路径不经过 `final_suspend`。
 
+## Async drain
+
+[单线程流水线示例](../example/forge_async_drain_example.cpp)把生产者和它派发的子工作
+放在同一个 `std::execution::simple_counting_scope` 中。生产者返回已提交的批次数，
+子工作稍后才会更新总量。外部调用方可以同时等待这两个条件。
+
+```cpp
+namespace ex = std::execution;
+auto token = scope.get_token();
+auto result = ex::spawn_future(dispatch(input, pool.get_scheduler(), token, total), token);
+auto pipeline = ex::when_all(std::move(result), ex::unstoppable(scope.join()));
+auto submitted = std::this_thread::sync_wait(std::move(pipeline));
+```
+
+`spawn_future` 立即启动生产者并持有作用域关联。只要生产者仍在派发工作，就不要
+提前调用 `close()`。外部的 `join()` 可以先开始等待。把它放在同一作用域内的生产者
+中等待，会让生产者等到自己结束。示例只在拥有者线程上调用 `sync_wait`，唯一的工作线程
+仍可继续处理队列。调用方持有工作线程池、输入通道和结果存储，直到排空结束。
+
+成功、异常或停止都会经过 `when_all` 的汇合点。只对 `join()` 使用 `unstoppable`，
+让外部停止请求仍能抵达生产者。生产者停止时，已经提交给这个简单计数作用域的子工作
+仍可完成。示例也处理了生产者启动后、连接结果消费者时抛出异常的情况。
+
+这个组合适用于等待已有工作结束。它不会自动调用任意资源的异步关闭操作。子工作需要
+各自处理错误，示例中交给 `spawn` 的回调均为 `noexcept`。回归测试 `forge_async_drain`
+在最终接收器中核对排空顺序，分别覆盖移动值、异常、关闭输入和等待输入期间的外部取消。
+
 ## 类型擦除
 
 - `forge::any_receiver_of<CompletionSignatures>`：窄 receiver 类型擦除，使用 64B SBO +
