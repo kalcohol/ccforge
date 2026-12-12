@@ -662,6 +662,11 @@ template<class Env, class Tag, class... Envs>
 struct __completion_query_allowed<__fwd_attrs_view<Env>, Tag, Envs...>
     : __completion_query_allowed<std::remove_cvref_t<Env>, Tag, Envs...> {};
 
+// An erased scheduler can have a reachable channel without a provable
+// scheduler instance. Its domain can still be queried independently.
+template<class Attrs, class Tag, class... Envs>
+struct __completion_scheduler_allowed : __completion_query_allowed<Attrs, Tag, Envs...> {};
+
 template<class Q, class S, class... Envs>
 concept __try_queryable = __queryable<Q, S, Envs...> || __queryable<Q, S>;
 
@@ -739,7 +744,7 @@ template<class CPO>
 struct get_completion_scheduler_t {
     template<class Attrs, class... Envs>
         requires __forge_env_detail::__completion_tag<CPO> &&
-                 __forge_env_detail::__completion_query_allowed<
+                 __forge_env_detail::__completion_scheduler_allowed<
                      std::remove_cvref_t<Attrs>, CPO, Envs...>::value &&
                  (__forge_env_detail::__try_queryable<get_completion_scheduler_t, Attrs, Envs...> ||
                   (sizeof...(Envs) != 0 && __forge_env_detail::__scheduler<Attrs>() &&

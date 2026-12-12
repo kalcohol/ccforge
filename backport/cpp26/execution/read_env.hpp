@@ -25,6 +25,7 @@
 #include "concepts.hpp"
 #include "env.hpp"
 #include "detail/adaptor.hpp"
+#include "detail/completion_sites.hpp"
 
 #include <exception>
 
@@ -103,7 +104,7 @@ struct __sender {
         return __op<Tag, R>{__tag, std::move(r)};
     }
 
-    auto get_env() const noexcept -> __empty_env {
+    auto get_env() const noexcept -> __forge_sites::__inline_attrs<__sender> {
         return {};
     }
 };

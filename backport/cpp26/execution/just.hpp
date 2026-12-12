@@ -24,6 +24,7 @@
 
 #include "concepts.hpp"
 #include "detail/adaptor.hpp"
+#include "detail/completion_sites.hpp"
 
 namespace std::execution {
 
@@ -79,7 +80,7 @@ struct sender {
     }
 
     // Completion is synchronous in start(); there is no associated scheduler.
-    auto get_env() const noexcept -> __empty_env { return {}; }
+    auto get_env() const noexcept -> __forge_sites::__inline_attrs<sender> { return {}; }
 };
 
 } // namespace __forge_just
@@ -140,7 +141,7 @@ struct sender {
     }
 
     // Completion is synchronous in start(); there is no associated scheduler.
-    auto get_env() const noexcept -> __empty_env { return {}; }
+    auto get_env() const noexcept -> __forge_sites::__inline_attrs<sender> { return {}; }
 };
 
 } // namespace __forge_just_error
@@ -191,7 +192,7 @@ struct sender {
     }
 
     // Completion is synchronous in start(); there is no associated scheduler.
-    auto get_env() const noexcept -> __empty_env { return {}; }
+    auto get_env() const noexcept -> __forge_sites::__inline_attrs<sender> { return {}; }
 };
 
 } // namespace __forge_just_stopped

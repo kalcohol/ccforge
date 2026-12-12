@@ -1015,5 +1015,7 @@ if(MSVC)
 endif()
 forge_add_execution_runtime_test(test_execution_connect_cc1_resolver
     test_execution_connect_cc1_resolver.cpp execution_connect_cc1_resolver OWNER STD)
+forge_add_execution_runtime_test(test_execution_inline_completion_sites
+    test_execution_inline_completion_sites.cpp execution_inline_completion_sites OWNER STD)
 forge_add_execution_runtime_test(test_execution_connect_cc2
     test_execution_connect_cc2.cpp execution_connect_cc2 OWNER STD)

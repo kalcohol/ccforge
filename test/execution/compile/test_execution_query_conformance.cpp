@@ -18,7 +18,8 @@ concept can_env = requires { typename ex::env<Es...>; };
 struct bad_destructor { ~bad_destructor() noexcept(false); };
 static_assert(can_env<int> && !can_env<bad_destructor>);
 static_assert(std::same_as<ex::env_of_t<int>, ex::env<>>);
-static_assert(std::same_as<ex::env_of_t<decltype(ex::just())>, ex::env<>>);
+static_assert(std::same_as<decltype(ex::get_completion_domain<ex::set_value_t>(
+    ex::get_env(ex::just()), ex::env<>{})), ex::default_domain>);
 static_assert(!std::is_copy_assignable_v<ex::env<>>);
 static_assert(!std::is_move_assignable_v<ex::env<>>);
 static_assert(!std::is_copy_assignable_v<ex::env<int&>>);

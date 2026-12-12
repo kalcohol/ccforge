@@ -1520,7 +1520,7 @@ struct common_type<D, execution::indeterminate_domain<Ds...>>
 namespace std::execution::__forge_domain {
 
 template<class... Ds>
-consteval auto __common_domain_type() {
+consteval auto __common_domain_type(__forge_meta::type_list<Ds...>) {
     if constexpr (requires { std::common_type_t<Ds...>(); }) {
         return std::type_identity<std::common_type_t<Ds...>>{};
     } else {
@@ -1529,7 +1529,8 @@ consteval auto __common_domain_type() {
     }
 }
 template<class... Ds>
-using __common_domain_t = typename decltype(__common_domain_type<Ds...>())::type;
+using __common_domain_t = typename decltype(__common_domain_type(
+    __forge_meta::list_push_unique_all_t<__forge_meta::type_list<>, Ds...>{}))::type;
 
 template<class Tag, class S, class... Envs>
     requires (sizeof...(Envs) != 0 || requires {
