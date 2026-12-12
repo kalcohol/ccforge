@@ -25,6 +25,7 @@ backport ヘッダーを注入します。
 | --- | --- | --- |
 | `std::execution` senders/receivers | `<execution>` | 実用的な P2300 subset |
 | `std::simd` | `<simd>` | C++26 [simd.syn] surface |
+| `std::inplace_vector`, `std::optional<T&>` | `<inplace_vector>`, `<optional>` | [固定容量のコンテナと参照の optional](docs/backports/inplace-vector.md) |
 | `std::hive` | `<hive>` | C++26 backport；[範囲と制限](docs/backports/hive.md) |
 | `std::submdspan` と padded layouts | `<mdspan>` | 現行 C++26 draft surface |
 | `std::linalg` | `<linalg>` | 実用的な BLAS level 1/2/3 subset |

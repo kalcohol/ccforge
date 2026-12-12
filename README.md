@@ -24,6 +24,7 @@ missing native support injects Forge's backport headers.
 | --- | --- | --- |
 | `std::execution` senders/receivers | `<execution>` | practical P2300 subset |
 | `std::simd` | `<simd>` | C++26 [simd.syn] surface |
+| `std::inplace_vector`, `std::optional<T&>` | `<inplace_vector>`, `<optional>` | [Fixed capacity and optional references](docs/backports/inplace-vector.md) |
 | `std::hive` | `<hive>` | C++26 backport; [scope and limitations](docs/backports/hive.md) |
 | `std::submdspan` and padded layouts | `<mdspan>` | current C++26 draft surface |
 | `std::linalg` | `<linalg>` | practical BLAS level 1/2/3 subset |

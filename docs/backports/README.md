@@ -2,6 +2,7 @@
 
 | 接口 | 文档 |
 | --- | --- |
+| inplace_vector、optional<T&> | [固定容量序列和可选引用](inplace-vector.md) |
 | hive | [hive](hive.md) |
 | execution | [execution](execution.md) |
 | simd | [simd](simd.md) |

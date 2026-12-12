@@ -335,6 +335,8 @@ def macro_ok(macro, page):
 def macro_page(macro):
     if macro in {'__cpp_lib_senders', '__cpp_lib_task', '__cpp_lib_parallel_scheduler'}:
         return 'SENDERS'
+    if macro == '__cpp_lib_inplace_vector':
+        return 'INPLACE_VECTOR'
     if macro == '__cpp_lib_linalg':
         return 'LINALG'
     return 'SIMD' if 'simd' in macro else 'CONSTANT_WRAPPER' if 'constant_wrapper' in macro else 'SUBMDSPAN' if 'submdspan' in macro else 'HIVE'
@@ -533,7 +535,8 @@ print('[doc-audit] fresh-checkout startup: PASS')
 
 pages = {k: Path('docs/backports/'+v+'.md').read_text() for k,v in {
  'SIMD':'simd','SENDERS':'execution','CONSTANT_WRAPPER':'mdspan',
- 'MDSPAN_PADDED_LAYOUTS':'mdspan','SUBMDSPAN':'mdspan','LINALG':'linalg','HIVE':'hive'}.items()}
+ 'MDSPAN_PADDED_LAYOUTS':'mdspan','SUBMDSPAN':'mdspan','LINALG':'linalg','HIVE':'hive',
+ 'INPLACE_VECTOR':'inplace-vector'}.items()}
 native = Path('docs/native-handoff.md').read_text()
 for suffix in re.findall(r'option\(FORGE_FORCE_(\w+)_BACKPORT', Path('cmake/ForgeBackportProbes.cmake').read_text()):
     flag='FORGE_FORCE_'+suffix+'_BACKPORT'

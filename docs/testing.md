@@ -454,6 +454,8 @@ focused stress case，再把该 audit 视为 closed。
 
 - `FORGE_TEST_ENABLE_EXECUTION`
 - `FORGE_TEST_ENABLE_SIMD`
+- `FORGE_TEST_ENABLE_OPTIONAL_REF`
+- `FORGE_TEST_ENABLE_INPLACE_VECTOR`
 - `FORGE_TEST_ENABLE_HIVE`
 - `FORGE_TEST_ENABLE_CONSTANT_WRAPPER`
 - `FORGE_TEST_ENABLE_UNIQUE_RESOURCE`
@@ -486,6 +488,8 @@ Execution、SIMD 与 linalg 的 conformance suites 会在对应 Forge backport �
 x86-64 上的 GCC/Clang 在 SIMD backport 实际注入且配置主机能执行 AVX2 与 POPCNT 时，
 另以 `-mavx2 -mpopcnt` 构建 `test_simd_mask_int_avx2`，覆盖只在启用这两项 ISA 扩展时
 才使用的 mask 归约路径；交叉编译或主机不支持时不注册。
+
+`optional_ref_runtime` 和 `inplace_vector_runtime` 在完整原生与回移模式下运行。原生实现不完整或依赖不可用时跳过对应组。它们分别检查引用绑定、单子操作与借用范围，以及容量、插入位置、异常回滚和元素生命期。
 
 `FORGE_TEST_ENABLE_HIVE` 控制 Hive 测试组。backport、完整或 partial native 下均注册
 `hive_portable_runtime`、可移植编译检查和 `hive_test_gate_matrix`；可移植测试仅依赖

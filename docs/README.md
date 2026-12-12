@@ -38,6 +38,7 @@ headers 刻意保留 `.hpp` 入口，例如 `<forge/io.hpp>`。
 
 ## Backport 文档
 
+- [`std::inplace_vector` 和 `std::optional<T&>`](backports/inplace-vector.md)
 - [`std::hive`](backports/hive.md)
 - [`std::execution`](backports/execution.md)
 - [`std::linalg`](backports/linalg.md)

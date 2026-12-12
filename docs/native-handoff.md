@@ -24,6 +24,8 @@ surface；`forge::forge` 在此基础上再加入 `include/forge` 的非标准�
 | `std::linalg` | 未实现 | 未实现 | backport 仍是唯一路径 |
 | `std::hive` | 无原生，注入 | 无原生，注入 | 以配置 probe 为准 |
 
+固定镜像补充核对（2026-12-12）中，`std::optional<T&>` 和 `std::inplace_vector` 在 GCC 16 的 C++26 模式均通过完整原生探测。GCC 16 的 C++23 模式、LLVM 的 C++26 模式和 Zig 的 C++23 模式均注入回移。两项探测分别报告 `OPTIONAL_REF` 和 `INPLACE_VECTOR`。部分原生依赖无法提供返回值时，容器探测会报告 `UNAVAILABLE`。详见[固定容量序列和可选引用](backports/inplace-vector.md)。
+
 ## 三态探测
 
 `forge.cmake` 以构建所用的 `-std` 通过 `check_cxx_source_compiles()` 做完整探测 + 痕迹探测：

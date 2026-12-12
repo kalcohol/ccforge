@@ -1,0 +1,35 @@
+# 固定容量序列和可选引用
+
+`std::inplace_vector<T, N>` 把最多 N 个连续元素存放在自身内部。它适合有明确容量上限、希望避免容器扩容分配的场合。元素本身仍可能分配内存。需要可增长容量时可以用 `std::vector`。
+
+```cpp
+#include <inplace_vector>
+#include <optional>
+
+int main() {
+    std::inplace_vector<int, 1> values;
+    std::optional<int&> slot = values.try_push_back(1);
+    if (!slot) return 1;
+    *slot = 7;
+    return values.front() == 7 && !values.try_push_back(2) ? 0 : 1;
+}
+```
+
+## 插入和失效
+
+- 普通追加超出容量会抛出 `std::bad_alloc`。可以先用 `capacity()` 和 `size()` 计算余量。
+- 按[工作草案的修改操作](https://eel.is/c++draft/inplace.vector.modifiers)，`try_push_back` 与 `try_emplace_back` 返回 `std::optional<T&>`。容量已满时它们返回空值，元素构造本身仍可能抛出异常。调用 `unchecked_*` 前，调用方应保证有剩余容量。
+- 末尾追加保留先前元素的引用。中间插入或擦除会使操作位置及其后的迭代器和引用失效。不要通过先前保存的可选引用访问已经失效的元素。
+- 容量为零的特化为空类型。回移在 C++23 上为简单平凡元素提供常量求值路径。编译器对联合体成员生命期的支持各异，非平凡元素宜使用运行期路径。
+
+## 可选引用
+
+`<optional>` 保留工具链的主模板。回移提供[左值引用特化](https://eel.is/c++draft/optional.optional.ref)。它不拥有对象，赋值和 `emplace` 改变引用目标，写入 `*slot` 才会修改目标。可迭代的特化是含零或一个元素的借用范围。销毁包装对象不影响目标对象的生命期。
+
+构造检查优先使用标准的 `reference_constructs_from_temporary` 或编译器内建。两者均缺失时，某些用户自定义的常量引用转换会被保守拒绝。返回值对象的 `transform` 使用工具链的 C++23 单子操作。
+
+此回移不替换普通 `optional<T>`、工厂函数和格式化设施。它保留厂商的 `__cpp_lib_optional` 数值，不能据此判断回移是否可用。使用时可通过 CMake 编译检查目标表达式。引入 `<inplace_vector>` 后，容器回移定义 `__cpp_lib_inplace_vector` 为 `202603L`。项目不覆盖 `<version>`。
+
+## 工具链交接
+
+两个组件各自探测。声明不完整的原生实现也会接管对应头文件，并在配置时报告警告。若部分原生引用特化不足以构造容器的返回值，且库没有原生容器，容器回移也会停用。具体规则见[原生交接](../native-handoff.md)。
