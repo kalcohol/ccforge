@@ -132,7 +132,11 @@ if(NOT MSVC)
             TIMEOUT ${FORGE_TEST_TIMEOUT_SECONDS})
     endforeach()
 
-    foreach(surface_case IN ITEMS no_shadow_root no_shadow_root_no_mdspan)
+    set(standalone_surface_cases no_shadow_root no_shadow_root_no_mdspan)
+    if(FORGE_OPTIONAL_REF_FULL OR FORGE_HAS_OPTIONAL_REF_BACKPORT)
+        list(APPEND standalone_surface_cases missing_from_range)
+    endif()
+    foreach(surface_case IN LISTS standalone_surface_cases)
         add_test(
             NAME native_handoff_probe_surface_${surface_case}
             COMMAND ${CMAKE_COMMAND}
