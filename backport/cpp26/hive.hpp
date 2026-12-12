@@ -2022,15 +2022,15 @@ class hive {
 // non-allocators are excluded before a hive specialization can be formed.
 template<__forge_hive_detail::input_iterator InputIterator,
          __forge_hive_detail::allocator Allocator =
-             allocator<iter_value_t<InputIterator>>>
+             allocator<typename iterator_traits<InputIterator>::value_type>>
 hive(InputIterator, InputIterator, Allocator = Allocator())
-    -> hive<iter_value_t<InputIterator>, Allocator>;
+    -> hive<typename iterator_traits<InputIterator>::value_type, Allocator>;
 
 template<__forge_hive_detail::input_iterator InputIterator,
          __forge_hive_detail::allocator Allocator =
-             allocator<iter_value_t<InputIterator>>>
+             allocator<typename iterator_traits<InputIterator>::value_type>>
 hive(InputIterator, InputIterator, hive_limits, Allocator = Allocator())
-    -> hive<iter_value_t<InputIterator>, Allocator>;
+    -> hive<typename iterator_traits<InputIterator>::value_type, Allocator>;
 
 template<ranges::input_range R,
          __forge_hive_detail::allocator Allocator =
@@ -2071,7 +2071,7 @@ typename hive<T, Allocator>::size_type erase_if(
 template<class T, class Allocator, class U>
 typename hive<T, Allocator>::size_type erase(hive<T, Allocator>& container,
                                              const U& value) {
-  return erase_if(container, [&](const auto& element) -> bool {
+  return std::erase_if(container, [&](const auto& element) -> bool {
     return element == value;
   });
 }

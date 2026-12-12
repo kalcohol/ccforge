@@ -169,6 +169,9 @@ bool operator==(const keyed_value& element, const lookup_key& key) {
     return element.key == key.value;
 }
 
+// [global.functions] excludes ADL in std::erase's call to erase_if.
+template<class Pred>
+std::size_t erase_if(std::hive<keyed_value>&, Pred) = delete;
 
 TEST(HiveNonMember, EraseEraseIfAndSwap) {
     std::hive<keyed_value> hive;

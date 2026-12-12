@@ -28,6 +28,11 @@ int main() {
 遍历顺序由容器决定，空槽会被复用；`emplace_hint` 忽略提示。
 容器本身没有 `==` 和 `<=>`，需要比较内容时应自行选择顺序或集合语义。
 
+用一对迭代器构造时，`std::hive h(first, last)` 和 `std::hive h(first, last, limits)`
+都按[序列容器的推导规则](https://eel.is/c++draft/sequences.general)从
+`std::iterator_traits<I>::value_type` 推导元素类型，支持传统输入迭代器。
+用 `std::from_range` 构造时，元素类型由 `std::ranges::range_value_t<R>` 决定。
+
 ## 核心概念
 
 活动块承载存活元素及已删除槽；保留块暂不承载存活元素，可供后续插入使用。
@@ -79,6 +84,10 @@ Backport 默认范围为 `{8, 4096}`，受硬上限钳制；硬上限每块最�
 
 `unique(pred)` 按遍历顺序删除相邻等价段，每段保留第一个元素，返回删除个数。
 若要按键整体去重，应先按与等价关系一致的顺序 `sort`。
+
+`std::erase(h, value)` 删除所有满足 `element == value` 的元素并返回删除个数。
+元素所在命名空间的同名 `erase_if` 不参与这一操作。需要自定义删除条件时，
+直接调用 `std::erase_if(h, pred)`。
 
 `splice(source)` 要求两边分配器相等。源活动块超出目标块容量限制时抛出
 `length_error`。成功调用时转移源容器的活动块，源容器的保留块不转移；句柄及
