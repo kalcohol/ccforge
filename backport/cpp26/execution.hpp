@@ -105,6 +105,10 @@
 //     The counting_scope stop wrapper takes the query tag by value and
 //     forwards it as a non-const lvalue. See the counting_scope entry under
 //     actual query classification.
+//   - Per-channel attributes describe the sender as written. Dynamic
+//     successors, category disagreement and a missing scheduler identity
+//     can leave a query unanswered. See the D3 boundaries in the ledger.
+//     Both waits keep the completion-domain fallback.
 //   - stopped_as_optional defers its creation Mandate to the actual environment.
 //     See "stopped_as_optional, stopped_as_error".
 //   - GET-AWAITER is emulated, the awaitable connect operation is movable, and

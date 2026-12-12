@@ -255,7 +255,7 @@ stoppable token（例如 `inplace_stop_token`）时才能使用这两种 schedul
   receiver record 分配。`shutdown()` 会把 pending/future work 以 stopped 完成；从该
   strand 正在执行的 completion 内部调用 `wait()` 会立即返回以避免自锁，完整 drain 应由
   外部 owner 调用；其 schedule sender env 同样暴露 Forge backport
-  completion-scheduler roundtrip。直接以 `static_thread_pool::scheduler` 构造时，
+  value completion-scheduler roundtrip。直接以 `static_thread_pool::scheduler` 构造时，
   runner 因有界队列满而被拒绝会保留 pending FIFO，并向 pool 注册一次性容量通知。
   worker 取出 queued task、释放容量后，在 pool 锁外通知 strand 重新入队 runner；
   若容量被其他提交占用而再次拒绝，则重新注册，不轮询、不递归执行 strand work，
@@ -469,6 +469,20 @@ schedule 时以 `set_error` 完成；而空 `erased_sender`（默认构造）在
 `any_scheduler` 建模 Forge 本地 scheduler concept。Forge scheduler 与其
 schedule sender 的 attributes 通过成员查询公开 value completion scheduler，
 并保留调度资源的 identity。
+
+### 调度器的完成位置
+
+`static_thread_pool`、`strand`、`any_scheduler` 的值完成仍能取回对应的调度器。
+池拒绝调度或收到预先停止的请求时，在提交点交付停止。带环境查询可以提供该处的
+`get_scheduler(env)` 和 `get_domain(env)`。`strand` 的停止以及 `any_scheduler` 的错误或停止
+可能有多个交付位置，带环境查询只提供 `indeterminate_domain<>`。
+
+设 `namespace ex = std::execution`。原来直接调用
+`sch.query(ex::get_completion_scheduler<ex::set_stopped_t>)` 的代码，改用
+`ex::get_completion_scheduler<ex::set_stopped_t>(ex::get_env(s), env)`，其中
+`s = ex::schedule(sch)`。先用 `requires` 检查，缺失时由调用方显式选择后续工作的位置。
+错误通道同理。对调度器对象直接调用带环境的标准查询可能回退到该对象自身。
+判断具体操作的位置应查询发送者属性。
 
 ## 示例与测试
 

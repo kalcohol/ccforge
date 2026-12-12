@@ -288,23 +288,28 @@ static_assert(ex::sender_in<Read, Context>);
   `affine` 要求 receiver 的 start scheduler 在该环境满足 infallible-scheduler；即使 child
   提供 `.affine()` 也执行此检查。有效时优先调用按 child 值类别选择的 `.affine()`，否则
   才插入 hop；unstoppable scheduler wrapper 原样转发 scheduler 的所有 query。
-  [`continues_on`](https://eel.is/c++draft/exec.continues.on) 的 attributes 仅为实际存在的
-  completion tag 发布 destination scheduler/domain，使用所传 receiver environment 的签名；
-  unary 查询使用空环境。若目标 schedule sender 不声明 error，则源 error 和缓存构造 error
-  也在目标 agent 交付，可发布 error scheduler/domain；目标可调度失败时不作该声明。
-  completion-domain 成员优先查询 destination schedule sender attributes，未命中时
-  查询 destination scheduler。
-  所有 completion-scheduler / completion-domain tags 均从 child 转发入口排除；
-  destination 查询不可用时不会回退到 child domain，包括 value、stopped、error 和
-  默认 tag。其余 child attributes 只经 `forwarding_query` 过滤后 variadic 转发，
-  保留引用答案与条件 `noexcept`。目标 domain 查询的参与条件、异常规格、分派与公开
-  CPO 的 completion-scheduler 回退，以及两条内部 receiver 路径与 signatures 推导均使用
+  [`continues_on`](https://eel.is/c++draft/exec.continues.on) 先保存源结果，再提交交付操作。
+  保存失败产生的 `exception_ptr` 同样经过这次调度。调度本身也可能报错或停止。
+  同一通道可从两处完成时合并域，只有能确认实际资源时才给出调度器。
+  无环境的公开查询需要不依赖特定环境的依据，例如 `run_loop` 始终在队列上交付值。
+  有环境的目标域查询、内部接收者和签名推导使用
   [`FWD-ENV`](https://eel.is/c++draft/exec.snd.expos) 的过滤视图。视图是指针，不持有环境：
   receiver 的按值环境在 adaptor 的 operation state 中物化一次，视图及其副本在该 operation
   存活期间有效，指向环境内部的查询结果同样有效；借用环境保留引用。
   所有转发视图都以 const 左值查询环境，与此前的行为一致；按 receiver environment 自身
   值类别转发原始成员（`[exec.let]/8.2`、`[exec.snd.expos]/4`）留给后续批次。
   过滤视图的具体类型无需等于原环境类型，forwarding query 的引用返回类型与对象身份保持不变。
+- 查询完成位置时，先区分值、错误和停止，再传入实际接收环境。
+  `just` 系列和 `read_env` 在当前执行点完成。`then`、`upon_*` 和批量操作按实际重载计算
+  可能抛出的路径，`into_variant` 和 `stopped_as_optional` 还计入结果构造。
+  `write_env` 先应用覆盖环境。多个来源即使使用同型调度器，也可能对应两个队列。
+  域按来源去重后取 `COMMON-DOMAIN`。有环境时，来源缺少域的可达通道采用
+  `indeterminate_domain<>`。省略环境和传入 `env<>{}` 有不同含义。
+  例如，设 `namespace ex = std::execution`，原来对闭包形式的 `on` 使用
+  `ex::get_completion_scheduler<ex::set_value_t>(ex::get_env(s))`，
+  现在使用 `ex::get_completion_scheduler<ex::set_value_t>(ex::get_env(s), env)`。
+  应先用 `requires` 检查该表达式。若无法确定唯一调度器，可以单独查询相应的完成域。
+  [台账](../roadmap/execution-conformance-ledger.md#完成位置的实现边界)列出各类查询的限制。
 - `associate` 在 `connect` 阶段构造 child operation，失败由 `connect` 抛出。
   `starts_on` 则在目标 scheduler hop 成功后才移动、连接并启动 child；child 的移动或
   late-connect 失败在目标 agent 上报告 `set_error(std::exception_ptr)`。scheduler 自身的
@@ -336,11 +341,11 @@ static_assert(ex::sender_in<Read, Context>);
   静态签名使用传入的确切环境类型。
   `get_scheduler` 由 receiver environment 提供，选中的 completion scheduler 通过
   `get_start_scheduler` 提供。
-- `on(scheduler, sender)` 转发 child 的非 completion forwarding attributes，并屏蔽 child
-  completion scheduler/domain，避免泄漏错误的返回资源。转发视图的类型只取决于去除引用与 const 的环境类型，
+- `on(scheduler, sender)` 回到外层的 `get_start_scheduler`，闭包形式回到子发送者的值完成调度器。
+  两种形式均按最后一次调度报告完成位置。转发视图的类型只取决于去除引用与 const 的环境类型，
   对非 volatile 的环境，签名推导与连接因此看到同一个环境视图类型。
   `on(sndr, sch, closure)` 和绑定形式的 closure 实参须满足 pipeable closure 约束。
-- `schedule_from` 是 current-WD 的单参数 departure marker sender，child attributes 与 child
+- `schedule_from` 是 current-WD 的单参数 departure marker sender，普通 child attributes 与 child
   receiver environment 均经 FWD-ENV；借用查询的引用身份不变。`continues_on`
   通过它让 source completion domain 定制离开当前 execution resource 的方式。
   `transform_env` 已不在当前 working draft surface，因此本 backport 不暴露该旧拼写。
@@ -516,8 +521,8 @@ completion-scheduler CPO 的 scheduler 默认分支取得同一答案。两者�
 [`run_loop`](https://eel.is/c++draft/exec.run.loop.types) scheduler 与 schedule attrs 均通过
 成员提供 value / stopped completion scheduler，并返回同一 loop 的 scheduler；不提供
 unary completion-domain 成员。带环境参数时，attrs 的 completion-domain 成员转发到
-scheduler CPO。Forge 线程池、strand、any scheduler 和 task 的 fallback scheduler 采用
-相同的成员查询模式，仅对 schedule sender 实际声明的 completion tags 保证 parity。
+scheduler CPO。环境不可停止时，`run_loop` 两端的停止查询都不可用。
+Forge 调度器的值查询保留资源身份，拒绝和停止的查询见[扩展说明](../forge-utilities.md#调度器的完成位置)。
 Forge pool/strand 的 schedule signatures 在所有环境都包含 value 和 stopped，关闭、拒绝或资源
 失败仍以 stopped 完成。它们仅在提供 stoppable token 的环境满足 affine 的 infallible-scheduler
 要求；在无 stop token 或 never_stop_token 环境，affine 的 sender_in 为 false。
@@ -539,7 +544,7 @@ Completion-domain 的 scheduler 回退经过这条完整 CPO；domain 查询仍�
 `counting_scope` / `spawn_future` 的 stop-when environment 现已提供成员查询，
 只转发 `FWD-ENV` queries，并保持融合 stop token 的覆盖优先级。
 `continues_on` attributes 与两条内部 receiver environment 均支持成员 `query`；
-completion tags 只由 destination 提供，不参与 child attribute 转发。
+目标调度产生的完成和经目标转送的结果分别计算位置。
 探针检查目标查询缺失时的
 [`get_completion_domain`](https://eel.is/c++draft/exec.get.compl.domain) 回退，避免 child domain 泄漏。
 `prop` / `env` 均不可赋值，仍支持各自所需的拷贝和移动构造；借用子环境的赋值不会再写入 referent。
