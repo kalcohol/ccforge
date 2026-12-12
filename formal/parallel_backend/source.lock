@@ -2,13 +2,13 @@
   "assessment": "I1a-L qualification of `src/std/parallel_scheduler/default_pool.cpp` [claim:PB-0001], provisional until I1b [signed:SPEC-r2:366]. N8 checks the wait object, notification after unlock and return after notification [claim:PB-0075] [claim:PB-0077] [claim:PB-0076]. Its bounded V18 counterpart fails under N8 [claim:PB-0182]. The executed-call tests distinguish split allocator entry from resumption and retained hits [claim:PB-0265] [claim:PB-0092]. The admission witness is rejudged and replayed [claim:PB-0406] [claim:PB-0412] [claim:PB-0415]. Read FIDELITY-I1A-L.md for the source mapping [claim:PB-0200], RANKING-START-RETRY.md for progress [claim:PB-0199] and REQUALIFICATION.md for the residual duties. Apply the FORM pin conditions [signed:KT-r2:229-232#u] when checking the source locators [claim:PB-0003].",
   "checker_digest": "df79e17d68fac6106fecb4c01a050fafb07cf2eeef9180a9ed115053bd090b80",
   "configuration_count": 17751,
-  "date": "2026-12-08",
+  "date": "2026-12-12",
   "expected_digest": "6bfd626494754b38b48e1483c1ffb291b4b24a718811c84d7b5786f1f5d28413",
   "last_full_qualification": {
     "assessment": "I1a-L qualification of `src/std/parallel_scheduler/default_pool.cpp` [claim:PB-0001], provisional until I1b [signed:SPEC-r2:366]. N8 checks the wait object, notification after unlock and return after notification [claim:PB-0075] [claim:PB-0077] [claim:PB-0076]. Its bounded V18 counterpart fails under N8 [claim:PB-0182]. The executed-call tests distinguish split allocator entry from resumption and retained hits [claim:PB-0265] [claim:PB-0092]. The admission witness is rejudged and replayed [claim:PB-0406] [claim:PB-0412] [claim:PB-0415]. Read FIDELITY-I1A-L.md for the source mapping [claim:PB-0200], RANKING-START-RETRY.md for progress [claim:PB-0199] and REQUALIFICATION.md for the residual duties. Apply the FORM pin conditions [signed:KT-r2:229-232#u] when checking the source locators [claim:PB-0003].",
     "checker_digest": "df79e17d68fac6106fecb4c01a050fafb07cf2eeef9180a9ed115053bd090b80",
     "configuration_count": 17751,
-    "date": "2026-12-08",
+    "date": "2026-12-12",
     "expected_digest": "6bfd626494754b38b48e1483c1ffb291b4b24a718811c84d7b5786f1f5d28413",
     "outcome_summary": {
       "fail": 5826,
