@@ -101,10 +101,11 @@ struct node final : control<T, A> {
   }
 
   constexpr control<T, A>* move_clone(A& a) override {
-    // An allocator-aware payload can support an extended move even when
-    // the ordinary move constructor is deleted.
+    // Only an allocator's construct hook can supply the allocator argument.
+    // The allocator_traits fallback calls construct_at with just the value.
     if constexpr (is_move_constructible_v<U> ||
-                  (uses_allocator_v<U, A> &&
+                  (!traits::is_always_equal::value && uses_allocator_v<U, A> &&
+                   requires(U* p) { a.construct(p, std::move(value)); } &&
                    (is_constructible_v<U, allocator_arg_t, const A&, U&&> ||
                     is_constructible_v<U, U&&, const A&>)))
       return node::create(a, std::move(value));
