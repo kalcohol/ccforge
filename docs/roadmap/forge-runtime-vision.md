@@ -1,7 +1,7 @@
 # Forge runtime 远景图
 
 > 状态：active；最后核对：2026-11-13，基线 `5e4a9eb`；取代关系：无。状态分类不代表正文已全部重新审计。
-
+> 当前的维护范围和冻结决定见[组件维护状态](../forge-utilities.md#组件维护状态)。
 
 本文记录 `include/forge/` 扩展设施的中长期方向。它不是标准 backport 计划，也不向
 `namespace std` 增加名字。目标是让 Forge 在 `std::execution` backport 之上，提供一组
