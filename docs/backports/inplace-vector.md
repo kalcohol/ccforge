@@ -22,6 +22,13 @@ int main() {
 - 末尾追加保留先前元素的引用。中间插入或擦除会使操作位置及其后的迭代器和引用失效。不要通过先前保存的可选引用访问已经失效的元素。
 - 容量为零的特化为空类型。回移在 C++23 上为简单平凡元素提供常量求值路径。编译器对联合体成员生命期的支持各异，非平凡元素宜使用运行期路径。
 
+## 元素比较
+
+容器的 `<=>` 按字典序比较。仅为元素定义 `operator<` 也可以得到
+`std::weak_ordering`，前提是比较结果满足[布尔测试要求](https://eel.is/c++draft/concept.booleantestable)。
+若原来的 `operator<` 通过 `return compare(a, b);` 返回禁用了逻辑取反的代理，
+可将返回类型改为 `bool`，并写成 `return static_cast<bool>(compare(a, b));`。
+
 ## 从范围构造
 
 若工具链的 `<ranges>` 提供 C++23 [`std::ranges::to`](https://eel.is/c++draft/range.utility.conv.to)，可以将单遍输入通过管道直接收集到固定容量容器中。

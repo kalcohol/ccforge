@@ -95,9 +95,14 @@ concept __input_iterator = requires {
                         input_iterator_tag>;
 } || input_iterator<I>;
 
+template<class R>
+concept __boolean_testable = convertible_to<R, bool> && requires(R&& r) {
+  { !std::forward<R>(r) } -> convertible_to<bool>;
+};
+
 template<class T>
 constexpr auto __compare(const T& a, const T& b)
-    requires requires { { a < b } -> convertible_to<bool>; } {
+    requires requires { { a < b } -> __boolean_testable; } {
   if constexpr (three_way_comparable<T>) {
     return a <=> b;
   } else {

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <compare>
 #include <concepts>
 #include <memory>
 #include <new>
@@ -44,6 +45,29 @@ concept HasTryAppendRange = requires(Vector& vector, std::array<int, 1>& values)
 };
 
 static_assert(!HasTryAppendRange<IntVector>);
+
+struct LessOnly {
+  int value;
+  friend bool operator<(LessOnly a, LessOnly b) { return a.value < b.value; }
+};
+
+struct NonNegatable {
+  operator bool() const { return true; }
+  void operator!() const = delete;
+};
+
+struct ProxyLess {
+  friend NonNegatable operator<(ProxyLess, ProxyLess) { return {}; }
+};
+
+template<class T>
+concept HasVectorComparison = requires(const std::inplace_vector<T, 2>& v) { v <=> v; };
+
+using LessVector = std::inplace_vector<LessOnly, 2>;
+static_assert(HasVectorComparison<LessOnly>);
+static_assert(std::same_as<decltype(LessVector{} <=> LessVector{}), std::weak_ordering>);
+static_assert(std::convertible_to<NonNegatable, bool>);
+static_assert(!HasVectorComparison<ProxyLess>);
 
 #if defined(FORGE_BACKPORT_INPLACE_VECTOR_HPP_INCLUDED)
 static_assert([] {
