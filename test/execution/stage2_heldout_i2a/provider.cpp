@@ -45,7 +45,7 @@ void journal::clear() {
 
 agent::agent() : thread_([this] {
     for (;;) {
-        std::packaged_task<void()> work;
+        std::function<void()> work;
         {
             std::unique_lock lock(mutex_);
             ready_.wait(lock, [this] { return done_ || !queue_.empty(); });
@@ -66,15 +66,21 @@ agent::~agent() {
     thread_.join();
 }
 
-std::future<void> agent::post(std::function<void()> work) {
-    std::packaged_task<void()> task(std::move(work));
-    auto result = task.get_future();
+agent::ticket agent::post(std::function<void()> work) {
+    auto state = std::make_shared<completion>();
     {
         std::lock_guard lock(mutex_);
-        queue_.push_back(std::move(task));
+        queue_.emplace_back([work = std::move(work), state] {
+            try {
+                work();
+            } catch (...) {
+                state->error = std::current_exception();
+            }
+            state->ready.count_down();
+        });
     }
     ready_.notify_all();
-    return result;
+    return {std::move(state)};
 }
 
 void run_interval(journal& log, const parked& job, std::size_t begin, std::size_t end) {
