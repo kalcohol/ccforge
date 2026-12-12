@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <concepts>
+#include <cstddef>
 #include <forward_list>
 #include <iterator>
 #include <list>
@@ -14,11 +15,38 @@
 #include <utility>
 #include <vector>
 
+#ifdef FORGE_BACKPORT_RANGES_CONCAT_HPP_INCLUDED
+struct concat_position {
+    int n{};
+    int operator*() const { return n; }
+    concat_position& operator++() { ++n; return *this; }
+    concat_position operator++(int) { auto old = *this; ++*this; return old; }
+    bool operator==(const concat_position&) const = default;
+};
+
+template<>
+struct std::iterator_traits<concat_position> {
+    using value_type = int;
+    using difference_type = std::ptrdiff_t;
+    using reference = int;
+    using pointer = void;
+    using iterator_concept = std::forward_iterator_tag;
+};
+#endif
+
 namespace {
 
 namespace rv = std::views;
 namespace rg = std::ranges;
 using row = int[3];
+
+#ifdef FORGE_BACKPORT_RANGES_CONCAT_HPP_INCLUDED
+using positions = rg::subrange<concat_position>;
+using combined = decltype(rv::concat(positions{}, positions{}));
+static_assert(rg::forward_range<combined>);
+static_assert(std::same_as<typename rg::iterator_t<combined>::iterator_category,
+                           std::input_iterator_tag>);
+#endif
 
 static_assert(__cpp_lib_ranges_concat >= 202403L);
 static_assert(!std::invocable<decltype(rv::concat)>);

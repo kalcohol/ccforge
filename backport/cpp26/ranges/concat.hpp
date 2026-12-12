@@ -85,6 +85,12 @@ struct __properties {
         conditional_t<(forward_range<Rs> && ...), forward_iterator_tag, input_iterator_tag>>>;
 };
 
+// The legacy category is irrelevant for a by-value reference. A C++20
+// forward iterator may specialize iterator_traits without defining one.
+template<class Ref, class Tag, class... Rs>
+concept __legacy = is_reference_v<Ref>
+    && (derived_from<typename iterator_traits<iterator_t<Rs>>::iterator_category, Tag> && ...);
+
 template<class... Rs>
 struct __category {};
 
@@ -92,8 +98,7 @@ template<class... Rs> requires (forward_range<Rs> && ...)
 struct __category<Rs...> {
 private:
     template<class Tag>
-    static constexpr bool __all = is_reference_v<__ref_t<Rs...>>
-        && (derived_from<typename iterator_traits<iterator_t<Rs>>::iterator_category, Tag> && ...);
+    static constexpr bool __all = __legacy<__ref_t<Rs...>, Tag, Rs...>;
     using __props = __properties<Rs...>;
 public:
     using iterator_category = conditional_t<__props::__random && __all<random_access_iterator_tag>,
