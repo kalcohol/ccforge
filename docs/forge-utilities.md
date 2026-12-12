@@ -592,6 +592,6 @@ callback 异常以 `std::exception_ptr` 传递。
 ## 已移除的线性代数扩展
 
 `forge/linalg.hpp` 已移除。对于可接受浮点或复数转换的代码，改用 `<linalg>` 的标准入口。
-精确整数与 SSQ 行为没有直接的标准替代；旧行为保存在归档分支
-`archive/forge-linalg-integer-extensions-20261125`（`93b97c361f72f90611da6bfc2c20ce14a3d13aff`）。
+精确整数与 SSQ 行为没有直接的标准替代；旧行为保存在归档标签
+`history/forge-linalg-integer-extensions-20261125`（`93b97c361f72f90611da6bfc2c20ce14a3d13aff`）。
 逐项迁移见 [linalg 说明](backports/linalg.md#已移除的非草案形式)。
