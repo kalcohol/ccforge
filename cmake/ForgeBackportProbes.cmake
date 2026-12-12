@@ -92,7 +92,15 @@ _forge_refresh_probe_cache(
     FORGE_HIVE_PARTIAL_MACRO
     FORGE_HIVE_PARTIAL_LIMITS
     FORGE_HIVE_PARTIAL_TEMPLATE
-    FORGE_HIVE_PARTIAL_PMR)
+    FORGE_HIVE_PARTIAL_PMR
+    FORGE_OPTIONAL_REF_FULL
+    FORGE_OPTIONAL_REF_PARTIAL_MACRO
+    FORGE_OPTIONAL_REF_PARTIAL_TYPE
+    FORGE_BASE_OPTIONAL_AVAILABLE
+    FORGE_INPLACE_VECTOR_FULL
+    FORGE_INPLACE_VECTOR_PARTIAL_MACRO
+    FORGE_INPLACE_VECTOR_PARTIAL_TEMPLATE
+    FORGE_INPLACE_VECTOR_NATIVE_OPTIONAL_READY)
 
 set(_forge_saved_required_flags "${CMAKE_REQUIRED_FLAGS}")
 _forge_select_cxx_standard_compile_option(
@@ -126,10 +134,11 @@ unset(_forge_standard_option)
 #                       declarations in namespace std (ODR violation), and warn.
 #   !full && !partial -> no native at all: inject the backport.
 #
-# FORGE_FORCE_<F>_BACKPORT overrides the decision and forces injection
-# (UB-prone on a partial-native toolchain; used only for testing/diagnosis).
+# For a feature that supports it, FORGE_FORCE_<F>_BACKPORT overrides the
+# decision and forces injection (UB-prone on a partial-native toolchain;
+# used only for testing/diagnosis). Pass NO_FORCE for the other features.
 macro(_forge_decide _disp _suffix _full _partial)
-    if(FORGE_FORCE_${_suffix}_BACKPORT)
+    if(NOT "${ARGN}" STREQUAL "NO_FORCE" AND FORGE_FORCE_${_suffix}_BACKPORT)
         set(FORGE_NEEDS_BACKPORT TRUE)
         target_compile_definitions(${FORGE_BACKPORT_TARGET} INTERFACE FORGE_FORCE_${_suffix}_BACKPORT=1)
         message(STATUS "CC Forge probe: ${_suffix}=FORCED")
@@ -141,7 +150,12 @@ macro(_forge_decide _disp _suffix _full _partial)
     elseif(${_partial})
         target_compile_definitions(${FORGE_BACKPORT_TARGET} INTERFACE FORGE_HAS_NATIVE_${_suffix}=1)
         message(STATUS "CC Forge probe: ${_suffix}=PARTIAL")
-        message(WARNING "CC Forge: ${_disp} native support is present but INCOMPLETE in C++${_forge_std} mode; Forge stands aside to avoid ODR conflicts. Wait for the toolchain to finish it or select a language mode where these declarations are absent. FORGE_FORCE_${_suffix}_BACKPORT remains a diagnostic-only switch and may fail to compile or violate the ODR on this toolchain.")
+        set(_forge_force_warning "")
+        if(NOT "${ARGN}" STREQUAL "NO_FORCE")
+            set(_forge_force_warning " FORGE_FORCE_${_suffix}_BACKPORT remains a diagnostic-only switch and may fail to compile or violate the ODR on this toolchain.")
+        endif()
+        message(WARNING "CC Forge: ${_disp} native support is present but INCOMPLETE in C++${_forge_std} mode; Forge stands aside to avoid ODR conflicts. Wait for the toolchain to finish it or select a language mode where these declarations are absent.${_forge_force_warning}")
+        unset(_forge_force_warning)
     else()
         set(FORGE_NEEDS_BACKPORT TRUE)
         message(STATUS "CC Forge probe: ${_suffix}=BACKPORT")
@@ -164,6 +178,10 @@ include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeExecution.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeConstantWrapper.cmake")
 
 include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeHive.cmake")
+
+include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeOptionalRef.cmake")
+
+include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeInplaceVector.cmake")
 
 # The mdspan-dependent backports extend a toolchain-provided base <mdspan>;
 # CC Forge does not ship the C++23 mdspan foundation itself.

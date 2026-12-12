@@ -35,7 +35,7 @@ if(NOT SURFACE_CASE STREQUAL "linalg_empty_namespace")
     list(PREPEND CMAKE_REQUIRED_INCLUDES "${execution_include}")
 endif()
 if(no_shadow_root)
-    # Provide stand-aside surfaces for the two remaining standard probes.
+    # Provide stand-aside surfaces for the remaining standard probes.
     include(CheckCXXSourceCompiles)
     include("${FORGE_ROOT_DIR}/test/TestOwner.cmake")
     unset(fixture_has_native_constant_wrapper CACHE)
@@ -49,6 +49,7 @@ if(no_shadow_root)
             "${CMAKE_CURRENT_SOURCE_DIR}/partial_include/constant_wrapper")
     endif()
     list(PREPEND CMAKE_REQUIRED_INCLUDES
+        "${CMAKE_CURRENT_SOURCE_DIR}/partial_include/vocabulary"
         "${CMAKE_CURRENT_SOURCE_DIR}/../hive_project/include")
     list(APPEND CMAKE_REQUIRED_DEFINITIONS -DHIVE_FIXTURE_CASE=1)
 endif()
