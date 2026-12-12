@@ -16,28 +16,46 @@ surface；`forge::forge` 在此基础上再加入 `include/forge` 的非标准�
 回移后两项。GCC 16 的 C++26 模式三项均让位。第三项属于 `<memory>`，
 不需要基础 `<mdspan>`。这三个决定都没有强制注入开关。
 
-## 工具链原生进度（固定验证镜像，最后核对 2026-11-13）
+## 工具链原生进度
 
-这些特性均已并入或服务于 C++26。主流标准库的原生实现进度决定各个 backport 是否让位。
+2026-12-13 在固定 Linux 镜像中用 CMake 实测，关闭编译器语言扩展和
+`FORGE_ENABLE_EXTENSIONS`，未强制注入。GCC 16.2、LLVM 19.1 和 Zig
+在 C++23 模式下的 21 项配置结果相同，合并为一列。每组都构建并运行了可用的标准示例。
 
-| 特性 | libstdc++ (GCC) | libc++ (Clang) | 含义 |
-|------|-----------------|----------------|------|
-| `std::simd` | 当前 GCC 16 验证镜像在 C++26 有 core declarations，但缺 math、bit、complex、creation 与 gather/scatter 等完整 surface；C++23 下 `<simd>` 不提供声明 | 未实现 | GCC 16 lane 要求 C++26 命中 partial-native 让位、C++23 正确注入 |
-| `std::constant_wrapper` / padded mdspan layouts | GCC 16 的 `constant_wrapper` 尚未通过完整探测，padded layouts 缺 dynamic-padding 默认模板参数 | 未实现 | 两者都通过完整 surface probe 与 partial probe 区分；旧 native 声明按 partial 让位 |
-| `std::submdspan` | 当前 GCC 16 验证镜像通过 Forge 的完整 surface probe | 未实现 | GCC 16 lane 要求完整原生并严格让位 |
-| `std::execution` (P2300) | 未实现 | 未实现 | backport 仍是唯一路径 |
-| `std::linalg` | 未实现 | 未实现 | backport 仍是唯一路径 |
-| [`std::views::concat`](backports/concat.md) | GCC 16 的 C++26 模式保留原生遍历，按部分原生让位 | 注入 | 独立检查多段遍历、迭代器类别和大小提示 |
-| [`std::views::as_input`](backports/as-input.md) | GCC 16 的 C++26 模式通过核心迭代探测，按部分原生让位 | 注入 | C++23 还要求原生提供 `range_adaptor_closure` |
-| `std::hive` | 无原生，注入 | 无原生，注入 | 以配置 probe 为准 |
+**完整原生**表示通过仓库对这一组接口的探测。**部分原生**也使用工具链自己的声明，
+具体表达式是否可用要看该工具链。**回移**表示使用仓库实现，范围及偏差见各组件文档。
+探测验证的是选用哪份实现，不能证明它满足整章标准。
 
-固定镜像中，GCC 16 的 C++26 模式提供 `202603L` 的 `std::function_ref`，探测报告 `FUNCTION_REF=PARTIAL` 并使用原生头文件。LLVM 的 C++26 模式以及 GCC 16 和 Zig 的 C++23 模式注入回移。配置还会检查 `std::invoke_r` 和常量包装的可用性。详见[非拥有函数引用](backports/function-ref.md)。
+| 设施 | 配置输出中的名称 | 三组 C++23 | GCC 16 C++26 | LLVM 19 C++26 |
+| --- | --- | --- | --- | --- |
+| [SIMD](backports/simd.md) | `SIMD` | 回移 | 部分原生 | 回移 |
+| [发送者与接收者](backports/execution.md) | `SENDERS` | 回移 | 回移 | 回移 |
+| [标准 task](#execution-的-task-cohort) | `TASK` | 回移 | 回移 | 回移 |
+| 默认并行调度后端 | `PARALLEL_SCHEDULER` | 不可用 | 不可用 | 不可用 |
+| 并行调度后端替换接口 | `PARALLEL_SPI` | 回移 | 回移 | 回移 |
+| [constant_wrapper](backports/mdspan.md) | `CONSTANT_WRAPPER` | 回移 | 部分原生 | 回移 |
+| [function_ref](backports/function-ref.md) | `FUNCTION_REF` | 回移 | 部分原生 | 回移 |
+| [饱和运算](backports/saturation-arithmetic.md) | `SATURATION_ARITHMETIC` | 回移 | 完整原生 | 回移 |
+| [hive](backports/hive.md) | `HIVE` | 回移 | 回移 | 回移 |
+| [可选引用](backports/inplace-vector.md) | `OPTIONAL_REF` | 回移 | 完整原生 | 回移 |
+| [views::as_input](backports/as-input.md) | `RANGES_AS_INPUT` | 回移 | 部分原生 | 回移 |
+| [views::concat](backports/concat.md) | `RANGES_CONCAT` | 回移 | 部分原生 | 回移 |
+| [inplace_vector](backports/inplace-vector.md) | `INPLACE_VECTOR` | 回移 | 完整原生 | 回移 |
+| [indirect](backports/value-ownership.md) | `INDIRECT` | 回移 | 部分原生 | 回移 |
+| [polymorphic](backports/value-ownership.md) | `POLYMORPHIC` | 回移 | 完整原生 | 回移 |
+| [is_sufficiently_aligned](backports/mdspan.md) | `IS_SUFFICIENTLY_ALIGNED` | 回移 | 完整原生 | 回移 |
+| [dims](backports/mdspan.md) | `DIMS` | 回移 | 完整原生 | 完整原生 |
+| [aligned_accessor](backports/mdspan.md) | `ALIGNED_ACCESSOR` | 回移 | 完整原生 | 回移 |
+| [带填充的布局](backports/mdspan.md) | `MDSPAN_PADDED_LAYOUTS` | 回移 | 部分原生 | 回移 |
+| [submdspan](backports/mdspan.md) | `SUBMDSPAN` | 回移 | 完整原生 | 回移 |
+| [linalg](backports/linalg.md) | `LINALG` | 回移 | 回移 | 回移 |
 
-固定镜像补充核对（2026-12-12）中，`std::optional<T&>` 和 `std::inplace_vector` 在 GCC 16 的 C++26 模式均通过完整原生探测。GCC 16 的 C++23 模式、LLVM 的 C++26 模式和 Zig 的 C++23 模式均注入回移。两项探测分别报告 `OPTIONAL_REF` 和 `INPLACE_VECTOR`。部分原生依赖无法提供返回值时，容器探测会报告 `UNAVAILABLE`。详见[固定容量序列和可选引用](backports/inplace-vector.md)。
-
-同一轮核对中，GCC 16 的 C++26 模式对 `std::indirect` 报告部分原生、对 `std::polymorphic` 报告完整原生，两项均让位。其他三组配置分别注入两个回移。详见[值语义的间接存储](backports/value-ownership.md)。
-
-`SATURATION_ARITHMETIC` 按 P4052 的五个新名称探测。固定镜像核对（2026-12-13）中，GCC 16 的 C++26 模式通过完整原生探测。LLVM 的 C++26 模式仅提供 `202311L` 旧名称，Forge 补齐新名称。GCC 16、LLVM 及 Zig 的 C++23 模式均注入回移。详见[整数饱和运算](backports/saturation-arithmetic.md)。
+- `PARALLEL_SCHEDULER=UNAVAILABLE` 指默认后端。要调用 `get_parallel_scheduler()`，
+  程序仍可通过[替换接口](roadmap/execution-conformance-ledger.md#i2a-parallel-frontend-with-a-supplied-backend)提供后端。
+- GCC 16 在 C++26 下报告 `202603L` 的 `function_ref`，完整接口探测仍只判为部分原生。
+  `constant_wrapper`、带填充布局和 `indirect` 也按各自的表达式探测让位。
+- 饱和运算检查 P4052 的五个名称。LLVM 19 在 C++26 下只提供 `202311L` 的旧名称，
+  因此仍需补齐新名称。`views::as_input` 还要检查原生闭包支持。
 
 ## 三态探测
 
