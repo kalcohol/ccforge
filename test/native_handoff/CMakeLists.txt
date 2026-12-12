@@ -204,6 +204,14 @@ endif()
 # forge_as_native control starts with it for that reason, because it puts
 # Forge's own headers over the toolchain's. Every other case supplies all of
 # its native evidence.
+if(FORGE_HAS_NATIVE_TASK)
+    add_executable(native_handoff_task_runtime task_family_project/task_runtime.cpp)
+    target_link_libraries(native_handoff_task_runtime PRIVATE forge::std)
+    if(NOT CMAKE_CROSSCOMPILING)
+        add_test(NAME native_handoff_task_runtime COMMAND native_handoff_task_runtime)
+        set_tests_properties(native_handoff_task_runtime PROPERTIES TIMEOUT ${FORGE_TEST_TIMEOUT_SECONDS})
+    endif()
+endif()
 if(NOT MSVC)
     set(_task_family_standards 23)
     if("cxx_std_26" IN_LIST CMAKE_CXX_COMPILE_FEATURES)
@@ -223,6 +231,7 @@ if(NOT MSVC)
                 "toolchain_sequence|include|none,${_task_family_no_coroutines}partial_core,none,task_macro,spi_name,none"
                 "synthetic_sequence|include|partial_core,task_macro,spi_name,spi_name_unlinked,partial_core,partial_core_unlinked"
                 "task_sequence|include|updated_task,old_task,updated_task,unsigned_task,unlinked_task,unlinked_core"
+                "schedule_signatures|include|always_stopped,never_stopped,unlinked_schedule"
                 "control_sequence|include|inplace_updated_task,inplace_old_task,inplace_updated_task,spi_name_link_option,spi_name_imported_target,threaded_task"
                 "parallel_markers|include|parallel_macro,parallel_type,parallel_getter"
                 "name_markers|include|name_task,name_task_scheduler,name_with_error,name_bulk_item_receiver_proxy,name_parallel_scheduler_backend,name_query_parallel_scheduler_backend"

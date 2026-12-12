@@ -196,13 +196,18 @@ core 的完整探针同样必须链接成可执行文件：“完整”指可用
 try-compile 设成静态库），声明了却链接不上的 task 按不完整处理。第一步编译一个实际的 coroutine
 （`co_return`、带类型的 `co_yield`、默认别名、右值 `connect` 与 `start`），经公开查询取得
 completion signatures 并按集合比较 value、所配置的 error 和 stopped，再用非 `std::allocator` 的
-allocator 构造 `task_scheduler` 并做两种相等比较。第二步用一个只能由 scheduler allocator 构造的
+allocator 构造 `task_scheduler`，做两种相等比较并连接和启动 `schedule` 的结果。
+按 [`exec.task.scheduler`](https://eel.is/c++draft/exec.task.scheduler)，
+该发送者在不可停止的环境中只有 `set_value_t()`，在可停止的环境中还应有
+`set_stopped_t()`。探针对两组签名分别检查，允许不同的排列顺序。
+第二步用一个只能由 scheduler allocator 构造的
 start scheduler 实例化 `start`（[task.state]/4）；该 scheduler 与它的 schedule sender 对 value
 completion scheduler 的回答一致。只有 scheduler 与默认构造两级的旧 task 在第二步失败，诊断会指出
-这一点。探针是抽样：`task_scheduler` 的 schedule sender 在可 stop 与不可 stop 环境下的 completion
-signatures 没有被抽查，`TASK=COMPLETE` 不包含对这一点的结论。`parallel_scheduler` 一族的完整性
-（包括对原生运行时的链接探针）原定在第三阶段确定；它的任何痕迹
-仍按不完整处理。
+这一点。`parallel_scheduler` 一族仍单独验收，现阶段其任何痕迹都按不完整处理。
+
+配置时只编译和链接探针。完整原生 task 另有 `native_handoff_task_runtime` 消费程序，
+用 `inline_scheduler` 检查一次调度、正常返回和带类型的错误各完成一次。
+交叉编译时保留编译链接检查，跳过本机运行。
 
 这组决定作为 `forge::std` 的 target property 发布，在任何能看到该 target 的目录里读取：
 
@@ -252,7 +257,9 @@ C++26 下各配置一次，语言模式由各 fixture 自己决定，与外层�
 各自在同一个 build tree 内依次切换多个 fixture：`toolchain_sequence`、`synthetic_sequence` 和
 `task_sequence` 每一步都改变探针输入，检查指纹随之变化、回到同一 fixture 时指纹复原；
 `control_sequence` 另含一组在相同路径上就地修改模拟库的步骤，检查指纹不变而“完整”结论仍然跟着
-改变。`subdirectory` 经 `add_subdirectory` 引入并从父项目读取 property。
+改变。`schedule_signatures` 分别控制两种停止环境和调度的运行时链接。
+`subdirectory` 经 `add_subdirectory` 引入并从父项目读取 property。
+完整的合成 task 和 `forge_as_native` 对照都复用上述消费程序。
 这些 fixture 不在 MSVC 上注册。
 
 ## Force flags（诊断开关）

@@ -31,7 +31,6 @@ set(complete_core "${CMAKE_CURRENT_SOURCE_DIR}/../senders_complete_project/compl
 set(native_task "${fixture_include}/native_task" "${complete_core}")
 set(fixture_roots)
 set(fixture_definitions)
-set(fixture_builds_consumer TRUE)
 if(TASK_FIXTURE STREQUAL "none")
     # 1. The toolchain as it is: no native core, family or marker.
 elseif(TASK_FIXTURE STREQUAL "no_coroutines")
@@ -120,6 +119,11 @@ elseif(TASK_FIXTURE STREQUAL "unsigned_task")
     # The updated task without completion signatures.
     set(fixture_roots ${native_task})
     set(fixture_definitions -DFORGE_TEST_TASK_NO_SIGNATURES)
+elseif(TASK_FIXTURE MATCHES "^(always_stopped|never_stopped|unlinked_schedule)$")
+    set(fixture_roots ${native_task})
+    string(TOUPPER "${TASK_FIXTURE}" schedule_case)
+    set(fixture_definitions -DFORGE_TEST_TASK_${schedule_case})
+    set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
 elseif(TASK_FIXTURE STREQUAL "unlinked_task")
     # The updated task with an undefined constructor, on a toolchain whose
     # try-compiles build static libraries.
@@ -129,11 +133,10 @@ elseif(TASK_FIXTURE STREQUAL "unlinked_task")
 elseif(TASK_FIXTURE STREQUAL "forge_as_native")
     # A control for the complete-task probes themselves: Forge's own headers,
     # presented as the native library, satisfy them. The two feature macros
-    # are supplied here because Forge publishes neither. Configure only.
+    # are supplied here because Forge publishes neither.
     set(fixture_roots "${FORGE_ROOT_DIR}/backport")
     set(fixture_definitions
         -DFORGE_FORCE_SENDERS_BACKPORT=1 -D__cpp_lib_senders=202506L -D__cpp_lib_task=202506L)
-    set(fixture_builds_consumer FALSE)
 else()
     message(FATAL_ERROR "unknown TASK_FIXTURE: ${TASK_FIXTURE}")
 endif()
@@ -286,16 +289,20 @@ if(TASK_ENTRY STREQUAL "include")
     message(STATUS "task-family surface:${surface_summary}")
 endif()
 
-if(NOT fixture_builds_consumer)
-    add_custom_target(task_family_consumer)
-    add_custom_target(run_task_family_consumer)
-    return()
+set(fixture_sources main.cpp)
+if(TASK_FIXTURE STREQUAL "forge_as_native")
+    set(fixture_sources task_runtime.cpp)
+elseif(native_task_selected)
+    list(APPEND fixture_sources task_runtime.cpp)
 endif()
 
 # The consumer takes the wrapper from forge::std alone. The simulated native
 # roots come from a second interface target linked after it, so they follow
 # the directories forge::std supplies and precede the toolchain's own.
-add_executable(task_family_consumer main.cpp)
+add_executable(task_family_consumer ${fixture_sources})
+if(native_task_selected)
+    target_compile_definitions(task_family_consumer PRIVATE TASK_FIXTURE_RUNTIME_MAIN=1)
+endif()
 set_property(TARGET task_family_consumer PROPERTY NO_SYSTEM_FROM_IMPORTED ON)
 add_library(task_family_native_roots INTERFACE)
 if(fixture_roots)
