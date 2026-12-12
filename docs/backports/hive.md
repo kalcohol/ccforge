@@ -97,6 +97,10 @@ Backport 支持平面地址模型：指针到 `uintptr_t` 的映射保序，且�
 链接 `forge::std`（需要扩展时链接 `forge::forge`），包含 `<hive>`。
 需要 C++23 及以上，且标准库须提供 `std::from_range`；下游消费者不需要 GoogleTest。
 
+若工具链也提供 C++23 [`std::ranges::to`](https://eel.is/c++draft/range.utility.conv.to)，
+可以用 `std::ranges::to<std::pmr::hive<int>>(input, alloc)` 收集单遍输入并传入分配器。
+这里的 `alloc` 是 `std::pmr::polymorphic_allocator<int>`，其内存资源需要活到容器销毁之后。
+
 完整 native 让位，partial native 警告并让位；没有 native 声明时注入 backport。
 探测细节见 [native 让位](../native-handoff.md)。
 `FORGE_FORCE_HIVE_BACKPORT` 仅供诊断，与 native 声明混用有重定义和 ODR 风险。

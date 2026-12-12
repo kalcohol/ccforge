@@ -22,6 +22,26 @@ int main() {
 - 末尾追加保留先前元素的引用。中间插入或擦除会使操作位置及其后的迭代器和引用失效。不要通过先前保存的可选引用访问已经失效的元素。
 - 容量为零的特化为空类型。回移在 C++23 上为简单平凡元素提供常量求值路径。编译器对联合体成员生命期的支持各异，非平凡元素宜使用运行期路径。
 
+## 从范围构造
+
+若工具链的 `<ranges>` 提供 C++23 [`std::ranges::to`](https://eel.is/c++draft/range.utility.conv.to)，可以将单遍输入通过管道直接收集到固定容量容器中。
+
+```cpp
+#include <inplace_vector>
+#include <ranges>
+#include <sstream>
+
+int main() {
+    std::istringstream input("1 2 3 4 5 6 7");
+    auto odds = std::ranges::istream_view<int>(input)
+              | std::views::filter([](int n) { return n % 2 != 0; })
+              | std::ranges::to<std::inplace_vector<int, 4>>();
+    return odds.size() == 4 && odds.back() == 7 ? 0 : 1;
+}
+```
+
+按 [`from_range` 构造要求](https://eel.is/c++draft/inplace.vector.cons)，若范围大小是常量表达式，则不能超过容量。运行期才发现超出容量时会抛出 `std::bad_alloc`。工具链仅支持 `std::from_range` 时，可直接调用 `std::inplace_vector<int, 4>(std::from_range, input_range)`。
+
 ## 可选引用
 
 `<optional>` 保留工具链的主模板。回移提供[左值引用特化](https://eel.is/c++draft/optional.optional.ref)。它不拥有对象，赋值和 `emplace` 改变引用目标，写入 `*slot` 才会修改目标。可迭代的特化是含零或一个元素的借用范围。销毁包装对象不影响目标对象的生命期。
