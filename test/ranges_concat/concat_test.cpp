@@ -69,8 +69,10 @@ TEST(RangesConcat, CommonReferencesAndTraversal) {
 
     auto mixed = rv::concat(a, rv::single(3L));
     static_assert(std::same_as<rg::range_reference_t<decltype(mixed)>, long>);
+#ifndef FORGE_TEST_RANGES_CONCAT_CORE_ONLY
     static_assert(std::same_as<typename rg::iterator_t<decltype(mixed)>::iterator_category,
                                std::input_iterator_tag>);
+#endif
     EXPECT_EQ(mixed.back(), 3L);
 
     std::list<int> tail{3, 4};

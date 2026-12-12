@@ -22,7 +22,7 @@ static_assert(example());
 - 仅提供单遍迭代的输入也可以参与拼接。即使所有输入都是随机访问范围，
   除末段外的范围也必须同时满足 `common_range` 和 `sized_range` 才能随机访问。
 - `FORGE_RANGES_CONCAT_FULL` 探针要求 `__cpp_lib_ranges_concat >= 202403L`、
-  基本遍历和 `reserve_hint()`。只提供部分接口时保留原生实现，测试仅覆盖可用子集。
+  基本遍历、按值解引用时的迭代器类别和 `reserve_hint()`。只提供部分接口时保留原生实现，测试仅覆盖可用子集。
   确认原生名字与宏均缺失才注入回移，并由 `<ranges>` 定义特性宏。
 - 回移的 `reserve_hint()` 优先取各段的大小，再考虑成员和 ADL 提示。
   在没有原生 `ranges::reserve_hint` 的库上，这项适配局限于视图成员。

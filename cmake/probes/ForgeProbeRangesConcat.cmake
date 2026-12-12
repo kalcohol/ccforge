@@ -24,6 +24,11 @@ set(FORGE_RANGES_CONCAT_PARTIAL FALSE)
 if(FORGE_RANGES_CONCAT_SURFACE)
     _forge_check_native_declaration("
         #include <ranges>
+        #include <iterator>
+        #include <concepts>
+        using Mixed = decltype(std::views::concat(std::views::single(1), std::views::single(2L)));
+        static_assert(std::same_as<typename std::ranges::iterator_t<Mixed>::iterator_category,
+                                   std::input_iterator_tag>);
         static_assert([] {
             int a[2]{}, b[3]{};
             const auto r = std::views::concat(a, b);
