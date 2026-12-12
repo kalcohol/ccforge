@@ -68,6 +68,11 @@ if(FORGE_INPLACE_VECTOR_FULL OR FORGE_INPLACE_VECTOR_PARTIAL)
     _forge_decide("std::inplace_vector" INPLACE_VECTOR
         FORGE_INPLACE_VECTOR_FULL FORGE_INPLACE_VECTOR_PARTIAL NO_FORCE)
 else()
+    _forge_check_native_declaration("
+        #include <ranges>
+        constexpr std::from_range_t tag = std::from_range;
+        int main() { return 0; }
+    " FORGE_INPLACE_VECTOR_FROM_RANGE)
     # A partial reference optional may still support the operations needed to
     # return an engaged or empty result from each try_* modifier.
     if(FORGE_OPTIONAL_REF_PARTIAL AND NOT FORGE_OPTIONAL_REF_FULL)
@@ -93,6 +98,6 @@ else()
         target_compile_definitions(${FORGE_BACKPORT_TARGET} INTERFACE
             FORGE_NO_INPLACE_VECTOR_BACKPORT=1)
         message(STATUS "CC Forge probe: INPLACE_VECTOR=UNAVAILABLE")
-        message(WARNING "CC Forge: the std::inplace_vector backport requires a usable std::optional<T&> for its try_* result types and is unavailable on this toolchain")
+        message(WARNING "CC Forge: the std::inplace_vector backport requires std::from_range and a usable std::optional<T&> and is unavailable on this toolchain")
     endif()
 endif()

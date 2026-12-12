@@ -63,7 +63,7 @@ else()
     _forge_check_native_declaration("
         #include <optional>
         constexpr std::optional<int> value(7);
-        static_assert(*value == 7);
+        static_assert(*value.transform([](int i) { return i + 1; }) == 8);
         int main() { return 0; }
     " FORGE_BASE_OPTIONAL_AVAILABLE)
     if(FORGE_BASE_OPTIONAL_AVAILABLE)
