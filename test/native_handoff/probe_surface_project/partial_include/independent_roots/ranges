@@ -1,4 +1,10 @@
 #pragma once
+
+#if defined(EXPECT_LEGACY_WRAPPER)
+// The legacy-wrapper consumer includes the real <functional>, which may
+// require the vendor's range machinery. Keep both probe decisions in force.
+#  include_next <ranges>
+#else
 #include <version>
 #undef __cpp_lib_ranges_as_input
 
@@ -10,3 +16,4 @@ namespace views {}
 
 #undef __cpp_lib_ranges_concat
 namespace std::ranges { template<class> class concat_view; }
+#endif
