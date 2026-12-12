@@ -147,7 +147,7 @@ struct __attrs
         else if constexpr (!sender_in<__result_t<S, Env>, Env>) return false;
         else if constexpr (!(__same_route<S&, Env>() && __same_route<const S&, Env>() &&
                              __same_route<const S, Env>())) return false;
-        else return __forge_sites::__has<Tag, completion_signatures_of_t<__result_t<S, Env>, Env>>::value;
+        else return __forge_sites::__possible<Tag, __result_t<S, Env>, Env>();
     }
 
     template<class Tag, class Env>
@@ -160,14 +160,22 @@ struct __attrs
         requires (__reachable<Tag, Env>()) && (!__has_affine_member<S>) &&
                  (env_of_t<__result_t<S, Env>>::template __can_locate<Tag, Env>())
     auto __query(get_completion_scheduler_t<Tag>, Env&& env) const noexcept {
-        // Expose the start scheduler, not our internal unstoppable wrapper.
-        return std::execution::get_start_scheduler(static_cast<Env&&>(env));
+        using last = env_of_t<__result_t<S, Env>>;
+        if constexpr (last::__inline_hop) {
+            using issuer = typename last::template __issuer<Tag, Env>;
+            if constexpr (!std::is_void_v<typename issuer::current>) {
+                return last::__read(this->__child.__env, typename issuer::location{},
+                    static_cast<Env&&>(env));
+            } else return std::execution::get_start_scheduler(static_cast<Env&&>(env));
+        } else {
+            // Expose the start scheduler, not our internal unstoppable wrapper.
+            return std::execution::get_start_scheduler(static_cast<Env&&>(env));
+        }
     }
 
     template<class Tag, class Env>
         requires (__reachable<Tag, Env>()) && __has_affine_member<S> &&
-                 std::same_as<env_of_t<__result_t<S, Env>>,
-                     __forge_sites::__inline_attrs<std::remove_cvref_t<__result_t<S, Env>>>> &&
+                 __forge_continues_on::__inline_sites<std::remove_cvref_t<env_of_t<__result_t<S, Env>>>> &&
                  requires { std::execution::get_scheduler(std::declval<Env>()); }
     auto __query(get_completion_scheduler_t<Tag>, Env&& env) const noexcept {
         return std::execution::get_scheduler(static_cast<Env&&>(env));

@@ -548,16 +548,20 @@ struct __locations {
     static consteval auto __for_input() {
         using input = __set_cpo_t<Which>;
         using step = __let_sig<S, Fn, Which, Env, Sig>;
-        if constexpr (!__forge_sites::__has<Tag, typename step::type>::value) {
+        using source_tag = typename __forge_sites::__signature<Sig>::tag;
+        if constexpr (!__forge_sites::__possible<source_tag, S, Env>() ||
+                      !__forge_sites::__has<Tag, typename step::type>::value) {
             return __forge_meta::type_list<>{};
         } else if constexpr (!__matches_which<Which, Sig>::value) {
             return __forge_meta::type_list<__predecessor<Tag>>{};
         } else {
             using inner = typename step::inner_sender_t;
             using connected = __connected_env_t<typename step::primary_env, Env>;
-            using outputs = completion_signatures_of_t<inner, connected>;
-            if constexpr (__forge_continues_on::__inline_sites<std::remove_cvref_t<env_of_t<inner>>> ||
-                          !__forge_sites::__has<Tag, outputs>::value) {
+            if constexpr (!__forge_sites::__possible<Tag, inner, connected>() &&
+                          (step::nothrow || !std::same_as<Tag, set_error_t>)) {
+                return __forge_meta::type_list<>{};
+            } else if constexpr (__forge_continues_on::__inline_sites<std::remove_cvref_t<env_of_t<inner>>> ||
+                                 !__forge_sites::__possible<Tag, inner, connected>()) {
                 // Includes a failure to save the arguments, invoke or connect.
                 return __forge_meta::type_list<__predecessor<input>>{};
             } else {

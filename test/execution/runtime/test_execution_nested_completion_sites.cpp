@@ -217,6 +217,19 @@ TEST_F(NestedSites, SameHopMergesInterceptedAndForwardedErrors) {
     check(sender, channel::error, b, b);
 }
 
+TEST_F(NestedSites, RecoverySharesTheLastHop) {
+    auto source = ex::schedule(scheduler<domain_a, E>{&a, &b});
+    auto sender = ex::upon_error(ex::continues_on(source, B), [](int) noexcept {});
+    using T = decltype(sender);
+    static_assert(signatures<T, V()>);
+    static_assert(std::same_as<domain<V, T, environment<>>, domain_b>);
+    EXPECT_EQ(ex::get_completion_scheduler<V>(ex::get_env(sender), env), B);
+    check(sender, channel::value, b, a, b);
+    a.reject = true;
+    state.active = &b;
+    check(sender, channel::value, b, b);
+}
+
 TEST_F(NestedSites, DynamicSuccessorDoesNotExposeAResourceInstance) {
     int calls = 0;
     auto sender = ex::let_value(ex::schedule(A), [&]() noexcept {
@@ -334,6 +347,88 @@ TEST_F(NestedSites, DeliveryAndRefusalHaveDistinctSites) {
     EXPECT_EQ(ex::get_completion_scheduler<S>(ex::get_env(stop), env), scheduler<rejected_domain>{&a});
     static_assert(std::same_as<domain<S, decltype(stop), environment<>>, rejected_domain>);
     check(std::move(stop), channel::stopped, a, a);
+}
+
+TEST_F(NestedSites, InlineHopsUseTheSubmittingAgent) {
+    state.active = &a;
+    auto local = ex::continues_on(ex::just(), ex::inline_scheduler{});
+    auto after = ex::continues_on(ex::schedule(B), ex::inline_scheduler{});
+    auto start = ex::starts_on(B, ex::schedule(ex::inline_scheduler{}));
+    auto next = ex::let_value(ex::schedule(B), []() noexcept {
+        return ex::schedule(ex::inline_scheduler{});
+    });
+    static_assert(signatures<decltype(local), V()> && signatures<decltype(after), V()>);
+    static_assert(signatures<decltype(start), V()> && signatures<decltype(next), V()>);
+    located<V, domain_a>(local, A);
+    located<V, domain_b>(after, B);
+    located<V, domain_b>(start, B);
+    located<V, domain_b>(next, B);
+    check(local, channel::value, a);
+    check(after, channel::value, b, b);
+    check(start, channel::value, b, b);
+    check(next, channel::value, b, b);
+
+    throwing_copy value;
+    auto reference = [&]() noexcept -> throwing_copy& { return value; };
+    auto failed = ex::continues_on(ex::then(ex::schedule(B), reference), ex::inline_scheduler{});
+    located<E, domain_b>(failed, B);
+    check(failed, channel::exception, b, b);
+
+    // Same type, different queues. Resolving the inline scheduler against
+    // the receiver again would silently substitute a for b.
+    scheduler<domain_a> other{&b};
+    auto stopped = ex::continues_on(ex::continues_on(ex::just_stopped(), other), ex::inline_scheduler{});
+    located<S, domain_a>(stopped, other);
+    check(stopped, channel::stopped, b, b);
+}
+
+TEST_F(NestedSites, InlineReturnPreservesTheOutboundSite) {
+    environment<ex::inline_scheduler> context{A, {}};
+    auto verify = [&]<class T>(T sender) {
+        static_assert(std::same_as<domain<V, T, decltype(context)>, domain_b>);
+        EXPECT_EQ(ex::get_completion_scheduler<V>(ex::get_env(sender), context), B);
+        state.active = &a;
+        state.result = channel::none;
+        auto op = ex::connect(std::move(sender), receiver{&state, context});
+        ex::start(op);
+        run_pending(b);
+        EXPECT_EQ(state.result, channel::value);
+        EXPECT_EQ(state.delivered, &b);
+    };
+    verify(ex::on(B, ex::just()));
+    verify(ex::affine(ex::schedule(B)));
+}
+
+TEST_F(NestedSites, UnreachableAggregateChannelsStayAbsentAfterTransfer) {
+    ex::run_loop source, target;
+    auto all = ex::when_all(ex::just_error(1), ex::schedule(source.get_scheduler()));
+    auto next = ex::continues_on(std::move(all), target.get_scheduler());
+    using T = decltype(next);
+    // The aggregate's declared set is wider than the paths it can take.
+    static_assert(absent<V, T> && absent<S, T>);
+    static_assert(std::same_as<domain<E, T, environment<>>, ex::default_domain>);
+    EXPECT_EQ(ex::get_completion_scheduler<E>(ex::get_env(next), env), target.get_scheduler());
+    auto op = ex::connect(std::move(next), receiver{&state, env});
+    ex::start(op);
+    state.active = &a;
+    source.finish();
+    source.run();
+    EXPECT_EQ(state.result, channel::none);
+    state.active = &b;
+    target.finish();
+    target.run();
+    EXPECT_EQ(state.result, channel::error);
+    EXPECT_EQ(state.delivered, &b);
+}
+
+TEST_F(NestedSites, StopQueryDoesNotNeedTheValueCallback) {
+    ex::run_loop loop;
+    auto source = ex::then(ex::schedule(scheduler<domain_b, S>{&b, &a}), []<class... Args>(Args...) {
+        static_assert(sizeof...(Args) != 0);
+    });
+    auto sender = ex::continues_on(std::move(source), loop.get_scheduler());
+    static_assert(std::same_as<domain<S, decltype(sender), ex::env<>>, ex::default_domain>);
+    EXPECT_EQ(ex::get_completion_scheduler<S>(ex::get_env(sender), ex::env<>{}), loop.get_scheduler());
 }
 
 TEST_F(NestedSites, ContextualInputRequiresAnEnvironment) {

@@ -178,9 +178,9 @@ struct __starts_on_op : __forge_detail::__immovable {
 
 // [exec.starts.on] has the same sites as the let_value lowering. Unlike
 // an arbitrary continuation, the moved child is already available here.
-template<class Scheduler, class S>
+template<class Scheduler, class S, class Storage = env_of_t<S>>
 struct __starts_attrs
-    : __forge_continues_on::__ordinary_attrs<env_of_t<S>, __starts_attrs<Scheduler, S>> {
+    : __forge_continues_on::__ordinary_attrs<Storage, __starts_attrs<Scheduler, S, Storage>> {
     [[no_unique_address]] Scheduler __sch;
     using __predecessor = __starts_predecessor_t<Scheduler>;
     using __start_attrs = env_of_t<__predecessor>;
@@ -331,6 +331,21 @@ using __attrs = __forge_continues_on::__ordinary_attrs<ChildEnv>;
 
 template<class Scheduler, class S>
 struct __start_return {
+    [[no_unique_address]] Scheduler __outbound;
+
+    // Reconstruct only the outbound attributes from the scheduler and
+    // borrowed child attributes. Neither operation nor sender is constructed.
+    using __ref = const std::remove_reference_t<env_of_t<S>>&;
+    struct __borrowed {
+        __ref __attrs;
+        auto get_env() const noexcept -> __ref { return __attrs; }
+    };
+
+    auto __departure(__ref child) const noexcept {
+        return __forge_on::__starts_attrs<Scheduler, S, __ref>{
+            {__forge_env_detail::__attrs_operand<__ref>(__borrowed{child})}, __outbound};
+    }
+
     template<class Env>
     using composed = __composed_sender_t<Scheduler, S,
         decltype(std::execution::get_start_scheduler(std::declval<Env>()))>;
@@ -342,11 +357,12 @@ struct __start_return {
 };
 
 // Both forms lower to a final continues_on. Consult its type, without
-// applying the closure or connecting its result. Only the actual return
-// scheduler is needed to answer a scheduler query.
+// applying the closure or connecting its result. Inline return and
+// contextual refusal also depend on the agent making the submission.
 template<class S, class Route>
 struct __return_attrs
     : __forge_continues_on::__ordinary_attrs<env_of_t<S>, __return_attrs<S, Route>> {
+    [[no_unique_address]] Route __route;
 
     template<class Env>
     using __last = env_of_t<typename Route::template composed<Env>>;
@@ -362,12 +378,26 @@ struct __return_attrs
             std::declval<__last<Env>>(), std::declval<Env>())){};
     }
 
+    static constexpr bool __stored_departure = requires(const Route& route, const __return_attrs& a) {
+        route.__departure(a.__child.__env);
+    };
+
     template<class Tag, class Env>
         requires __forge_env_detail::__completion_tag<Tag> &&
-                 (__last<Env>::template __can_locate<Tag, Env>())
+                 (__last<Env>::template __can_locate<Tag, Env>()) &&
+                 (__stored_departure || !__last<Env>::template __contextual<Tag, Env>() ||
+                  (__last<Env>::__inline_hop &&
+                   !requires { std::execution::get_scheduler(std::declval<Env>()); }))
     auto __query(get_completion_scheduler_t<Tag>, Env&& env) const noexcept {
+        using last = __last<Env>;
         auto home = Route::__home(this->__child, static_cast<Env&&>(env));
-        return __last<Env>::template __destination<Tag>(home, static_cast<Env&&>(env));
+        if constexpr (__stored_departure && last::template __contextual<Tag, Env>()) {
+            auto read = [&](auto origin) {
+                return last::__read(__route.__departure(this->__child.__env), origin,
+                    static_cast<Env&&>(env));
+            };
+            return last::template __locate<Tag>(home, read, static_cast<Env&&>(env));
+        } else return last::template __destination<Tag>(home, static_cast<Env&&>(env));
     }
 };
 
@@ -403,7 +433,7 @@ struct __sender {
 
     auto get_env() const noexcept {
         return __return_attrs<S, __start_return<Scheduler, S>>{
-            {__forge_env_detail::__attrs_operand<env_of_t<S>>(__sndr)}};
+            {__forge_env_detail::__attrs_operand<env_of_t<S>>(__sndr)}, {__sch}};
     }
 };
 
@@ -538,7 +568,7 @@ struct __closure_sender {
 
     auto get_env() const noexcept {
         return __return_attrs<S, __closure_return<S, Scheduler, Closure>>{
-            {__forge_env_detail::__attrs_operand<env_of_t<S>>(__sndr)}};
+            {__forge_env_detail::__attrs_operand<env_of_t<S>>(__sndr)}, {}};
     }
 };
 
