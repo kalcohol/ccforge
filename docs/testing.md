@@ -1044,3 +1044,23 @@ receiver/value ADL 隔离、operation move 所有权、split 的 rvalue-only awa
 class-type（含 cv/ref）、continuation handler 返回类型、固定 exception_ptr 导致的 spawn 拒绝，
 以及缺少 error / stopped completion 的 receiver。失败必须发生在编译阶段，不能依赖未定义符号。
 原有 wave3 的零 / 多参数值、multi-alternative identity fallback 与完成时 frame 销毁覆盖继续保留。
+
+### 可控时间与协程测量
+
+`forge_manual_time` 用测试专用的时钟逐步推进 sender，检查同一截止时间的顺序、嵌套调度、
+`split` 的共享结果，以及通道收取和停止请求的两种先后次序。它不依赖休眠，也不替代
+`forge_timer_context` 的真实线程测试。
+
+同时启用 Forge runtime 和 IO 测试后，可以在不同编译器和优化级别下重复以下测量。
+
+```bash
+cmake --build build/local --target test_forge_manual_time test_forge_coro_stack test_forge_coro_frames
+ctest --test-dir build/local -R '^forge_(manual_time|coro_stack|coro_frames)$' --no-tests=error -V
+```
+
+- `forge_coro_stack` 在连续 64 次同步等待后逐次采样，比较 `std::execution::task`（可用时）、
+  `forge::task` 和 `forge::io::io_task`。记录刷新栈深的次数和相对首次采样的最大增长字节数。
+  校准失败时保留功能检查并标记测量不可用。数值受编译器和优化影响，不设跨平台阈值。
+- `forge_coro_frames` 比较同线程和跨线程消费，核对执行与析构线程以及创建期间分配的内存块
+  在何处释放。字节数包括创建时的附加存储，编译器可能省略帧分配。ASan 和 TSan 下由运行时
+  接管分配函数，仅检查执行和析构。
