@@ -6,6 +6,8 @@ option(FORGE_TEST_ENABLE_CONSTANT_WRAPPER "Build Forge std::constant_wrapper tes
 option(FORGE_TEST_ENABLE_UNIQUE_RESOURCE "Build forge::unique_resource tests" ON)
 option(FORGE_TEST_ENABLE_SUBMDSPAN "Build Forge std::submdspan tests" ON)
 option(FORGE_TEST_ENABLE_LINALG "Build Forge std::linalg tests" ON)
+option(FORGE_TEST_ENABLE_OPTIONAL_REF "Build std::optional<T&> tests" ON)
+option(FORGE_TEST_ENABLE_INPLACE_VECTOR "Build std::inplace_vector tests" ON)
 option(FORGE_TEST_ENABLE_HIVE "Build Forge std::hive tests" ON)
 option(FORGE_TEST_ENABLE_FORGE "Build Forge extension tests" ON)
 option(FORGE_TEST_ENABLE_FORGE_RUNTIME "Build Forge runtime extension tests" ON)
@@ -35,6 +37,8 @@ if(FORGE_TEST_ENABLE_EXECUTION
         OR FORGE_TEST_ENABLE_CONSTANT_WRAPPER
         OR FORGE_TEST_ENABLE_SUBMDSPAN
         OR FORGE_TEST_ENABLE_LINALG
+        OR FORGE_TEST_ENABLE_OPTIONAL_REF
+        OR FORGE_TEST_ENABLE_INPLACE_VECTOR
         OR FORGE_TEST_ENABLE_HIVE
         OR FORGE_TEST_ENABLE_ANY_FORGE
         OR (FORGE_ENABLE_EXTENSIONS AND (FORGE_TEST_ENABLE_UNIQUE_RESOURCE
@@ -125,6 +129,8 @@ if(FORGE_TEST_ENABLE_EXECUTION
         OR FORGE_TEST_ENABLE_CONSTANT_WRAPPER
         OR FORGE_TEST_ENABLE_SUBMDSPAN
         OR FORGE_TEST_ENABLE_LINALG
+        OR FORGE_TEST_ENABLE_OPTIONAL_REF
+        OR FORGE_TEST_ENABLE_INPLACE_VECTOR
         OR FORGE_TEST_ENABLE_HIVE
         OR FORGE_TEST_ENABLE_NATIVE_HANDOFF)
     set(FORGE_TEST_ENABLE_STD_TARGET ON)
@@ -292,6 +298,18 @@ if(FORGE_TEST_ENABLE_SUBMDSPAN)
 endif()
 if(FORGE_TEST_ENABLE_LINALG)
     add_subdirectory(linalg)
+endif()
+if(FORGE_TEST_ENABLE_OPTIONAL_REF AND
+        (FORGE_OPTIONAL_REF_FULL OR FORGE_HAS_OPTIONAL_REF_BACKPORT))
+    forge_add_runtime_test(test_optional_ref
+        "${CMAKE_CURRENT_SOURCE_DIR}/optional_ref/optional_ref_test.cpp"
+        optional_ref_runtime OWNER STD)
+endif()
+if(FORGE_TEST_ENABLE_INPLACE_VECTOR AND
+        (FORGE_INPLACE_VECTOR_FULL OR FORGE_HAS_INPLACE_VECTOR_BACKPORT))
+    forge_add_runtime_test(test_inplace_vector
+        "${CMAKE_CURRENT_SOURCE_DIR}/inplace_vector/inplace_vector_test.cpp"
+        inplace_vector_runtime OWNER STD)
 endif()
 if(FORGE_TEST_ENABLE_HIVE)
     include("${CMAKE_CURRENT_SOURCE_DIR}/hive/RegisterTests.cmake")

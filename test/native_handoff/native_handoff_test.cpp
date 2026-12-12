@@ -1,7 +1,7 @@
 // Native handoff test.
 //
 // This translation unit pulls in every Forge backport wrapper that injects into
-// namespace std (<simd>, <execution>, <mdspan>, <linalg>, <hive>) through forge::std
+// namespace std through forge::std
 // when available, and exercises each public API. Its purpose is to catch ODR /
 // redefinition regressions in the "seamless injection" handshake:
 //
@@ -17,6 +17,10 @@
 #include <simd>
 #include <execution>
 #include <concepts>
+#include <optional>
+#if __has_include(<inplace_vector>)
+#  include <inplace_vector>
+#endif
 #include <tuple>
 #include <type_traits>
 
@@ -35,6 +39,22 @@ concept native_handoff_mapping_equality = requires(
     const Left& left, const Right& right) {
     { left == right } -> std::convertible_to<bool>;
 };
+
+#if defined(FORGE_HAS_NATIVE_OPTIONAL_REF) && defined(FORGE_BACKPORT_OPTIONAL_REF_HPP_INCLUDED)
+#error "Forge must stand aside for a native reference optional"
+#endif
+#if defined(FORGE_HAS_NATIVE_INPLACE_VECTOR) && defined(FORGE_BACKPORT_INPLACE_VECTOR_HPP_INCLUDED)
+#error "Forge must stand aside for a native inplace_vector"
+#endif
+
+#if defined(FORGE_BACKPORT_INPLACE_VECTOR_HPP_INCLUDED)
+TEST(NativeHandoff, InplaceVectorBackport) {
+    std::inplace_vector<int, 1> values;
+    std::optional<int&> item = values.try_push_back(9);
+    ASSERT_TRUE(item);
+    EXPECT_EQ(&*item, &values.front());
+}
+#endif
 
 TEST(NativeHandoff, Simd) {
     std::simd::vec<float> v(2.0f);

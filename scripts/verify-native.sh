@@ -102,6 +102,8 @@ container_run() {
 
 FORGE_EXECUTION_AND_FORGE_TEST_ARGS=(
     -DFORGE_BUILD_EXAMPLES=OFF
+    -DFORGE_TEST_ENABLE_OPTIONAL_REF=OFF
+    -DFORGE_TEST_ENABLE_INPLACE_VECTOR=OFF
     -DFORGE_TEST_ENABLE_HIVE=OFF
     -DFORGE_TEST_ENABLE_EXECUTION=ON
     -DFORGE_TEST_ENABLE_SIMD=OFF
@@ -115,6 +117,8 @@ FORGE_EXECUTION_AND_FORGE_TEST_ARGS=(
 
 FORGE_NATIVE_HANDOFF_ONLY_TEST_ARGS=(
     -DFORGE_BUILD_EXAMPLES=OFF
+    -DFORGE_TEST_ENABLE_OPTIONAL_REF=ON
+    -DFORGE_TEST_ENABLE_INPLACE_VECTOR=ON
     -DFORGE_TEST_ENABLE_HIVE=ON
     -DFORGE_TEST_ENABLE_EXECUTION=OFF
     -DFORGE_TEST_ENABLE_SIMD=OFF
@@ -128,6 +132,8 @@ FORGE_NATIVE_HANDOFF_ONLY_TEST_ARGS=(
 
 FORGE_SIMD_ONLY_TEST_ARGS=(
     -DFORGE_BUILD_EXAMPLES=OFF
+    -DFORGE_TEST_ENABLE_OPTIONAL_REF=OFF
+    -DFORGE_TEST_ENABLE_INPLACE_VECTOR=OFF
     -DFORGE_TEST_ENABLE_HIVE=OFF
     -DFORGE_TEST_ENABLE_EXECUTION=OFF
     -DFORGE_TEST_ENABLE_SIMD=ON
@@ -196,6 +202,8 @@ target_gcc16() {
     assert_partial_stands_aside "${logfile}" "std::constant_wrapper" CONSTANT_WRAPPER
     assert_partial_stands_aside "${logfile}" "std::mdspan padded layouts" MDSPAN_PADDED_LAYOUTS
     assert_complete_stands_aside "${logfile}" "std::submdspan" SUBMDSPAN
+    assert_complete_stands_aside "${logfile}" "std::optional<T&>" OPTIONAL_REF
+    assert_complete_stands_aside "${logfile}" "std::inplace_vector" INPLACE_VECTOR
     assert_backport_injects "${logfile}" "std::hive" HIVE
     log "gcc16: building + testing (native handoff must compile cleanly)"
     container_run forge-gcc16 build/gcc16 26 "${FORGE_NATIVE_HANDOFF_ONLY_TEST_ARGS[@]}" \
@@ -244,7 +252,7 @@ target_llvm() {
     local logfile="${LOG_DIR}/llvm-configure.log"
     container_run forge-llvm build/llvm 26 -DFORGE_TEST_REQUIRE_LIBCPP_EXPERIMENTAL_POLICIES=ON 2>&1 | tee "${logfile}"
     local probe
-    for probe in SIMD SENDERS CONSTANT_WRAPPER MDSPAN_PADDED_LAYOUTS SUBMDSPAN LINALG HIVE; do
+    for probe in SIMD SENDERS CONSTANT_WRAPPER MDSPAN_PADDED_LAYOUTS SUBMDSPAN LINALG HIVE OPTIONAL_REF INPLACE_VECTOR; do
         assert_backport_injects "${logfile}" "${probe}" "${probe}"
     done
     ok "llvm verified"
@@ -283,6 +291,8 @@ target_gcc16_slim() {
     assert_partial_stands_aside "${logfile}" "std::constant_wrapper" CONSTANT_WRAPPER
     assert_partial_stands_aside "${logfile}" "std::mdspan padded layouts" MDSPAN_PADDED_LAYOUTS
     assert_complete_stands_aside "${logfile}" "std::submdspan" SUBMDSPAN
+    assert_complete_stands_aside "${logfile}" "std::optional<T&>" OPTIONAL_REF
+    assert_complete_stands_aside "${logfile}" "std::inplace_vector" INPLACE_VECTOR
     assert_backport_injects "${logfile}" "std::hive" HIVE
     "${PODMAN}" run --rm --userns=keep-id -v "${REPO_ROOT}:/src:Z" -w /src forge-gcc16 \
         bash -lc '
@@ -403,6 +413,7 @@ target_asan() {
                   -DFORGE_BUILD_EXAMPLES=OFF \
                   -DFORGE_TEST_ENABLE_EXECUTION=OFF \
                   -DFORGE_TEST_ENABLE_SIMD=ON \
+                  -DFORGE_TEST_ENABLE_OPTIONAL_REF=OFF -DFORGE_TEST_ENABLE_INPLACE_VECTOR=OFF \
                   -DFORGE_TEST_ENABLE_HIVE=OFF \
                   -DFORGE_TEST_ENABLE_CONSTANT_WRAPPER=OFF \
                   -DFORGE_TEST_ENABLE_UNIQUE_RESOURCE=OFF \
