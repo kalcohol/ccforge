@@ -348,9 +348,11 @@ struct __completion_attrs {
         } else {
             // [exec.run.loop.types] always schedules value on this queue.
             // The environment only determines whether stop is possible.
+            using loop_sender = decltype(std::execution::schedule(std::declval<run_loop::scheduler>()));
+            using source = std::remove_cvref_t<Sender>;
             return std::same_as<Tag, set_value_t> &&
-                   std::same_as<std::remove_cvref_t<Sender>,
-                                decltype(std::execution::schedule(std::declval<run_loop::scheduler>()))>;
+                   (std::same_as<source, loop_sender> ||
+                    std::same_as<source, __forge_schedule_from::__sender<loop_sender>>);
         }
     }
 

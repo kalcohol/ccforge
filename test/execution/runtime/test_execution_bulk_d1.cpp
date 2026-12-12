@@ -325,8 +325,12 @@ void check_connection() {
         ex::completion_signatures<expected_signature>>);
     static_assert(noexcept(ex::connect(std::declval<S>(), receiver{})) == (move && !lower));
     using Attrs = decltype(ex::get_env(sndr));
-    static_assert(std::is_invocable_v<decltype(ex::get_completion_domain<>),
-        Attrs, const ex::env<>&> == ExplicitDefault);
+    using customization = std::invoke_result_t<decltype(ex::get_completion_domain<>),
+        Attrs, const ex::env<>&>;
+    static_assert(std::same_as<customization, std::conditional_t<ExplicitDefault,
+        ex::default_domain, ex::indeterminate_domain<>>>);
+    static_assert(std::same_as<std::invoke_result_t<decltype(ex::get_completion_domain<ex::set_value_t>),
+        Attrs, const ex::env<>&>, ex::indeterminate_domain<>>);
     auto op = ex::connect(forward_category<Cat>(sndr), receiver{&channel});
     // [exec.domain.default] materializes a final-tag const rvalue in both
     // passes. Plain bulk instead copies once into a mutable lowered sender.
