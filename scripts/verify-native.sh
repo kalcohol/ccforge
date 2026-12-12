@@ -104,6 +104,7 @@ FORGE_EXECUTION_AND_FORGE_TEST_ARGS=(
     -DFORGE_BUILD_EXAMPLES=OFF
     -DFORGE_TEST_ENABLE_INDIRECT=OFF
     -DFORGE_TEST_ENABLE_POLYMORPHIC=OFF
+    -DFORGE_TEST_ENABLE_SATURATION_ARITHMETIC=OFF
     -DFORGE_TEST_ENABLE_OPTIONAL_REF=OFF
     -DFORGE_TEST_ENABLE_INPLACE_VECTOR=OFF
     -DFORGE_TEST_ENABLE_HIVE=OFF
@@ -121,6 +122,7 @@ FORGE_NATIVE_HANDOFF_ONLY_TEST_ARGS=(
     -DFORGE_BUILD_EXAMPLES=OFF
     -DFORGE_TEST_ENABLE_INDIRECT=ON
     -DFORGE_TEST_ENABLE_POLYMORPHIC=ON
+    -DFORGE_TEST_ENABLE_SATURATION_ARITHMETIC=ON
     -DFORGE_TEST_ENABLE_OPTIONAL_REF=ON
     -DFORGE_TEST_ENABLE_INPLACE_VECTOR=ON
     -DFORGE_TEST_ENABLE_HIVE=ON
@@ -138,6 +140,7 @@ FORGE_SIMD_ONLY_TEST_ARGS=(
     -DFORGE_BUILD_EXAMPLES=OFF
     -DFORGE_TEST_ENABLE_INDIRECT=OFF
     -DFORGE_TEST_ENABLE_POLYMORPHIC=OFF
+    -DFORGE_TEST_ENABLE_SATURATION_ARITHMETIC=OFF
     -DFORGE_TEST_ENABLE_OPTIONAL_REF=OFF
     -DFORGE_TEST_ENABLE_INPLACE_VECTOR=OFF
     -DFORGE_TEST_ENABLE_HIVE=OFF
@@ -213,6 +216,7 @@ target_gcc16() {
     assert_complete_stands_aside "${logfile}" "std::submdspan" SUBMDSPAN
     assert_partial_stands_aside "${logfile}" "std::indirect" INDIRECT
     assert_complete_stands_aside "${logfile}" "std::polymorphic" POLYMORPHIC
+    assert_complete_stands_aside "${logfile}" "std::saturating_*" SATURATION_ARITHMETIC
     assert_complete_stands_aside "${logfile}" "std::optional<T&>" OPTIONAL_REF
     assert_complete_stands_aside "${logfile}" "std::inplace_vector" INPLACE_VECTOR
     assert_backport_injects "${logfile}" "std::hive" HIVE
@@ -268,7 +272,7 @@ target_llvm() {
     container_run forge-llvm build/llvm 26 -DFORGE_TEST_REQUIRE_LIBCPP_EXPERIMENTAL_POLICIES=ON 2>&1 | tee "${logfile}"
     local probe
     assert_complete_stands_aside "${logfile}" "std::dims" DIMS
-    for probe in SIMD SENDERS CONSTANT_WRAPPER ALIGNED_ACCESSOR IS_SUFFICIENTLY_ALIGNED MDSPAN_PADDED_LAYOUTS SUBMDSPAN LINALG HIVE OPTIONAL_REF INPLACE_VECTOR INDIRECT POLYMORPHIC; do
+    for probe in SIMD SENDERS CONSTANT_WRAPPER ALIGNED_ACCESSOR IS_SUFFICIENTLY_ALIGNED MDSPAN_PADDED_LAYOUTS SUBMDSPAN LINALG HIVE OPTIONAL_REF INPLACE_VECTOR INDIRECT POLYMORPHIC SATURATION_ARITHMETIC; do
         assert_backport_injects "${logfile}" "${probe}" "${probe}"
     done
     ok "llvm verified"
@@ -312,6 +316,7 @@ target_gcc16_slim() {
     assert_complete_stands_aside "${logfile}" "std::submdspan" SUBMDSPAN
     assert_partial_stands_aside "${logfile}" "std::indirect" INDIRECT
     assert_complete_stands_aside "${logfile}" "std::polymorphic" POLYMORPHIC
+    assert_complete_stands_aside "${logfile}" "std::saturating_*" SATURATION_ARITHMETIC
     assert_complete_stands_aside "${logfile}" "std::optional<T&>" OPTIONAL_REF
     assert_complete_stands_aside "${logfile}" "std::inplace_vector" INPLACE_VECTOR
     assert_backport_injects "${logfile}" "std::hive" HIVE
@@ -435,6 +440,7 @@ target_asan() {
                   -DFORGE_TEST_ENABLE_EXECUTION=OFF \
                   -DFORGE_TEST_ENABLE_SIMD=ON \
                   -DFORGE_TEST_ENABLE_INDIRECT=OFF -DFORGE_TEST_ENABLE_POLYMORPHIC=OFF \
+                  -DFORGE_TEST_ENABLE_SATURATION_ARITHMETIC=OFF \
                   -DFORGE_TEST_ENABLE_OPTIONAL_REF=OFF -DFORGE_TEST_ENABLE_INPLACE_VECTOR=OFF \
                   -DFORGE_TEST_ENABLE_HIVE=OFF \
                   -DFORGE_TEST_ENABLE_CONSTANT_WRAPPER=OFF \
