@@ -1,6 +1,6 @@
 # 路线图与设计记录索引
 
-> 状态：active；最后核对：2026-12-13，基线 `f6683ab9`；取代关系：无。
+> 状态：active；最后核对：2026-12-13，基线 `bb8bc117`；取代关系：无。
 
 ## 从哪里查当前状态
 
@@ -21,15 +21,16 @@
 | [任务与异步清理](../forge-cookbook.md#限制在途任务并等待异步清理) | 用现有组件限制已接纳与未取结果的总数，排空后显式关闭 | 还需限制待准入数，消费者退出后由所有者接管 |
 | [分段缓冲与预读](../forge-cookbook.md#用预读窗口处理分段输入) | 先由调用方持有窗口，按底层块核算共享切片 | 收益依赖输入节奏和消费者积压，未扩大 IO 接口 |
 
-## 暂停的工作
+## 正在复核的工作
 
 - [Execution 一致性台账](execution-conformance-ledger.md)记录与草案的差异。
-  D3b.1 已完成。D3b.2–D3b.4 和 D3c 的生产者部分有了[整体验收建议](execution-conformance-ledger.md#d3-剩余工作如何一起验收)，仍待重启决定。
+  D3b.1 已完成。D3b.2–D3b.4 和 D3c 的生产者部分已获准[整体验收](execution-conformance-ledger.md#d3-剩余工作如何一起验收)，最多两轮独立复核。
   下方收敛清单的 `done` 只覆盖当次清单。
-- 默认并行调度后端停在 I1a′ 的 G1 决策点。主干沿用 I2a，
+- 默认并行调度后端的 I1a′ 获准在隔离副本修订现有记录与证据的对应关系，再独立复核一次。
+  若仍有实质争议则停止，通过后执行原计划剩余的代码复核与验证。主干沿用 I2a，
   使用 `get_parallel_scheduler()` 的程序提供
   `parallel_scheduler_replacement::query_parallel_scheduler_backend()`。
-  重启须单独决定，I1b 验收前不合入默认后端。
+  I1b 须另行决定，在此阶段验收前不合入默认后端。
 
 ## 历史记录与专题文档
 
@@ -39,7 +40,7 @@
 | 文档 | 类型 | 状态 | 最后核对 | 提交 |
 | --- | --- | --- | --- | --- |
 | [coroutine-native-io](coroutine-native-io.md) | 计划 | active | 2026-11-13 | `5e4a9eb` |
-| [execution-conformance-ledger](execution-conformance-ledger.md) | 台账 | active | 2026-12-13 | `f6683ab9` |
+| [execution-conformance-ledger](execution-conformance-ledger.md) | 台账 | active | 2026-12-13 | `bb8bc117` |
 | [execution-stop-token-allocator-design](execution-stop-token-allocator-design.md) | 设计记录 | active | 2026-11-13 | `5e4a9eb` |
 | [execution-wd-convergence-checklist](execution-wd-convergence-checklist.md) | 计划 | done | 2026-12-13 | `f6683ab9` |
 | [forge-backend-proof-policy](forge-backend-proof-policy.md) | 设计记录 | active | 2026-11-13 | `5e4a9eb` |

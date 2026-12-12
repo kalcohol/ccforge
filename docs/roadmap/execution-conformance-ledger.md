@@ -1,6 +1,6 @@
 # `std::execution` 一致性台账
 
-> 状态：active；最后核对：2026-12-13，基线 `f6683ab9`；取代关系：无。状态分类不代表正文已全部重新审计。
+> 状态：active；最后核对：2026-12-13，基线 `bb8bc117`；取代关系：无。状态分类不代表正文已全部重新审计。
 
 
 这份台账记录最近几轮 runtime hardening 后，Forge execution backport 的当前状态。它刻意与
@@ -462,10 +462,10 @@ Sender attributes 的转发视图保留 `get_env(sndr)` 的确切类型（引用
   [P3826R5 §5.3](https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2026/p3826r5.html)
   的 `starts_on(gpu, just()) | then(fn)` 例子要求 `just` 公布所提供环境的 domain，
   这是后续 factory attributes 的意图依据。
-- 批次 D3b.2 的 factory attributes 随 D3b 暂停。
+- 批次 D3b.2 的 factory attributes 与下游适配器一起验收。
   现有 adaptor 转发 child attributes，直接引入 factory 答案会暴露三类问题：报告错误的
   completion 位置、公布已被 adaptor 消除的 completion channel，以及在错误的环境中查询。
-- D3b 暂停（负责人 2026-11-27 决定）：批次 D3b.3（单 child adaptor 按输出 channel 计算
+- 负责人于 2026-11-27 暂停 D3b。批次 D3b.3（单 child adaptor 按输出 channel 计算
   completion attributes）经六轮独立审查仍未通过，未合入；最后两轮按逐组件的局部正确性判据
   审查，剩余问题集中在可调用对象各重载是否抛异常的组合、`COMMON-DOMAIN` 的集合语义、
   未使用 channel 的探测顺序，以及两种环境形式之间的调度器一致性。实现与验收判据保存在
@@ -473,8 +473,7 @@ Sender attributes 的转发视图保留 `get_env(sndr)` 的确切类型（引用
   adaptor 的 FWD-ENV 转发及其已知的不精确回答：`then`、`upon_*` 等可能转发已被 adaptor
   消除的 channel 或已改变的 completion 位置；`let_*`、`starts_on` 与闭包形式 `on` 的转发
   （LWG 4419）；`continues_on` 拒绝时的回答；以及 `associate`、counting-scope wrapper 与
-  run loop 的回答。重启前须将 D3b.2–D3b.4 与 D3c 的 producer 部分作为一个整体统一规划，
-  并设定审查轮数上限；两个 wait 消费者继续使用 completion-domain fallback。
+  run loop 的回答。下节记录重启范围与轮数。两个 wait 消费者继续使用 completion-domain fallback。
 - `[exec.sched]/1` 要求 progress 查询，而 `[exec.get.fwd.progress]/2` 又要求 scheduler；
   通过不含 progress 的内部 shape 打破循环。Inline 指定查询列表缺少 progress，仍保留显式成员。
 - Schedule sender 的 parity 与 signatures 一致性等措辞问题留待后续调度工作核对。
@@ -492,7 +491,7 @@ Sender attributes 的转发视图保留 `get_env(sndr)` 的确切类型（引用
 
 ### D3 剩余工作如何一起验收
 
-**仍暂停。** 以下是重启建议。D3b.1 的命名查询沿用现有实现。
+**负责人于 2026-12-13 批准本节的整体验收方案。** D3b.1 的命名查询沿用现有实现。
 D3b.2–D3b.4 和 D3c 的生产者部分共同决定一个组合对外报告的完成位置。
 以下各行共用一份验收表和一次合入决定。归档分支只提供对照。
 
@@ -513,7 +512,7 @@ D3b.2–D3b.4 和 D3c 的生产者部分共同决定一个组合对外报告的�
 按[测试指南](../testing.md)核对原生接管与各平台。若触及锁定实现，随修改重验相应模型。
 协议模型不能代替属性与签名的编译和运行对照。
 
-建议整批最多两轮独立复核。第一轮核对完整表及复核者独立选择的组合，集中修订一次。
+整批最多两轮独立复核。第一轮核对完整表及复核者独立选择的组合，集中修订一次。
 第二轮重跑全表并复核修订。遇到需要扩大范围、缺少必要证据或第二轮仍有阻塞项时，
 保留候选和检查结果，交负责人决定。轮数按整批计算。
 
