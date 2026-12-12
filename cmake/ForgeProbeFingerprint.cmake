@@ -301,6 +301,7 @@ function(_forge_collect_backport_probe_sources out_var)
         "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/probes/ForgeProbeLinalg.cmake"
         "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/probes/ForgeProbeHive.cmake"
         "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/probes/ForgeProbeOptionalRef.cmake"
+        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/probes/ForgeProbeRangesAsInput.cmake"
         "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/probes/ForgeProbeInplaceVector.cmake"
         "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/probes/ForgeProbeMemory.cmake")
     set(${out_var} "${_forge_sources}" PARENT_SCOPE)

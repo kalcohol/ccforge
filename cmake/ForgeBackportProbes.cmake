@@ -109,6 +109,10 @@ _forge_refresh_probe_cache(
     FORGE_OPTIONAL_REF_PARTIAL_MACRO
     FORGE_OPTIONAL_REF_PARTIAL_TYPE
     FORGE_BASE_OPTIONAL_AVAILABLE
+    FORGE_RANGES_AS_INPUT_SURFACE
+    FORGE_RANGES_AS_INPUT_FULL
+    FORGE_RANGES_AS_INPUT_ABSENT
+    FORGE_RANGES_AS_INPUT_CLOSURE
     FORGE_INPLACE_VECTOR_FULL
     FORGE_INPLACE_VECTOR_PARTIAL_MACRO
     FORGE_INPLACE_VECTOR_PARTIAL_TEMPLATE
@@ -206,6 +210,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeHive.cmake")
 
 include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeOptionalRef.cmake")
 
+include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeRangesAsInput.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeInplaceVector.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeMemory.cmake")
 

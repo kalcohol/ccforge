@@ -341,6 +341,8 @@ def macro_page(macro):
         return 'SATURATION_ARITHMETIC'
     if macro == '__cpp_lib_function_ref':
         return 'FUNCTION_REF'
+    if macro == '__cpp_lib_ranges_as_input':
+        return 'RANGES_AS_INPUT'
     if macro == '__cpp_lib_inplace_vector':
         return 'INPLACE_VECTOR'
     if macro in {'__cpp_lib_aligned_accessor', '__cpp_lib_is_sufficiently_aligned'}:
@@ -545,6 +547,7 @@ pages = {k: Path('docs/backports/'+v+'.md').read_text() for k,v in {
  'SIMD':'simd','SENDERS':'execution','CONSTANT_WRAPPER':'mdspan','MDSPAN_ALIGNMENT':'mdspan',
  'MDSPAN_PADDED_LAYOUTS':'mdspan','SUBMDSPAN':'mdspan','LINALG':'linalg','HIVE':'hive',
  'SATURATION_ARITHMETIC':'saturation-arithmetic',
+ 'RANGES_AS_INPUT':'as-input',
  'INPLACE_VECTOR':'inplace-vector','MEMORY':'value-ownership','FUNCTION_REF':'function-ref'}.items()}
 native = Path('docs/native-handoff.md').read_text()
 for suffix in re.findall(r'option\(FORGE_FORCE_(\w+)_BACKPORT', Path('cmake/ForgeBackportProbes.cmake').read_text()):
