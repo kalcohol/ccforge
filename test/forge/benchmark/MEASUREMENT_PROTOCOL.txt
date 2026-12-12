@@ -1,0 +1,48 @@
+io_task 调度和帧分配测量
+=======================
+
+measure_io_task.cpp 是单独编译的观察程序，未注册到 CTest。它只使用公开接口。
+用与被测程序相同的编译器和标准库，在启用 Forge 扩展的外部 CMake 项目中编译。
+从仓库根目录可以这样构建一个临时项目（C++23，Release）。
+
+mkdir -p build/review/io-task-client
+cat >build/review/io-task-client/CMakeLists.txt <<'CMAKE'
+cmake_minimum_required(VERSION 3.20)
+project(MeasureTask LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+include("${FORGE_ROOT}/forge.cmake")
+add_executable(measure_io_task "${FORGE_ROOT}/test/forge/benchmark/measure_io_task.cpp")
+target_link_libraries(measure_io_task PRIVATE forge::forge)
+CMAKE
+cmake -G Ninja -S build/review/io-task-client -B build/review/io-task-release \
+      -DFORGE_ROOT="$PWD" -DCMAKE_CXX_STANDARD=23 -DCMAKE_BUILD_TYPE=Release
+cmake --build build/review/io-task-release
+build/review/io-task-release/measure_io_task 10000 all both
+
+换编译器或语言模式时使用不同的构建目录。
+命令行参数依次为每组样本数（1 到 10000000）、场景和资源策略。参数可以从末尾省略。
+默认 10000 all both 会输出带表头的 TSV，三个场景各两行。
+
+- local 在调用线程上创建、执行并消费任务。
+- hop 从任务内部调度到另一线程，调用者持有消费操作直到完成。
+- handoff 由调用者创建任务，再把消费操作交给唯一的工作线程。
+- direct 对帧使用 new_delete_resource()。pool 使用以同一资源为上游的
+  synchronized_pool_resource。两者都显式传入分配器。
+
+每轮先创建线程池，再预热 min(1000, samples) 个请求。计时轮串行发起请求，
+每次只有一个请求在途。elapsed_ns 包含完整循环，ops_per_sec 为完成数除以秒数。
+p50_ns、p99_ns 按最近秩计算，单次请求包括创建、执行、消费和等待。handoff 多一次
+调度和等待，只比较同场景的两种资源策略，不能用三种场景相减推算一次释放的成本。
+
+计数轮使用新资源，不计入耗时。remote_executions 记录返回前执行线程与创建线程不同
+的次数。allocations、releases、remote_releases 记录经帧资源实际观测的分配、释放、
+跨线程释放次数。remote_release_ratio 以释放次数为分母。程序要求每个请求都观测到
+一对匹配的帧分配和释放，若编译器消去分配，本轮不能用于此比较。
+frame_total_bytes 和 frame_peak_bytes 分别表示累计请求量及峰值在用量。
+upstream_peak_bytes、upstream_drain_bytes、upstream_after_release_bytes 是上游
+分配器在峰值、请求排空、显式 release() 后尚未归还的字节数。包含资源自身的管理开销。
+这些计数只覆盖被观察的资源链，不能代表进程常驻内存或全部堆操作。
+
+比较时为每个场景分别启动进程，按 direct、pool 和 pool、direct 交替配对，多次复测。
+记录提交、工具链、构建模式、CPU 集合及样本数。报告各轮分布并检查所有控制计数。
+吞吐和尾延迟受机器负载影响，不作自动通过条件，也不能由单请求负载推断生产并发收益。
