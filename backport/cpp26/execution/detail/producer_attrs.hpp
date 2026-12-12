@@ -48,31 +48,26 @@ concept __sends = __forge_env_detail::__completion_tag<Tag> &&
 template<class Env>
 using __inline_domain_t = decltype(std::execution::get_domain(std::declval<Env>()));
 
-// Keep arbitrary attributes and explicit void-domain customizations separate
-// from the channel queries. Do not retain the sender, an operation or a token
-// registration. A prvalue attribute is owned directly, even if immovable.
-template<class S>
-struct __wrapped_attrs {
-    using __attrs_t = env_of_t<S>;
-    __forge_env_detail::__attrs_operand<__attrs_t> __child;
-
-    explicit __wrapped_attrs(const S& s) noexcept : __child(s) {}
-
-    template<class Query, class... Args>
-        requires (!__forge_sites::__channel_query<std::remove_cvref_t<Query>>) &&
-                 __forge_env_detail::__raw_queryable<Query, __attrs_t, Args...>
-    decltype(auto) query(Query&& q, Args&&... args) const
-        noexcept(__forge_env_detail::__nothrow_raw_queryable<Query, __attrs_t, Args...>) {
-        return __child.__call(static_cast<Query&&>(q), static_cast<Args&&>(args)...);
-    }
-};
+// A prvalue attribute is owned directly, even if immovable. Only the
+// completion queries need a new answer. In particular an explicitly
+// customized void domain still participates in transform_sender.
+template<class Query, class S, class... Args>
+concept __ordinary = !__forge_sites::__channel_query<std::remove_cvref_t<Query>> &&
+    __forge_env_detail::__raw_queryable<Query, env_of_t<S>, Args...>;
 
 // Association may be denied, including for a subsequent copy. A denial
 // completes stopped in start(), irrespective of the wrapped sender's site.
 template<class S>
-struct __associate_attrs : __wrapped_attrs<S> {
-    using __wrapped_attrs<S>::__wrapped_attrs;
-    using __wrapped_attrs<S>::query;
+struct __associate_attrs {
+    __forge_env_detail::__attrs_operand<env_of_t<S>> __child;
+    explicit __associate_attrs(const S& s) noexcept : __child(s) {}
+
+    template<class Query, class... Args>
+        requires __ordinary<Query, S, Args...>
+    decltype(auto) query(Query&& q, Args&&... args) const
+        noexcept(__forge_env_detail::__nothrow_raw_queryable<Query, env_of_t<S>, Args...>) {
+        return __child.__call(static_cast<Query&&>(q), static_cast<Args&&>(args)...);
+    }
 
     template<class Tag, class... Envs>
         requires (!std::same_as<Tag, set_stopped_t>) &&
@@ -88,7 +83,7 @@ struct __associate_attrs : __wrapped_attrs<S> {
                  __can_copy<Tag, env_of_t<S>, Envs...>
     auto query(get_completion_scheduler_t<Tag>, Envs&&... envs) const noexcept {
         return std::execution::get_completion_scheduler<Tag>(
-            this->__child.__env, static_cast<Envs&&>(envs)...);
+            __child.__env, static_cast<Envs&&>(envs)...);
     }
 
     template<class Env>
@@ -130,9 +125,9 @@ struct __join_attrs {
     template<class Tag, class Env>
         requires (!std::same_as<Tag, set_value_t>) && __sends<Tag, Scheduled<Env>, Env> &&
                  requires(Env&& e) {
-                     std::execution::get_completion_scheduler<Tag>(
+                     { auto(std::execution::get_completion_scheduler<Tag>(
                          std::execution::get_start_scheduler(static_cast<Env&&>(e)),
-                         static_cast<Env&&>(e));
+                         static_cast<Env&&>(e))) } noexcept;
                  }
     auto query(get_completion_scheduler_t<Tag>, Env&& e) const noexcept {
         return std::execution::get_completion_scheduler<Tag>(
@@ -144,12 +139,19 @@ struct __join_attrs {
 // including its downstream token if applicable, without moving from the
 // caller's environment. Copy the result out of the temporary overlay.
 template<class S, template<class> class Child>
-struct __stop_attrs : __wrapped_attrs<S> {
-    using __wrapped_attrs<S>::query;
+struct __stop_attrs {
+    __forge_env_detail::__attrs_operand<env_of_t<S>> __child;
     std::inplace_stop_token __scope;
 
     __stop_attrs(const S& s, std::inplace_stop_token scope) noexcept
-        : __wrapped_attrs<S>(s), __scope(scope) {}
+        : __child(s), __scope(scope) {}
+
+    template<class Query, class... Args>
+        requires __ordinary<Query, S, Args...>
+    decltype(auto) query(Query&& q, Args&&... args) const
+        noexcept(__forge_env_detail::__nothrow_raw_queryable<Query, env_of_t<S>, Args...>) {
+        return __child.__call(static_cast<Query&&>(q), static_cast<Args&&>(args)...);
+    }
 
     template<class Tag, class... Envs>
         requires __sends<Tag, S&&, Child<Envs>...> &&
@@ -161,7 +163,7 @@ struct __stop_attrs : __wrapped_attrs<S> {
     template<class Tag>
         requires __sends<Tag, S&&> && __can_copy<Tag, env_of_t<S>>
     auto query(get_completion_scheduler_t<Tag>) const noexcept {
-        return std::execution::get_completion_scheduler<Tag>(this->__child.__env);
+        return std::execution::get_completion_scheduler<Tag>(__child.__env);
     }
 
     template<class Tag, class Env>
@@ -171,10 +173,10 @@ struct __stop_attrs : __wrapped_attrs<S> {
     auto query(get_completion_scheduler_t<Tag>, Env&& e) const noexcept {
         if constexpr (std::unstoppable_token<std::stop_token_of_t<Env>>) {
             return std::execution::get_completion_scheduler<Tag>(
-                this->__child.__env, Child<Env>{e, __scope});
+                __child.__env, Child<Env>{e, __scope});
         } else {
             return std::execution::get_completion_scheduler<Tag>(
-                this->__child.__env, Child<Env>{e, {__scope, std::get_stop_token(e)}});
+                __child.__env, Child<Env>{e, {__scope, std::get_stop_token(e)}});
         }
     }
 };
@@ -311,11 +313,23 @@ struct __all_attrs : __all_domains<Child, Ss...> {
 // Only a single child with no external stop callback has a unique
 // last-releaser. Do not compare or guess scheduler identities by type.
 template<template<class> class Child, class S>
-struct __all_attrs<Child, S> : __all_domains<Child, S> {
-    using __all_domains<Child, S>::query;
+struct __all_attrs<Child, S> {
     __forge_env_detail::__attrs_operand<env_of_t<S>> __child;
 
     explicit __all_attrs(const std::tuple<S>& sndrs) noexcept : __child(std::get<0>(sndrs)) {}
+
+    template<class Query, class... Args>
+        requires __ordinary<Query, S, Args...> && __forge_env_detail::__qualified_fwd_env_query<Query>
+    decltype(auto) query(Query&& q, Args&&... args) const
+        noexcept(__forge_env_detail::__nothrow_raw_queryable<Query, env_of_t<S>, Args...>) {
+        return __child.__call(static_cast<Query&&>(q), static_cast<Args&&>(args)...);
+    }
+
+    template<class Tag, class Env>
+        requires (__all_domains<Child, S>::template __reaches<Tag, Env>())
+    auto query(get_completion_domain_t<Tag> q, Env&& e) const noexcept {
+        return __all_domains<Child, S>{}.query(q, static_cast<Env&&>(e));
+    }
 
     template<class Tag, class Env>
     static consteval auto __source() {
@@ -346,7 +360,6 @@ struct __all_attrs<Child, S> : __all_domains<Child, S> {
 };
 
 } // namespace std::execution::__forge_producer
-
 
 namespace std::execution::__forge_env_detail {
 
