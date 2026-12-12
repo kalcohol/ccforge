@@ -17,13 +17,49 @@ auto row = std::submdspan(matrix, 0, std::full_extent);
 // row views three elements of the same storage.
 ```
 
+## 维度与数据对齐
+
+`std::dims<Rank, IndexType>` 表示每一维都在运行期指定的形状，默认索引类型为
+`std::size_t`。例如，`std::dims<2>` 等价于 `std::dextents<std::size_t, 2>`。
+
+`std::aligned_accessor<T, N>` 要求非空数据的起始地址已按 N 字节对齐。N 必须是
+2 的幂且不小于 `alignof(T)`。访问器不负责分配内存。下面用对齐数组构造矩阵，
+并取出第二行。第二行起点可能失去原来的对齐，切片按访问器的 `offset_policy`
+改用 `std::default_accessor<int>`。
+
+```cpp
+#include <mdspan>
+#include <memory>
+#include <type_traits>
+
+int main() {
+    alignas(64) int values[6]{};
+    if (!std::is_sufficiently_aligned<64>(values)) return 1;
+    using A = std::aligned_accessor<int, 64>;
+    using M = std::mdspan<int, std::dims<2>, std::layout_right, A>;
+    M matrix(values, M::mapping_type{std::dims<2>{2, 3}}, A{});
+    auto row = std::submdspan(matrix, 1, std::full_extent);
+    static_assert(std::is_same_v<decltype(row)::accessor_type, std::default_accessor<int>>);
+    row[0] = 7;
+    return values[3] == 7 ? 0 : 1;
+}
+```
+
+`<memory>` 的 `std::is_sufficiently_aligned<N>(p)` 只检查地址，要求 p 指向已有对象。
+这里的 N 也必须是 2 的幂。可独立使用该查询，即使工具链没有基础 `<mdspan>`。
+参考工作草案的 [dims](https://eel.is/c++draft/mdspan.extents.dims)、
+[aligned_accessor](https://eel.is/c++draft/mdspan.accessor.aligned) 和
+[对齐查询](https://eel.is/c++draft/ptr.align)。
+
 ## 特性宏
 
 当 Forge 注入 backport 时定义：
 
 - `__cpp_lib_constant_wrapper = 202606L`
 - `__cpp_lib_submdspan = 202603L`
-- padded layouts 不提升 `__cpp_lib_mdspan` 至 `202406L`，原有 `<mdspan>` 宏保持由标准库提供
+- `__cpp_lib_aligned_accessor = 202411L`
+- `__cpp_lib_is_sufficiently_aligned = 202411L`
+- `dims` 和 padded layouts 不提升 `__cpp_lib_mdspan` 至 `202406L`，原有 `<mdspan>` 宏保持由标准库提供
 
 GCC 16 的 `std::constant_wrapper` 提供 `202603L` pre-P4206 native surface；`submdspan` 已通过完整 probe。它属于 partial native：
 Forge 会警告并让位，不会在同一 `namespace std` 中叠加声明。专用

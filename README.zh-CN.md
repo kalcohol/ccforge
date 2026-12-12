@@ -26,6 +26,7 @@ CC Forge 是一个 C++23 header-only 库，提供面向 C++26 的标准库 backp
 | `std::indirect`, `std::polymorphic` | `<memory>` | [值语义的间接存储](docs/backports/value-ownership.md) |
 | `std::inplace_vector`, `std::optional<T&>` | `<inplace_vector>`, `<optional>` | [固定容量序列和可选引用](docs/backports/inplace-vector.md) |
 | `std::hive` | `<hive>` | C++26 backport；[范围与限制](docs/backports/hive.md) |
+| `std::dims`, `std::aligned_accessor`, `std::is_sufficiently_aligned` | `<mdspan>`, `<memory>` | [维度与对齐](docs/backports/mdspan.md) |
 | `std::submdspan` 与 padded layouts | `<mdspan>` | 当前 C++26 draft surface |
 | `std::linalg` | `<linalg>` | 实用 BLAS level 1/2/3 子集 |
 | `std::constant_wrapper` | `<utility>` | C++26 + P4206 DR backport |

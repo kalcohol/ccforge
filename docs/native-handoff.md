@@ -11,6 +11,11 @@ surface；`forge::forge` 在此基础上再加入 `include/forge` 的非标准�
 设为 `OFF` 时只创建标准头 target，不加载扩展模块或运行平台 IO probe。该选项
 与语言模式和 force flags 共用一个配置指纹，因此同一次 configure 中重复引入时须一致。
 
+维度与对齐分别按 `DIMS`、`ALIGNED_ACCESSOR` 和 `IS_SUFFICIENTLY_ALIGNED` 探测。
+每个名字独立让位。例如 LLVM 19 的 C++26 模式可直接使用原生 `dims`，同时
+回移后两项。GCC 16 的 C++26 模式三项均让位。第三项属于 `<memory>`，
+不需要基础 `<mdspan>`。这三个决定都没有强制注入开关。
+
 ## 工具链原生进度（固定验证镜像，最后核对 2026-11-13）
 
 这些特性均已并入或服务于 C++26。主流标准库的原生实现进度决定各个 backport 是否让位。
@@ -260,8 +265,8 @@ include path。与标准同名的包装头（如 `backport/linalg`）先包含�
 受支持的消费方式是链接 `forge::std` / `forge::forge`（或使用安装包导出的同名
 target），让 `forge.cmake` 的探针宏与 include path 一起传播。仅手工添加
 `-I backport` 不属于兼容契约：在已有 partial/native 声明的工具链上，缺少
-`FORGE_HAS_NATIVE_*` 决策宏可能产生重定义。Padded layouts、`submdspan` 和 `linalg`
-还依赖工具链先提供可用的 C++23 base `<mdspan>`；没有该 foundation 时 CMake 会把这些
+`FORGE_HAS_NATIVE_*` 决策宏可能产生重定义。`dims`、`aligned_accessor`、padded layouts、
+`submdspan` 和 `linalg` 还依赖工具链先提供可用的 C++23 base `<mdspan>`；没有该 foundation 时 CMake 会把这些
 依赖面报告为 `UNAVAILABLE`，不会声称已注入。
 
 标准入口保持无后缀头名；`forge::` 扩展入口保持 `.hpp` 头名。这是有意边界：

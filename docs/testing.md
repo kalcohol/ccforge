@@ -178,9 +178,13 @@ FORGE_VERIFY_FLOOR_SKIP_DOC_AUDIT=1 scripts/verify-selfhosted-floor.sh
 scripts/verify-native.sh [gcc16|gcc16-slim|llvm|zig|local|gcc-exec|tsan|asan|all]
 ```
 
+`FORGE_TEST_ENABLE_MDSPAN_ALIGNMENT` 的初始值跟随 `FORGE_TEST_ENABLE_SUBMDSPAN`。
+可以独立打开前者，验证维度、对齐查询、访问器转换及行切片。Windows 主测试单独
+打开它。配置阶段同时验证回移对无效对齐的诊断。
+
 目标含义：
 
-- `llvm`：LLVM/libc++ 容器，`-std=c++26`，覆盖 libc++ inject-path 全量测试
+- `llvm`：LLVM/libc++ 容器，`-std=c++26`，覆盖 libc++ 回移路径全量测试及原生 `dims` 交接
 - `zig`：Zig 容器，C++23 backport inject path；Debug/O0 下保留 UB checks，
   使用 `-fsanitize=undefined -fsanitize-trap=undefined`。Zig 0.14 的 reporting
   runtime 会连带引入精度不足的 `long double` 数学实现并覆盖系统 libm，
