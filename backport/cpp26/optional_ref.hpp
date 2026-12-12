@@ -273,12 +273,16 @@ constexpr void swap(optional<T&>& x, optional<T&>& y) noexcept {
   x.swap(y);
 }
 
-template<class T>
-inline constexpr bool ranges::enable_view<optional<T&>> = true;
-
-template<class T>
-inline constexpr bool ranges::enable_borrowed_range<optional<T&>> = true;
-
 } // namespace std
+
+namespace std::ranges {
+
+template<class T>
+inline constexpr bool enable_view<optional<T&>> = true;
+
+template<class T>
+inline constexpr bool enable_borrowed_range<optional<T&>> = true;
+
+} // namespace std::ranges
 
 #endif // Forge optional reference injection guard
