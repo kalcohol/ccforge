@@ -153,6 +153,53 @@ Coroutine-native byte IO / protocol code 建议按这个顺序读：
 - `example/forge_graceful_shutdown_example.cpp`
 - `example/forge_bounded_pipeline_example.cpp`
 
+## 限制在途任务并等待异步清理
+
+假设两个生产者持续读取请求，结果按完成顺序交给一个消费者。要限制内存，
+先确定**什么时候归还额度**。如果任务刚完成就归还，慢消费者面前仍可能积累任意多份结果。
+
+1. 每个生产者最多持有一项待准入的请求。向同一个
+   [`forge::async_semaphore`](forge-utilities.md#async-semaphore) 申请额度，拿到凭证才启动工作。
+   例如共享 3 个额度、每项申请 1 个时，系统最多持有 2 项待准入和 3 项已接纳的请求。
+   这个上界按项计，未计输入源已有的缓存。
+2. 把凭证随任务编号一起移入结果。成功、错误和停止都要为每个已接纳项提交一份报告。
+   消费者处理完报告才释放凭证。释放可能直接启动下一个申请，先退出结果队列的临界区。
+   消费者要边生产边取结果，等全部任务结束才消费会卡住后续申请。
+3. 准入前的输入错误由生产者记录。准入后的构造、连接和分配异常也要能产生报告。
+   若分配失败时仍要求可靠报告，可按额度预留结果槽。只设通道容量不会预分配这些槽。
+4. 消费者提前退出时，所有者先关闭准入，等提交者及其准入回调退出，再封闭工作作用域。
+   对尚未完成的工作请求停止，由所有者继续接收余下的报告，释放凭证。
+   不要在唯一的工作线程上阻塞等待它自己，也不要对仍需排空的结果通道调用 `request_stop()`。
+
+### 排空后再关闭资源
+
+结果已经取完时，子工作仍可能在执行收尾动作。下面沿用
+[单线程排空示例](../example/forge_async_drain_example.cpp) 的 `scope` 和 `result`。
+让持有资源的调用方在 `join()` 完成后发起异步关闭，并单独保存关闭错误。
+
+```cpp
+namespace ex = std::execution;
+std::exception_ptr close_error;
+auto tail = scope.join() | ex::let_value([&] {
+    return close_async()
+        | ex::upon_error([&] (std::exception_ptr error) noexcept {
+              close_error = std::move(error);
+          });
+});
+auto finished = ex::when_all(std::move(result), ex::unstoppable(std::move(tail)));
+```
+
+这里的 `close_async()` 由应用提供，返回无值成功或以 `std::exception_ptr` 报错的 sender。
+调用方在启动前准备好关闭所需的资源，保证发起和连接关闭操作不会抛出异常。
+连接并启动 `finished`，等最终完成后再读 `close_error`。
+只屏蔽排空与关闭分支的外部停止请求，生产者仍然可以停止。把关闭放到生产者的
+`then` 中会漏掉错误和停止路径。
+
+这套组合要求资源、结果存储和操作状态都活到最终完成，且工作与关闭操作最终会完成。
+若生产者已经启动而最终组合还没连上，调用方仍要像示例那样负责排空，并另行发起关闭。
+相关测试见[乱序消费](../test/forge/runtime/test_forge_async_semaphore.cpp)和
+[等待异步清理](../test/forge/runtime/test_forge_async_drain.cpp)。
+
 ## Recipe：serialize shared state（串行化共享状态）
 
 适用场景：session 状态、protocol state machine、统计结果、非线程安全资源。

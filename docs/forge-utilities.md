@@ -386,8 +386,9 @@ auto work = std::execution::continues_on(budget.acquire(4096), worker)
   交付，关闭可在其交付完其余结果前返回。
 - 每个对象串行交付结果。启动、归还、取消及关闭均可能在调用线程、锁外直接执行接收器。
   接收器可以发起新的申请或关闭，但不可阻塞等待同一对象继续交付。耗时工作可用
-  `continues_on` 转交工作线程。多路组合时，应让每项工作在完成前归还凭证，避免把所有
-  凭证保存在 `when_all` 的最终结果里。
+  `continues_on` 转交工作线程。用 `when_all` 等待多项申请时，让每项工作在完成前
+  归还凭证，避免把所有凭证保存在最终结果里。持续消费场景见
+  [限制在途任务并等待异步清理](forge-cookbook.md#限制在途任务并等待异步清理)。
 
 完整示例见[按字节数限制三个并行任务](../example/forge_async_semaphore_example.cpp)。
 
