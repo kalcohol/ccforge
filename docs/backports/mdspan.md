@@ -172,6 +172,8 @@ slice stride；若后续 wording 修正该冲突，再按新的标准结果收�
 - 伪变更与赋值作用于 wrapped const value 的表达式，并在返回类型处检查
   常量表达式与结果类型；普通整数的 `++`、复合赋值和不同值间赋值不可用，
   不再对临时副本模拟修改。同类型 wrapper 的普通复制/移动赋值仍然可用。
+- 非成员运算符按 [`const.wrap.class`](https://eel.is/c++draft/const.wrap.class)
+  通过实参依赖查找参与重载。派生类型自定义常量 `value` 时使用派生类型的值。
 - 已验证：C++23 injected path、Clang/libc++ injected path、MSVC injected path，
   以及 GCC 16 partial-native stand-aside。
 - MSVC 当前不能形成以数组左值表达式为模板实参的 `constant_wrapper`；这类
