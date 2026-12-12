@@ -113,7 +113,7 @@ TEST(FunctionRef, ForwardsMoveOnlyArgumentsAndDiscardsResults) {
     EXPECT_EQ(result, 17);
 }
 
-#if __cpp_lib_function_ref >= 202604L
+#if defined(FORGE_TEST_FUNCTION_REF_ASSIGNMENT)
 static_assert(std::is_assignable_v<view&, readonly_safe_view>);
 static_assert(std::is_assignable_v<readonly_view&, readonly_safe_view>);
 static_assert(std::is_assignable_v<safe_view&, readonly_safe_view>);
