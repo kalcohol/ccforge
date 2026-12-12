@@ -42,6 +42,15 @@ concept native_handoff_mapping_equality = requires(
     { left == right } -> std::convertible_to<bool>;
 };
 
+#if defined(FORGE_HAS_NATIVE_DIMS) && defined(FORGE_BACKPORT_DIMS_HPP_INCLUDED)
+#error "Forge must stand aside for native dims"
+#endif
+#if defined(FORGE_HAS_NATIVE_ALIGNED_ACCESSOR) && defined(FORGE_BACKPORT_ALIGNED_ACCESSOR_HPP_INCLUDED)
+#error "Forge must stand aside for a native aligned_accessor"
+#endif
+#if defined(FORGE_HAS_NATIVE_IS_SUFFICIENTLY_ALIGNED) && defined(FORGE_BACKPORT_IS_SUFFICIENTLY_ALIGNED_HPP_INCLUDED)
+#error "Forge must stand aside for a native alignment query"
+#endif
 #if defined(FORGE_HAS_NATIVE_INDIRECT) && defined(FORGE_BACKPORT_INDIRECT_HPP_INCLUDED)
 #error "Forge must stand aside for native indirect"
 #endif

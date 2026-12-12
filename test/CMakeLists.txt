@@ -5,6 +5,8 @@ option(FORGE_TEST_ENABLE_SIMD "Build Forge std::simd tests" ON)
 option(FORGE_TEST_ENABLE_CONSTANT_WRAPPER "Build Forge std::constant_wrapper tests" ON)
 option(FORGE_TEST_ENABLE_UNIQUE_RESOURCE "Build forge::unique_resource tests" ON)
 option(FORGE_TEST_ENABLE_SUBMDSPAN "Build Forge std::submdspan tests" ON)
+option(FORGE_TEST_ENABLE_MDSPAN_ALIGNMENT
+    "Build dims, aligned_accessor and is_sufficiently_aligned tests" ${FORGE_TEST_ENABLE_SUBMDSPAN})
 option(FORGE_TEST_ENABLE_LINALG "Build Forge std::linalg tests" ON)
 option(FORGE_TEST_ENABLE_INDIRECT "Build std::indirect tests" ON)
 option(FORGE_TEST_ENABLE_POLYMORPHIC "Build std::polymorphic tests" ON)
@@ -38,6 +40,7 @@ if(FORGE_TEST_ENABLE_EXECUTION
         OR FORGE_TEST_ENABLE_SIMD
         OR FORGE_TEST_ENABLE_CONSTANT_WRAPPER
         OR FORGE_TEST_ENABLE_SUBMDSPAN
+        OR FORGE_TEST_ENABLE_MDSPAN_ALIGNMENT
         OR FORGE_TEST_ENABLE_LINALG
         OR FORGE_TEST_ENABLE_INDIRECT
         OR FORGE_TEST_ENABLE_POLYMORPHIC
@@ -132,6 +135,7 @@ if(FORGE_TEST_ENABLE_EXECUTION
         OR FORGE_TEST_ENABLE_SIMD
         OR FORGE_TEST_ENABLE_CONSTANT_WRAPPER
         OR FORGE_TEST_ENABLE_SUBMDSPAN
+        OR FORGE_TEST_ENABLE_MDSPAN_ALIGNMENT
         OR FORGE_TEST_ENABLE_LINALG
         OR FORGE_TEST_ENABLE_INDIRECT
         OR FORGE_TEST_ENABLE_POLYMORPHIC
@@ -286,6 +290,9 @@ if(FORGE_TEST_ENABLE_CONSTANT_WRAPPER)
 endif()
 if(FORGE_ENABLE_EXTENSIONS AND FORGE_TEST_ENABLE_UNIQUE_RESOURCE)
     add_subdirectory(unique_resource)
+endif()
+if(FORGE_TEST_ENABLE_MDSPAN_ALIGNMENT)
+    add_subdirectory(mdspan_alignment)
 endif()
 if(FORGE_TEST_ENABLE_SUBMDSPAN)
     # Keep portable native tests enabled; gate implementation probes separately.

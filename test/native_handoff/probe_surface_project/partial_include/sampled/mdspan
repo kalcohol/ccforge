@@ -7,6 +7,12 @@
 
 namespace std {
 
+template<size_t Rank, class IndexType>
+struct dims;
+
+template<class T, size_t Alignment>
+struct aligned_accessor;
+
 template<class IndexType, size_t... Values>
 struct extents {};
 

@@ -207,6 +207,9 @@ target_gcc16() {
     assert_partial_stands_aside "${logfile}" "std::simd" SIMD
     assert_partial_stands_aside "${logfile}" "std::constant_wrapper" CONSTANT_WRAPPER
     assert_partial_stands_aside "${logfile}" "std::mdspan padded layouts" MDSPAN_PADDED_LAYOUTS
+    assert_complete_stands_aside "${logfile}" "std::dims" DIMS
+    assert_complete_stands_aside "${logfile}" "std::aligned_accessor" ALIGNED_ACCESSOR
+    assert_complete_stands_aside "${logfile}" "std::is_sufficiently_aligned" IS_SUFFICIENTLY_ALIGNED
     assert_complete_stands_aside "${logfile}" "std::submdspan" SUBMDSPAN
     assert_partial_stands_aside "${logfile}" "std::indirect" INDIRECT
     assert_complete_stands_aside "${logfile}" "std::polymorphic" POLYMORPHIC
@@ -235,6 +238,7 @@ target_gcc16() {
             ctest --test-dir build/gcc16-examples -R "^example_" --output-on-failure
         '
 
+    local probe
     local floor_logfile="${LOG_DIR}/gcc16-cxx23-configure.log"
     log "gcc16: verifying the C++23 std::simd backport floor"
     "${PODMAN}" run --rm --userns=keep-id -v "${REPO_ROOT}:/src:Z" -w /src forge-gcc16 \
@@ -251,16 +255,20 @@ target_gcc16() {
         ' bash "${FORGE_SIMD_ONLY_TEST_ARGS[@]}" \
         2>&1 | tee "${floor_logfile}"
     assert_backport_injects "${floor_logfile}" "std::simd at the C++23 floor" SIMD
+    for probe in DIMS ALIGNED_ACCESSOR IS_SUFFICIENTLY_ALIGNED; do
+        assert_backport_injects "${floor_logfile}" "${probe} at the C++23 floor" "${probe}"
+    done
     ok "gcc16 verified"
 }
 
 target_llvm() {
     build_image forge-llvm containers/Containerfile.llvm
-    log "llvm/libc++: configuring + testing -std=c++26 (all backports inject)"
+    log "llvm/libc++: configuring + testing -std=c++26 (native dims, injected alignment)"
     local logfile="${LOG_DIR}/llvm-configure.log"
     container_run forge-llvm build/llvm 26 -DFORGE_TEST_REQUIRE_LIBCPP_EXPERIMENTAL_POLICIES=ON 2>&1 | tee "${logfile}"
     local probe
-    for probe in SIMD SENDERS CONSTANT_WRAPPER MDSPAN_PADDED_LAYOUTS SUBMDSPAN LINALG HIVE OPTIONAL_REF INPLACE_VECTOR INDIRECT POLYMORPHIC; do
+    assert_complete_stands_aside "${logfile}" "std::dims" DIMS
+    for probe in SIMD SENDERS CONSTANT_WRAPPER ALIGNED_ACCESSOR IS_SUFFICIENTLY_ALIGNED MDSPAN_PADDED_LAYOUTS SUBMDSPAN LINALG HIVE OPTIONAL_REF INPLACE_VECTOR INDIRECT POLYMORPHIC; do
         assert_backport_injects "${logfile}" "${probe}" "${probe}"
     done
     ok "llvm verified"
@@ -298,6 +306,9 @@ target_gcc16_slim() {
     assert_partial_stands_aside "${logfile}" "std::simd" SIMD
     assert_partial_stands_aside "${logfile}" "std::constant_wrapper" CONSTANT_WRAPPER
     assert_partial_stands_aside "${logfile}" "std::mdspan padded layouts" MDSPAN_PADDED_LAYOUTS
+    assert_complete_stands_aside "${logfile}" "std::dims" DIMS
+    assert_complete_stands_aside "${logfile}" "std::aligned_accessor" ALIGNED_ACCESSOR
+    assert_complete_stands_aside "${logfile}" "std::is_sufficiently_aligned" IS_SUFFICIENTLY_ALIGNED
     assert_complete_stands_aside "${logfile}" "std::submdspan" SUBMDSPAN
     assert_partial_stands_aside "${logfile}" "std::indirect" INDIRECT
     assert_complete_stands_aside "${logfile}" "std::polymorphic" POLYMORPHIC
