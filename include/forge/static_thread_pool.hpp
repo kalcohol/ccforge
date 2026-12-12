@@ -64,12 +64,23 @@ inline void test_reset_thread_launch_failure() noexcept {
 }
 #endif
 
+template<class Env>
+concept __has_current_scheduler = requires(Env&& e) {
+    { auto(std::execution::get_scheduler(static_cast<Env&&>(e))) } noexcept;
+};
+
 struct __env {
     static_thread_pool* pool;
 
     template<class Tag>
-        requires (std::same_as<Tag, std::execution::set_value_t> || std::same_as<Tag, std::execution::set_stopped_t>)
+        requires std::same_as<Tag, std::execution::set_value_t>
     auto query(std::execution::get_completion_scheduler_t<Tag>) const noexcept;
+
+    template<__has_current_scheduler Env, class... Envs>
+    auto query(std::execution::get_completion_scheduler_t<std::execution::set_stopped_t>,
+               Env&& env, Envs&&...) const noexcept {
+        return std::execution::get_scheduler(static_cast<Env&&>(env));
+    }
 
     template<class Tag, class Env, class... Envs>
         requires (std::same_as<Tag, void> || std::same_as<Tag, std::execution::set_value_t> || std::same_as<Tag, std::execution::set_stopped_t>)
@@ -397,9 +408,23 @@ public:
     struct scheduler {
         using scheduler_concept = std::execution::scheduler_tag;
         template<class Tag>
-            requires (std::same_as<Tag, std::execution::set_value_t> || std::same_as<Tag, std::execution::set_stopped_t>)
+            requires std::same_as<Tag, std::execution::set_value_t>
         auto query(std::execution::get_completion_scheduler_t<Tag>) const noexcept -> static_thread_pool::scheduler {
             return *this;
+        }
+
+        // Pre-stop, rejection and submission failure all deliver in start().
+        // Only a value runs on a worker.
+        template<__pool_detail::__has_current_scheduler Env, class... Envs>
+        auto query(std::execution::get_completion_scheduler_t<std::execution::set_stopped_t>,
+                   Env&& env, Envs&&...) const noexcept {
+            return std::execution::get_scheduler(static_cast<Env&&>(env));
+        }
+
+        template<class Env, class... Envs>
+        auto query(std::execution::get_completion_domain_t<std::execution::set_stopped_t>,
+                   Env&& env, Envs&&...) const noexcept {
+            return std::execution::get_domain(static_cast<Env&&>(env));
         }
 
         bool operator==(const scheduler&) const noexcept = default;
@@ -540,7 +565,7 @@ private:
 namespace __pool_detail {
 
 template<class Tag>
-    requires (std::same_as<Tag, std::execution::set_value_t> || std::same_as<Tag, std::execution::set_stopped_t>)
+    requires std::same_as<Tag, std::execution::set_value_t>
 auto __env::query(std::execution::get_completion_scheduler_t<Tag>) const noexcept {
     return static_thread_pool::scheduler{pool};
 }

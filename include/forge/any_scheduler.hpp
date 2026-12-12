@@ -153,9 +153,7 @@ struct __sender {
         std::shared_ptr<__state_base> state;
 
         template<class Tag>
-            requires (std::same_as<Tag, std::execution::set_value_t> ||
-                      std::same_as<Tag, std::execution::set_stopped_t> ||
-                      std::same_as<Tag, std::execution::set_error_t>)
+            requires std::same_as<Tag, std::execution::set_value_t>
         auto query(std::execution::get_completion_scheduler_t<Tag>) const noexcept -> forge::any_scheduler;
 
         template<class Tag, class Env, class... Envs>
@@ -190,9 +188,19 @@ class any_scheduler {
 public:
     using scheduler_concept = std::execution::scheduler_tag;
     template<class Tag>
-        requires (std::same_as<Tag, std::execution::set_value_t> || std::same_as<Tag, std::execution::set_stopped_t> || std::same_as<Tag, std::execution::set_error_t>)
+        requires std::same_as<Tag, std::execution::set_value_t>
     auto query(std::execution::get_completion_scheduler_t<Tag>) const noexcept -> forge::any_scheduler {
         return *this;
+    }
+
+    // The empty handle reports an inline error. A wrapped scheduler can
+    // deliver an error or stop elsewhere, and erasure retains no such site.
+    template<class Tag, class Env, class... Envs>
+        requires (std::same_as<Tag, std::execution::set_error_t> ||
+                  std::same_as<Tag, std::execution::set_stopped_t>)
+    auto query(std::execution::get_completion_domain_t<Tag>, Env&&, Envs&&...) const noexcept
+        -> std::execution::indeterminate_domain<> {
+        return {};
     }
 
     constexpr auto query(std::execution::get_forward_progress_guarantee_t) const noexcept
@@ -249,7 +257,7 @@ struct __scheduler_access {
 };
 
 template<class Tag>
-    requires (std::same_as<Tag, std::execution::set_value_t> || std::same_as<Tag, std::execution::set_stopped_t> || std::same_as<Tag, std::execution::set_error_t>)
+    requires std::same_as<Tag, std::execution::set_value_t>
 auto __sender::__env::query(std::execution::get_completion_scheduler_t<Tag>) const noexcept -> forge::any_scheduler {
     return __scheduler_access::make(state);
 }

@@ -609,9 +609,17 @@ struct __op;
 struct __scheduler {
     using scheduler_concept = std::execution::scheduler_tag;
     template<class Tag>
-        requires (std::same_as<Tag, std::execution::set_value_t> || std::same_as<Tag, std::execution::set_stopped_t>)
+        requires std::same_as<Tag, std::execution::set_value_t>
     auto query(std::execution::get_completion_scheduler_t<Tag>) const noexcept -> __scheduler {
         return *this;
+    }
+
+    // Stopped can run in a strand turn, in the rejecting submitter or
+    // in a shutdown drain. None identifies a unique execution resource.
+    template<class Env, class... Envs>
+    auto query(std::execution::get_completion_domain_t<std::execution::set_stopped_t>,
+               Env&&, Envs&&...) const noexcept -> std::execution::indeterminate_domain<> {
+        return {};
     }
 
     constexpr auto query(std::execution::get_forward_progress_guarantee_t) const noexcept
@@ -630,7 +638,7 @@ struct __env {
     std::shared_ptr<__state> state;
 
     template<class Tag>
-        requires (std::same_as<Tag, std::execution::set_value_t> || std::same_as<Tag, std::execution::set_stopped_t>)
+        requires std::same_as<Tag, std::execution::set_value_t>
     auto query(std::execution::get_completion_scheduler_t<Tag>) const noexcept -> __scheduler;
 
     template<class Tag, class Env, class... Envs>
@@ -718,7 +726,7 @@ auto __sender::connect(R rcvr) const& -> __op<R> {
 }
 
 template<class Tag>
-    requires (std::same_as<Tag, std::execution::set_value_t> || std::same_as<Tag, std::execution::set_stopped_t>)
+    requires std::same_as<Tag, std::execution::set_value_t>
 auto __env::query(std::execution::get_completion_scheduler_t<Tag>) const noexcept -> __scheduler {
     return __scheduler{state};
 }

@@ -25,10 +25,14 @@ struct stopped_receiver {
     using receiver_concept = std::execution::receiver_tag;
 
     bool* stopped;
+    std::thread::id* stopped_at = nullptr;
 
     void set_value() && noexcept { *stopped = false; }
     void set_error(std::exception_ptr) && noexcept { *stopped = false; }
-    void set_stopped() && noexcept { *stopped = true; }
+    void set_stopped() && noexcept {
+        *stopped = true;
+        if (stopped_at) *stopped_at = std::this_thread::get_id();
+    }
     auto get_env() const noexcept -> forge::empty_env { return {}; }
 };
 
@@ -419,14 +423,16 @@ TEST(StaticThreadPoolTest, QueueTaskAllocationFailureCompletesStopped) {
     resource.fail_allocations(true);
 
     bool stopped = false;
+    std::thread::id stopped_at;
     auto op = std::execution::connect(
         std::execution::schedule(sch),
-        stopped_receiver{&stopped});
+        stopped_receiver{&stopped, &stopped_at});
 
     std::execution::start(op);
     pool.wait();
 
     EXPECT_TRUE(stopped);
+    EXPECT_EQ(stopped_at, std::this_thread::get_id());
 }
 
 TEST(StaticThreadPoolTest, BoundedQueueRejectsOverflowWithStopped) {
@@ -469,12 +475,14 @@ TEST(StaticThreadPoolTest, BoundedQueueRejectsOverflowWithStopped) {
     EXPECT_FALSE(second_stopped);
 
     bool third_stopped = false;
+    std::thread::id third_site;
     auto third = std::execution::schedule(sch);
     auto third_op = std::execution::connect(
         std::move(third),
-        stopped_receiver{&third_stopped});
+        stopped_receiver{&third_stopped, &third_site});
     std::execution::start(third_op);
     EXPECT_TRUE(third_stopped);
+    EXPECT_EQ(third_site, std::this_thread::get_id());
 
     {
         std::lock_guard lk{mtx};
