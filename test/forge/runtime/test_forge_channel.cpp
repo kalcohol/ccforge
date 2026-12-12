@@ -5,6 +5,7 @@
 #include "forge_counting_resource.hpp"
 #include "operation_destroy.hpp"
 #include <execution>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <exception>
@@ -769,6 +770,74 @@ TEST(ChannelTest, CancelingMiddlePendingSendPreservesFifo) {
     EXPECT_TRUE(first_state->value);
     EXPECT_TRUE(last_state->value);
     EXPECT_FALSE(channel.try_recv().has_value());
+}
+
+// These completions are nested on the requesting thread. Record without
+// allocating in a receiver, and count any extras even after the trace is full.
+struct send_trace {
+    enum event { unexpected, cancelled, promoted, closing, rejected, finished };
+    std::array<event, 5> events{};
+    std::size_t count = 0;
+
+    void record(event e) noexcept {
+        if (count < events.size()) events[count] = e;
+        ++count;
+    }
+
+    struct receiver {
+        using receiver_concept = std::execution::receiver_tag;
+        send_trace* trace;
+        event on_value;
+        event on_stopped;
+        std::inplace_stop_token token{};
+
+        void set_value() && noexcept { trace->record(on_value); }
+        void set_stopped() && noexcept { trace->record(on_stopped); }
+        void set_error(std::exception_ptr) && noexcept { trace->record(unexpected); }
+        auto get_env() const noexcept {
+            return std::execution::prop(std::get_stop_token, token);
+        }
+    };
+};
+
+TEST(ChannelTest, CancelledSenderCanPromoteOneSuccessorThenCloseOrStop) {
+    using log = send_trace;
+    for (bool discard : {false, true}) {
+        SCOPED_TRACE(discard);
+        forge::bounded_channel<int> channel{1};
+        ASSERT_TRUE(channel.try_send(1));
+        std::inplace_stop_source stop;
+        log trace;
+        std::optional<int> drained;
+        auto head = channel.async_send(2) | std::execution::upon_stopped([&] {
+            trace.record(log::cancelled);
+            // The cancelled head must already be out of the queue. Reading
+            // one item promotes 3, leaving only 4 pending for close or stop.
+            drained = channel.try_recv();
+            trace.record(log::closing);
+            if (discard) channel.request_stop();
+            else channel.close();
+        });
+        auto first = std::execution::connect(std::move(head),
+            log::receiver{&trace, log::finished, log::unexpected, stop.get_token()});
+        auto second = std::execution::connect(channel.async_send(3),
+            log::receiver{&trace, log::promoted, log::unexpected});
+        auto third = std::execution::connect(channel.async_send(4),
+            log::receiver{&trace, log::unexpected, log::rejected});
+        std::execution::start(first);
+        std::execution::start(second);
+        std::execution::start(third);
+        EXPECT_EQ(trace.count, 0u);
+
+        stop.request_stop();
+        EXPECT_EQ(drained, 1);
+        EXPECT_EQ(channel.try_recv(), discard ? std::nullopt : std::optional{3});
+        EXPECT_FALSE(channel.try_recv());
+        channel.shutdown();
+        EXPECT_EQ(trace.count, trace.events.size());
+        EXPECT_EQ(trace.events, (std::array{log::cancelled, log::promoted, log::closing,
+                                            log::rejected, log::finished}));
+    }
 }
 
 TEST(ChannelTest, CompletionDoesNotHoldChannelMutex) {
