@@ -31,6 +31,7 @@ missing native support injects Forge's backport headers.
 | `std::submdspan` and padded layouts | `<mdspan>` | current C++26 draft surface |
 | `std::linalg` | `<linalg>` | practical BLAS level 1/2/3 subset |
 | `std::saturating_*` | `<numeric>` | [Integer saturation arithmetic](docs/backports/saturation-arithmetic.md) |
+| `std::function_ref` | `<functional>` | [Non-owning function references](docs/backports/function-ref.md) |
 | `std::constant_wrapper` | `<utility>` | C++26 + P4206 DR backport |
 | `forge::scope_exit` | `<forge/scope_exit.hpp>` | [Roll back a change on scope exit](docs/forge-utilities.md#scope-exit) |
 | `forge::async_semaphore` | `<forge/async_semaphore.hpp>` | [Limit in-flight work by weight](docs/forge-utilities.md#async-semaphore) |

@@ -5,6 +5,7 @@
 | indirect、polymorphic | [值语义的间接存储](value-ownership.md) |
 | inplace_vector、optional<T&> | [固定容量序列和可选引用](inplace-vector.md) |
 | `saturating_*` | [整数饱和运算](saturation-arithmetic.md) |
+| function_ref | [非拥有函数引用](function-ref.md) |
 | hive | [hive](hive.md) |
 | execution | [execution](execution.md) |
 | simd | [simd](simd.md) |

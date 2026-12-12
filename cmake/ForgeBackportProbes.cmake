@@ -74,6 +74,10 @@ _forge_refresh_probe_cache(
     FORGE_CONSTANT_WRAPPER_PARTIAL
     FORGE_SATURATION_ARITHMETIC_FULL
     FORGE_SATURATION_ARITHMETIC_ABSENT
+    FORGE_FUNCTION_REF_PARTIAL
+    FORGE_FUNCTION_REF_COMMON
+    FORGE_FUNCTION_REF_ASSIGNMENT
+    FORGE_FUNCTION_REF_INVOKE_R
     FORGE_BASE_MDSPAN_AVAILABLE
     FORGE_DIMS_FULL
     FORGE_DIMS_PARTIAL
@@ -194,6 +198,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeSimd.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeExecution.cmake")
 
 include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeConstantWrapper.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeFunctionRef.cmake")
 
 include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeSaturationArithmetic.cmake")
 

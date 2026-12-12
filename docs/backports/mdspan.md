@@ -61,7 +61,7 @@ int main() {
 - `__cpp_lib_is_sufficiently_aligned = 202411L`
 - `dims` 和 padded layouts 不提升 `__cpp_lib_mdspan` 至 `202406L`，原有 `<mdspan>` 宏保持由标准库提供
 
-GCC 16 的 `std::constant_wrapper` 提供 `202603L` pre-P4206 native surface；`submdspan` 已通过完整 probe。它属于 partial native：
+GCC 16 的 `submdspan` 已通过完整探测。固定镜像中，`std::constant_wrapper` 虽然报告 `202606L`，仍只通过部分原生探测。
 Forge 会警告并让位，不会在同一 `namespace std` 中叠加声明。专用
 `constant_wrapper` conformance tests 只在 Forge 注入或检测到完整 `202606L`
 native surface 时运行。
@@ -168,7 +168,7 @@ slice stride；若后续 wording 修正该冲突，再按新的标准结果收�
   常量表达式与结果类型；普通整数的 `++`、复合赋值和不同值间赋值不可用，
   不再对临时副本模拟修改。同类型 wrapper 的普通复制/移动赋值仍然可用。
 - 已验证：C++23 injected path、Clang/libc++ injected path、MSVC injected path，
-  以及 GCC 16 `202603L` partial-native stand-aside。
+  以及 GCC 16 partial-native stand-aside。
 - MSVC 当前不能形成以数组左值表达式为模板实参的 `constant_wrapper`；这类
   `operator()` / `operator[]` 结果按 wording 的无效 constant-call 分支回退为
   `constexpr` 数组引用，其他结果仍形成 `constant_wrapper`。

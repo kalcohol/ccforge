@@ -37,13 +37,15 @@ check_cxx_source_compiles("
         return static_cast<int>(one{});
     }
 " FORGE_CONSTANT_WRAPPER_FULL)
-check_cxx_source_compiles("
+# A legacy or declaration-only wrapper must also block the dependent
+# function_ref backport, even if its template parameters have changed.
+include("${CMAKE_CURRENT_LIST_DIR}/ForgeNativeChecks.cmake")
+_forge_check_native_declaration("
+    #include <version>
     #include <utility>
-    using probe = std::constant_wrapper<1zu>;
-    int main() {
-        probe* p = nullptr;
-        (void)p;
-        return 0;
-    }
+    #ifndef __cpp_lib_constant_wrapper
+    using std::constant_wrapper;
+    #endif
+    int main() { return 0; }
 " FORGE_CONSTANT_WRAPPER_PARTIAL)
 _forge_decide("std::constant_wrapper" CONSTANT_WRAPPER FORGE_CONSTANT_WRAPPER_FULL FORGE_CONSTANT_WRAPPER_PARTIAL)

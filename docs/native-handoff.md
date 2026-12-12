@@ -23,11 +23,13 @@ surface；`forge::forge` 在此基础上再加入 `include/forge` 的非标准�
 | 特性 | libstdc++ (GCC) | libc++ (Clang) | 含义 |
 |------|-----------------|----------------|------|
 | `std::simd` | 当前 GCC 16 验证镜像在 C++26 有 core declarations，但缺 math、bit、complex、creation 与 gather/scatter 等完整 surface；C++23 下 `<simd>` 不提供声明 | 未实现 | GCC 16 lane 要求 C++26 命中 partial-native 让位、C++23 正确注入 |
-| `std::constant_wrapper` / padded mdspan layouts | GCC 16 已有 `202603L` pre-P4206 `constant_wrapper`；padded layouts 缺 dynamic-padding 默认模板参数 | 未实现 | 两者都通过完整 surface probe 与 partial probe 区分；旧 native 声明按 partial 让位 |
+| `std::constant_wrapper` / padded mdspan layouts | GCC 16 的 `constant_wrapper` 尚未通过完整探测，padded layouts 缺 dynamic-padding 默认模板参数 | 未实现 | 两者都通过完整 surface probe 与 partial probe 区分；旧 native 声明按 partial 让位 |
 | `std::submdspan` | 当前 GCC 16 验证镜像通过 Forge 的完整 surface probe | 未实现 | GCC 16 lane 要求完整原生并严格让位 |
 | `std::execution` (P2300) | 未实现 | 未实现 | backport 仍是唯一路径 |
 | `std::linalg` | 未实现 | 未实现 | backport 仍是唯一路径 |
 | `std::hive` | 无原生，注入 | 无原生，注入 | 以配置 probe 为准 |
+
+固定镜像中，GCC 16 的 C++26 模式提供 `202603L` 的 `std::function_ref`，探测报告 `FUNCTION_REF=PARTIAL` 并使用原生头文件。LLVM 的 C++26 模式以及 GCC 16 和 Zig 的 C++23 模式注入回移。配置还会检查 `std::invoke_r` 和常量包装的可用性。详见[非拥有函数引用](backports/function-ref.md)。
 
 固定镜像补充核对（2026-12-12）中，`std::optional<T&>` 和 `std::inplace_vector` 在 GCC 16 的 C++26 模式均通过完整原生探测。GCC 16 的 C++23 模式、LLVM 的 C++26 模式和 Zig 的 C++23 模式均注入回移。两项探测分别报告 `OPTIONAL_REF` 和 `INPLACE_VECTOR`。部分原生依赖无法提供返回值时，容器探测会报告 `UNAVAILABLE`。详见[固定容量序列和可选引用](backports/inplace-vector.md)。
 
@@ -54,7 +56,7 @@ surface；`forge::forge` 在此基础上再加入 `include/forge` 的非标准�
 Native handoff 的回归应优先看“是否正确让位”和“是否正确注册/不注册对应测试”，不要依赖单个全局 CTest 数量：
 
 - `scripts/verify-native.sh gcc16` 是 native stand-aside 的主线验证：当前固定镜像在
-  C++26 要求 `std::simd`、padded mdspan layouts 与 pre-DR
+  C++26 要求 `std::simd`、padded mdspan layouts、`std::function_ref` 与
   `std::constant_wrapper` 命中 partial-native 让位分支，并要求
   `std::submdspan` 和 `std::saturating_*` 通过完整原生 probe。随后
   以 C++23 运行 SIMD-only suite，要求 declaration-free `<simd>` 命中 BACKPORT。
