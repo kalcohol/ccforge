@@ -15,7 +15,7 @@ param(
     [string]$BuildName = "",
     [string]$Generator = "Ninja",
     [string]$Configuration = "Debug",
-    [string]$CTestRegex = "execution|unique_resource|std_target|forge|^(indirect|polymorphic|saturation_arithmetic|optional_ref|inplace_vector)_runtime$",
+    [string]$CTestRegex = "execution|unique_resource|std_target|forge|^(dims|aligned_accessor|sufficiently_aligned|hive_portable|indirect|polymorphic|saturation_arithmetic|optional_ref|inplace_vector)_runtime$",
     [switch]$Keep,
     [switch]$SkipGoogletestProvision,
     [switch]$SkipGateChecks,
