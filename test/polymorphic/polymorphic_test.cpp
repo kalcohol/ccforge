@@ -244,8 +244,9 @@ TEST(Polymorphic, PmrConstructsPayloadWithDestinationResource) {
 }
 
 #if defined(FORGE_BACKPORT_POLYMORPHIC_HPP_INCLUDED)
+template<class Allocator>
 struct ExtendedMove final : Payload {
-    using allocator_type = std::pmr::polymorphic_allocator<Payload>;
+    using allocator_type = Allocator;
     int number = 0;
     bool* moved;
 
@@ -263,13 +264,33 @@ struct ExtendedMove final : Payload {
     void set_value(int n) override { number = n; }
 };
 
+template<class Allocator>
+void check_ordinary_construction() {
+    using Concrete = ExtendedMove<Allocator>;
+    static_assert(std::uses_allocator_v<Concrete, Allocator>);
+    bool moved = false;
+    std::polymorphic<Payload, Allocator> original(std::in_place_type<Concrete>, moved);
+    original->set_value(17);
+    auto copy = original;
+    copy->set_value(23);
+    EXPECT_EQ(original->value(), 17);
+    EXPECT_EQ(copy->value(), 23);
+    EXPECT_FALSE(moved);
+}
+
+TEST(Polymorphic, CopiesAllocatorAwareValuesWithOrdinaryConstruction) {
+    check_ordinary_construction<std::allocator<Payload>>();
+    check_ordinary_construction<value_allocator<Payload>>();
+}
+
 TEST(Polymorphic, UsesAllocatorExtendedMoveWithoutOrdinaryMove) {
     using Owner = std::pmr::polymorphic<Payload>;
+    using Concrete = ExtendedMove<Owner::allocator_type>;
     allocation_resource first;
     allocation_resource second;
     bool moved = false;
     {
-        Owner a(std::allocator_arg, &first, std::in_place_type<ExtendedMove>, moved);
+        Owner a(std::allocator_arg, &first, std::in_place_type<Concrete>, moved);
         a->set_value(17);
         Owner b(std::allocator_arg, &second, std::move(a));
         EXPECT_TRUE(moved);

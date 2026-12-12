@@ -3,6 +3,13 @@
 #include <mdspan>
 #include <simd>
 
+#if defined(EXPECT_NO_FROM_RANGE)
+#include <inplace_vector>
+#if !defined(FORGE_NO_INPLACE_VECTOR_BACKPORT) || defined(FORGE_BACKPORT_INPLACE_VECTOR_HPP_INCLUDED)
+#error The shared shadow root must not inject inplace_vector without from_range.
+#endif
+#endif
+
 #if !defined(FORGE_HAS_NATIVE_SIMD)
 #error A partial std::simd root must make Forge stand aside.
 #endif
