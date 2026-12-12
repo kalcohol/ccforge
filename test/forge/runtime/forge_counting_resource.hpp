@@ -51,23 +51,38 @@ private:
 
 class fail_next_resource final : public std::pmr::memory_resource {
 public:
-    void fail_next_allocation() noexcept {
-        fail_next_.store(true, std::memory_order_release);
+    // One-based relative to this call. Zero disables injection.
+    void fail_on_allocation(std::size_t n) noexcept {
+        remaining_.store(n);
+    }
+
+    void fail_next_allocation() noexcept { fail_on_allocation(1); }
+
+    [[nodiscard]] auto allocations() const noexcept -> std::size_t {
+        return upstream_.allocations();
+    }
+
+    [[nodiscard]] auto outstanding() const noexcept -> std::size_t {
+        return upstream_.outstanding();
     }
 
 private:
     auto do_allocate(std::size_t bytes, std::size_t alignment) -> void* override {
-        if (fail_next_.exchange(false, std::memory_order_acq_rel)) {
-            throw std::bad_alloc{};
+        auto left = remaining_.load();
+        while (left != 0) {
+            if (remaining_.compare_exchange_weak(left, left - 1)) {
+                if (left == 1) throw std::bad_alloc{};
+                break;
+            }
         }
-        return std::pmr::new_delete_resource()->allocate(bytes, alignment);
+        return upstream_.allocate(bytes, alignment);
     }
 
     void do_deallocate(
         void* p,
         std::size_t bytes,
         std::size_t alignment) override {
-        std::pmr::new_delete_resource()->deallocate(p, bytes, alignment);
+        upstream_.deallocate(p, bytes, alignment);
     }
 
     [[nodiscard]] bool do_is_equal(
@@ -75,7 +90,8 @@ private:
         return this == &other;
     }
 
-    std::atomic<bool> fail_next_{false};
+    counting_resource upstream_;
+    std::atomic<std::size_t> remaining_{0};
 };
 
 } // namespace forge_test

@@ -407,6 +407,45 @@ TEST(StrandRejectionTest, PoolAllocationFailureStillFailsClosed) {
     EXPECT_EQ(output.stopped, (std::vector<int>{0}));
 }
 
+TEST(StrandRejectionTest, EveryStartAllocationFailureStopsExactlyOnce) {
+    std::size_t total = 0;
+    auto run = [&](std::size_t nth) {
+        SCOPED_TRACE(nth);
+        const bool inject = nth != 0 && nth <= total;
+        forge_test::fail_next_resource memory;
+        results output;
+        {
+            forge::static_thread_pool pool{forge::static_thread_pool_options{
+                .thread_count = 1, .memory = &memory}};
+            forge::strand strand{pool.get_scheduler(),
+                forge::strand_options{.memory = &memory}};
+            auto op = std::execution::connect(
+                std::execution::schedule(strand.get_scheduler()), receiver{&output, 0});
+
+            // A single submission covers enqueue, runner creation and pool dispatch.
+            // Only its start path allocates from the shared resource in this window.
+            const auto before = memory.allocations();
+            memory.fail_on_allocation(nth);
+            std::execution::start(op);
+            memory.fail_on_allocation(0);
+            const auto allocated = memory.allocations() - before;
+            if (nth == 0) total = allocated;
+            EXPECT_EQ(allocated, inject ? nth - 1 : total);
+            expect_prompt_wait(strand);
+            pool.wait();
+            EXPECT_EQ(strand.closed(), inject);
+        }
+        EXPECT_EQ(output.order, (std::vector<int>{0}));
+        EXPECT_EQ(output.stopped.size(), inject ? 1u : 0u);
+        EXPECT_EQ(output.values.size(), inject ? 0u : 1u);
+        EXPECT_EQ(memory.outstanding(), 0u);
+    };
+
+    run(0);
+    ASSERT_GT(total, 0u);
+    for (std::size_t n = 1; n <= total + 1; ++n) run(n);
+}
+
 TEST(StrandRejectionTest, LateCapacityRegistrationNotifiesOnceOutsidePoolMutex) {
     forge::static_thread_pool pool{forge::static_thread_pool_options{
         .thread_count = 1, .queue_capacity = 1}};

@@ -7,6 +7,7 @@
 #include <execution>
 #include <atomic>
 #include <chrono>
+#include <exception>
 #include <memory>
 #include <optional>
 #include <thread>
@@ -17,8 +18,9 @@ namespace {
 
 struct send_state {
     bool value = false;
-    bool error = false;
+    std::exception_ptr error;
     bool stopped = false;
+    int completions = 0;
 };
 
 struct send_receiver {
@@ -26,10 +28,12 @@ struct send_receiver {
 
     std::shared_ptr<send_state> state;
 
-    void set_value() && noexcept { state->value = true; }
-    void set_stopped() && noexcept { state->stopped = true; }
-    template<class E>
-    void set_error(E&&) && noexcept { state->error = true; }
+    void set_value() && noexcept { ++state->completions; state->value = true; }
+    void set_stopped() && noexcept { ++state->completions; state->stopped = true; }
+    void set_error(std::exception_ptr error) && noexcept {
+        ++state->completions;
+        state->error = std::move(error);
+    }
     auto get_env() const noexcept -> forge::empty_env { return {}; }
 };
 
@@ -324,26 +328,62 @@ TEST(ChannelTest, OptionsConstructorUsesCustomMemoryResource) {
 }
 
 TEST(ChannelTest, BufferAllocationFailureCompletesErrorAndPreservesChannel) {
-    forge_test::fail_next_resource resource;
-    forge::bounded_channel<int> channel{forge::bounded_channel_options{
-        .capacity = 1,
-        .memory = &resource,
-    }};
-    auto state = std::make_shared<send_state>();
-    auto sender = channel.async_send(1);
-    auto op = std::execution::connect(std::move(sender), send_receiver{state});
+    std::size_t connect_calls = 0;
+    std::size_t total = 0;
+    auto run = [&](std::size_t nth) {
+        SCOPED_TRACE(nth);
+        const bool inject = nth != 0 && nth <= total;
+        const bool fail_connect = inject && nth <= connect_calls;
+        forge_test::fail_next_resource resource;
+        {
+            forge::bounded_channel<int> channel{forge::bounded_channel_options{
+                .capacity = 2, .memory = &resource}};
+            ASSERT_TRUE(channel.try_send(0));
+            auto state = std::make_shared<send_state>();
+            auto sender = channel.async_send(1);
+            const auto before = resource.allocations();
+            resource.fail_on_allocation(nth);
+            bool threw = false;
+            try {
+                auto op = std::execution::connect(std::move(sender), send_receiver{state});
+                if (nth == 0) connect_calls = resource.allocations() - before;
+                std::execution::start(op);
+            } catch (const std::bad_alloc&) {
+                threw = true;
+            }
+            resource.fail_on_allocation(0);
+            const auto allocated = resource.allocations() - before;
+            if (nth == 0) total = allocated;
+            EXPECT_EQ(allocated, inject ? nth - 1 : total);
+            EXPECT_EQ(threw, fail_connect);
+            EXPECT_EQ(state->completions, fail_connect ? 0 : 1);
+            EXPECT_EQ(state->value, !inject);
+            EXPECT_FALSE(state->stopped);
+            if (inject && !fail_connect) {
+                ASSERT_TRUE(state->error);
+                EXPECT_THROW(std::rethrow_exception(state->error), std::bad_alloc);
+            } else {
+                EXPECT_FALSE(state->error);
+            }
 
-    resource.fail_next_allocation();
-    std::execution::start(op);
+            EXPECT_EQ(channel.try_recv(), std::optional{0});
+            if (!inject) {
+                EXPECT_EQ(channel.try_recv(), std::optional{1});
+            }
+            EXPECT_FALSE(channel.try_recv());
+            EXPECT_TRUE(forge::sync_wait(channel.async_send(2)).has_value());
+            auto received = forge::sync_wait(channel.async_recv());
+            ASSERT_TRUE(received.has_value());
+            EXPECT_EQ(std::get<0>(*received), 2);
+        }
+        EXPECT_EQ(resource.outstanding(), 0u);
+    };
 
-    EXPECT_FALSE(state->value);
-    EXPECT_TRUE(state->error);
-    EXPECT_FALSE(state->stopped);
-
-    EXPECT_TRUE(forge::sync_wait(channel.async_send(2)).has_value());
-    auto received = forge::sync_wait(channel.async_recv());
-    ASSERT_TRUE(received.has_value());
-    EXPECT_EQ(std::get<0>(*received), 2);
+    // Measure both phases on this STL, then include one past the last allocation.
+    run(0);
+    ASSERT_GT(connect_calls, 0u);
+    ASSERT_GT(total, connect_calls);
+    for (std::size_t n = 1; n <= total + 1; ++n) run(n);
 }
 
 TEST(ChannelTest, FailedBufferPromotionDoesNotLetTrySendOvertakePendingSend) {
