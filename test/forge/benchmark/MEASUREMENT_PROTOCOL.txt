@@ -29,7 +29,8 @@ build/review/io-task-release/measure_io_task 10000 all both
 - direct 对帧使用 new_delete_resource()。pool 使用以同一资源为上游的
   synchronized_pool_resource。两者都显式传入分配器。
 
-每轮先创建线程池，再预热 min(1000, samples) 个请求。计时轮串行发起请求，
+每个进程创建一个单工作线程池。使用 all 或 both 时，各组共用该线程池，
+每组分别预热 min(1000, samples) 个请求。计时轮串行发起请求，
 每次只有一个请求在途。elapsed_ns 包含完整循环，ops_per_sec 为完成数除以秒数。
 p50_ns、p99_ns 按最近秩计算，单次请求包括创建、执行、消费和等待。handoff 多一次
 调度和等待，只比较同场景的两种资源策略，不能用三种场景相减推算一次释放的成本。
@@ -43,6 +44,20 @@ upstream_peak_bytes、upstream_drain_bytes、upstream_after_release_bytes 是上
 分配器在峰值、请求排空、显式 release() 后尚未归还的字节数。包含资源自身的管理开销。
 这些计数只覆盖被观察的资源链，不能代表进程常驻内存或全部堆操作。
 
-比较时为每个场景分别启动进程，按 direct、pool 和 pool、direct 交替配对，多次复测。
+比较时为每个场景和策略分别启动进程，按 direct、pool 和 pool、direct 交替配对。
+例如，以下 Bash 命令为每种场景生成 8 对记录，每个 TSV 文件保留一组数据及其表头。
+
+mkdir -p build/review/io-task-pairs
+for round in {1..8}; do
+    order=(direct pool)
+    if (( round % 2 == 0 )); then order=(pool direct); fi
+    for path in local hop handoff; do
+        for mode in "${order[@]}"; do
+            build/review/io-task-release/measure_io_task 20000 "$path" "$mode" \
+                >"build/review/io-task-pairs/$round-$path-$mode.tsv" || exit 1
+        done
+    done
+done
+
 记录提交、工具链、构建模式、CPU 集合及样本数。报告各轮分布并检查所有控制计数。
 吞吐和尾延迟受机器负载影响，不作自动通过条件，也不能由单请求负载推断生产并发收益。
