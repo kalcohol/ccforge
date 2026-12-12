@@ -141,6 +141,7 @@ if(FORGE_NEEDS_BACKPORT)
         _forge_define_msvc_standard_header(${_FORGE_STD_TARGET} FORGE_MSVC_HIVE_HEADER hive FALSE)
         _forge_define_msvc_standard_header(${_FORGE_STD_TARGET} FORGE_MSVC_OPTIONAL_HEADER optional FALSE)
         _forge_define_msvc_standard_header(${_FORGE_STD_TARGET} FORGE_MSVC_INPLACE_VECTOR_HEADER inplace_vector FALSE)
+        _forge_define_msvc_standard_header(${_FORGE_STD_TARGET} FORGE_MSVC_MEMORY_HEADER memory TRUE)
     endif()
 
     if(_FORGE_PACKAGE_MODE)

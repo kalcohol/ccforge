@@ -1,0 +1,8 @@
+#pragma once
+
+// A forward declaration and an early feature macro independently suppress
+// the two backports sharing this header.
+namespace std {
+template<class T, class Allocator> class indirect;
+}
+#define __cpp_lib_polymorphic 202502L

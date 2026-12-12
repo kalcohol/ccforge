@@ -100,8 +100,17 @@ _forge_refresh_probe_cache(
     FORGE_INPLACE_VECTOR_FULL
     FORGE_INPLACE_VECTOR_PARTIAL_MACRO
     FORGE_INPLACE_VECTOR_PARTIAL_TEMPLATE
+    FORGE_INPLACE_VECTOR_NATIVE_OPTIONAL_READY
     FORGE_INPLACE_VECTOR_FROM_RANGE
-    FORGE_INPLACE_VECTOR_NATIVE_OPTIONAL_READY)
+    FORGE_INDIRECT_SURFACE
+    FORGE_INDIRECT_MOVE
+    FORGE_INDIRECT_PARTIAL_MACRO
+    FORGE_INDIRECT_PARTIAL_TEMPLATE
+    FORGE_INDIRECT_PARTIAL_PMR
+    FORGE_POLYMORPHIC_FULL
+    FORGE_POLYMORPHIC_PARTIAL_MACRO
+    FORGE_POLYMORPHIC_PARTIAL_TEMPLATE
+    FORGE_POLYMORPHIC_PARTIAL_PMR)
 
 set(_forge_saved_required_flags "${CMAKE_REQUIRED_FLAGS}")
 _forge_select_cxx_standard_compile_option(
@@ -183,6 +192,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeHive.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeOptionalRef.cmake")
 
 include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeInplaceVector.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeMemory.cmake")
 
 # The mdspan-dependent backports extend a toolchain-provided base <mdspan>;
 # CC Forge does not ship the C++23 mdspan foundation itself.
