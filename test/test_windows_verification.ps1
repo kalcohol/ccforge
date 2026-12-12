@@ -21,6 +21,13 @@ public static class ArgEcho {
             Console.Error.WriteLine("diagnostic on stderr");
             return 0;
         }
+        if (args.Length == 1 && args[0] == "--fail") {
+            return 17;
+        }
+        if (args.Length == 2 && args[0] == "--mark") {
+            System.IO.File.WriteAllText(args[1], "done");
+            return 0;
+        }
         foreach (var arg in args) {
             Console.Out.WriteLine(Convert.ToBase64String(Encoding.UTF8.GetBytes(arg)));
         }
@@ -64,6 +71,47 @@ public static class ArgEcho {
     if (@($json.tests).Count -ne 2 -or
             ($jsonCapture.StdErr -join "`n") -notmatch "diagnostic") {
         throw "native stdout and stderr were not captured independently"
+    }
+
+    $commands = @(
+        @{ Label = "argv"; FilePath = $echo; Arguments = $sentinels; Quiet = $true }
+        @{ Label = "json"; FilePath = $echo; Arguments = @("--json"); Quiet = $true }
+        @{ Label = "last"; FilePath = $echo; Arguments = @("last"); Quiet = $true }
+    )
+    $last = Invoke-ForgeNativeCapture -Label "last" -FilePath $echo `
+        -Arguments @("last") -Quiet
+    $expected = @($capture, $jsonCapture, $last)
+    foreach ($jobs in @(1, 2, 4)) {
+        $results = @(Invoke-ForgeNativeBatch -Commands $commands -Jobs $jobs)
+        if ($results.Count -ne $commands.Count) {
+            throw "native batch returned the wrong number of results"
+        }
+        for ($i = 0; $i -lt $commands.Count; ++$i) {
+            if ($results[$i].ExitCode -ne 0) {
+                throw "native batch command $i failed"
+            }
+            foreach ($stream in @("StdOut", "StdErr", "Output")) {
+                if (($results[$i][$stream] -join "`n") -cne
+                        ($expected[$i][$stream] -join "`n")) {
+                    throw "native batch changed $stream for command $i with $jobs jobs"
+                }
+            }
+        }
+    }
+
+    $marker = Join-Path $scratch "batch completed"
+    $failureCase = @(
+        @{ Label = "nonzero"; FilePath = $echo; Arguments = @("--fail"); Quiet = $true }
+        @{ Label = "mark"; FilePath = $echo; Arguments = @("--mark", $marker); Quiet = $true }
+    )
+    $batchFailed = $false
+    try {
+        $null = Invoke-ForgeNativeBatch -Commands $failureCase -Jobs 2
+    } catch {
+        $batchFailed = $_.Exception.Message -match "nonzero.*17"
+    }
+    if (-not $batchFailed -or [IO.File]::ReadAllText($marker) -ne "done") {
+        throw "native batch lost a failure or left its peer unfinished"
     }
 
     $fakeVcvars = Join-Path $scratch "fake-vcvars.cmd"

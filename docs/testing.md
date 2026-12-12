@@ -293,6 +293,11 @@ powershell -ExecutionPolicy Bypass -File scripts\verify-windows-msvc.ps1 `
   -Vcvars "C:\path\to\VC\Auxiliary\Build\vcvars64.bat"
 ```
 
+默认最多同时配置 4 个独立构建目录。主测试与 IO 的 `AUTO`、`ON`、`OFF` 各用一个
+目录。主测试完成后，两组 SIMD 配置可并行。每批配置按提交顺序输出结果，全部已启动
+的进程退出后才报告失败。构建、CTest 和安装包消费仍按各自的依赖顺序执行。
+PowerShell 参数 `-ConfigureJobs` 可取 1 到 4，设为 1 可串行复核。
+
 从 Linux/macOS 通过 SSH 调用远端 Windows 主机时，SSH wrapper 只是 transport
 layer；真正的验证逻辑仍在远端执行同一个 PowerShell 脚本：
 
@@ -310,6 +315,7 @@ SSH wrapper 的参数只描述验证环境，不改变测试语义：
 - `FORGE_WINDOWS_REPO` / `FORGE_WINDOWS_REF`：远端 clone 模式的 source；
 - `FORGE_WINDOWS_BUILD_NAME` / `FORGE_WINDOWS_GENERATOR` /
   `FORGE_WINDOWS_CONFIGURATION`：构建目录 basename、CMake generator 和配置；
+- `FORGE_WINDOWS_CONFIGURE_JOBS` 对应 `-ConfigureJobs`，限制同时运行的 CMake 配置数。
 - `FORGE_WINDOWS_USE_LOCAL_SOURCE=1`：把当前 worktree 打包到远端临时目录，适合验证
   尚未 push 的改动；
 - `FORGE_WINDOWS_CTEST_REGEX`：focused smoke，例如 `forge_io_iocp`；

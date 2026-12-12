@@ -57,6 +57,7 @@ if [[ "${decoded}" != "${payload}" ]]; then
     exit 1
 fi
 
+unset FORGE_WINDOWS_CONFIGURE_JOBS
 params="$(
     FORGE_WINDOWS_VC_VARS=$'C:\\Program Files\\VC %PATH% \'quoted\'' \
     FORGE_WINDOWS_CTEST_REGEX=$'forge value|stopped $() ` ^' \
@@ -68,6 +69,21 @@ for expected in \
     if ! grep -Fqx "${expected}" <<<"${params}"; then
         printf 'PowerShell parameter block lost an exact value: %s\n' \
             "${expected}" >&2
+        exit 1
+    fi
+done
+
+if grep -Fq 'ConfigureJobs' <<<"${params}"; then
+    printf 'Unset configure jobs should leave the PowerShell default intact\n' >&2
+    exit 1
+fi
+for jobs in 1 2 3 4; do
+    params="$(FORGE_WINDOWS_CONFIGURE_JOBS="${jobs}" forge_common_parameter_block 18)"
+    grep -Fqx "\$params.ConfigureJobs = ${jobs}" <<<"${params}"
+done
+for jobs in '' 0 5 -1 01 1.5 '2 3'; do
+    if FORGE_WINDOWS_CONFIGURE_JOBS="${jobs}" forge_common_parameter_block 18 >/dev/null 2>&1; then
+        printf 'Invalid configure jobs accepted: %q\n' "${jobs}" >&2
         exit 1
     fi
 done

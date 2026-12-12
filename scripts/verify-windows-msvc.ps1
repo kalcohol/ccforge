@@ -20,7 +20,8 @@ param(
     [switch]$SkipGoogletestProvision,
     [switch]$SkipGateChecks,
     [switch]$SkipInstallPackageCheck,
-    [switch]$SkipSimdChecks
+    [switch]$SkipSimdChecks,
+    [ValidateRange(1, 4)][int]$ConfigureJobs = 4
 )
 
 Set-StrictMode -Version 2.0
@@ -222,7 +223,10 @@ function Invoke-SimdChecks {
         [Parameter(Mandatory = $true)][bool]$MultiConfig
     )
 
-    foreach ($architecture in @("default", "avx2")) {
+    $architectures = @("default", "avx2")
+    $builds = @{}
+    $commands = @()
+    foreach ($architecture in $architectures) {
         $simdBuild = Reset-ForgeBuildChild $SourceRoot "$Name-simd-$architecture"
         $configure = @(Get-ConfigurePrefix $SourceRoot $simdBuild $GeneratorName $Config $MultiConfig)
         $configure += @(
@@ -241,7 +245,16 @@ function Invoke-SimdChecks {
                 "FORGE_IO", "FORGE_ERASURE", "NATIVE_HANDOFF")) {
             $configure += "-DFORGE_TEST_ENABLE_$group=OFF"
         }
-        Invoke-ForgeNative "simd $architecture configure" "cmake" $configure
+        $builds[$architecture] = $simdBuild
+        $commands += @{
+            Label = "simd $architecture configure"
+            FilePath = "cmake"
+            Arguments = $configure
+        }
+    }
+    $null = Invoke-ForgeNativeBatch -Commands $commands -Jobs $ConfigureJobs
+    foreach ($architecture in $architectures) {
+        $simdBuild = $builds[$architecture]
         $buildArgs = @(Get-BuildArguments $simdBuild $Config)
         if ($GeneratorName -like "Ninja*") {
             # Report every independent compile failure before failing this lane.
@@ -260,13 +273,14 @@ function Invoke-SimdChecks {
     }
 }
 
-function Invoke-GateChecks {
+function Invoke-GateAndMainConfigure {
     param(
         [Parameter(Mandatory = $true)][string]$SourceRoot,
         [Parameter(Mandatory = $true)][string]$Name,
         [Parameter(Mandatory = $true)][string]$GeneratorName,
         [Parameter(Mandatory = $true)][string]$Config,
-        [Parameter(Mandatory = $true)][bool]$MultiConfig
+        [Parameter(Mandatory = $true)][bool]$MultiConfig,
+        [Parameter(Mandatory = $true)][string[]]$MainArguments
     )
 
     $autoBuild = Reset-ForgeBuildChild $SourceRoot "$Name-io-auto"
@@ -282,11 +296,23 @@ function Invoke-GateChecks {
         "-DFORGE_TEST_ENABLE_NATIVE_HANDOFF=OFF"
     )
 
-    $autoArgs = @(Get-ConfigurePrefix $SourceRoot $autoBuild $GeneratorName $Config $MultiConfig)
-    $autoArgs += $commonOptions + "-DFORGE_ENABLE_FORGE_IO=AUTO"
-    $autoOutput = Invoke-ForgeNativeOutput `
-        -Label "gate check: FORGE_ENABLE_FORGE_IO=AUTO" `
-        -FilePath "cmake" -Arguments $autoArgs
+    # Each configuration has a private binary tree. Keep the distinct gate
+    # and main options, then run the dependent checks and builds in order.
+    $commands = @()
+    foreach ($mode in @("AUTO", "ON", "OFF")) {
+        $gateBuild = @{ AUTO = $autoBuild; ON = $onBuild; OFF = $offBuild }[$mode]
+        $gateArgs = @(Get-ConfigurePrefix $SourceRoot $gateBuild $GeneratorName $Config $MultiConfig)
+        $commands += @{
+            Label = "gate check: FORGE_ENABLE_FORGE_IO=$mode"
+            FilePath = "cmake"
+            Arguments = $gateArgs + $commonOptions + "-DFORGE_ENABLE_FORGE_IO=$mode"
+        }
+    }
+    $commands += @{ Label = "configure"; FilePath = "cmake"; Arguments = $MainArguments }
+    $autoOutput, $onOutput, $offOutput, $mainOutput = Invoke-ForgeNativeBatch `
+        -Commands $commands -Jobs $ConfigureJobs
+    Assert-OutputContains $mainOutput.Output `
+        "CC Forge: forge::io windows IOCP backend enabled" "main smoke IO gate"
     Assert-OutputContains $autoOutput.Output `
         "CC Forge: forge::io windows IOCP backend enabled" `
         "FORGE_ENABLE_FORGE_IO=AUTO gate check"
@@ -307,11 +333,6 @@ function Invoke-GateChecks {
         -Label "gate check: FORGE_ENABLE_FORGE_IO=AUTO run selected IO example" `
         -FilePath "ctest" -Arguments $autoExample
 
-    $onArgs = @(Get-ConfigurePrefix $SourceRoot $onBuild $GeneratorName $Config $MultiConfig)
-    $onArgs += $commonOptions + "-DFORGE_ENABLE_FORGE_IO=ON"
-    $onOutput = Invoke-ForgeNativeOutput `
-        -Label "gate check: FORGE_ENABLE_FORGE_IO=ON" `
-        -FilePath "cmake" -Arguments $onArgs
     Assert-OutputContains $onOutput.Output `
         "CC Forge: forge::io windows IOCP backend enabled" `
         "FORGE_ENABLE_FORGE_IO=ON gate check"
@@ -323,11 +344,6 @@ function Invoke-GateChecks {
     Assert-CtestNonZero (Get-CtestJsonCount $onTests.StdOut) `
         "FORGE_ENABLE_FORGE_IO=ON registration"
 
-    $offArgs = @(Get-ConfigurePrefix $SourceRoot $offBuild $GeneratorName $Config $MultiConfig)
-    $offArgs += $commonOptions + "-DFORGE_ENABLE_FORGE_IO=OFF"
-    $offOutput = Invoke-ForgeNativeOutput `
-        -Label "gate check: FORGE_ENABLE_FORGE_IO=OFF" `
-        -FilePath "cmake" -Arguments $offArgs
     Assert-OutputContains $offOutput.Output `
         "CC Forge: forge::io backend disabled" `
         "FORGE_ENABLE_FORGE_IO=OFF gate check"
@@ -490,10 +506,6 @@ try {
         -Label "compiler version" -FilePath "cl.exe" -Arguments @("/Bv")
     Assert-OutputContains $compilerVersion.Output "Microsoft" "compiler version"
 
-    if (-not $SkipGateChecks) {
-        Invoke-GateChecks $sourceRoot $BuildName $Generator $Configuration $multiConfig
-    }
-
     $configure = @(Get-ConfigurePrefix `
         $sourceRoot $buildDir $Generator $Configuration $multiConfig)
     $configure += @(
@@ -507,9 +519,14 @@ try {
         "-DFORGE_TEST_ENABLE_NATIVE_HANDOFF=OFF",
         "-DFORGE_TEST_REQUIRE_NATIVE_POLICIES=ON"
     )
-    $configureOutput = Invoke-ForgeNativeOutput "configure" "cmake" $configure
-    Assert-OutputContains $configureOutput.Output `
-        "CC Forge: forge::io windows IOCP backend enabled" "main smoke IO gate"
+    if ($SkipGateChecks) {
+        $configureOutput = Invoke-ForgeNativeOutput "configure" "cmake" $configure
+        Assert-OutputContains $configureOutput.Output `
+            "CC Forge: forge::io windows IOCP backend enabled" "main smoke IO gate"
+    } else {
+        Invoke-GateAndMainConfigure $sourceRoot $BuildName $Generator $Configuration `
+            $multiConfig $configure
+    }
     Invoke-ForgeNative "build" "cmake" `
         (Get-BuildArguments $buildDir $Configuration)
 

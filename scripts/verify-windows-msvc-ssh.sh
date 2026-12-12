@@ -9,7 +9,8 @@
 #   FORGE_WINDOWS_HOST, FORGE_WINDOWS_VS_VERSION, FORGE_WINDOWS_VS_ROOT,
 #   FORGE_WINDOWS_VC_VARS, FORGE_WINDOWS_REPO, FORGE_WINDOWS_REF,
 #   FORGE_WINDOWS_BUILD_NAME, FORGE_WINDOWS_GENERATOR,
-#   FORGE_WINDOWS_CONFIGURATION, FORGE_WINDOWS_CTEST_REGEX,
+#   FORGE_WINDOWS_CONFIGURATION, FORGE_WINDOWS_CONFIGURE_JOBS (1-4),
+#   FORGE_WINDOWS_CTEST_REGEX,
 #   FORGE_WINDOWS_USE_LOCAL_SOURCE, FORGE_WINDOWS_KEEP,
 #   FORGE_WINDOWS_SKIP_GATE_CHECKS, FORGE_WINDOWS_SKIP_SIMD_CHECKS,
 #   FORGE_WINDOWS_SKIP_INSTALL_PACKAGE_CHECK.
@@ -158,6 +159,14 @@ forge_common_parameter_block() {
         block+=$'\n'
         block+="\$params.BuildName = $(forge_ps_literal "${FORGE_WINDOWS_BUILD_NAME}")"
     fi
+    if [[ -n "${FORGE_WINDOWS_CONFIGURE_JOBS+x}" ]]; then
+        if [[ ! "${FORGE_WINDOWS_CONFIGURE_JOBS}" =~ ^[1234]$ ]]; then
+            printf 'FORGE_WINDOWS_CONFIGURE_JOBS must be an integer from 1 to 4\n' >&2
+            return 2
+        fi
+        block+=$'\n'
+        block+="\$params.ConfigureJobs = ${FORGE_WINDOWS_CONFIGURE_JOBS}"
+    fi
     if [[ -n "${FORGE_WINDOWS_CTEST_REGEX:-}" ]]; then
         block+=$'\n'
         block+="\$params.CTestRegex = $(forge_ps_literal "${FORGE_WINDOWS_CTEST_REGEX}")"
@@ -196,7 +205,7 @@ forge_windows_ssh_main() {
     trap forge_windows_cleanup EXIT
 
     local params
-    params="$(forge_common_parameter_block "${vs_version}")"
+    params="$(forge_common_parameter_block "${vs_version}")" || return $?
 
     if [[ "${use_local_source}" == "1" ]]; then
         FORGE_WINDOWS_CLEANUP_LOCAL_TEMP="$(mktemp -d "${TMPDIR:-/tmp}/ccforge-windows-source.XXXXXXXX")"
