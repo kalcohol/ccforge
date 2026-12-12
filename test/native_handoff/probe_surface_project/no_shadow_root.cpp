@@ -15,4 +15,8 @@
 #endif
 #endif
 
+#ifndef FORGE_HAS_NATIVE_RANGES_AS_INPUT
+#error Partial as_input declarations must suppress injection even without the shadow root.
+#endif
+
 int main() {}

@@ -2,6 +2,7 @@
 #include <linalg>
 #include <mdspan>
 #include <numeric>
+#include <ranges>
 #include <simd>
 
 #if !defined(FORGE_HAS_NATIVE_SATURATION_ARITHMETIC) || defined(FORGE_BACKPORT_SATURATION_ARITHMETIC_HPP_INCLUDED)
@@ -20,6 +21,16 @@
 #if !defined(FORGE_NO_INPLACE_VECTOR_BACKPORT) || defined(FORGE_BACKPORT_INPLACE_VECTOR_HPP_INCLUDED)
 #error The shared shadow root must not inject inplace_vector without from_range.
 #endif
+#endif
+
+#if defined(FORGE_BACKPORT_RANGES_AS_INPUT_HPP_INCLUDED)
+#error A partial declaration or unavailable closure must suppress the as_input backport.
+#elif defined(EXPECT_NO_FROM_RANGE)
+#  if !defined(FORGE_NO_RANGES_AS_INPUT_BACKPORT)
+#    error A missing C++23 closure must disable as_input.
+#  endif
+#elif !defined(FORGE_HAS_NATIVE_RANGES_AS_INPUT)
+#error A partial as_input surface must make Forge stand aside.
 #endif
 
 #if !defined(FORGE_HAS_NATIVE_SIMD)

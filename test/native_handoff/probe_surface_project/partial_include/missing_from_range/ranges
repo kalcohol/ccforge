@@ -1,1 +1,7 @@
 // Model a ranges header without std::from_range.
+#pragma once
+#include <version>
+#undef __cpp_lib_ranges_as_input
+
+// This fixture also lacks range_adaptor_closure.
+namespace std::ranges::views {}

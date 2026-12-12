@@ -8,6 +8,13 @@ static_assert(std::saturating_cast<unsigned>(-1) == 0u);
 #  include <inplace_vector>
 #  include <optional>
 #endif
+#if defined(CCFORGE_USE_RANGES_AS_INPUT)
+#  include <ranges>
+static_assert([] {
+    int a[]{3, 5};
+    return *(a | std::views::as_input).begin() == 3;
+}());
+#endif
 #include <execution>
 #include <tuple>
 #include <type_traits>

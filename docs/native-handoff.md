@@ -27,6 +27,7 @@ surface；`forge::forge` 在此基础上再加入 `include/forge` 的非标准�
 | `std::submdspan` | 当前 GCC 16 验证镜像通过 Forge 的完整 surface probe | 未实现 | GCC 16 lane 要求完整原生并严格让位 |
 | `std::execution` (P2300) | 未实现 | 未实现 | backport 仍是唯一路径 |
 | `std::linalg` | 未实现 | 未实现 | backport 仍是唯一路径 |
+| [`std::views::as_input`](backports/as-input.md) | GCC 16 的 C++26 模式通过核心迭代探测，按部分原生让位 | 注入 | C++23 还要求原生提供 `range_adaptor_closure` |
 | `std::hive` | 无原生，注入 | 无原生，注入 | 以配置 probe 为准 |
 
 固定镜像中，GCC 16 的 C++26 模式提供 `202603L` 的 `std::function_ref`，探测报告 `FUNCTION_REF=PARTIAL` 并使用原生头文件。LLVM 的 C++26 模式以及 GCC 16 和 Zig 的 C++23 模式注入回移。配置还会检查 `std::invoke_r` 和常量包装的可用性。详见[非拥有函数引用](backports/function-ref.md)。

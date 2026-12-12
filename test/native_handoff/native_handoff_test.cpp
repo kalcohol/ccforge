@@ -25,6 +25,7 @@
 #if __has_include(<inplace_vector>)
 #  include <inplace_vector>
 #endif
+#include <ranges>
 #include <tuple>
 #include <type_traits>
 
@@ -73,6 +74,16 @@ static_assert(std::saturating_cast<unsigned>(-1) == 0u);
 #endif
 #if defined(FORGE_HAS_NATIVE_INPLACE_VECTOR) && defined(FORGE_BACKPORT_INPLACE_VECTOR_HPP_INCLUDED)
 #error "Forge must stand aside for a native inplace_vector"
+#endif
+
+#if defined(FORGE_HAS_NATIVE_RANGES_AS_INPUT) && defined(FORGE_BACKPORT_RANGES_AS_INPUT_HPP_INCLUDED)
+#error "Forge must stand aside for native as_input"
+#endif
+#if defined(FORGE_BACKPORT_RANGES_AS_INPUT_HPP_INCLUDED)
+static_assert([] {
+    int a[]{2, 3};
+    return (a | std::views::as_input).reserve_hint() == 2;
+}());
 #endif
 
 #if defined(FORGE_BACKPORT_INPLACE_VECTOR_HPP_INCLUDED)

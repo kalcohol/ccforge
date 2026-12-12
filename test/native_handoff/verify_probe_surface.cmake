@@ -35,6 +35,11 @@ else()
         list(APPEND expected_probes MDSPAN_PADDED_LAYOUTS=PARTIAL SUBMDSPAN=PARTIAL LINALG=PARTIAL
             DIMS=PARTIAL ALIGNED_ACCESSOR=PARTIAL)
     endif()
+    if(SURFACE_CASE STREQUAL "missing_from_range")
+        list(APPEND expected_probes RANGES_AS_INPUT=UNAVAILABLE)
+    else()
+        list(APPEND expected_probes RANGES_AS_INPUT=PARTIAL)
+    endif()
     if(SURFACE_CASE MATCHES "^no_shadow_root(_no_mdspan)?$")
         list(APPEND expected_probes "CONSTANT_WRAPPER=(COMPLETE|PARTIAL)" HIVE=PARTIAL
             OPTIONAL_REF=PARTIAL INPLACE_VECTOR=PARTIAL FUNCTION_REF=PARTIAL
