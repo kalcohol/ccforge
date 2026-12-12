@@ -32,3 +32,7 @@
     !defined(__cpp_lib_ranges_as_input)
 #  include "cpp26/ranges/as_input.hpp"
 #endif
+
+#if !defined(FORGE_HAS_NATIVE_RANGES_CONCAT) && !defined(__cpp_lib_ranges_concat)
+#  include "cpp26/ranges/concat.hpp"
+#endif

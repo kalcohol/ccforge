@@ -6,6 +6,7 @@
 | inplace_vector、optional<T&> | [固定容量序列和可选引用](inplace-vector.md) |
 | `saturating_*` | [整数饱和运算](saturation-arithmetic.md) |
 | function_ref | [非拥有函数引用](function-ref.md) |
+| views::concat | [拼接视图](concat.md) |
 | views::as_input | [单遍输入视图](as-input.md) |
 | hive | [hive](hive.md) |
 | execution | [execution](execution.md) |

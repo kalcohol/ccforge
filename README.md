@@ -26,6 +26,7 @@ missing native support injects Forge's backport headers.
 | `std::simd` | `<simd>` | C++26 [simd.syn] surface |
 | `std::indirect`, `std::polymorphic` | `<memory>` | [Indirect storage with value semantics](docs/backports/value-ownership.md) |
 | `std::inplace_vector`, `std::optional<T&>` | `<inplace_vector>`, `<optional>` | [Fixed capacity and optional references](docs/backports/inplace-vector.md) |
+| `std::views::concat` | `<ranges>` | [Concatenate ranges without copying elements](docs/backports/concat.md) |
 | `std::views::as_input` | `<ranges>` | [Single-pass input view](docs/backports/as-input.md) |
 | `std::hive` | `<hive>` | C++26 backport; [scope and limitations](docs/backports/hive.md) |
 | `std::dims`, `std::aligned_accessor`, `std::is_sufficiently_aligned` | `<mdspan>`, `<memory>` | [Dimensions and alignment](docs/backports/mdspan.md) |
