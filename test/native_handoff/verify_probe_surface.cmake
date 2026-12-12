@@ -37,8 +37,10 @@ else()
     endif()
     if(SURFACE_CASE MATCHES "^no_shadow_root(_no_mdspan)?$")
         list(APPEND expected_probes "CONSTANT_WRAPPER=(COMPLETE|PARTIAL)" HIVE=PARTIAL
-            OPTIONAL_REF=PARTIAL INPLACE_VECTOR=PARTIAL
+            OPTIONAL_REF=PARTIAL INPLACE_VECTOR=PARTIAL FUNCTION_REF=PARTIAL
             INDIRECT=PARTIAL POLYMORPHIC=PARTIAL IS_SUFFICIENTLY_ALIGNED=PARTIAL)
+    elseif(SURFACE_CASE STREQUAL "legacy_constant_wrapper")
+        list(APPEND expected_probes CONSTANT_WRAPPER=PARTIAL FUNCTION_REF=UNAVAILABLE)
     elseif(SURFACE_CASE STREQUAL "missing_from_range")
         list(APPEND expected_probes INPLACE_VECTOR=UNAVAILABLE)
     endif()

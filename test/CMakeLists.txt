@@ -3,6 +3,7 @@
 option(FORGE_TEST_ENABLE_EXECUTION "Build Forge std::execution tests" ON)
 option(FORGE_TEST_ENABLE_SIMD "Build Forge std::simd tests" ON)
 option(FORGE_TEST_ENABLE_CONSTANT_WRAPPER "Build Forge std::constant_wrapper tests" ON)
+option(FORGE_TEST_ENABLE_FUNCTION_REF "Build std::function_ref tests" ON)
 option(FORGE_TEST_ENABLE_UNIQUE_RESOURCE "Build forge::unique_resource tests" ON)
 option(FORGE_TEST_ENABLE_SUBMDSPAN "Build Forge std::submdspan tests" ON)
 option(FORGE_TEST_ENABLE_MDSPAN_ALIGNMENT
@@ -40,6 +41,7 @@ endif()
 if(FORGE_TEST_ENABLE_EXECUTION
         OR FORGE_TEST_ENABLE_SIMD
         OR FORGE_TEST_ENABLE_CONSTANT_WRAPPER
+        OR FORGE_TEST_ENABLE_FUNCTION_REF
         OR FORGE_TEST_ENABLE_SUBMDSPAN
         OR FORGE_TEST_ENABLE_MDSPAN_ALIGNMENT
         OR FORGE_TEST_ENABLE_LINALG
@@ -136,6 +138,7 @@ set(FORGE_TEST_ENABLE_STD_TARGET OFF)
 if(FORGE_TEST_ENABLE_EXECUTION
         OR FORGE_TEST_ENABLE_SIMD
         OR FORGE_TEST_ENABLE_CONSTANT_WRAPPER
+        OR FORGE_TEST_ENABLE_FUNCTION_REF
         OR FORGE_TEST_ENABLE_SUBMDSPAN
         OR FORGE_TEST_ENABLE_MDSPAN_ALIGNMENT
         OR FORGE_TEST_ENABLE_LINALG
@@ -290,6 +293,11 @@ if(FORGE_TEST_ENABLE_CONSTANT_WRAPPER)
         message(STATUS
             "Forge: constant_wrapper conformance tests skipped for partial-native standard library")
     endif()
+endif()
+if(FORGE_TEST_ENABLE_FUNCTION_REF AND
+        (FORGE_HAS_FUNCTION_REF_BACKPORT OR
+         (FORGE_FUNCTION_REF_PARTIAL AND FORGE_FUNCTION_REF_COMMON)))
+    add_subdirectory(function_ref)
 endif()
 if(FORGE_ENABLE_EXTENSIONS AND FORGE_TEST_ENABLE_UNIQUE_RESOURCE)
     add_subdirectory(unique_resource)

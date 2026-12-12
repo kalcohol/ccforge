@@ -1,0 +1,9 @@
+#pragma once
+
+#if defined(FORGE_TEST_FUNCTION_REF_MACRO_ONLY)
+#define __cpp_lib_function_ref 202306L
+#else
+namespace std {
+template<class> class function_ref;
+}
+#endif

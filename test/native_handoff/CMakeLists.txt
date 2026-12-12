@@ -136,6 +136,9 @@ if(NOT MSVC)
     if(FORGE_OPTIONAL_REF_FULL OR FORGE_HAS_OPTIONAL_REF_BACKPORT)
         list(APPEND standalone_surface_cases missing_from_range)
     endif()
+    if(FORGE_HAS_FUNCTION_REF_BACKPORT AND NOT FORGE_CONSTANT_WRAPPER_PARTIAL)
+        list(APPEND standalone_surface_cases legacy_constant_wrapper)
+    endif()
     foreach(surface_case IN LISTS standalone_surface_cases)
         add_test(
             NAME native_handoff_probe_surface_${surface_case}

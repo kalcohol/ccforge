@@ -33,7 +33,7 @@ endforeach()
 # Its unrelated test commands may use CMAKE_SOURCE_DIR, but are only registered
 # here: this fixture never executes them or builds their targets.
 enable_testing()
-foreach(group EXECUTION SIMD CONSTANT_WRAPPER UNIQUE_RESOURCE SUBMDSPAN LINALG
+foreach(group EXECUTION SIMD CONSTANT_WRAPPER FUNCTION_REF UNIQUE_RESOURCE SUBMDSPAN LINALG
         FORGE FORGE_RUNTIME FORGE_RESOURCE FORGE_IO FORGE_ERASURE NATIVE_HANDOFF)
     set(FORGE_TEST_ENABLE_${group} OFF CACHE BOOL "Hive gate fixture" FORCE)
 endforeach()

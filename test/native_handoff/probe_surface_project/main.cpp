@@ -8,6 +8,13 @@
 #error Forge must stand aside for partial saturation arithmetic.
 #endif
 
+#if defined(EXPECT_LEGACY_WRAPPER)
+#include <functional>
+#if !defined(FORGE_NO_FUNCTION_REF_BACKPORT) || defined(FORGE_BACKPORT_FUNCTION_REF_HPP_INCLUDED)
+#error The shared shadow root must not inject function_ref over a legacy constant_wrapper.
+#endif
+#endif
+
 #if defined(EXPECT_NO_FROM_RANGE)
 #include <inplace_vector>
 #if !defined(FORGE_NO_INPLACE_VECTOR_BACKPORT) || defined(FORGE_BACKPORT_INPLACE_VECTOR_HPP_INCLUDED)

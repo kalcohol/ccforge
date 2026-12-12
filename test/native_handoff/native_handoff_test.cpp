@@ -18,6 +18,7 @@
 #include <execution>
 #include <concepts>
 #include <numeric>
+#include <functional>
 #include <optional>
 #include <memory_resource>
 #include <memory>
@@ -43,6 +44,9 @@ concept native_handoff_mapping_equality = requires(
     { left == right } -> std::convertible_to<bool>;
 };
 
+#if (defined(FORGE_HAS_NATIVE_FUNCTION_REF) || defined(FORGE_NO_FUNCTION_REF_BACKPORT)) && defined(FORGE_BACKPORT_FUNCTION_REF_HPP_INCLUDED)
+#error "Forge must not inject function_ref on a native or unavailable surface"
+#endif
 #if defined(FORGE_HAS_NATIVE_DIMS) && defined(FORGE_BACKPORT_DIMS_HPP_INCLUDED)
 #error "Forge must stand aside for native dims"
 #endif

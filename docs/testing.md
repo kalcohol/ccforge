@@ -352,7 +352,7 @@ scripts/verify-windows-msvc-ssh.sh
 ```
 
 `FORGE_WINDOWS_CTEST_REGEX` 用于 focused smoke，例如只跑 `forge_io_iocp`。省略时使用
-PowerShell 脚本默认的 `execution|unique_resource|std_target|forge|^(indirect|polymorphic|saturation_arithmetic|optional_ref|inplace_vector)_runtime$`，其中
+PowerShell 脚本默认的 `execution|unique_resource|std_target|forge|^(dims|aligned_accessor|sufficiently_aligned|hive_portable|indirect|polymorphic|saturation_arithmetic|optional_ref|inplace_vector|function_ref)_runtime$`，其中
 `unique_resource` 匹配 Forge 扩展的 CTest 名称。`FORGE_WINDOWS_KEEP=1`
 可保留远端临时源码/clone 以便调试；不要把具体主机名、用户目录或工具链安装路径写进
 仓库文档。
@@ -501,6 +501,7 @@ focused stress case，再把该 audit 视为 closed。
 - `FORGE_TEST_ENABLE_OPTIONAL_REF`
 - `FORGE_TEST_ENABLE_INPLACE_VECTOR`
 - `FORGE_TEST_ENABLE_HIVE`
+- `FORGE_TEST_ENABLE_FUNCTION_REF`
 - `FORGE_TEST_ENABLE_CONSTANT_WRAPPER`
 - `FORGE_TEST_ENABLE_UNIQUE_RESOURCE`
 - `FORGE_TEST_ENABLE_SUBMDSPAN`
@@ -521,7 +522,7 @@ focused stress case，再把该 audit 视为 closed。
 必须让位且不能在同一 `namespace std` 中补声明；`gcc16` lane 另外断言这个
 stand-aside 决策。纯 execution、TSan 和 ASan 子集会显式关闭该组，完整 `llvm`、
 `zig` 与本地完整 lanes 则保留覆盖。Windows 主 smoke 保留该组的 CMake 默认 ON，
-但默认 CTest regex `execution|unique_resource|std_target|forge|^(indirect|polymorphic|saturation_arithmetic|optional_ref|inplace_vector)_runtime$` 不选择
+但默认 CTest regex `execution|unique_resource|std_target|forge|^(dims|aligned_accessor|sufficiently_aligned|hive_portable|indirect|polymorphic|saturation_arithmetic|optional_ref|inplace_vector|function_ref)_runtime$` 不选择
 constant_wrapper 专用 tests，因此不计作该组的 runtime / CTest compile-probe 覆盖；
 需要时显式用 `FORGE_WINDOWS_CTEST_REGEX=constant_wrapper` 运行。独立 SIMD builds
 关闭该组。
@@ -536,6 +537,8 @@ x86-64 上的 GCC/Clang 在 SIMD backport 实际注入且配置主机能执行 A
 `indirect_runtime` 与 `polymorphic_runtime` 分别检查值语义、分配器传播、PMR、异常清理及具体类型的保留。原生 `indirect` 若通过接口探测但未通过移动后置条件检查，保留通用测试，由单独的配置探针报告差异。
 
 `saturation_arithmetic_runtime` 在完整原生与回移模式下检查五个饱和运算函数的参与类型、常量求值与边界。若 `CHAR_BIT == 8`，还会遍历有符号与无符号 8 位整数的所有合法操作数组合。
+
+`function_ref_runtime` 验证非拥有调用、限定符、成员绑定和推导。完整实现还检查兼容特化之间的复制和赋值。回移模式增加空目标和常量调用的编译拒绝测试。独立的原生交接测试覆盖仅有声明、仅有宏和旧式常量包装。详见[非拥有函数引用](backports/function-ref.md)。
 
 `optional_ref_runtime` 和 `inplace_vector_runtime` 在完整原生与回移模式下运行。原生实现不完整或依赖不可用时跳过对应组。它们分别检查引用绑定、单子操作与借用范围，以及容量、插入位置、异常回滚和元素生命期。
 
