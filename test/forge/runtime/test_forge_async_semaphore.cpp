@@ -1,4 +1,5 @@
 #include <forge/async_semaphore.hpp>
+#include <forge/channel.hpp>
 
 #include "operation_destroy.hpp"
 #include <gtest/gtest.h>
@@ -63,6 +64,37 @@ TEST(AsyncSemaphore, RejectsInvalidWeightsBeforeEnqueue) {
     EXPECT_THROW((void)budget.acquire(0), std::invalid_argument);
     EXPECT_THROW((void)budget.acquire(9), std::invalid_argument);
     EXPECT_EQ(take(budget, 8).weight(), 8u);
+}
+
+TEST(AsyncSemaphore, OutOfOrderReportsHoldCapacityUntilConsumed) {
+    struct report {
+        int id;
+        permit credit;
+    };
+    semaphore budget{2};
+    forge::bounded_channel<report> results{2};
+    auto first = take(budget, 1);
+    auto second = take(budget, 1);
+    outcome waiting;
+    auto request = ex::connect(budget.acquire(1), receiver{&waiting});
+    ex::start(request);
+    ASSERT_TRUE(results.try_send(report{2, std::move(second)}));
+    ASSERT_TRUE(results.try_send(report{1, std::move(first)}));
+    EXPECT_FALSE(waiting.grant);
+    auto item = results.try_recv();
+    ASSERT_TRUE(item);
+    EXPECT_EQ(item->id, 2);
+    EXPECT_FALSE(waiting.grant);
+    item.reset();
+    ASSERT_TRUE(waiting.grant);
+    EXPECT_EQ(waiting.values, 1);
+    results.close();
+    auto last = results.try_recv();
+    ASSERT_TRUE(last);
+    EXPECT_EQ(last->id, 1);
+    last.reset();
+    waiting.grant.reset();
+    EXPECT_EQ(take(budget, 2).weight(), 2u);
 }
 
 TEST(AsyncSemaphore, LargeHeadCannotBeBypassedAndMovesReturnWeightOnce) {
