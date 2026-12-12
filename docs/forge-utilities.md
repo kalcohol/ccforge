@@ -361,8 +361,7 @@ receiver 在不再需要完成参数后，可以在 `set_value` / `set_error` / 
 
 ```cpp
 forge::async_semaphore budget{8192};
-auto work = budget.acquire(4096)
-          | std::execution::continues_on(worker)
+auto work = std::execution::continues_on(budget.acquire(4096), worker)
           | std::execution::then([](forge::async_semaphore::permit quota) {
                 std::vector<std::byte> buffer(quota.weight());
                 process(buffer);

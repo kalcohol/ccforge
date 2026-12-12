@@ -42,8 +42,7 @@ int main() {
     forge::static_thread_pool workers{2};
 
     auto process = [&](std::size_t bytes) {
-        return budget.acquire(bytes)
-             | ex::continues_on(workers.get_scheduler())
+        return ex::continues_on(budget.acquire(bytes), workers.get_scheduler())
              | ex::then([](forge::async_semaphore::permit quota) {
                    // Allocate only after admission. The buffer goes away
                    // before the permit returns its bytes to the next job.
