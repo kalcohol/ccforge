@@ -180,8 +180,11 @@ endif()
 
 if(FORGE_TEST_ENABLE_FORGE_IO AND FORGE_TEST_ENABLE_FORGE_RUNTIME)
     forge_add_forge_test(test_forge_coro_stack test_forge_coro_stack.cpp forge_coro_stack)
-    target_compile_definitions(test_forge_coro_stack PRIVATE
-        FORGE_TEST_HAS_NATIVE_TASK=$<BOOL:$<TARGET_PROPERTY:forge::std,FORGE_HAS_NATIVE_TASK>>)
+    forge_add_forge_test(test_forge_coro_frames test_forge_coro_frames.cpp forge_coro_frames)
+    foreach(_target IN ITEMS test_forge_coro_stack test_forge_coro_frames)
+        target_compile_definitions(${_target} PRIVATE
+            FORGE_TEST_HAS_NATIVE_TASK=$<BOOL:$<TARGET_PROPERTY:forge::std,FORGE_HAS_NATIVE_TASK>>)
+    endforeach()
 endif()
 
 if(FORGE_TEST_ENABLE_FORGE_RUNTIME)
