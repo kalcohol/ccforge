@@ -103,6 +103,11 @@ Forge 同时提供 `std::constant_wrapper`（`<utility>`）和 C++26 padded mdsp
 - `example/padded_mdspan_layout_example.cpp`：`layout_left_padded` /
   `layout_right_padded` 的 stride 与 full-slice layout 保留。
 
+自定义布局参与 `std::submdspan` 时，按 [切片映射要求](https://eel.is/c++draft/mdspan.sub.map)
+检查每个轴均为 `full_extent_t` 的 `submdspan_mapping` 调用，零维映射使用空切片包。
+通过实参依赖查找找到的重载也参与检查，结果须为 `submdspan_mapping_result` 特化。
+实际取子视图时使用规范化后的切片。自定义映射仍须满足逐元素地址关系。
+
 ## Búzios 缺陷报告
 
 以下四项来自 Búzios Motion 3，按 C++26 DR 处理。

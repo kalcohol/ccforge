@@ -133,4 +133,76 @@ static void check_padded_layouts() {
     (void)right(2, 3);
 }
 
+namespace mapping_adl {
+
+struct available {};
+struct absent {};
+struct lookalike {};
+
+template<class Kind>
+struct layout {
+    template<class E>
+    struct mapping {
+        using layout_type = layout;
+        using extents_type = E;
+        using index_type = typename E::index_type;
+        using size_type = typename E::size_type;
+        using rank_type = typename E::rank_type;
+
+        std::layout_right::mapping<E> base{};
+        constexpr const E& extents() const noexcept { return base.extents(); }
+        constexpr index_type required_span_size() const noexcept { return base.required_span_size(); }
+        static constexpr bool is_always_unique() noexcept { return true; }
+        static constexpr bool is_always_exhaustive() noexcept { return true; }
+        static constexpr bool is_always_strided() noexcept { return true; }
+        constexpr bool is_unique() const noexcept { return true; }
+        constexpr bool is_exhaustive() const noexcept { return true; }
+        constexpr bool is_strided() const noexcept { return true; }
+        constexpr index_type stride(rank_type i) const noexcept requires (E::rank() > 0) {
+            return base.stride(i);
+        }
+        template<class... I>
+        constexpr index_type operator()(I... i) const noexcept { return base(i...); }
+        friend constexpr bool operator==(const mapping&, const mapping&) noexcept = default;
+
+        template<class... Slices>
+            requires (!std::is_same_v<Kind, absent> && sizeof...(Slices) == E::rank())
+        friend constexpr auto submdspan_mapping(const mapping& m, Slices... slices) {
+            auto result = submdspan_mapping(m.base, slices...);
+            if constexpr (std::is_same_v<Kind, available>) {
+                return result;
+            } else {
+                struct other_result {
+                    decltype(result.mapping) mapping;
+                    std::size_t offset;
+                };
+                return other_result{result.mapping, result.offset};
+            }
+        }
+    };
+};
+
+using shape = std::extents<int, 2, 3>;
+
+template<class Kind>
+concept sliceable = requires(std::mdspan<int, shape, layout<Kind>> view) {
+    std::submdspan(view, std::full_extent, std::full_extent);
+    std::submdspan(view, 0, std::full_extent);
+};
+
+static_assert(sliceable<available>);
+static_assert(!sliceable<absent>);
+static_assert(!sliceable<lookalike>);
+
+template<class Kind>
+concept scalar_sliceable = requires(std::mdspan<int, std::extents<int>, layout<Kind>> scalar) {
+    std::submdspan(scalar);
+};
+
+static_assert(scalar_sliceable<available>);
+static_assert(!scalar_sliceable<absent>);
+static_assert(!scalar_sliceable<lookalike>);
+
+} // namespace mapping_adl
+
 int main() { return 0; }
