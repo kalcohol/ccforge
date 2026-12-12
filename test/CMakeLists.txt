@@ -6,6 +6,8 @@ option(FORGE_TEST_ENABLE_CONSTANT_WRAPPER "Build Forge std::constant_wrapper tes
 option(FORGE_TEST_ENABLE_UNIQUE_RESOURCE "Build forge::unique_resource tests" ON)
 option(FORGE_TEST_ENABLE_SUBMDSPAN "Build Forge std::submdspan tests" ON)
 option(FORGE_TEST_ENABLE_LINALG "Build Forge std::linalg tests" ON)
+option(FORGE_TEST_ENABLE_INDIRECT "Build std::indirect tests" ON)
+option(FORGE_TEST_ENABLE_POLYMORPHIC "Build std::polymorphic tests" ON)
 option(FORGE_TEST_ENABLE_OPTIONAL_REF "Build std::optional<T&> tests" ON)
 option(FORGE_TEST_ENABLE_INPLACE_VECTOR "Build std::inplace_vector tests" ON)
 option(FORGE_TEST_ENABLE_HIVE "Build Forge std::hive tests" ON)
@@ -37,6 +39,8 @@ if(FORGE_TEST_ENABLE_EXECUTION
         OR FORGE_TEST_ENABLE_CONSTANT_WRAPPER
         OR FORGE_TEST_ENABLE_SUBMDSPAN
         OR FORGE_TEST_ENABLE_LINALG
+        OR FORGE_TEST_ENABLE_INDIRECT
+        OR FORGE_TEST_ENABLE_POLYMORPHIC
         OR FORGE_TEST_ENABLE_OPTIONAL_REF
         OR FORGE_TEST_ENABLE_INPLACE_VECTOR
         OR FORGE_TEST_ENABLE_HIVE
@@ -129,6 +133,8 @@ if(FORGE_TEST_ENABLE_EXECUTION
         OR FORGE_TEST_ENABLE_CONSTANT_WRAPPER
         OR FORGE_TEST_ENABLE_SUBMDSPAN
         OR FORGE_TEST_ENABLE_LINALG
+        OR FORGE_TEST_ENABLE_INDIRECT
+        OR FORGE_TEST_ENABLE_POLYMORPHIC
         OR FORGE_TEST_ENABLE_OPTIONAL_REF
         OR FORGE_TEST_ENABLE_INPLACE_VECTOR
         OR FORGE_TEST_ENABLE_HIVE
@@ -298,6 +304,19 @@ if(FORGE_TEST_ENABLE_SUBMDSPAN)
 endif()
 if(FORGE_TEST_ENABLE_LINALG)
     add_subdirectory(linalg)
+endif()
+if(FORGE_TEST_ENABLE_INDIRECT AND (FORGE_INDIRECT_SURFACE OR NOT FORGE_INDIRECT_PARTIAL))
+    forge_add_runtime_test(test_indirect
+        "${CMAKE_CURRENT_SOURCE_DIR}/indirect/indirect_test.cpp"
+        indirect_runtime OWNER STD)
+    if(FORGE_INDIRECT_SURFACE AND NOT FORGE_INDIRECT_FULL)
+        target_compile_definitions(test_indirect PRIVATE FORGE_TEST_PARTIAL_INDIRECT=1)
+    endif()
+endif()
+if(FORGE_TEST_ENABLE_POLYMORPHIC AND (FORGE_POLYMORPHIC_FULL OR NOT FORGE_POLYMORPHIC_PARTIAL))
+    forge_add_runtime_test(test_polymorphic
+        "${CMAKE_CURRENT_SOURCE_DIR}/polymorphic/polymorphic_test.cpp"
+        polymorphic_runtime OWNER STD)
 endif()
 if(FORGE_TEST_ENABLE_OPTIONAL_REF AND
         (FORGE_OPTIONAL_REF_FULL OR FORGE_HAS_OPTIONAL_REF_BACKPORT))

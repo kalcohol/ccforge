@@ -31,6 +31,15 @@ endforeach()
 
 add_executable(ccforge_install_std_consumer std_main.cpp)
 target_link_libraries(ccforge_install_std_consumer PRIVATE forge::std)
+foreach(_component IN ITEMS INDIRECT POLYMORPHIC)
+    if(FORGE_${_component}_FULL OR NOT FORGE_${_component}_PARTIAL)
+        target_compile_definitions(ccforge_install_std_consumer PRIVATE
+            CCFORGE_USE_${_component}=1)
+    endif()
+endforeach()
+if(FORGE_INPLACE_VECTOR_FULL OR FORGE_HAS_INPLACE_VECTOR_BACKPORT)
+    target_compile_definitions(ccforge_install_std_consumer PRIVATE CCFORGE_USE_INPLACE_VECTOR=1)
+endif()
 
 add_library(ccforge_install_std_exported_consumer INTERFACE)
 target_link_libraries(ccforge_install_std_exported_consumer INTERFACE forge::std)

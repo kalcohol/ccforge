@@ -15,7 +15,7 @@ param(
     [string]$BuildName = "",
     [string]$Generator = "Ninja",
     [string]$Configuration = "Debug",
-    [string]$CTestRegex = "execution|unique_resource|std_target|forge",
+    [string]$CTestRegex = "execution|unique_resource|std_target|forge|^(indirect|polymorphic|optional_ref|inplace_vector)_runtime$",
     [switch]$Keep,
     [switch]$SkipGoogletestProvision,
     [switch]$SkipGateChecks,
@@ -236,6 +236,7 @@ function Invoke-SimdChecks {
             $configure += "-DCMAKE_CXX_FLAGS=/EHsc /arch:AVX2"
         }
         foreach ($group in @("EXECUTION", "HIVE", "CONSTANT_WRAPPER", "UNIQUE_RESOURCE",
+                "INDIRECT", "POLYMORPHIC", "OPTIONAL_REF", "INPLACE_VECTOR",
                 "SUBMDSPAN", "LINALG", "FORGE", "FORGE_RUNTIME", "FORGE_RESOURCE",
                 "FORGE_IO", "FORGE_ERASURE", "NATIVE_HANDOFF")) {
             $configure += "-DFORGE_TEST_ENABLE_$group=OFF"

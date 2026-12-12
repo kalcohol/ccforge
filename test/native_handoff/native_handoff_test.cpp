@@ -18,6 +18,8 @@
 #include <execution>
 #include <concepts>
 #include <optional>
+#include <memory_resource>
+#include <memory>
 #if __has_include(<inplace_vector>)
 #  include <inplace_vector>
 #endif
@@ -40,6 +42,12 @@ concept native_handoff_mapping_equality = requires(
     { left == right } -> std::convertible_to<bool>;
 };
 
+#if defined(FORGE_HAS_NATIVE_INDIRECT) && defined(FORGE_BACKPORT_INDIRECT_HPP_INCLUDED)
+#error "Forge must stand aside for native indirect"
+#endif
+#if defined(FORGE_HAS_NATIVE_POLYMORPHIC) && defined(FORGE_BACKPORT_POLYMORPHIC_HPP_INCLUDED)
+#error "Forge must stand aside for native polymorphic"
+#endif
 #if defined(FORGE_HAS_NATIVE_OPTIONAL_REF) && defined(FORGE_BACKPORT_OPTIONAL_REF_HPP_INCLUDED)
 #error "Forge must stand aside for a native reference optional"
 #endif
