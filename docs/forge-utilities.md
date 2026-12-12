@@ -399,9 +399,7 @@ ctest --test-dir build/local -R '^forge_' --output-on-failure
   `counting_scope::join`）也能拿到与外层一致的调度器（例如 `sync_wait` 的
   run_loop）。外层 env 没有 start scheduler 时回退到一个 inline 调度器：join 这类
   completion 会停留在触发它的线程上（等价于无重调度的旧行为）。其他 receiver env
-  query 不会传播。Stopped completion 通过 coroutine bridge 的内部异常返回 task
-  frame，可以被用户 `catch(...)` 捕获；promise 的 stopped 状态是 sticky 的，后续异常
-  不会覆盖 stopped completion。Moved-from task 不能再次连接，尝试连接会抛
+  query 不会传播。Moved-from task 不能再次连接，尝试连接会抛
   `std::logic_error`。`task<T>` 支持 throwing-move 的 `T`：completion 把已存储
   的结果按引用交给 receiver（调用表达式中不构造 `T`），物化值的 receiver（如
   `sync_wait`）在自己体内 try/catch 并把抛出路由到 error channel；`co_return`
