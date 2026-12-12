@@ -15,7 +15,7 @@
 
 | 状态 | 组件 |
 | --- | --- |
-| **Experimental** | [`synchronized`](#synchronized)（独立试用） |
+| **Experimental** | [`scope_exit`](#scope-exit)、[`synchronized`](#synchronized)（独立试用） |
 | **Experimental · maintained** | `split`；类型擦除（`any_sender`、`erased_sender`、`any_receiver`、`any_scheduler`、`any_stop_token`）；`unique_resource`；`static_thread_pool`；`strand`；消息通道（`channel.hpp`，含 `bounded_channel`） |
 | **Experimental · frozen pending decision** | `task`、`system_context`、`async_scope`、`start_detached`；整个 IO 层（含协程适配、流、IO 类型擦除和 OS 后端） |
 | **Experimental · frozen pending explicit promotion** | `single_thread_context`、`timer_context`、`runtime_context`、`resource_context`、`resource_policy`、`wait_result`、SIMD 别名（`simd_abi`、`simd_native_abi`）、`empty_env`、`sync_wait`、`transfer_just`、`bulk*` |
@@ -54,6 +54,24 @@ IO backend umbrella 使用独立头：
 IO vocabulary、memory streams、coroutine bridge 和 combinators 使用
 `<forge/io/...>` direct headers，不受 OS backend gate 控制。详见
 [`forge::io`](forge-io.md)。
+
+## Scope exit
+
+直接包含 `<forge/scope_exit.hpp>`。在修改数据后立即登记同步回滚动作，成功时再调用
+`release()`。提前返回和异常展开都会执行仍生效的动作。
+
+```cpp
+values.emplace_back();
+forge::scope_exit rollback{[&]() noexcept { values.pop_back(); }};
+if (!parse_into(values.back())) return false;
+rollback.release();
+return true;
+```
+
+类型推导按值保存动作。构造、调用和析构都必须不抛异常，引用捕获的对象须活到动作执行完毕。
+守卫不能复制或赋值。动作可无异常移动构造时，可以移动守卫，清理职责随之转移。
+`release()` 可重复调用。需要异步等待的收尾应在执行流程中显式完成。
+完整示例见[整数解析和回滚](../example/forge_scope_exit_example.cpp)。
 
 ## Synchronized
 
