@@ -188,6 +188,66 @@ struct __leaf {
         }
     }
 
+    // The resolver can decay a borrowed xvalue into a local scheduler.
+    // Exclude such chains before issuing the first runtime query.
+    template<class Result>
+    static consteval bool __safe_chain() {
+        using namespace __forge_env_detail;
+        using query = get_completion_scheduler_t<set_value_t>;
+        if constexpr (std::is_rvalue_reference_v<Result>) {
+            return false;
+        } else if constexpr (!__try_queryable<query, Result&, Envs...>) {
+            return true;
+        } else {
+            using next = decltype(__try_query<std::execution::get_completion_scheduler<set_value_t>>(
+                std::declval<Result&>(), std::declval<Envs>()...));
+            if constexpr (!std::same_as<std::decay_t<Result>, std::decay_t<next>>) {
+                return __safe_chain<next>();
+            } else if constexpr (std::is_rvalue_reference_v<next>) {
+                return false;
+            } else if constexpr (std::is_lvalue_reference_v<Result> && std::same_as<Result, next>) {
+                return true;
+            } else {
+                using local = std::decay_t<Result>;
+                return !std::is_rvalue_reference_v<decltype(
+                    __try_query<std::execution::get_completion_scheduler<set_value_t>>(
+                        std::declval<local&>(), std::declval<Envs>()...))>;
+            }
+        }
+    }
+
+    template<class Tag>
+    static consteval bool __safe_source() {
+        using namespace __forge_env_detail;
+        if constexpr (__try_queryable<get_completion_scheduler_t<Tag>, const Attrs&, Envs...>) {
+            using first = decltype(__try_query<std::execution::get_completion_scheduler<Tag>>(
+                std::declval<const Attrs&>(), std::declval<Envs>()...));
+            return __safe_chain<first>();
+        } else {
+            return true;
+        }
+    }
+
+    // The public CPO sees the copied answer again in the outer environment.
+    // A contextual hop in either environment could select a different queue.
+    template<class Sch, class... Outer>
+    static consteval bool __stable() {
+        using namespace __forge_env_detail;
+        using query = get_completion_scheduler_t<set_value_t>;
+        if constexpr (std::is_void_v<Sch>) {
+            return false;
+        } else if constexpr (sizeof...(Outer) && (__queryable<query, Sch&, Outer...> ||
+                             (__queryable<query, Sch&, Envs...> && __queryable<query, Sch&>))) {
+            return false;
+        } else if constexpr (__queryable<query, Sch&>) {
+            using next = decltype(__try_query<std::execution::get_completion_scheduler<set_value_t>>(
+                std::declval<Sch&>()));
+            return std::same_as<std::decay_t<next>, Sch> && !std::is_rvalue_reference_v<next>;
+        } else {
+            return true;
+        }
+    }
+
     template<class... Origins>
     static consteval auto scheduler_type(__forge_meta::type_list<Origins...>) {
         if constexpr (sizeof...(Origins) == 1) {
@@ -199,7 +259,7 @@ struct __leaf {
                 using result = decltype(std::execution::get_completion_scheduler<tag>(
                     std::declval<const Attrs&>(), std::declval<Envs>()...));
                 if constexpr (std::is_nothrow_constructible_v<std::decay_t<result>, result> &&
-                              !std::is_rvalue_reference_v<result>) {
+                              !std::is_rvalue_reference_v<result> && __safe_source<tag>()) {
                     return std::type_identity<std::decay_t<result>>{};
                 } else {
                     return std::type_identity<void>{};
@@ -329,6 +389,17 @@ struct __attrs {
     template<class Tag, class... Env>
     using __scheduler_t = typename decltype(__bottom_t<Env...>::scheduler_type(__from<Tag, Env...>{}))::type;
 
+    template<class... Env>
+    static consteval bool __stored_value() {
+        if constexpr (requires { View::template reconstructs<Env...>(); }) {
+            if constexpr (View::template reconstructs<Env...>()) return false;
+        }
+        if constexpr (chain) {
+            return nested::template __stored_value<typename View::template context<Env>...>();
+        }
+        return true;
+    }
+
     template<class Origin, class... Env>
     constexpr auto __scheduler(__forge_meta::type_list<Origin> from, Env&&... env) const noexcept {
         if constexpr (chain) {
@@ -341,7 +412,8 @@ struct __attrs {
 
     template<class Tag, class... Env>
         requires __forge_env_detail::__completion_tag<Tag> && (sizeof...(Env) <= 1) &&
-                 (!std::is_void_v<__scheduler_t<Tag, Env...>>)
+                 (__bottom_t<Env...>::template __stable<__scheduler_t<Tag, Env...>, Env...>()) &&
+                 (__stored_value<Env...>())
     constexpr auto query(get_completion_scheduler_t<Tag>, Env&&... env) const noexcept {
         return __scheduler(__from<Tag, Env...>{}, static_cast<Env&&>(env)...);
     }

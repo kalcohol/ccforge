@@ -188,6 +188,17 @@ struct __sender {
         const OverrideEnv* env;
         template<class Env>
         using context = __joined_env<OverrideEnv, Env>;
+
+        // get-state can reconstruct the overlay with the receiver allocator.
+        // The sender only owns the original overlay.
+        template<class Env>
+        static consteval bool reconstructs() {
+            if constexpr (requires { std::get_allocator(std::declval<Env>()); }) {
+                return std::uses_allocator_v<OverrideEnv,
+                    std::decay_t<decltype(std::get_allocator(std::declval<Env>()))>>;
+            }
+            return false;
+        }
         template<class Env>
         constexpr auto operator()(Env&& e) const noexcept -> context<Env> {
             return {env, __forge_env_detail::__fwd_env_view<Env>::__borrow(e)};
