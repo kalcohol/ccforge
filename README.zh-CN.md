@@ -32,6 +32,7 @@ CC Forge 是一个 C++23 header-only 库，提供面向 C++26 的标准库 backp
 | `std::saturating_*` | `<numeric>` | [整数饱和运算](docs/backports/saturation-arithmetic.md) |
 | `std::constant_wrapper` | `<utility>` | C++26 + P4206 DR backport |
 | `forge::scope_exit` | `<forge/scope_exit.hpp>` | [在作用域退出时回滚修改](docs/forge-utilities.md#scope-exit) |
+| `forge::async_semaphore` | `<forge/async_semaphore.hpp>` | [按任务权重限制在途工作量](docs/forge-utilities.md#async-semaphore) |
 | `forge::synchronized` | `<forge/synchronized.hpp>` | [在独占锁保护下访问共享数据](docs/forge-utilities.md#synchronized) |
 | `forge::unique_resource` | `<forge/unique_resource.hpp>` | 按作用域管理资源所有权，[用法和迁移](docs/forge-utilities.md#unique-resource) |
 | `forge::` runtime utilities | `<forge/execution.hpp>` | 结构化异步支撑层：线程池、scope、channel、strand、timer |

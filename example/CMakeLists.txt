@@ -155,6 +155,7 @@ if(FORGE_ENABLE_EXTENSIONS)
                 forge_runtime_context
                 forge_async_scope
                 forge_async_drain
+                forge_async_semaphore
                 forge_channel
                 forge_resource_context
                 forge_strand

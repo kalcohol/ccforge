@@ -33,6 +33,7 @@ missing native support injects Forge's backport headers.
 | `std::saturating_*` | `<numeric>` | [Integer saturation arithmetic](docs/backports/saturation-arithmetic.md) |
 | `std::constant_wrapper` | `<utility>` | C++26 + P4206 DR backport |
 | `forge::scope_exit` | `<forge/scope_exit.hpp>` | [Roll back a change on scope exit](docs/forge-utilities.md#scope-exit) |
+| `forge::async_semaphore` | `<forge/async_semaphore.hpp>` | [Limit in-flight work by weight](docs/forge-utilities.md#async-semaphore) |
 | `forge::synchronized` | `<forge/synchronized.hpp>` | [Access shared state under an exclusive lock](docs/forge-utilities.md#synchronized) |
 | `forge::unique_resource` | `<forge/unique_resource.hpp>` | scoped resource ownership; [usage and migration](docs/forge-utilities.md#unique-resource) |
 | `forge::` runtime utilities | `<forge/execution.hpp>` | structured async support layer: pool, scope, channel, strand, timer |

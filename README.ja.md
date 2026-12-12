@@ -34,6 +34,7 @@ backport ヘッダーを注入します。
 | `std::saturating_*` | `<numeric>` | [整数の飽和演算](docs/backports/saturation-arithmetic.md) |
 | `std::constant_wrapper` | `<utility>` | C++26 + P4206 DR backport |
 | `forge::scope_exit` | `<forge/scope_exit.hpp>` | [スコープ終了時に変更を取り消す](docs/forge-utilities.md#scope-exit) |
+| `forge::async_semaphore` | `<forge/async_semaphore.hpp>` | [重みに応じて同時処理量を制限する](docs/forge-utilities.md#async-semaphore) |
 | `forge::synchronized` | `<forge/synchronized.hpp>` | [排他ロックで共有データを保護する](docs/forge-utilities.md#synchronized) |
 | `forge::unique_resource` | `<forge/unique_resource.hpp>` | スコープに基づくリソース管理。[使い方と移行](docs/forge-utilities.md#unique-resource) |
 | `forge::` runtime utilities | `<forge/execution.hpp>` | 構造化 async support：pool、scope、channel、strand、timer |

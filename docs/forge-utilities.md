@@ -15,7 +15,7 @@
 
 | 状态 | 组件 |
 | --- | --- |
-| **Experimental** | [`scope_exit`](#scope-exit)、[`synchronized`](#synchronized)（独立试用） |
+| **Experimental** | [`scope_exit`](#scope-exit)、[`synchronized`](#synchronized)、[`async_semaphore`](#async-semaphore)（独立试用） |
 | **Experimental · maintained** | `split`；类型擦除（`any_sender`、`erased_sender`、`any_receiver`、`any_scheduler`、`any_stop_token`）；`unique_resource`；`static_thread_pool`；`strand`；消息通道（`channel.hpp`，含 `bounded_channel`） |
 | **Experimental · frozen pending decision** | `task`、`system_context`、`async_scope`、`start_detached`；整个 IO 层（含协程适配、流、IO 类型擦除和 OS 后端） |
 | **Experimental · frozen pending explicit promotion** | `single_thread_context`、`timer_context`、`runtime_context`、`resource_context`、`resource_policy`、`wait_result`、SIMD 别名（`simd_abi`、`simd_native_abi`）、`empty_env`、`sync_wait`、`transfer_just`、`bulk*` |
@@ -353,6 +353,39 @@ receiver 在不再需要完成参数后，可以在 `set_value` / `set_error` / 
 不会恢复正在等待的 coroutine。Task 完成 stopped 后返回 `noop_coroutine()`，body
 不再执行（包括 awaiting expression 后的代码和用户 `catch(...)`），frame 与局部对象
 保持在等待点，由拥有它的 operation 析构；该路径不经过 `final_suspend`。
+
+## Async semaphore
+
+直接包含 `<forge/async_semaphore.hpp>`，链接 `forge::forge`。任务的内存需求不同时，
+可以用字节数作为额度。下例限制同时处理的缓冲区合计最多 8192 字节。
+
+```cpp
+forge::async_semaphore budget{8192};
+auto work = budget.acquire(4096)
+          | std::execution::continues_on(worker)
+          | std::execution::then([](forge::async_semaphore::permit quota) {
+                std::vector<std::byte> buffer(quota.weight());
+                process(buffer);
+            });
+```
+
+- 构造时的容量必须大于零。调用 `acquire(n)` 时要求 `1 <= n <= 容量`。两处参数错误
+  均同步抛出 `std::invalid_argument`。申请在 sender 启动时入队，按入队顺序发放。
+  队首申请较大时，剩余额度可能暂时闲置。
+- 成功交付可移动、不可复制的 `permit`。析构或显式 `release()` 一次归还全部额度。
+  移动后的源对象和已归还的凭证 `weight()` 为零，重复归还无效。只在真正用完时归还。
+- 等待中的停止请求和额度归还由同一把锁决定先后。停止先被处理时以 `set_stopped`
+  完成，发放已确定时保留凭证。安装停止回调时的异常通过 `set_error(std::exception_ptr)`
+  传递。已启动的操作状态须存活到其完成。
+- `close()` 和析构拒绝后续申请，尚未获批的等待者以停止完成。已发放的凭证仍有效，
+  持有状态的 sender 可以在原对象析构后启动并收到停止。关闭可重复调用。若另一线程正在
+  交付，关闭可在其交付完其余结果前返回。
+- 每个对象串行交付结果。启动、归还、取消及关闭均可能在调用线程、锁外直接执行接收器。
+  接收器可以发起新的申请或关闭，但不可阻塞等待同一对象继续交付。耗时工作可用
+  `continues_on` 转交工作线程。多路组合时，应让每项工作在完成前归还凭证，避免把所有
+  凭证保存在 `when_all` 的最终结果里。
+
+完整示例见[按字节数限制三个并行任务](../example/forge_async_semaphore_example.cpp)。
 
 ## Async drain
 
