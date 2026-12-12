@@ -171,11 +171,123 @@ struct __actions {
     }
 };
 
+// The first two messages use individual nodes so a sparse queue never
+// reserves a whole block. Once a burst grows, fill rings of small messages.
+// Only the tail accepts writes, even after the head becomes partially empty.
+template<class T>
+class __block_queue {
+    static constexpr std::size_t width = sizeof(T) <= 8 ? 8 : 4;
+    struct link {
+        link* next = nullptr;
+        unsigned char first = 0;
+        unsigned char count = 0;
+        const bool grouped;
+
+        explicit link(bool grouped_) noexcept : grouped(grouped_) {}
+    };
+    struct single final : link {
+        T value;
+        explicit single(T&& v) noexcept : link(false), value(std::move(v)) {}
+    };
+    struct block final : link {
+        std::optional<T> values[width];
+        block() noexcept : link(true) {}
+    };
+
+    std::pmr::polymorphic_allocator<> alloc;
+    link* head = nullptr;
+    link* tail = nullptr;
+    std::size_t length = 0;
+
+    void append(link* node) noexcept {
+        if (tail) {
+            tail->next = node;
+        } else {
+            head = node;
+        }
+        tail = node;
+    }
+
+public:
+    explicit __block_queue(std::pmr::memory_resource* memory) noexcept : alloc(memory) {}
+    __block_queue(const __block_queue&) = delete;
+    __block_queue& operator=(const __block_queue&) = delete;
+    ~__block_queue() {
+        while (head) {
+            pop_front();
+        }
+    }
+
+    bool empty() const noexcept { return !head; }
+    auto size() const noexcept -> std::size_t { return length; }
+    auto front() noexcept -> T& {
+        if (!head->grouped) {
+            return static_cast<single*>(head)->value;
+        }
+        return *static_cast<block*>(head)->values[head->first];
+    }
+
+    void push_back(T&& value) {
+        if (!tail || (!tail->grouped && length == 1)) {
+            append(alloc.new_object<single>(std::move(value)));
+        } else {
+            if (!tail->grouped || tail->count == width) {
+                append(alloc.new_object<block>());
+            }
+            // Allocation is the only throwing step. T moves without throwing.
+            auto& slots = static_cast<block*>(tail)->values;
+            slots[(tail->first + tail->count) % width].emplace(std::move(value));
+            ++tail->count;
+        }
+        ++length;
+    }
+
+    void pop_front() noexcept {
+        auto* old = head;
+        --length;
+        if (old->grouped) {
+            static_cast<block*>(old)->values[old->first].reset();
+            if (--old->count != 0) {
+                old->first = (old->first + 1) % width;
+                return;
+            }
+        }
+        head = old->next;
+        if (!head) {
+            tail = nullptr;
+        }
+        if (old->grouped) {
+            alloc.delete_object(static_cast<block*>(old));
+        } else {
+            alloc.delete_object(static_cast<single*>(old));
+        }
+    }
+
+    // Both queues belong to the same channel and use the same resource.
+    void swap(__block_queue& other) noexcept {
+        std::swap(head, other.head);
+        std::swap(tail, other.tail);
+        std::swap(length, other.length);
+    }
+};
+
+// Preserve allocator-aware construction, including recursive pair construction.
+// A send-only queue need not support storing T in an optional.
+template<class T>
+inline constexpr bool __group_messages =
+    sizeof(T) <= 16 && !std::is_same_v<T, std::nullopt_t> &&
+    !std::is_same_v<T, std::in_place_t> &&
+    !std::uses_allocator_v<T, std::pmr::polymorphic_allocator<T>>;
+
+template<class A, class B>
+inline constexpr bool __group_messages<std::pair<A, B>> = false;
+
 template<class T>
 struct __state : std::enable_shared_from_this<__state<T>> {
     using send_ptr = std::shared_ptr<__send_base<T>>;
     using recv_ptr = std::shared_ptr<__recv_base<T>>;
-    using buffer_t = std::pmr::list<T>;
+    using buffer_t = std::conditional_t<
+        __group_messages<T>, __block_queue<T>, std::pmr::list<T>>;
     using send_queue_t = __record_queue<__send_base<T>>;
     using recv_queue_t = __record_queue<__recv_base<T>>;
 
@@ -331,7 +443,7 @@ struct __state : std::enable_shared_from_this<__state<T>> {
             stopped = true;
             sends = pending_sends.take_all();
             recvs = pending_recvs.take_all();
-            discarded.splice(discarded.end(), buffer);
+            discarded.swap(buffer);
         }
 
         while (recvs) {
