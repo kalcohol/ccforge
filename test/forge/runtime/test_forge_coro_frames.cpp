@@ -154,12 +154,15 @@ TEST(ForgeCoroFrames, MatchesOnlyTheObservedBlocks) {
         observe_blocks scope(result, true);
         p = ::operator new(123);
     }
+    std::size_t unrelated_releases = 0;
     std::thread worker([&] {
         observe_blocks scope(result, false);
         ::operator delete(::operator new(7));
+        unrelated_releases = result.released;
         ::operator delete(p);
     });
     worker.join();
+    EXPECT_EQ(unrelated_releases, 0u);
     EXPECT_EQ(result.calls, 1u);
     EXPECT_EQ(result.bytes, 123u);
     EXPECT_EQ(result.released, 1u);
