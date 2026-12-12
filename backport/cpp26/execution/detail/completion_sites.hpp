@@ -172,6 +172,9 @@ struct __leaf {
         }) {
             return std::type_identity<decltype(std::execution::get_completion_domain<Origin>(
                 std::declval<const Attrs&>(), std::declval<Envs>()...))>{};
+        } else if constexpr (sizeof...(Envs)) {
+            // [exec.snd.expos] COMPL-DOMAIN for a reachable child tag.
+            return std::type_identity<indeterminate_domain<>>{};
         } else {
             return std::type_identity<void>{};
         }
