@@ -119,9 +119,30 @@ auto __apply(__forge_meta::type_list<Rows...>)
     -> __merge_t<__output<Policy, __forge_meta::__concat_unique_cs_t<
         completion_signatures<typename Rows::signature>...>, Rows>...>;
 
-template<class... Sigs>
-auto __initial(completion_signatures<Sigs...>)
-    -> __forge_meta::type_list<__row<typename __signature<Sigs>::tag, Sigs>...>;
+// A few library senders can rule out channels in an intentionally broad
+// signature set. Absence of a public attribute alone proves nothing about
+// a user sender. In that case retain all declared channels.
+template<class Tag, class S, class... Envs>
+consteval bool __possible() {
+    using attrs = std::remove_cvref_t<env_of_t<S>>;
+    if constexpr (requires { attrs::template __possible<Tag, Envs...>(); }) {
+        return attrs::template __possible<Tag, Envs...>();
+    } else if constexpr (sender_in<S, Envs...>) {
+        return __has<Tag, completion_signatures_of_t<S, Envs...>>::value;
+    } else {
+        return false;
+    }
+}
+
+template<class S, class... Envs>
+struct __initial {
+    template<class Sig, class Tag = typename __signature<Sig>::tag>
+    using entry = std::conditional_t<__possible<Tag, S, Envs...>(),
+        __forge_meta::type_list<__row<Tag, Sig>>, __forge_meta::type_list<>>;
+
+    template<class... Sigs>
+    static auto rows(completion_signatures<Sigs...>) -> __merge_t<entry<Sigs>...>;
+};
 
 struct __forward {
     template<class Env>
@@ -146,6 +167,7 @@ template<class Recovered = void, bool Copies = false, bool StopsAsError = false>
 struct __mapping {
     using recovered = Recovered;
     static constexpr bool copies = Copies;
+    static constexpr bool may_borrow = true;
     static constexpr bool stops_as_error = StopsAsError;
 };
 
@@ -251,6 +273,31 @@ struct __leaf {
         }
     }
 
+    // A terminal transfer can establish that several different channels
+    // use its one stored destination. Equal scheduler types are insufficient.
+    template<class Origin>
+    static consteval bool __at_destination() {
+        if constexpr (requires { Attrs::template __at_destination<Origin, Envs...>; }) {
+            return Attrs::template __at_destination<Origin, Envs...>;
+        } else {
+            return false;
+        }
+    }
+
+    static consteval auto __one_site(__forge_meta::type_list<>) {
+        return __forge_meta::type_list<>{};
+    }
+    template<class First, class... Rest>
+    static consteval auto __one_site(__forge_meta::type_list<First, Rest...> origins) {
+        if constexpr (sizeof...(Rest) == 0) {
+            return origins;
+        } else if constexpr (__at_destination<First>() && (__at_destination<Rest>() && ...)) {
+            return __forge_meta::type_list<First>{};
+        } else {
+            return __forge_meta::type_list<>{};
+        }
+    }
+
     template<class... Origins>
     static consteval auto scheduler_type(__forge_meta::type_list<Origins...>) {
         if constexpr (sizeof...(Origins) == 1) {
@@ -320,7 +367,8 @@ struct __attrs {
         } else if constexpr (sender_in<__source_t<Borrow>, typename View::template context<Env>...>) {
             using cs = completion_signatures_of_t<__source_t<Borrow>,
                                                    typename View::template context<Env>...>;
-            return decltype(__initial(cs{})){};
+            using input = __initial<__source_t<Borrow>, typename View::template context<Env>...>;
+            return decltype(input::rows(cs{})){};
         } else {
             return __forge_meta::type_list<>{};
         }
@@ -364,11 +412,16 @@ struct __attrs {
         } else if constexpr (std::same_as<Tag, set_error_t> && Policy::stops_as_error) {
             return __merge_t<decltype(__incoming<Tag, Borrow, Env...>()),
                              decltype(__incoming<set_stopped_t, Borrow, Env...>())>{};
-        } else if constexpr (std::same_as<Tag, set_error_t> && !std::same_as<Policy, __keep>) {
+        } else if constexpr (std::same_as<Tag, set_error_t> && !std::derived_from<Policy, __keep>) {
             return decltype(__origins<Tag>(__rows<Borrow, Env...>())){};
         } else {
             return __incoming<Tag, Borrow, Env...>();
         }
+    }
+
+    template<class Tag, class... Env>
+    static consteval bool __possible() {
+        return !std::same_as<decltype(__paths<Tag, false, Env...>()), __forge_meta::type_list<>>;
     }
 
     // get_env sees a const sender for both connect overloads. Never publish
@@ -376,7 +429,7 @@ struct __attrs {
     template<class Tag, class... Env>
     static consteval auto __agreed() {
         using moved = decltype(__paths<Tag, false, Env...>());
-        if constexpr (!Policy::copies && std::copy_constructible<Source> &&
+        if constexpr (!Policy::copies && Policy::may_borrow && std::copy_constructible<Source> &&
                       !std::same_as<moved, __forge_meta::type_list<>>) {
             using borrowed = decltype(__paths<Tag, true, Env...>());
             if constexpr (!std::same_as<moved, borrowed>) {
@@ -396,7 +449,10 @@ struct __attrs {
     using __domain_t = typename decltype(__bottom_t<Env...>::domains(__from<Tag, Env...>{}))::type;
 
     template<class Tag, class... Env>
-    using __scheduler_t = typename decltype(__bottom_t<Env...>::scheduler_type(__from<Tag, Env...>{}))::type;
+    using __site_t = decltype(__bottom_t<Env...>::__one_site(__from<Tag, Env...>{}));
+
+    template<class Tag, class... Env>
+    using __scheduler_t = typename decltype(__bottom_t<Env...>::scheduler_type(__site_t<Tag, Env...>{}))::type;
 
     template<class... Env>
     static consteval bool __stored_value() {
@@ -424,7 +480,7 @@ struct __attrs {
                  (__bottom_t<Env...>::template __stable<__scheduler_t<Tag, Env...>, Env...>()) &&
                  (__stored_value<Env...>())
     constexpr auto query(get_completion_scheduler_t<Tag>, Env&&... env) const noexcept {
-        return __scheduler(__from<Tag, Env...>{}, static_cast<Env&&>(env)...);
+        return __scheduler(__site_t<Tag, Env...>{}, static_cast<Env&&>(env)...);
     }
 
     template<class Tag, class... Env>

@@ -183,7 +183,9 @@ struct __sender {
     // An invalid rvalue child connection must not retry the const-lvalue path.
     template<class R> void connect(R) && = delete;
 
-    using __site_map = __forge_sites::__keep;
+    struct __site_map : __forge_sites::__keep {
+        static constexpr bool may_borrow = std::copy_constructible<OverrideEnv>;
+    };
     struct __overlay {
         const OverrideEnv* env;
         template<class Env>

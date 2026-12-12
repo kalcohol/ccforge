@@ -79,7 +79,7 @@ struct sender {
         return operation<R, Vs...>(std::move(rcvr), values_);
     }
 
-    // Completion is synchronous in start(); there is no associated scheduler.
+    // Completion is inline. Only the receiver environment can identify its scheduler.
     auto get_env() const noexcept -> __forge_sites::__inline_attrs<sender> { return {}; }
 };
 
@@ -140,7 +140,7 @@ struct sender {
         return operation<R, E>(std::move(rcvr), error_);
     }
 
-    // Completion is synchronous in start(); there is no associated scheduler.
+    // Completion is inline. Only the receiver environment can identify its scheduler.
     auto get_env() const noexcept -> __forge_sites::__inline_attrs<sender> { return {}; }
 };
 
@@ -191,7 +191,7 @@ struct sender {
         return operation<R>(std::move(rcvr));
     }
 
-    // Completion is synchronous in start(); there is no associated scheduler.
+    // Completion is inline. Only the receiver environment can identify its scheduler.
     auto get_env() const noexcept -> __forge_sites::__inline_attrs<sender> { return {}; }
 };
 

@@ -308,6 +308,11 @@ struct __all_domains {
 
 template<template<class> class Child, class... Ss>
 struct __all_attrs : __all_domains<Child, Ss...> {
+    template<class Tag, class Env>
+    static consteval bool __possible() {
+        return __all_domains<Child, Ss...>::template __reaches<Tag, Env>();
+    }
+
     explicit __all_attrs(const std::tuple<Ss...>&) noexcept {}
 };
 
@@ -354,6 +359,11 @@ consteval bool __without_token() {
 template<template<class> class Child, class S>
 struct __all_attrs<Child, S> {
     __forge_env_detail::__attrs_operand<env_of_t<S>> __child;
+
+    template<class Tag, class Env>
+    static consteval bool __possible() {
+        return __all_domains<Child, S>::template __reaches<Tag, Env>();
+    }
 
     explicit __all_attrs(const std::tuple<S>& sndrs) noexcept : __child(std::get<0>(sndrs)) {}
 

@@ -270,6 +270,7 @@ struct then_sender {
     template<class R> void connect(R) && = delete;
 
     struct __site_map : __forge_sites::__mapping<> {
+        static constexpr bool may_borrow = std::copy_constructible<Fn>;
         template<class Sig, class CS>
         using result = transform_completion_signatures_t<Fn, completion_signatures<Sig>>;
     };

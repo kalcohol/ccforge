@@ -312,6 +312,7 @@ struct __sender : Data {
     template<class R> void connect(R) && = delete;
 
     struct __site_map : __forge_sites::__mapping<> {
+        static constexpr bool may_borrow = std::copy_constructible<Data>;
         // Plain bulk invokes the index loop only after default lowering.
         // Its no-environment signature and a domain-retained bulk tag
         // both describe an unchanged child.
