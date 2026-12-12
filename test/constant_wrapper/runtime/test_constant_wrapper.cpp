@@ -419,6 +419,12 @@ static_assert(std::is_same_v<decltype(derived_constant<flag{true}>{} && std::cw<
 static_assert(std::is_same_v<decltype(derived_constant<&member_value>{}->*
                                       derived_constant<&member_owner::value>{}),
                              std::constant_wrapper<11>>);
+static_assert(std::is_same_v<decltype(std::cw<&member_value> ->*
+                                      derived_constant<&member_owner::value>{}),
+                             std::constant_wrapper<11>>);
+static_assert(std::is_same_v<decltype(derived_constant<&member_value>{} ->*
+                                      std::cw<&member_owner::value>),
+                             std::constant_wrapper<11>>);
 
 static_assert(decltype(+std::cw<-3>)::value == -3);
 static_assert(decltype(-std::cw<3>)::value == -3);
