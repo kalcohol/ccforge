@@ -7,3 +7,6 @@ namespace std::ranges {
 template<class> class as_input_view;
 namespace views {}
 }
+
+#undef __cpp_lib_ranges_concat
+namespace std::ranges { template<class> class concat_view; }

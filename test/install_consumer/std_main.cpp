@@ -8,6 +8,13 @@ static_assert(std::saturating_cast<unsigned>(-1) == 0u);
 #  include <inplace_vector>
 #  include <optional>
 #endif
+#if defined(CCFORGE_USE_RANGES_CONCAT)
+#  include <ranges>
+static_assert([] {
+    int a[]{1}, b[]{2};
+    return std::views::concat(a, b)[1] == 2;
+}());
+#endif
 #if defined(CCFORGE_USE_RANGES_AS_INPUT)
 #  include <ranges>
 static_assert([] {

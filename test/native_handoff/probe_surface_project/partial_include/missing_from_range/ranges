@@ -5,3 +5,6 @@
 
 // This fixture also lacks range_adaptor_closure.
 namespace std::ranges::views {}
+
+#undef __cpp_lib_ranges_concat
+#define __cpp_lib_ranges_concat 202403L

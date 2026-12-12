@@ -27,6 +27,7 @@ surface；`forge::forge` 在此基础上再加入 `include/forge` 的非标准�
 | `std::submdspan` | 当前 GCC 16 验证镜像通过 Forge 的完整 surface probe | 未实现 | GCC 16 lane 要求完整原生并严格让位 |
 | `std::execution` (P2300) | 未实现 | 未实现 | backport 仍是唯一路径 |
 | `std::linalg` | 未实现 | 未实现 | backport 仍是唯一路径 |
+| [`std::views::concat`](backports/concat.md) | GCC 16 的 C++26 模式保留原生遍历，按部分原生让位 | 注入 | 独立检查多段遍历、迭代器类别和大小提示 |
 | [`std::views::as_input`](backports/as-input.md) | GCC 16 的 C++26 模式通过核心迭代探测，按部分原生让位 | 注入 | C++23 还要求原生提供 `range_adaptor_closure` |
 | `std::hive` | 无原生，注入 | 无原生，注入 | 以配置 probe 为准 |
 

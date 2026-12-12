@@ -23,6 +23,10 @@
 #endif
 #endif
 
+#if !defined(FORGE_HAS_NATIVE_RANGES_CONCAT) || defined(FORGE_BACKPORT_RANGES_CONCAT_HPP_INCLUDED)
+#error A class, adaptor or macro must each suppress the concat backport.
+#endif
+
 #if defined(FORGE_BACKPORT_RANGES_AS_INPUT_HPP_INCLUDED)
 #error A partial declaration or unavailable closure must suppress the as_input backport.
 #elif defined(EXPECT_NO_FROM_RANGE)

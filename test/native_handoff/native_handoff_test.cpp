@@ -76,6 +76,16 @@ static_assert(std::saturating_cast<unsigned>(-1) == 0u);
 #error "Forge must stand aside for a native inplace_vector"
 #endif
 
+#if defined(FORGE_HAS_NATIVE_RANGES_CONCAT) && defined(FORGE_BACKPORT_RANGES_CONCAT_HPP_INCLUDED)
+#error Forge must stand aside for native concat.
+#endif
+#if defined(FORGE_BACKPORT_RANGES_CONCAT_HPP_INCLUDED)
+static_assert([] {
+    int a[2]{};
+    return std::views::concat(a, a).reserve_hint() == 4;
+}());
+#endif
+
 #if defined(FORGE_HAS_NATIVE_RANGES_AS_INPUT) && defined(FORGE_BACKPORT_RANGES_AS_INPUT_HPP_INCLUDED)
 #error "Forge must stand aside for native as_input"
 #endif
