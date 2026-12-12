@@ -26,6 +26,7 @@
 
 #include "sender_adaptor_closure.hpp"
 #include "concepts.hpp"
+#include "detail/producer_attrs.hpp"
 #include "counting_scope.hpp"
 #include "detail/op_holder.hpp"
 #include "env.hpp"
@@ -172,8 +173,8 @@ struct __sender {
             wrapped_sender_t{__sndr}, __token.try_associate(), std::move(rcvr)};
     }
 
-    auto get_env() const noexcept -> env_of_t<wrapped_sender_t> {
-        return std::execution::get_env(__sndr);
+    auto get_env() const noexcept {
+        return __forge_producer::__associate_attrs<wrapped_sender_t>{__sndr};
     }
 };
 

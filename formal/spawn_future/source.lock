@@ -1,5 +1,5 @@
 {
-  "assessment": "The upstream type now uses the explicit empty environment in the type-based query per LWG 4568. The future publishes the same decayed output set with a constant static query. Eager start, registration, completion publication, detachment, cancellation and ownership transfers retain the same synchronization. The model covers these runtime transitions. Static signature selection is exercised by C++ tests.",
+  "assessment": "Compared result publication, callback installation, ownership and consumer delivery against the model. The added stateless consumer attribute computes domains by type alone; it never retains the submitted sender or accesses shared state. Registration, abandonment, stop, allocation, completion and teardown are unchanged. The state model does not certify the separate attribute calculations.",
   "checker_digest": "013a678399a58b70794fbf4833a6ae8d2bb74821e81525181cb7f2142ed05b62",
   "configuration_count": 912,
   "date": "2026-12-13",
@@ -25,7 +25,7 @@
   },
   "python": "3.13.13",
   "source": "backport/cpp26/execution/spawn_future.hpp",
-  "source_digest": "561842ce284b7f612a56fdf4efb01cf7d062f5c3091a7574319eb1fb978e5dc8",
+  "source_digest": "f7a2e42b1ec9015a435026d939e97263ce77675825dd27fb562b9d7b351f5afa",
   "source_digest_mode": "sha256-crlf-to-lf-bytes-v4",
   "tier": "quick"
 }

@@ -23,6 +23,7 @@
 #pragma once
 
 #include "concepts.hpp"
+#include "detail/producer_attrs.hpp"
 #include "env.hpp"
 
 #include <atomic>
@@ -432,7 +433,7 @@ struct __join_sender {
         return {};
     }
 
-    auto get_env() const noexcept -> __empty_env {
+    auto get_env() const noexcept -> __forge_producer::__join_attrs<__join_schedule_sender_t> {
         return {};
     }
 
@@ -899,8 +900,8 @@ struct __stop_sender {
         return __stop_op<S, R>{__token, __sndr, std::move(r)};
     }
 
-    auto get_env() const noexcept -> env_of_t<S> {
-        return std::execution::get_env(__sndr);
+    auto get_env() const noexcept {
+        return __forge_producer::__stop_attrs<S, __child_env_t>{__sndr, __token};
     }
 };
 

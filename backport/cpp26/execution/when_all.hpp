@@ -25,6 +25,7 @@
 // Protocol model: formal/when_all; every edit, comments included, requires a source-lock refresh.
 
 #include "concepts.hpp"
+#include "detail/producer_attrs.hpp"
 #include "detail/adaptor.hpp"
 #include "detail/value_result.hpp"
 #include "detail/op_holder.hpp"
@@ -531,8 +532,8 @@ struct __sender {
     template<class R> void connect(R) && = delete;
     template<class R> void connect(R) const&& = delete;
 
-    auto get_env() const noexcept -> __empty_env {
-        return {};
+    auto get_env() const noexcept {
+        return __forge_producer::__all_attrs<__child_env_t, Senders...>{__sndrs};
     }
 
 private:

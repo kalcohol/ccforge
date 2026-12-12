@@ -1,5 +1,5 @@
 {
-  "assessment": "Only signature discovery changed. The stop wrapper uses the same downstream-token choice as the receiver and forwards the environment pack. Both scopes keep their join, close, association, stop and fused callback routines. No transition, memory order or engine change. C++ checks distinguish queries with and without an environment, outside the state-space model.",
+  "assessment": "Compared both counter protocols, queue transfer and join release with the model. Join attributes describe the immediate and scheduled completions, while wrapped-sender queries use a scope token copy with no callback registration. Neither path touches a counter, waiter, live operation or callback. Both duplicated protocols and all model expectations remain unchanged. Query semantics are tested separately.",
   "checker_digest": "cc42533a5396cbb2b6107a345e0337502c115d55d9c0d3b861ed9a647514ef41",
   "configuration_count": 109,
   "date": "2026-12-13",
@@ -25,7 +25,7 @@
   },
   "python": "3.13.13",
   "source": "backport/cpp26/execution/counting_scope.hpp",
-  "source_digest": "e092bb19754d47599588993abf1b405b3fcd9494c5344045fee98ad806aa40ff",
+  "source_digest": "6286145168dee70468d0421a2a78f52eadd0210053b00628098691214f415b19",
   "source_digest_mode": "sha256-crlf-to-lf-bytes-v4",
   "tier": "quick"
 }

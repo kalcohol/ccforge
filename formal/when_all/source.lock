@@ -1,5 +1,5 @@
 {
-  "assessment": "The static signature query preserves child cvref through forward_like and distinguishes omitted and explicit environments. Each child factory preserves the exact operation type including top-level const. It still initializes the same holder in place before start. No change to completion credits, result arbitration, callback registration or teardown. The model checks this protocol for its bounded children. Category and construction controls are checked in C++.",
+  "assessment": "Reviewed last-credit delivery, stop request, registration and teardown against the model. The aggregate attribute inspects child types and only stores attributes for a single source. It does not capture the operation or its token. No change to the pending counter, disposition, result storage, cancellation, locking or receiver delivery. Query semantics are outside the transition model and tested in C++.",
   "checker_digest": "6f9cb82a780429b9037ec40dba07f6b72877733ce7116586b012abb58be58557",
   "configuration_count": 62,
   "date": "2026-12-13",
@@ -25,7 +25,7 @@
   },
   "python": "3.13.13",
   "source": "backport/cpp26/execution/when_all.hpp",
-  "source_digest": "e95f40aaea1cd51c11f0e10ad43f01e8935a50c55529c3a80c8d5b9d434eae0c",
+  "source_digest": "f7e426554d6195e51ad8d6759b40aecb05709f4e1e500459d0c6089afa4ebee0",
   "source_digest_mode": "sha256-crlf-to-lf-bytes-v4",
   "tier": "quick"
 }

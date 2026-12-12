@@ -23,6 +23,7 @@
 #pragma once
 
 #include "concepts.hpp"
+#include "detail/producer_attrs.hpp"
 #include "counting_scope.hpp"
 #include "env.hpp"
 #include "write_env.hpp"
@@ -658,7 +659,7 @@ struct __sender {
         }
     }
 
-    auto get_env() const noexcept -> __empty_env {
+    auto get_env() const noexcept -> __forge_producer::__future_attrs<State> {
         return {};
     }
 

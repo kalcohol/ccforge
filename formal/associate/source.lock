@@ -1,5 +1,5 @@
 {
-  "assessment": "The static query forwards the exact environment pack to the wrapped sender and still adds stopped. The association is acquired before connect and retained to operation destruction. Inner operation, receiver and association still unwind in that order. No changes to transition fragments, memory orders, stop registration or model inputs. Qualification covers the existing finite protocol, with overload selection checked separately in C++.",
+  "assessment": "Compared the sender with model acquisition and teardown events. The new attribute view only inspects the already wrapped sender, without trying another association. Refusal still stops at start and an accepted association remains live until after child and receiver destruction. Attribute deduction and query values are not state transitions; no checker, token protocol or oracle changed.",
   "checker_digest": "a82e66d38c09be139476883629bb979797b08e1f1bfacb645ad9c4ce9517b145",
   "configuration_count": 79,
   "date": "2026-12-13",
@@ -25,7 +25,7 @@
   },
   "python": "3.13.13",
   "source": "backport/cpp26/execution/associate.hpp",
-  "source_digest": "fd84dd53be2a674407e3361b8a2feb42107b7927e03becf69d71e71378d4a007",
+  "source_digest": "e8f2320b904ddd7aa01947a6c6097ed3b8a64481e1d0ab629dd7e31a0a021035",
   "source_digest_mode": "sha256-crlf-to-lf-bytes-v4",
   "tier": "quick"
 }
