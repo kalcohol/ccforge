@@ -154,7 +154,13 @@ macos_main() {
     done
     local path_arg link_candidate=off
     if [[ "${FORGE_VERIFY_PARALLEL_LINK:-0}" == 1 ]]; then
-        link_candidate="${commit:-worktree}"
+        if [[ -n "${commit:-}" ]]; then
+            link_candidate="${commit}"
+        else
+            local digest
+            digest=$(shasum -a 256 <"${MACOS_LOCAL}/src.tgz")
+            link_candidate="archive-${digest%% *}"
+        fi
     fi
     path_arg=$(macos_quote "${FORGE_MACOS_PATH_PREFIX-/opt/homebrew/bin:/usr/local/bin}")
     ssh "${MACOS_SSH_OPTIONS[@]}" "${MACOS_HOST}" "bash -s -- ${remote_arg} ${path_arg} ${fixture_jobs} ${link_candidate}" <<'REMOTE'
@@ -198,6 +204,9 @@ for std in 23 26; do
         CXX="$(xcrun --find clang++)" cmake "-DOUT=${out}" "-DSTD=${std}" "-DCANDIDATE=$4" \
             -P "${root}/src/test/execution/parallel_scheduler_link/run.cmake"
         cat "${out}/manifest.tsv" "${out}/exports.tsv" "${out}/logs/installed-Debug-missing.log"
+        printf '[parallel-link] begin evidence %s %s\n' "$4" "$std"
+        base64 -b 76 <"${out}/evidence.tgz"
+        printf '\n[parallel-link] end evidence\n'
     fi
     mode_status=0
     build="${root}/build-cxx${std}"

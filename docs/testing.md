@@ -741,6 +741,9 @@ ELF 链接矩阵需要已有的容器镜像。可以单独选择 `gcc16`、`clan
 实际选择的后端。`exports.tsv` 记录各映像导出查询函数和工厂的情况。跨映像比较和混合两种提供者的结果只作观察。
 开启 `FORGE_VERIFY_PARALLEL_LINK=1` 后，macOS 与 Windows 的远程验证脚本也运行本平台的链接矩阵。
 macOS 使用 C++23 和 C++26，Windows 在已配置的 MSVC 环境下使用 C++23。专项链接矩阵需要 Ninja Multi-Config。
+使用 `FORGE_MACOS_REF=HEAD` 可固定 macOS 的送测提交。上传工作树时，脚本用归档哈希标识输入。
+请保留远端验证输出。`[parallel-link] begin evidence` 与 `[parallel-link] end evidence` 之间
+是 Base64 编码的 tar.gz，解码后可核对编译与链接命令、目标文件符号、运行记录和链接器诊断。
 
 链接项目在独立进程中运行 `query_cold` 和 `query_warm`，分别检查默认对象的首次查询和后续查询。
 测试先禁止分配并检查计数，再用一次受控的分配验证计数器，最后独立记录首次提交的分配，

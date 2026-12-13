@@ -523,6 +523,10 @@ try {
         Get-Content -LiteralPath (Join-Path $out "manifest.tsv")
         Get-Content -LiteralPath (Join-Path $out "exports.tsv")
         Get-Content -LiteralPath (Join-Path $out "logs/installed-Debug-missing.log")
+        Write-Host "[parallel-link] begin evidence $ParallelLinkCandidate 23"
+        $archive = [IO.File]::ReadAllBytes((Join-Path $out "evidence.tgz"))
+        [Convert]::ToBase64String($archive, [Base64FormattingOptions]::InsertLineBreaks)
+        Write-Host "[parallel-link] end evidence"
 
         # The main smoke disables native handoff. These independent projects
         # check the native link and the direct objects with the active MSVC.

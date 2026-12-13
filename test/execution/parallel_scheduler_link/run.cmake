@@ -222,4 +222,9 @@ foreach(origin source installed)
         record(PASS)
     endif()
 endforeach()
+# Remote drivers collect this compressed log set before scratch cleanup.
+if(WIN32 OR APPLE)
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E tar czf evidence.tgz logs
+        WORKING_DIRECTORY "${OUT}" COMMAND_ERROR_IS_FATAL ANY)
+endif()
 message(STATUS "Link manifest: ${manifest}")
