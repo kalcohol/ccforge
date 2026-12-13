@@ -2,10 +2,11 @@
 
 #include <cstdio>
 
-int within_library(const char*);
+const void* resident_identity();
 
 int main() {
-    auto owner = std::execution::parallel_scheduler_replacement::query_parallel_scheduler_backend();
-    std::puts(owner ? "caller acquired a backend" : "null");
-    return within_library(nullptr);
+    auto here = std::execution::parallel_scheduler_replacement::query_parallel_scheduler_backend();
+    // An observation only. Neither interposition nor separate identities
+    // are promised across the boundary between these two final images.
+    std::puts(here.get() == resident_identity() ? "same identity" : "distinct identities");
 }
