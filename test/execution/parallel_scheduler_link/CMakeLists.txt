@@ -209,3 +209,14 @@ if(MSVC)
 endif()
 add_test(NAME recipe COMMAND "${CMAKE_BINARY_DIR}/recipe${CMAKE_EXECUTABLE_SUFFIX}" default)
 add_test(NAME recipe_both COMMAND "${CMAKE_BINARY_DIR}/recipe_both${CMAKE_EXECUTABLE_SUFFIX}")
+
+image(routing unused routing.cpp)
+add_test(NAME null_provider COMMAND "${CMAKE_COMMAND}" "-DTEST_BINARY=$<TARGET_FILE:routing>"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/../parallel_scheduler_provider/check_terminate.cmake")
+if(NOT WIN32)
+    target_sources(resident PRIVATE teardown.cpp)
+    image(host_teardown unused host_exit.cpp)
+    target_link_libraries(host_teardown PRIVATE resident)
+    set_tests_properties(host_teardown PROPERTIES TIMEOUT 45
+        FAIL_REGULAR_EXPRESSION "ERROR: AddressSanitizer;WARNING: ThreadSanitizer;LeakSanitizer;runtime error:;Sanitizer: CHECK failed")
+endif()
