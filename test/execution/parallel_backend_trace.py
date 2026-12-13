@@ -19,6 +19,8 @@ class Event(NamedTuple):
     b: int
     lo: int
     hi: int
+    expected: int
+    success: int
 
 
 def groups(lines):
@@ -27,8 +29,8 @@ def groups(lines):
         line = re.sub(r"^\s*(?:[0-9]+:\s*)?", "", raw).strip()
         if not line.startswith("I1B_"):
             continue
-        begin = re.fullmatch(r"I1B_BEGIN ([0-9]+) (claim|cancel)", line)
-        row = re.fullmatch(r"I1B_EVENT ([0-3]) ([0-9]+) ([a-z_]+) ([0-9]+) ([0-9]+) ([0-9]+) ([0-9]+)", line)
+        begin = re.fullmatch(r"I1B_BEGIN ([0-9]+) (claim|cancel) (record|replay)", line)
+        row = re.fullmatch(r"I1B_EVENT ([0-3]) ([0-9]+) ([a-z_]+) ([0-9]+) ([0-9]+) ([0-9]+) ([0-9]+) ([0-9]+) ([0-9]+)", line)
         if begin and header is None:
             header, events = begin.groups(), []
         elif row and header:
@@ -88,6 +90,11 @@ def advance(world, event):
             return None
         if op[0] not in HIDDEN:
             if matched or observation(world, thread, op, after) != event[2:5]:
+                return None
+            if op[0] in ("claim", "cancel_cas"):
+                if event.expected != op[3] or event.success != int(event.a == op[3]):
+                    return None
+            elif event.expected or event.success:
                 return None
             matched = True
         if matched and after.owner != thread:
@@ -155,14 +162,47 @@ def admits(events, winner):
     return not model.state_violations(initial) and search(initial, (1 << len(events)) - 1)
 
 
+def projection(events, winner):
+    # The model starts in READY. Check the actual admission separately,
+    # then project its suffix without imposing a total order on polls.
+    elections = [e for e in events if e.name == "election"]
+    if len(elections) != 1:
+        raise ValueError("expected one bootstrap election")
+    election, = elections
+    rest = [e for e in events if e.name != "election"]
+    if (election[:5] != (0, 0, "election", 0, 1) or election[7:] != (0, 1)
+            or election.lo >= election.hi or any(e.lo <= election.hi for e in rest)):
+        raise ValueError("incorrect bootstrap result or ordering")
+    suffix = [e._replace(local=e.local - 1) if e.actor == 0 else e for e in rest]
+    if not admits(suffix, winner):
+        raise ValueError("no matching model trace")
+    # The controller acknowledges each operation before it grants the next.
+    # Compare actual grants and every actor's results, ignoring clock values.
+    controlled = sorted((e for e in events if e.name in
+                         {"election", "claim", "cancel_cas", "retire", "mark"}), key=lambda e: e.lo)
+    if any(a.hi >= b.lo for a, b in zip(controlled, controlled[1:])):
+        raise ValueError("overlapping controlled transitions")
+    return ([e[:5] + e[7:] for e in sorted(events)], [e[:2] for e in controlled])
+
+
 def compare(lines):
     counts = Counter()
-    for seed, winner, events in groups(lines):
-        if not admits(events, winner):
-            raise ValueError(f"no matching model trace for seed {seed}, {winner} first")
+    recorded = {}
+    for seed, winner, phase, events in groups(lines):
+        if seed not in {"40", "41", "42", "43"} or winner != ("cancel" if int(seed) % 2 else "claim"):
+            raise ValueError("unexpected seed or winner")
+        actual = projection(events, winner)
+        if phase == "record":
+            if seed in recorded:
+                raise ValueError("duplicate recording")
+            recorded[seed] = actual
+        else:
+            if actual != recorded.get(seed):
+                raise ValueError(f"unmatched replay for seed {seed}")
+            recorded[seed] = None
         counts[winner] += 1
-    if not counts["claim"] or not counts["cancel"]:
-        raise ValueError("expected both final-claim/cancel outcomes")
+    if len(recorded) != 4 or any(v is not None for v in recorded.values()):
+        raise ValueError("expected all four recording and replay pairs")
     return counts
 
 
@@ -182,21 +222,33 @@ def self_test():
         rows = []
         for i, (actor, name, a, b) in enumerate(prefix + race + suffix):
             hi = 50 if name == "retire" and a == 2 else 2 * i + int(name != "link")
-            rows.append(Event(actor, local[actor], name, a, b, 2 * i, hi))
+            exchange = name in ("claim", "cancel_cas")
+            expected = b - 1 if exchange else 0
+            rows.append(Event(actor, local[actor], name, a, b, 2 * i, hi, expected, int(exchange and expected == a)))
             local[actor] += 1
         return rows
 
+    def sample(seed, phase, rows):
+        winner = "cancel" if seed % 2 else "claim"
+        body = [Event(0, 0, "election", 0, 1, 1, 2, 0, 1)]
+        body += [e._replace(local=e.local + int(e.actor == 0), lo=e.lo + 3,
+                            hi=(e.lo + 1 if e.name == "retire" else e.hi) + 3) for e in rows]
+        return ([f"7: I1B_BEGIN {seed} {winner} {phase}"]
+                + ["7: I1B_EVENT " + " ".join(map(str, row)) for row in reversed(body)] + ["7: I1B_END"])
+
     lines = []
+    for seed in range(40, 44):
+        rows = example(seed % 2)
+        lines += sample(seed, "record", rows) + sample(seed, "replay", rows)
+    compare(lines)
     for cancel, winner in enumerate(("claim", "cancel")):
         rows = example(cancel)
-        lines += [f"7: I1B_BEGIN {cancel} {winner}"]
-        lines += ["7: I1B_EVENT " + " ".join(map(str, row)) for row in reversed(rows)]
-        lines += ["7: I1B_END"]
         swapped = [e._replace(actor=3 - e.actor) if e.actor in (1, 2) else e for e in rows]
         if not admits(swapped, winner):
             raise ValueError("swapped physical workers rejected")
         for i, changes in ((1, dict(lo=0)), (1, dict(b=1)), (3, dict(a=1)), (5, dict(b=2)), (8, dict(a=0)),
-                           (13, dict(a=1)), (17, dict(a=1)), (17, dict(lo=40)),
+                           (13, dict(a=1)), (13, dict(expected=2)), (13, dict(success=1)),
+                           (5, dict(success=0)), (17, dict(a=1)), (17, dict(lo=40)),
                            (19, dict(a=1 - cancel)), (19, dict(local=0))):
             bad = rows.copy()
             bad[i] = rows[i]._replace(**changes)
@@ -204,8 +256,11 @@ def self_test():
                 raise ValueError(f"negative trace control accepted at {i} with {changes}")
         if admits(rows[:-1], winner) or admits(rows, "claim" if cancel else "cancel"):
             raise ValueError("missing terminal or swapped race winner accepted")
-    compare(lines)
-    for bad in ([], lines[:-1], lines + ["I1B_END"], lines + ["I1B_EVENT 0 0 stop 0 0 1 2"]):
+    n = len(sample(43, "replay", rows))
+    for bad in ([], lines[:-1], lines[:-n], lines[::2], lines + ["I1B_END"],
+                lines + ["I1B_EVENT 0 0 stop 0 0 1 2 0 0"], lines + lines,
+                lines[:-n] + sample(43, "replay", swapped),
+                [line.replace("election 0 1 1 2 0 1", "election 0 1 1 2 1 1") for line in lines]):
         try:
             compare(bad)
         except ValueError:

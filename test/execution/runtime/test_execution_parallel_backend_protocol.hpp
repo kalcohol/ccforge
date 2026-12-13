@@ -25,6 +25,12 @@ struct latch {
 struct event {
     const char* name;
     index a, b, lo, hi;
+    index expected, success; // exchange only: a is the observed old value, b is desired
+
+    bool same_result(const event& other) const noexcept {
+        return std::string_view{name} == other.name && a == other.a && b == other.b &&
+               expected == other.expected && success == other.success;
+    }
 };
 
 struct actor {
@@ -55,11 +61,12 @@ struct run;
 inline thread_local run* current = nullptr;
 inline thread_local index agent = 0;
 
-struct run final : spi::bulk_item_receiver_proxy {
+// Owned by the test harness. The receiver, its storage and its stop source
+// can be released independently of the observers and delayed reports.
+struct run {
     scenario mode;
     unsigned seed;
-    std::inplace_stop_source source;
-    alignas(__op_block) std::byte scratch[sizeof(__op_block) + sizeof(__record)]{};
+    const run* original;
     std::atomic<index> clock{0};
     actor log[4]{};
     index sequence = 0; // queue mutex
@@ -67,44 +74,60 @@ struct run final : spi::bulk_item_receiver_proxy {
     std::atomic<index> parked{0};
     latch first_taken, second_taken, allow_second, poll_open, reports[2];
     latch first_retired, nonfinal_park, after_terminal, late_submitted, finished, unlock;
-    permit claim, cancel, mark, retire[2];
+    permit election, initial_claim, claim, cancel, mark, retire[2];
     index channel = 3;
     bool cancel_first;
     bool saw_bad_alloc = false;
     bool all = false;
-    event election{};
     index launched = 0;
 
-    run(scenario which, unsigned value) : mode(which), seed(value), cancel_first((value & 1) != 0) {}
+    run(scenario which, unsigned value, const run* prior)
+        : mode(which), seed(value), original(prior), cancel_first((value & 1) != 0) {}
     index tick() noexcept { return clock.fetch_add(1, std::memory_order_relaxed) + 1; }
 
     // The completion clock is taken separately from the log write. The
     // delayed-report control holds only the returned, locally saved count.
     void append(index who, const char* name, index a = 0, index b = 0,
-                index lo = 0, index hi = 0) noexcept {
+                index lo = 0, index hi = 0, index expected = 0, index success = 0) noexcept {
         auto& data = log[who];
         if (!hi) hi = tick();
         require(data.used < data.events.size(), "transition log full");
-        data.events[data.used++] = {name, a, b, lo ? lo : hi, hi};
+        const event result{name, a, b, lo ? lo : hi, hi, expected, success};
+        if (original) {
+            const auto& previous = original->log[who];
+            require(data.used < previous.used && result.same_result(previous.events[data.used]),
+                    "transition differs from the recorded activation");
+        }
+        data.events[data.used++] = result;
     }
 
     void print() const {
-        std::printf("I1B_BEGIN %u %s\n", seed, cancel_first ? "cancel" : "claim");
+        std::printf("I1B_BEGIN %u %s %s\n", seed, cancel_first ? "cancel" : "claim",
+                    original ? "replay" : "record");
         for (index i = 0; i != 4; ++i) {
             const auto& data = log[i];
+            if (original) require(data.used == original->log[i].used, "truncated replay");
             for (index j = 0; j != data.used; ++j) {
                 const auto& e = data.events[j];
-                std::printf("I1B_EVENT %zu %zu %s %zu %zu %zu %zu\n", i, j, e.name, e.a, e.b, e.lo, e.hi);
+                std::printf("I1B_EVENT %zu %zu %s %zu %zu %zu %zu %zu %zu\n",
+                            i, j, e.name, e.a, e.b, e.lo, e.hi, e.expected, e.success);
             }
         }
         std::puts("I1B_END");
     }
+};
+
+struct receiver final : spi::bulk_item_receiver_proxy {
+    run& state;
+    std::inplace_stop_source source;
+    alignas(__op_block) std::byte scratch[sizeof(__op_block) + sizeof(__record)]{};
+    explicit receiver(run& observer) : state(observer) {}
 
     bool __query_env(std::inplace_stop_token& token) const noexcept override {
-        if (agent == 2 && mode == scenario::held_poll) {
-            current->poll_open.signal();
-            first_retired.wait();
-            require(terminals.load() == 0, "terminal while a poll was active");
+        if (agent == 2 && state.mode == scenario::held_poll) {
+            state.poll_open.signal();
+            state.first_retired.wait();
+            require(state.terminals.load() == 0, "terminal while a poll was active");
         }
         token = source.get_token();
         return true;
@@ -112,19 +135,19 @@ struct run final : spi::bulk_item_receiver_proxy {
 
     void execute(index b, index e) noexcept override {
         require(agent == 1 || agent == 2, "item outside the pool");
-        append(agent, "exec", b, e);
-        if (mode == scenario::last_range) {
+        state.append(agent, "exec", b, e);
+        if (state.mode == scenario::last_range) {
             require(b == (std::numeric_limits<index>::max)() - 2 && e == b + 2, "last range wrapped");
         }
-        if (mode == scenario::wake && b == 0) second_taken.wait();
-        ++entries;
+        if (state.mode == scenario::wake && b == 0) state.second_taken.wait();
+        ++state.entries;
     }
 
     void terminal(index result) noexcept {
-        require(terminals.fetch_add(1) == 0, "more than one terminal");
-        require(channel == result, "terminal observation disagrees with receiver");
-        after_terminal.signal();
-        finished.signal();
+        require(state.terminals.fetch_add(1) == 0, "more than one terminal");
+        require(state.channel == result, "terminal observation disagrees with receiver");
+        state.after_terminal.signal();
+        state.finished.signal();
     }
     void set_value() noexcept override { terminal(0); }
     void set_stopped() noexcept override { terminal(1); }
@@ -132,7 +155,7 @@ struct run final : spi::bulk_item_receiver_proxy {
         try {
             std::rethrow_exception(error);
         } catch (const std::bad_alloc&) {
-            saw_bad_alloc = true;
+            state.saw_bad_alloc = true;
         } catch (...) {}
         terminal(2);
     }
@@ -188,11 +211,16 @@ struct policy : __thread_policy<policy> {
         const bool race = r.mode == scenario::race;
         switch (p) {
         case point::__election:
+            // The election is only attempted after the idle-load branch.
+            data.expected = static_cast<index>(__phase_t::__idle);
+            data.desired = static_cast<index>(__phase_t::__attempting);
+            if (race) r.election.arrive();
             data.lo = r.tick();
             break;
         case point::__elected:
             require(agent == 0 && data.lo && a == 0 && b == 1, "unexpected bootstrap election");
-            r.election = {"election", a, static_cast<index>(__phase_t::__attempting), data.lo, r.tick()};
+            r.append(agent, "election", a, data.desired, data.lo, 0, data.expected, b);
+            if (race) r.election.done.signal();
             break;
         case point::__published:
             require(r.sequence++ == 0, "batch was split");
@@ -232,7 +260,10 @@ struct policy : __thread_policy<policy> {
             const bool is_claim = p == point::__claim;
             data.expected = a;
             data.desired = b;
-            if (race && a == 1) {
+            if (race && a == 0) {
+                require(agent == 1 && is_claim && b == 1, "initial cursor exchange");
+                r.initial_claim.arrive();
+            } else if (race && a == 1) {
                 require(is_claim == (agent == 1) && b == 2, "final contenders did not read one");
                 (is_claim ? r.claim : r.cancel).arrive();
             } else if (r.mode == scenario::last_range) {
@@ -245,8 +276,10 @@ struct policy : __thread_policy<policy> {
         case point::__cancelled: {
             const bool is_claim = p == point::__claimed;
             require((data.expected == a) == bool(b), "strong exchange result");
-            r.append(agent, is_claim ? "claim" : "cancel_cas", a, data.desired, data.lo);
-            if (race && data.expected == 1) {
+            r.append(agent, is_claim ? "claim" : "cancel_cas", a, data.desired, data.lo, 0, data.expected, b);
+            if (race && data.expected == 0) {
+                r.initial_claim.done.signal();
+            } else if (race && data.expected == 1) {
                 data.winner = b;
                 (is_claim ? r.claim : r.cancel).done.signal();
             } else if (r.mode == scenario::last_range) {
@@ -321,8 +354,8 @@ void check_fit() {
 }
 
 // The controller, distinct from the recorder, grants one contested transition
-// per step. The first run saves the choices. The second enforces the tape
-// including the order of the two credit releases.
+// per step. Replay uses the same permits, checking the recorded results
+// before acknowledging each grant, including both credit releases.
 struct tape {
     unsigned delay[5]{};
     bool cancel_first = false;
@@ -337,14 +370,15 @@ struct tape {
             count = seed % 31;
         }
     }
-    void drive(run& r) const {
+    void drive(run& r, receiver& target) const {
         auto step = [&](permit& gate, index i) {
             for (unsigned j = 0; j < delay[i]; ++j) std::this_thread::yield();
             gate.step();
         };
+        r.initial_claim.step();
         r.claim.waiting.wait();
         const auto lo = r.tick();
-        require(r.source.request_stop(), "first stop request");
+        require(target.source.request_stop(), "first stop request");
         r.append(3, "stop", 0, 0, lo);
         r.allow_second.signal();
         r.cancel.waiting.wait();
@@ -364,16 +398,18 @@ struct tape {
     }
 };
 
-void exercise(scenario mode, unsigned seed = 0, const tape* order = nullptr) {
+const run* exercise(scenario mode, unsigned seed = 0, const tape* order = nullptr,
+                    const run* original = nullptr) {
     // Test engines have the same process lifetime as the real engine. Each
     // process runs only its selected finite set of schedules.
-    struct trial { machine pool; run receiver; };
+    struct trial { machine pool; run observer; };
     static trial* roots[12]{};
     static unsigned used = 0;
     require(used < 12, "trial bound");
-    roots[used] = new trial{{}, {mode, seed}};
+    roots[used] = new trial{{}, {mode, seed, original}};
     auto* const t = roots[used++];
-    auto& r = t->receiver;
+    auto& r = t->observer;
+    receiver target{r};
     current = &r;
     agent = 0;
     auto& engine = t->pool.engine;
@@ -382,14 +418,26 @@ void exercise(scenario mode, unsigned seed = 0, const tape* order = nullptr) {
         // Seed the admitted size, before sizing and with no live workers.
         engine.__workers_ = max;
         engine.__phase_.store(__phase_t::__ready, std::memory_order_release);
-        r.source.request_stop();
-        t->pool.schedule_bulk_unchunked(max, r, {});
+        target.source.request_stop();
+        t->pool.schedule_bulk_unchunked(max, target, {});
         require(r.saw_bad_alloc && r.terminals == 1 && r.sequence == 0 && !r.log[0].polls,
                 "sizing error must precede polling and publication");
-        return;
+        return &r;
     }
 
-    require(engine.__admit() == 2 && r.election.hi > r.election.lo, "two workers not admitted");
+    if (order) {
+        std::thread bootstrap([&] {
+            current = &r;
+            agent = 0;
+            require(engine.__admit() == 2, "two workers not admitted");
+        });
+        r.election.step();
+        bootstrap.join();
+    } else {
+        require(engine.__admit() == 2, "two workers not admitted");
+    }
+    const auto& election = r.log[0].events[0];
+    require(r.log[0].used == 1 && election.hi > election.lo, "missing bootstrap observation");
     if (mode == scenario::wake) {
         for (;;) {
             std::lock_guard guard(engine.__core_->__mtx_);
@@ -398,7 +446,7 @@ void exercise(scenario mode, unsigned seed = 0, const tape* order = nullptr) {
     }
     if (mode == scenario::last_range) {
         index k = 0;
-        auto* h = engine.__prepare(r, r.scratch, 2, k, max, &r, true);
+        auto* h = engine.__prepare(target, target.scratch, 2, k, max, &target, true);
         require(k == 2 && h->__chunk_ == (max / 2) / 4, "large chunk calculation");
         h->__cursor_.store(max - 2);
         engine.__publish(*engine.__core_, h->__records_, h->__records_ + 1);
@@ -407,8 +455,8 @@ void exercise(scenario mode, unsigned seed = 0, const tape* order = nullptr) {
         r.claim.step();
         r.cancel.step();
     } else {
-        t->pool.schedule_bulk_unchunked(2, r, r.scratch);
-        if (order) order->drive(r);
+        t->pool.schedule_bulk_unchunked(2, target, target.scratch);
+        if (order) order->drive(r, target);
     }
     r.finished.wait();
     for (auto& report : r.reports) report.wait();
@@ -429,6 +477,7 @@ void exercise(scenario mode, unsigned seed = 0, const tape* order = nullptr) {
         }
     }
     if (order) r.print();
+    return &r;
 }
 
 } // namespace protocol
@@ -446,10 +495,10 @@ int protocol_case(std::string_view row) {
     else if (row == "protocol-orders") {
         for (unsigned seed : {40u, 41u, 42u, 43u}) {
             const tape order{seed};
-            exercise(scenario::race, seed, &order);
-            exercise(scenario::race, seed, &order);
+            const auto* first = exercise(scenario::race, seed, &order);
+            exercise(scenario::race, seed, &order, first);
         }
-        std::puts("I1b 4 seeds, 4 enforced replays, 2 claim-first and 2 cancel-first seeds");
+        std::puts("I1b 4 seeds and 4 replays for election, initial claim and both releases, 2 claim-first, 2 cancel-first with mark");
     } else {
         require(false, "unknown transition test");
     }
