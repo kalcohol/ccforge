@@ -29,7 +29,7 @@ using __items = parallel_scheduler_replacement::bulk_item_receiver_proxy;
 // Only a test policy records transitions. The production policy is stateless.
 enum class __point {
     __election, __elected, __published, __unlocked, __taken, __polling, __polled,
-    __read_cursor, __claim, __claimed, __cancel, __cancelled, __mark, __marked,
+    __read_cursor, __read_cancel, __claim, __claimed, __cancel, __cancelled, __mark, __marked,
     __release_credit, __released, __final, __value, __stopped, __error
 };
 
@@ -95,6 +95,7 @@ struct __header {
     template <class _Policy>
     void __cancel() noexcept {
         std::size_t __b = __cursor_.load(std::memory_order_acquire);
+        _Policy::__observe(__point::__read_cancel, __b);
         while (__b != __n_) {
             _Policy::__observe(__point::__cancel, __b, __n_);
             const bool __won = __cursor_.compare_exchange_strong(__b, __n_, std::memory_order_acq_rel, std::memory_order_acquire);

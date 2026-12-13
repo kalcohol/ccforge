@@ -1,6 +1,6 @@
 --- a/src/std/parallel_scheduler/default_pool.cpp
 +++ b/src/std/parallel_scheduler/default_pool.cpp
-@@ -217,6 +217,7 @@
+@@ -218,6 +218,7 @@
      std::mutex __mtx_;
      typename _Policy::__condition __cv_;
      __queue __queue_;
@@ -8,7 +8,7 @@
  
      [[noreturn]] void __run(std::size_t __index) noexcept {
          for (;;) {
-@@ -290,7 +291,10 @@
+@@ -291,7 +292,10 @@
      __pool_type* __core_ = nullptr;
      alignas(__pool_type) unsigned char __core_storage_[sizeof(__pool_type)];
  
@@ -20,7 +20,7 @@
  
      void __publish_ready(std::size_t __private) noexcept {
          __workers_ = __private;
-@@ -324,6 +328,7 @@
+@@ -325,6 +329,7 @@
              }
              if (__core_ == nullptr) {
                  __core_ = __policy_.__make_core(__core_storage_);

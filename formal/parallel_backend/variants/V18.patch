@@ -1,6 +1,6 @@
 --- a/src/std/parallel_scheduler/default_pool.cpp
 +++ b/src/std/parallel_scheduler/default_pool.cpp
-@@ -217,6 +217,7 @@
+@@ -218,6 +218,7 @@
      std::mutex __mtx_;
      typename _Policy::__condition __cv_;
      __queue __queue_;
@@ -8,7 +8,7 @@
  
      [[noreturn]] void __run(std::size_t __index) noexcept {
          for (;;) {
-@@ -227,6 +228,7 @@
+@@ -228,6 +229,7 @@
                  _Policy::__observe_park(__index, false);
              }
              __record* const __rec = __queue_.__pop_front();
@@ -16,7 +16,7 @@
              _Policy::__observe(__point::__taken, __index);
              __lk.unlock();
              __rec->__hdr_->template __activate<_Policy>();
-@@ -404,11 +406,21 @@
+@@ -405,11 +407,21 @@
  
      void __publish(__pool_type& __core, __record* __first, __record* __last) noexcept {
          std::unique_lock __lk{__core.__mtx_};

@@ -1,6 +1,6 @@
 --- a/src/std/parallel_scheduler/default_pool.cpp
 +++ b/src/std/parallel_scheduler/default_pool.cpp
-@@ -321,6 +321,10 @@
+@@ -322,6 +322,10 @@
              }
              if (__slots_ == nullptr) {
                  __slots_ = __allocate_slots(__target_);
