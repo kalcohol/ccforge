@@ -1,4 +1,4 @@
-"""Full cross product of mutants and scenarios in SC and SC-HB; stale and stale + HB where flagged."""
+"""Cross mutants with scenarios in the modes selected for each. Controls choose a single mode."""
 from .scenarios import SCENARIOS, CONTROL_SCENARIOS
 from .mutants import CATALOG, CONTROLS
 
@@ -11,8 +11,8 @@ QUICK_BASE = ('m01_ord_w1', 'm01_parked_w2', 'm02_un2_w2', 'm02_ch3_w2', 'm03_or
 
 
 FLAGS = ('stale', 'hb', 'heavy', 'stale_hb', 'only_stale', 'required_coverage_hb', 'drain')
-# The drain analysis (fair cycles, M-06) runs in the sc configuration of every scenario, base, mutants and
-# controls, except the largest graphs, which are flagged drain=False (scenarios.py).
+# Whole-graph drain analysis (M-06) runs where configuration() enables fair:
+# explicit fair inputs, plus selected SC jobs unless the input sets drain=False.
 
 
 
@@ -26,7 +26,7 @@ def modes(s, mutant=False):
     # Fair-cycle scenarios have no clocks; the largest graphs run SC only and have gated HB siblings.
     if ALL[s].get('fair') or ALL[s].get('hb') is False:
         return ('sc',)
-    # Mutants run SC only on the scenarios whose SC-HB graph is largest; each has a small HB sibling.
+    # On heavy inputs the base retains SC-HB, while mutants use SC alone.
     if mutant and ALL[s].get('heavy'):
         return ('sc',)
     if mutant or not ALL[s].get('stale'):

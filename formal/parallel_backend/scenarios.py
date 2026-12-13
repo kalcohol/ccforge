@@ -1,4 +1,4 @@
-"""Bounded scenarios, grouped by the acceptance case they serve (M-01 to M-06).
+"""Bounded scenarios, grouped by acceptance case, including M-08 identity reuse.
 
 Scripted threads come first; worker threads follow, one per slot.  An operation
 is a dict: kind ('ordinary', 'chunked', 'unchunked'), n, optional c (fixed chunk
@@ -15,11 +15,11 @@ stopped.<op>, pwait.<thread>, pwaiters.<n> (n submitters parked on the phase at 
 (that attempt stored IDLE), attempt.<n> (the n-th election was won), claimheld.<op>.<record>, retired_in_poll.<op> (a peer made a non-final
 decrement while a poll of op was open).
 
-Mode flags: stale (also SC-stale), stale_hb (also the combined stale + HB mode, for the base and for
-every mutant), hb=False and heavy (SC only; see tiers.py), only_stale (stale modes only: M-08).
+See tiers.modes for precedence. M-08 uses only stale modes. stale_hb selects combined stale + HB
+for base and mutants. hb=False selects SC alone. heavy alone restricts only mutants to SC.
 required_coverage_hb is asserted in the HB modes only.
 
-CONTROL_SCENARIOS are inputs of negative controls only; no mutant runs on them.
+CONTROL_SCENARIOS supply the special control inputs. The mutant product uses SCENARIOS.
 """
 
 
@@ -341,8 +341,8 @@ SCENARIOS = {
                             expect=((0, V), (1, V)), required_coverage=('elect.spurious',)),
 }
 
-# The drain analysis (M-06) runs in the sc configuration of every scenario except these, the largest graphs
-# (more than 20 000 states in sc); their smaller siblings carry it.
+# Additional exclusions from whole-graph drain analysis (M-06). m06_nested_term_w3
+# sets drain=False directly. See tiers.configuration and the journal inventory.
 for _name in ('m06_nested_saturated_w2', 'm02_ch2_w2', 'm02_ch3_w2', 'm03_never_un2_w2',
               'm05_saturate_w2', 'm02_un2_spill_w2', 'm04_slot0_transient_other', 'm01_two_ord_w2',
               'm03_held_poller_un2_w2', 'm04_handoff_reenter', 'm02_un2_w2', 'm02_un3_w2',
