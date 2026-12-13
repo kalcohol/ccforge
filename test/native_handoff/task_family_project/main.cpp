@@ -1,7 +1,7 @@
 // The consumer of the task-family handoff fixtures. It includes <execution>
 // through forge::std, which alone supplies the wrapper, and checks, for the
 // fixture it is built for, who owns the declarations and that Forge supplies
-// only the backport capability macro when the task is injected.
+// the corresponding capability macros only on injection.
 
 #include <execution>
 
@@ -18,6 +18,9 @@
 
 #if !defined(FORGE_EXECUTION_BACKPORT_ACTIVE) || defined(FORGE_HAS_NATIVE_SENDERS)
 #error Without native evidence Forge must inject <execution>.
+#endif
+#if !defined(FORGE_HAS_STD_PARALLEL_SCHEDULER) || FORGE_HAS_STD_PARALLEL_SCHEDULER != 1
+#error The parallel scheduler must be available even without coroutines.
 #endif
 #if defined(__cpp_lib_senders) || defined(__cpp_lib_task)
 #error Forge must not supply the senders or task feature macro.
@@ -85,6 +88,9 @@ int main() {
 
 #if defined(FORGE_HAS_STD_TASK)
 #error Forge must not publish the task capability when it stands aside.
+#endif
+#if defined(FORGE_HAS_STD_PARALLEL_SCHEDULER)
+#error Forge must not publish its parallel scheduler capability when it stands aside.
 #endif
 #if defined(FORGE_EXECUTION_BACKPORT_ACTIVE)
 #error Forge must not inject <execution> over this fixture.

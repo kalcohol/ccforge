@@ -60,7 +60,7 @@ function(task_family_expectations fixture out_probes out_warnings out_note out_s
     set(macro_forge_task 0)
     set(macro_senders 0)
     if(fixture MATCHES "^(none|no_coroutines(_release)?)$")
-        set(probes SENDERS=BACKPORT TASK=BACKPORT PARALLEL_SCHEDULER=UNAVAILABLE PARALLEL_SPI=BACKPORT)
+        set(probes SENDERS=BACKPORT TASK=BACKPORT PARALLEL_SCHEDULER=BACKPORT PARALLEL_SPI=BACKPORT)
         set(warnings)
         if(fixture STREQUAL "none")
             set(surface " injected=1 just=1 task=1 task_scheduler=1 with_error=1 receiver_proxy=1 parallel_scheduler=1 get_parallel_scheduler=1${no_macros}")
@@ -150,7 +150,8 @@ function(task_family_expectations fixture out_probes out_warnings out_note out_s
         # Forge's headers as the native library: the parallel scheduler and
         # replacement interface are seen as the vendor's, and the task is complete.
         set(macro_senders 1)
-        set(probes SENDERS=COMPLETE TASK=COMPLETE PARALLEL_SCHEDULER=PARTIAL PARALLEL_SPI=PARTIAL)
+        set(probes SENDERS=COMPLETE TASK=COMPLETE PARALLEL_SCHEDULER=PARTIAL PARALLEL_SPI=PARTIAL
+            PARALLEL_SURFACE=DECLARED PARALLEL_LINK=FAILED)
         set(warnings warn_parallel warn_spi)
         set(surface "")
         set(selection "std_task=FALSE native_task=TRUE")
