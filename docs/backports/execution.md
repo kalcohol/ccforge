@@ -687,6 +687,17 @@ endif()
 Forge 默认提供者是一个普通的强定义。这是与标准可替换定义机制的差异。把两种提供者放进同一程序可能造成重复定义，
 也可能使静态库中的自定义提供者未被选中。链接顺序无法可靠地切换二者。不要在多个动态库或主程序之间依赖后端共享、相等性或替换关系。
 
+未提供查询函数时，链接器诊断中可见以下原文片段。MSVC 的消息会本地化，可用错误号和符号名定位。
+
+```text
+undefined reference to `std::execution::parallel_scheduler_replacement::query_parallel_scheduler_backend()'
+ld.lld: error: undefined symbol: std::execution::parallel_scheduler_replacement::query_parallel_scheduler_backend()
+Undefined symbols for architecture arm64:
+  "std::execution::parallel_scheduler_replacement::query_parallel_scheduler_backend()", referenced from:
+main.cpp.obj : error LNK2019
+?query_parallel_scheduler_backend@parallel_scheduler_replacement@execution@std@@YA?AV?$shared_ptr@Uparallel_scheduler_backend@parallel_scheduler_replacement@execution@std@@@3@XZ
+```
+
 **手动编译**时，在确定需要回移的工具链上，使用相同的方言、标准库、线程和运行时选项一次编译程序和安装的入口文件。
 以下命令采用默认安装布局，`prefix` 是安装前缀。源码树对应的两个目录为 `backport` 和 `src`。
 

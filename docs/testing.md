@@ -742,6 +742,11 @@ ELF 链接矩阵需要已有的容器镜像。可以单独选择 `gcc16`、`clan
 开启 `FORGE_VERIFY_PARALLEL_LINK=1` 后，macOS 与 Windows 的远程验证脚本也运行本平台的链接矩阵。
 macOS 使用 C++23 和 C++26，Windows 在已配置的 MSVC 环境下使用 C++23。专项链接矩阵需要 Ninja Multi-Config。
 
+链接项目在独立进程中运行 `query_cold` 和 `query_warm`，分别检查默认对象的首次查询和后续查询。
+测试先禁止分配并检查计数，再用一次受控的分配验证计数器，最后独立记录首次提交的分配，
+让工作线程释放最后一个句柄。完成线程的身份只能证明工作交给了另一线程，启动总数由池内的专用测试另查。
+在 MSVC 上，目标文件检查另编译一个只使用标准同步设施的对照对象，核对工具链自身引入的字符串符号。
+
 安装测试还覆盖静态中间库与共享库的导出、同一构建树的重复引用，以及未选用后端时不编译默认对象。
 同一配置的子项目共用一份对象，需要兼容的编译和链接选项。在具备对应 UBSan 运行库的 Linux 工具链上，
 另有两个子项目分别使用匹配与不匹配的插桩选项，检查编译选项的作用范围。
@@ -903,8 +908,8 @@ volatile 左值环境在直接、关联和 `let_value` 组合中的签名与交�
 ## I1a default-pool core
 
 The runtime tests are in the injected execution suite and owned by the
-standard layer. They use one private test provider, not the future default
-provider. Select them with `ctest --test-dir build/local -R '^execution_i1a_' --output-on-failure`.
+standard layer. They use a private test provider. The link matrix exercises the shipped default
+provider separately. Select them with `ctest --test-dir build/local -R '^execution_i1a_' --output-on-failure`.
 On the Windows multi-config lane add `-C Debug` or `-C Release`. Run the existing
 Windows MSVC matrix and macOS verification lanes; the test selection applies
 to their injected configurations too.
