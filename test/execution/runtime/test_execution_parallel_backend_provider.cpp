@@ -4,6 +4,7 @@
 // The fixture target alone adds this include directory. No other runtime test
 // TU sees the engine definitions or creates a backend identity.
 #include "default_pool.cpp"
+#include "test_execution_parallel_backend_protocol.hpp"
 
 namespace parallel_backend_test {
 namespace {

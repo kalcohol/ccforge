@@ -790,6 +790,7 @@ int main(int argc, char** argv) {
     require_sanitizer_controls();
     std::string_view row{argv[1]};
     if (row.starts_with("bulk-")) return bulk_case(row);
+    if (row.starts_with("protocol-")) return protocol_case(row);
     const bool alloc_exit = row.starts_with("exit-") && row.ends_with("-allocations");
     const bool unrelated_array_control = row == "start-block-unrelated-array-control";
     const bool spill_one_shot_row = row == "spill-one-shot" || row == "spill-one-shot-control";

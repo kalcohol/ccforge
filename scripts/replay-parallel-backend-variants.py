@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Replay the frozen I1a source mutations with Python 3.9+ and CMake/CTest."""
+"""Replay the parallel backend source mutations with Python 3.9+ and CMake/CTest."""
 import argparse
 import contextlib
 import hashlib
@@ -499,7 +499,7 @@ def main():
     ids.add_argument("--all", action="store_true")
     replay.add_argument("--targets", nargs="+", required=True)
     replay.add_argument("--config", help="e.g. Debug for Visual Studio")
-    replay.add_argument("--regex", default="^execution_i1a_")
+    replay.add_argument("--regex", default="^execution_i1[ab]_")
     replay.add_argument("--timeout", type=positive, default=120, help="CTest default timeout in seconds")
     replay.add_argument("--parallel", type=positive, default=1, help="CTest jobs")
     replay.add_argument("--build-jobs", type=positive, default=1)
