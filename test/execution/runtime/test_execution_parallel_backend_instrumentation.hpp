@@ -32,20 +32,29 @@ namespace parallel_backend_test {
 // An ASan runtime can export UBSan handlers even in an ASan-only build.
 #if defined(__ELF__) || defined(__APPLE__)
 extern const bool has_ubsan;
+extern const bool has_asan;
+extern const bool has_tsan;
 #endif
 
 inline void require_sanitizer_controls() {
-    constexpr const char* tsan[] = {
+    const char* const tsan[] = {
 #if FORGE_I1A_TEST_TSAN
         "tsan-thread-leak", "tsan-exit-race",
+#elif defined(__ELF__) || defined(__APPLE__)
+        has_tsan ? "tsan-thread-leak" : nullptr, has_tsan ? "tsan-exit-race" : nullptr,
 #endif
         nullptr
     };
-    constexpr const char* asan[] = {
+    const char* const asan[] = {
 #if defined(__SANITIZE_ADDRESS__) || FORGE_I1A_HAS_FEATURE(address_sanitizer)
         "asan",
 #if defined(__linux__)
         "lsan",
+#endif
+#elif defined(__ELF__) || defined(__APPLE__)
+        has_asan ? "asan" : nullptr,
+#if defined(__linux__)
+        has_asan ? "lsan" : nullptr,
 #endif
 #endif
         nullptr

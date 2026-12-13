@@ -297,6 +297,10 @@ def instrumentation():
     set(FORGE_EXECUTION_TEST_ROOT "@HERE@")
     set(FORGE_EXECUTION_RUNTIME_DIR "@HERE@/runtime")
     include("@HERE@/parallel_backend.cmake")
+    target_compile_options(test_execution_parallel_backend_provider PRIVATE "$<$<CONFIG:Provider>:-fsanitize=address>")
+    foreach(target IN ITEMS test_execution_parallel_backend test_execution_parallel_backend_static)
+        target_link_options(${target} PRIVATE "$<$<CONFIG:Provider>:-fsanitize=address>")
+    endforeach()
     """
     with tempfile.TemporaryDirectory(prefix="i1a-hidden-ubsan-") as tmp:
         source = Path(tmp)
@@ -304,8 +308,8 @@ def instrumentation():
         (source / "CMakeLists.txt").write_text(config.replace("@ROOT@", ROOT.as_posix())
                                                .replace("@HERE@", HERE.as_posix()), encoding="utf-8")
         subprocess.run(["cmake", "-G", "Ninja Multi-Config", "-S", tmp, "-B", str(build),
-                        "-DCMAKE_CONFIGURATION_TYPES=Debug;Trap;Release"], check=True)
-        for mode in ("Debug", "Trap", "Release"):
+                        "-DCMAKE_CONFIGURATION_TYPES=Debug;Trap;Provider;Release"], check=True)
+        for mode in ("Debug", "Trap", "Provider", "Release"):
             subprocess.run(["cmake", "--build", str(build), "--config", mode, "--parallel", "4"], check=True)
             if mode == "Trap":
                 for suffix in ("", "_static"):
@@ -315,11 +319,12 @@ def instrumentation():
             for test in ("execution_i1a_01_ordinary", "execution_i1a_02_identity-static"):
                 result = subprocess.run([*ctest, "-R", f"^{test}$"], capture_output=True, text=True, encoding="utf-8")
                 if mode != "Release":
-                    require(result.returncode != 0 and "no firing ubsan control" in result.stdout,
-                            f"{test} ({mode}): unregistered UBSan instrumentation did not fail closed")
+                    proof = "asan" if mode == "Provider" else "ubsan"
+                    require(result.returncode != 0 and f"no firing {proof} control" in result.stdout,
+                            f"{test} ({mode}): unregistered {proof} instrumentation did not fail closed")
                 else:
                     require(result.returncode == 0, f"{test}: ordinary Release did not pass")
-    print("I1a report and trap UBSan fail closed without controls; ordinary Release passes")
+    print("I1a provider ASan and report/trap UBSan fail closed without controls; ordinary Release passes")
 
 
 if __name__ == "__main__":
