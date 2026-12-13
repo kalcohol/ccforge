@@ -1,6 +1,6 @@
 """Queue/join protocol of the default parallel scheduler backend (signed T8, T10).
 
-Explicit-state model for the pilot archive (I1-M, updated for the I1a lock).  Threads run scripts
+Explicit-state model for the queue and bulk join (I1b).  Threads run scripts
 of small steps; every step is one shared access or one indivisible library
 operation.  Start (T8) uses a release/acquire phase with registered waiters and
 an explicit notification; the queue is a mutex and a condition variable; an
@@ -101,7 +101,7 @@ PLANNED = {
 }
 # The per-landing step set (the plan's lock map: "source.lock restricted to the steps whose
 # fragments exist").  The landing set changes source qualification only, not the model
-# catalogue, the step identities or the transitions.  Add these five references in I1b.
+# catalogue, the step identities or the transitions.  I1b adds these five references.
 I1B_SOURCE_STEPS = frozenset(('rdcur', 'claim', 'exec', 'cancel', 'cancel_cas'))
 I1A_SOURCE_STEPS = frozenset(a for a, (ref, _) in PLANNED.items() if ' | ' in ref) - I1B_SOURCE_STEPS
 SOURCE_STEPS = I1A_SOURCE_STEPS | I1B_SOURCE_STEPS
