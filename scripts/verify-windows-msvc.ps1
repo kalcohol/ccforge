@@ -521,6 +521,22 @@ try {
         Invoke-ForgeNative "scheduler link matrix" "cmake" `
             @("-DOUT=$out", "-DSTD=23", "-DCANDIDATE=$ParallelLinkCandidate", "-P", $driver)
         Get-Content -LiteralPath (Join-Path $out "manifest.tsv")
+
+        # The main smoke disables native handoff. These independent projects
+        # check the native link and the direct objects with the active MSVC.
+        $commands = @()
+        $root = $sourceRoot.Replace('\', '/')
+        foreach ($suite in @("native", "fingerprint", "cohort", "thread")) {
+            $commands += @{
+                Label = "parallel handoff: $suite"
+                FilePath = "cmake"
+                Arguments = @("-DSOURCE_DIR=$root/test/native_handoff/parallel_project",
+                    "-DBINARY_DIR=$($out.Replace('\', '/'))/$suite",
+                    "-DFORGE_ROOT_DIR=$root", "-DCXX_STANDARD=23", "-DSUITE=$suite",
+                    "-P", "$root/test/native_handoff/verify_parallel.cmake")
+            }
+        }
+        $null = Invoke-ForgeNativeBatch -Commands $commands -Jobs $ConfigureJobs
     }
 
     $configure = @(Get-ConfigurePrefix `
