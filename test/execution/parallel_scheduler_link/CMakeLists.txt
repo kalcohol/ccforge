@@ -1,6 +1,10 @@
 # External standard-only consumer, configured by run.cmake.
 cmake_minimum_required(VERSION 3.23)
-set(CMAKE_CONFIGURATION_TYPES Debug Release LTO CACHE STRING "" FORCE)
+set(configs Debug Release LTO)
+if(SCAN_UBSAN)
+    list(APPEND configs Instrumented)
+endif()
+set(CMAKE_CONFIGURATION_TYPES "${configs}" CACHE STRING "" FORCE)
 project(ParallelLink LANGUAGES CXX)
 enable_testing()
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -18,6 +22,11 @@ else()
     else()
         add_link_options("$<$<CONFIG:LTO>:-Wl,--gc-sections>")
     endif()
+endif()
+
+if(SCAN_UBSAN)
+    set(CMAKE_CXX_FLAGS_INSTRUMENTED "-O2 -DNDEBUG -DFIXTURE_CONFIGURATION")
+    add_compile_definitions("$<$<CONFIG:Instrumented>:FIXTURE_DIRECTORY>")
 endif()
 
 if(CCFORGE_PREFIX)
@@ -107,6 +116,15 @@ foreach(suffix "" "_mixed")
     target_link_libraries(last${suffix} PRIVATE user)
     target_link_libraries(archive${suffix} PRIVATE user provider)
 endforeach()
+if(SCAN_UBSAN)
+    # Only the backing target receives sanitizer compile options. The
+    # program supplies the runtime and has separate, private settings.
+    target_compile_options(forge_std_parallel_scheduler PRIVATE
+        "$<$<CONFIG:Instrumented>:-fsanitize=undefined;-fno-sanitize-recover=undefined>")
+    target_compile_definitions(caller PRIVATE "$<$<CONFIG:Instrumented>:FIXTURE_CALLER>")
+    target_link_options(selected PRIVATE "$<$<CONFIG:Instrumented>:-fsanitize=undefined>")
+endif()
+
 image(lifetime default lifetime.cpp)
 target_link_libraries(lifetime PRIVATE ${component})
 add_test(NAME cold_exit COMMAND lifetime)
