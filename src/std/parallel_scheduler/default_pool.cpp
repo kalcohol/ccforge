@@ -165,11 +165,12 @@ struct __header {
 struct __op_block {
     __header __hdr_;
     __record __rec_;
+    static std::size_t __size(std::size_t);
 };
 static_assert(sizeof(__header) % alignof(__record) == 0);
 static_assert(sizeof(__op_block) == sizeof(__header) + sizeof(__record));
 
-std::size_t __block_size(std::size_t __k) {
+std::size_t __op_block::__size(std::size_t __k) {
     constexpr auto __limit = (std::numeric_limits<std::size_t>::max)();
     if (__k > (__limit - sizeof(__header)) / sizeof(__record)) {
         throw std::bad_alloc{};
@@ -377,7 +378,7 @@ struct __engine {
         const std::size_t __chunk = __chunked ? (std::max)(std::size_t{1}, (__n / __workers) / 4) : 1;
         const std::size_t __quota = __n == 0 ? 1 : __n / __chunk + (__n % __chunk != 0);
         const std::size_t __k = __quota < __workers ? __quota : __workers;
-        const std::size_t __bytes = __block_size(__k);
+        const std::size_t __bytes = __op_block::__size(__k);
         void* __base = __fit(__s, __bytes);
         const bool __spilled = __base == nullptr;
         if (__spilled) {

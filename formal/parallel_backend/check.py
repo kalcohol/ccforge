@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the I1a-L parallel-backend model and its provisional source lock."""
+"""Check the I1b parallel-backend model and its source lock."""
 from pathlib import Path
 import sys
 
@@ -24,7 +24,7 @@ if __name__ == '__main__':
             text = (ROOT / SOURCE).read_text(encoding='utf-8')
             source_lock.analyze(text)
             for action, (reference, _) in model.PLANNED.items():
-                if action in model.I1A_SOURCE_STEPS:
+                if action in model.SOURCE_STEPS:
                     source_lock.resolve(text, reference)
     except (OSError, ValueError) as exc:
         print(exc, file=sys.stderr)

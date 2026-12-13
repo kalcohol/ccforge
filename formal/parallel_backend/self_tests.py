@@ -148,15 +148,14 @@ def run():
         assert cfg.assert_coverage == (not t['mut'] and not (t['control'] and CONTROLS[t['control']]['fail'])), t['name']
     # Every step has a planned fragment or is declared model-only.
     assert set(m.STEPS) == set(m.PLANNED)
-    # The per-landing step set.  The same references are seen by the tier runner and the lock
-    # checker; the five bulk steps keep their literal references in PLANNED and are never resolved.
-    assert all(' | ' in m.PLANNED[action][0] for action in m.I1B_SOURCE_STEPS)
-    assert sum(m.PLANNED[action][0].count(' | ') for action in m.I1A_SOURCE_STEPS) == 55
-    assert not any(' | ' in m.STEPS[action].lines for action in m.I1B_SOURCE_STEPS)
+    assert not m.I1A_SOURCE_STEPS & m.I1B_SOURCE_STEPS
+    assert m.I1B_SOURCE_STEPS == {'rdcur', 'claim', 'exec', 'cancel', 'cancel_cas'}
+    assert len(m.SOURCE_STEPS) == 47
+    assert sum(m.PLANNED[action][0].count(' | ') for action in m.SOURCE_STEPS) == 63
     if m.SOURCE_LOCKED:
-        assert {action for action, step in m.STEPS.items() if ' | ' in step.lines} == m.I1A_SOURCE_STEPS
-        assert {action for _, action, ref, _, _ in m.step_table() if ' | ' in ref} == m.I1A_SOURCE_STEPS
-        assert sum(m.STEPS[action].lines.count(' | ') for action in m.I1A_SOURCE_STEPS) == 55
+        assert {action for action, step in m.STEPS.items() if ' | ' in step.lines} == m.SOURCE_STEPS
+        assert {action for _, action, ref, _, _ in m.step_table() if ' | ' in ref} == m.SOURCE_STEPS
+        assert sum(m.STEPS[action].lines.count(' | ') for action in m.SOURCE_STEPS) == 63
     else:
         assert not any(' | ' in step.lines for step in m.STEPS.values())
     # M1 and N3 fire on the end state they name, with no exploration.

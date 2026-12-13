@@ -191,7 +191,7 @@ std::size_t queued_records() noexcept {
 
 std::size_t block_size() noexcept { return sizeof(__op_block); }
 
-std::size_t bulk_block_size(std::size_t records) noexcept { return __block_size(records); }
+std::size_t bulk_block_size(std::size_t records) noexcept { return __op_block::__size(records); }
 
 std::size_t block_alignment() noexcept { return alignof(__op_block); }
 

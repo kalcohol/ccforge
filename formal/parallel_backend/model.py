@@ -33,13 +33,10 @@ FOREIGN = ('submit', 'poll', 'poll_obs', 'poll_ret', 'exec', 'exec_ret', 'termin
            'make_core', 'launch', 'detach', 'spill', 'cl_free', 'stop', 'fwd_begin', 'fwd_end', 'dereg', 'dereg_wait',
            'outward', 'signal', 'await', 'exit', 'reuse')
 
-# action -> (planned fragment(s) "function | tokens" in <src>/default_pool.cpp, description).
-# PLANNED is consumed by check_fragments.py and STEPS-I1.md; " || " joins the fragments of one step.
-# PLANNED retains later-slice anchors; only the source step set below (I1A_SOURCE_STEPS) is
-# resolved against the I1a translation unit.  The first 'size' fragment is the I1a form; its
-# I1b form is in I1B_ANCHORS.
+# Source anchors shared by the runner and --check-source. A step can span
+# several expressions, joined by " || ". The five bulk actions are now live.
 PLANNED = {
-    'submit': ('__engine::__submit | const std::size_t __workers = __admit();', 'T8-10/11/43: a publishing invocation begins'),
+    'submit': ('__engine::__enqueue | const std::size_t __workers = __admit();', 'T8-10/11/43: a publishing invocation begins'),
     'ph_load': ('__engine::__admit | __phase_t __seen = __phase_.load(std::memory_order_acquire);', 'T8-10/11/43: dispatch on the observed phase'),
     'elect': ('__engine::__admit | __phase_.compare_exchange_strong(__seen, __phase_t::__attempting, std::memory_order_acq_rel, std::memory_order_acquire)', 'T8-11, S-2: the election RMW'),
     'own_load': ('__engine::__admit | if (__owner_.load(std::memory_order_relaxed) == __self)', 'T8-38, T8-47: read the owner mark'),
@@ -57,7 +54,7 @@ PLANNED = {
     'pub_idle': ('__engine::__publish_idle | __phase_.store(__phase_t::__idle, std::memory_order_release);', 'T8-13, S-2: release store of IDLE'),
     'ph_notify': ('__engine::__publish_ready | __phase_.notify_all(); || __engine::__publish_idle | __phase_.notify_all();', 'T8-13/41, S-5: wake every phase waiter'),
     'mark_clear': ('__engine::__clear_owner | __owner_.compare_exchange_strong(__mine, __no_owner, std::memory_order_relaxed);', 'T8-38: compare-and-clear'),
-    'size': ('__engine::__prepare | const std::size_t __chunk = 1; || __engine::__prepare | const std::size_t __k = __quota < __workers ? __quota : __workers;', 'T10-02/03/07: checked sizing'),
+    'size': ('__engine::__prepare | const std::size_t __chunk = __chunked ? (std::max)(std::size_t{1}, (__n / __workers) / 4) : 1; || __engine::__prepare | const std::size_t __quota = __n == 0 ? 1 : __n / __chunk + (__n % __chunk != 0); || __op_block::__size | if (__k > (__limit - sizeof(__header)) / sizeof(__record)) || __engine::__prepare | const std::size_t __k = __quota < __workers ? __quota : __workers;', 'T10-02/03/07: checked sizing'),
     'spill': ('__engine::__prepare | __base = ::operator new(__bytes, std::align_val_t{alignof(__op_block)});', 'T10-05: one spill allocation, no lock held'),
     'init': ('__engine::__prepare | __header* const __hdr = __construct_block(__base, __k); || __engine::__prepare | __hdr->__credits_.store(__k, std::memory_order_relaxed); || __engine::__prepare | __rec[__i].__hdr_ = __hdr;', 'T10-09: header and every record before publication'),
     'q_lock': ('__engine::__publish | std::unique_lock __lk{__core.__mtx_};', 'T10-09: queue mutex for the batch'),
@@ -72,7 +69,7 @@ PLANNED = {
     'wake': ('__core::__run | __cv_.wait(__lk);', 'T10-12: re-acquire and re-check'),
     'take': ('__core::__run | __record* const __rec = __queue_.__pop_front();', 'T10-14: unlink the head record'),
     'w_unlock': ('__core::__run | __lk.unlock();', 'T10-14: release before touching the operation'),
-    'act': ('__core::__run | __rec->__hdr_->__activate();', 'J-T10-6: a record activation begins'),
+    'act': ('__core::__run | __rec->__hdr_->template __activate<_Policy>();', 'J-T10-6: a record activation begins'),
     'poll': ('__header::__poll | const auto __tok = __r_->template try_query<std::inplace_stop_token>(std::get_stop_token); || __header::__poll | return __tok && __tok->stop_requested();', 'T10-15: one fresh poll'),
     'poll_obs': ('__header::__poll | const auto __tok = __r_->template try_query<std::inplace_stop_token>(std::get_stop_token); || __header::__poll | return __tok && __tok->stop_requested();', 'T10-15, T10-64 (b): inside an open poll: the first registration of a translated token, then the sample'),
     'poll_ret': ('__header::__poll | return __tok && __tok->stop_requested();', 'T10-64 (b): an open poll returns'),
@@ -83,12 +80,12 @@ PLANNED = {
     'cancel': ('__header::__cancel | std::size_t __b = __cursor_.load(std::memory_order_acquire);', 'T10-21: read for the cancel'),
     'cancel_cas': ('__header::__cancel | __cursor_.compare_exchange_strong(__b, __n_, std::memory_order_acq_rel, std::memory_order_acquire)', 'T10-21: the cancel; a failure is the re-read'),
     'mark': ('__header::__set_stopped | __stopped_ = true;', 'J-T10-2: mark written before the own decrement'),
-    'retire': ('__header::__retire | return __credits_.fetch_sub(1, std::memory_order_acq_rel) == 1;', 'T10-29: the only finality test'),
+    'retire': ('__header::__retire | const auto __old = __credits_.fetch_sub(1, std::memory_order_acq_rel); || __header::__retire | return __old == 1;', 'T10-29: the only finality test'),
     'recount': ('model-only: mutant second load of the credit count', 'mutant only'),
     'cl_read': ('__header::__finish | const bool __stopped = __stopped_; || __header::__finish | __proxy* const __r = __r_; || __header::__finish | const bool __spilled = __spilled_; || __header::__finish | void* const __base = __base_; || __header::__finish | const std::size_t __k = __k_; || __header::__finish | __record* const __rec = __records_;', 'T10-31 (1)(2): copy channel, r, spill flag, base, record count, record pointer'),
     'cl_destroy': ('__header::__finish | std::destroy_n(__rec, __k); || __header::__finish | std::destroy_at(this);', 'T10-31 (3): end of the record and header lifetimes'),
     'cl_free': ('__header::__finish | ::operator delete(__base, std::align_val_t{alignof(__op_block)});', 'T10-31 (4): free the spill'),
-    'terminal': ('__header::__finish | __stopped ? __r->set_stopped() : __r->set_value(); || __engine::__submit | __r.set_error(std::current_exception());', 'T10-31 (5), T10-36: the backend terminal (worker) or the caller-side error'),
+    'terminal': ('__header::__finish | __stopped ? __r->set_stopped() : __r->set_value(); || __engine::__enqueue | __r.set_error(std::current_exception());', 'T10-31 (5), T10-36: the backend terminal (worker) or the caller-side error'),
     'cl_flag': ('model-only: mutant read of the spill flag after the destruction', 'mutant only'),
     'rec_read': ('model-only: mutant read of the record after the terminal', 'mutant only'),
     'stop': ('model-only: request_stop on the source behind the proxy', 'script: a stop request'),
@@ -107,20 +104,11 @@ PLANNED = {
 # catalogue, the step identities or the transitions.  Add these five references in I1b.
 I1B_SOURCE_STEPS = frozenset(('rdcur', 'claim', 'exec', 'cancel', 'cancel_cas'))
 I1A_SOURCE_STEPS = frozenset(a for a, (ref, _) in PLANNED.items() if ' | ' in ref) - I1B_SOURCE_STEPS
-# Anchor text that returns with I1b: the checked bulk sizing replaces the ordinary-only chunk constant.
-I1B_ANCHORS = {
-    'size': '__engine::__prepare | const std::size_t __chunk = __tag == __bulk_tag::__chunked ? std::max<std::size_t>(1, (__n / __workers) / 4) : 1; || __engine::__prepare | const std::size_t __k = __quota < __workers ? __quota : __workers;',
-}
-# False in the pilot archive, which has no source file: every reference is then carried as inert
-# text (no " | "), so the shared runner resolves nothing.  True under formal/parallel_backend/,
-# where STEPS carries the references of I1A_SOURCE_STEPS verbatim for the tier preflight and
-# --check-source, and 'deferred to I1b: <step>' for the five bulk steps.
+SOURCE_STEPS = I1A_SOURCE_STEPS | I1B_SOURCE_STEPS
 SOURCE_LOCKED = True
 
 
 def step_lines(action, ref):
-    if action in I1B_SOURCE_STEPS:
-        return 'deferred to I1b: ' + action
     if SOURCE_LOCKED or ' | ' not in ref:
         return ref
     return 'planned ' + ref.replace(' || ', ' ;; ').replace(' | ', ' :: ')
