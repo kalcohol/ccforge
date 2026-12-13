@@ -1,4 +1,4 @@
-# I1a-L requalification checklist
+# I1b requalification checklist
 
 ## 1. Identify the affected work
 
@@ -75,6 +75,16 @@ runpy.run_path(sys.argv[0], run_name="__main__")
 
 “**I1b** replaces this lock: its first candidate triggers the FORM re-evaluation at k ≥ 2 and a full requalification.” [signed:SPEC-r2:366]
 
+[I1b assessment](FIDELITY-I1A-L.md)
+
+[FORM reassessment](FORM-RECORDS.md#i1b-form-reassessment)
+
+[I1b kinds](KIND-TABLE.md#i1b-evidence-kinds)
+
+[Variant procedure](variants/README.md)
+
+[Trace comparison](../../test/execution/parallel_backend_trace.py)
+
 ## Residual checks by source location
 
 “Kinds and the names of C++ rows follow the signed kind table; where this skeleton and the table differ, the table wins.” [signed:SPEC-r2:389]
@@ -97,11 +107,13 @@ runpy.run_path(sys.argv[0], run_name="__main__")
 | CL-14 | Unclassified cycles [claim:PB-0090] [claim:PB-0171] | T10-34/65, M-06 | “Scope (S4); carried: High 14, O-M2-DRAIN-INVENTORY, I1b” [signed:SPEC-r2:383#c3] [Inventory](#cl-14-inventory) | — |
 | CL-15 | “A call-free branch of a `FOREIGN` action other than the three of `RETAINED_CALLS`” [signed:SPEC-r2:384#c1] | T10-65 | “None exists in the base model; a new one must join `RETAINED_CALLS` with its evidence and a killed mutant. Start retry: the ranking argument” [signed:SPEC-r2:384#c3] [Ranking](RANKING-START-RETRY.md) [claim:PB-0199] [claim:PB-0091] [claim:PB-0097] [claim:PB-0434] [Self-test](self_tests.py) [claim:PB-0265] [claim:PB-0092] “a progress row is discharged by L1” [signed:KT-r2:172#c5] D19 corroboration [claim:PB-0181] [claim:PB-0112] | “`__attempt` (no loop around the three tests)” [signed:SPEC-r2:384#c4] |
 | CL-16 | “Protected queue accesses outside the mutex are seen by HB, not by L2 (H6)” [signed:SPEC-r2:385#c1] | T10-12 | [claim:PB-0094] [claim:PB-0093] “The source is `VERIFY-M2-FINDINGS.json`; the edit is not in the catalogue and has no tracked source variant. The local predicate-ownership check is carried to I1b.” [signed:SPECE-r1:66-68#c] | `__core::__run` |
-| CL-17 | “O-M2-BULK-EXIT, O-M2-BATCH-ORDER, O-M2-PATCHES, O-M2-FRONTEND-TIMING, O-M-D, O-M-E” [signed:SPEC-r2:386#c1] | — | Carried to I1b | — |
+| CL-17 | “O-M2-BULK-EXIT, O-M2-BATCH-ORDER, O-M2-PATCHES, O-M2-FRONTEND-TIMING, O-M-D, O-M-E” [signed:SPEC-r2:386#c1] | — | [I1b disposition](KIND-TABLE.md#i1b-model-obligations) | — |
 | CL-18 | “Call order and branch position: V06, V08 and V15 change no pin” [signed:SPEC-r2:387#c1] “In the "Not judged" cell, read "V06, V08, V15, V16 and V17 change no pin".” [signed:SPECE-r1:69] | — | “C++ rows, model order checks, fidelity assessment” [signed:SPEC-r2:387#c3] | — |
 | CL-19 | “**Not judged by the model:** the byte layout of the fit decision and the alignment adjustment in `__fit` (V16, V17).” [signed:SPECE-r1:71-72] | T10-04, T10-05; T10-07 | D3/V16 [claim:PB-0119] “P8: corroboration for T10-07's alignment adjustment (carried to I1b), V17; legal control V00” [signed:KT-r2:189#c2] [claim:PB-0181] [claim:PB-0121] [claim:PB-0180] “**I1b** (amendment A1): the signed fixture plan puts T10-07 in I1b-02 and I1b-05; I1a-01 lists T10-04 and T10-05 only.” [signed:KT-r2:118#a] “**A1.** T10-07's alignment adjustment (`std::align` in `__fit`) is carried to I1b, and P8 becomes corroboration.” [signed:KT-r2:314#u] | “**Re-read; recheck trigger:** `__fit`; `__prepare`'s call to it; `__op_block`'s layout.” [signed:SPECE-r1:78] |
 
 ## CL-14 inventory
+
+[Journal inventory](drain_inventory.py)
 
 <!-- gen:begin cyclic-unanalysed -->
 The full comparison has 54 passing cyclic records outside drain analysis.

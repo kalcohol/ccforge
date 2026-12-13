@@ -1,9 +1,10 @@
-# I1a-L parallel scheduler backend model
+# I1b parallel scheduler backend model
 
-This bounded model checks worker startup, publication and submission completion
+This bounded model checks worker startup, publication, bulk joins and submission completion
 [claim:PB-0047] [claim:PB-0042] [claim:PB-0144]. The [source lock](source.lock) covers
 [`default_pool.cpp`](../../src/std/parallel_scheduler/default_pool.cpp) [claim:PB-0001].
-It is provisional until I1b [signed:SPEC-r2:366]. For a change to the source or checker, start with
+The I1a lock was provisional [signed:SPEC-r2:366]. I1b covers the private backend.
+The public provider remains program supplied. For a change to the source or checker, start with
 [requalification](REQUALIFICATION.md). For a result, look up its [acceptance case](#acceptance-cases)
 and [property](#property-checks), then check the [progress limits](#drain-and-progress).
 
@@ -21,7 +22,8 @@ python3 -B check.py --tier full --jobs 12
 “The pin check runs on every invocation of `check.py`, `--steps` included.” [signed:SPECE-r1:29]
 Use [`source_pins.py`](source_pins.py) for the regression checks and the
 [shared guide](../README.md) for the lock commands. For `--check-source`, trace
-<!--g:anchors-->55<!--/g--> anchors through <!--g:steps-i1a-->42<!--/g--> I1a actions [claim:PB-0004] [claim:PB-0130].
+<!--g:anchors-->55<!--/g--> anchors through <!--g:steps-i1a-->42<!--/g--> shared actions [claim:PB-0004].
+The bulk references below extend that set. The earlier anchor count belongs to I1a [claim:PB-0130].
 Check the intervening statements against the [source assessment](FIDELITY-I1A-L.md)
 [claim:PB-0003] [claim:PB-0200]. For the source digest, use the line-ending convention in the lock [claim:PB-0007].
 
@@ -93,10 +95,11 @@ Check bulk worker bounds separately [claim:PB-0131], along with the cold-start t
 [claim:PB-0490], the seeded and unseeded lengths `n` [claim:PB-0491] and the per-operation stop
 budget [claim:PB-0492]. The exploration limit is <!--g:max-states-->3,000,000<!--/g--> states per configuration.
 
-The source takes the smaller of the fixed quota and worker count for `k` [claim:PB-0006] [claim:PB-0133]. For bulk work
-distinguish the model’s bound on `k` [claim:PB-0227] from source coverage.
+I1a used a fixed quota [claim:PB-0006] [claim:PB-0133]. The I1b source reserves a single
+activation for ordinary and empty submissions. Positive work uses `k = min(ceil(n/c), W)`
+with the full size even when the model seeds the cursor [claim:PB-0227].
 The <!--g:steps-i1b-->5<!--/g--> actions `rdcur`, `claim`, `exec`, `cancel` and
-`cancel_cas` carry deferred source references [claim:PB-0002] [claim:PB-0125]. Check the action names
+`cancel_cas` have source references in the lock [claim:PB-0002] [claim:PB-0125]. Check the action names
 against `PLANNED` with the self-test [claim:PB-0126]. For layout and alignment use CL-19
 [signed:SPECE-r1:71-72]. For the underlying stop adapter see
 [its separate model](../proxy_stop_adapter/README.md) [claim:PB-0138].
@@ -138,7 +141,7 @@ Follow the row references to the corresponding protocol duties.
 - **Forwarding.** The translated ordinary input includes registration and removal [claim:PB-0562].
   A forwarder still running at removal must return before outward delivery on the value
   and stopped histories. The latter needs a poll that saw the request [claim:PB-0369] [claim:PB-0370] [claim:PB-0136].
-  Check the corresponding bulk and gated value cases and the in-flight terminal tag
+  Check the translated bulk overlap on both channels, the gated value case and the in-flight terminal tag
   [claim:PB-0543] [claim:PB-0544] [claim:PB-0371].
 - **Errors with stop pending.** Compare launch and re-entry [claim:PB-0545] [claim:PB-0546] with size and
   spill failures [claim:PB-0547] [claim:PB-0548]. Each pairs a prepublication request with the error channel.
@@ -245,10 +248,10 @@ For the library premise see [signed:T10-r3:39]. “Locking, unlocking, waiting o
 
 | Duty | Check and residual |
 |---|---|
-| Sizing and spill | P3 bounds the batch [claim:PB-0227]. R6 counts successful allocations and deallocations, rejects allocating on fit, repeating allocation or mismatching release, and checks balance at the published batch’s terminal [claim:PB-0510] [claim:PB-0511] [claim:PB-0512] [claim:PB-0513] [claim:PB-0514]. A throwing allocation takes the caller-side error path without publication [claim:PB-0498] [claim:PB-0220]. R6 misses the attempt count on a throw and retry [claim:PB-0497]. See CL-10 and CL-19. |
-| Queue | P1 rejects a partial batch visible with the mutex free [claim:PB-0042]. Q1/Q2 guard nonempty dequeue and link order [claim:PB-0044] [claim:PB-0078]. L2 restricts steps under lock, including during an open poll, and L3 limits the publisher’s acquisition to linking its own batch [claim:PB-0079] [claim:PB-0160] [claim:PB-0066] [claim:PB-0166]. See CL-16 for the unlocked read. |
+| Sizing and spill | P3 bounds the batch [claim:PB-0227]. R6 counts successful allocations and deallocations, rejects allocating on fit, repeating allocation or mismatching release, and checks balance at the published batch’s terminal [claim:PB-0510] [claim:PB-0511] [claim:PB-0512] [claim:PB-0513] [claim:PB-0514]. A throwing allocation takes the caller-side error path without publication [claim:PB-0498] [claim:PB-0220]. R7 counts attempts at entry and rejects a retry after a throw [claim:PB-0497]. See CL-10 and CL-19. |
+| Queue | P1 rejects a partial batch visible with the mutex free [claim:PB-0042]. Q1/Q2 guard nonempty dequeue, the existing prefix and membership of the new suffix. Dequeue follows the actual linked order [claim:PB-0044] [claim:PB-0078]. L2 restricts steps under lock, including during an open poll, and L3 limits the publisher’s acquisition to linking its own batch [claim:PB-0079] [claim:PB-0160] [claim:PB-0066] [claim:PB-0166]. See CL-16 for the unlocked read. |
 | Wake and return | N6 checks the effect of notification on parked workers [claim:PB-0074]. N8 permits a backend wait on the start phase or queue mutex, leaves the inside of a foreign call unjudged, and requires notification immediately after publishing unlock followed by return [claim:PB-0075] [claim:PB-0077] [claim:PB-0076]. See CL-12 and CL-13 for the guarded wake and handler boundary [claim:PB-0088] [claim:PB-0089]. |
-| Access order | In the base, the election and cursor exchanges, credit decrement and mark clear use the latest value [claim:PB-0608]. Cursor operations use relaxed order [claim:PB-0601]. For E-4, “Only successful exchanges are in the modification order. A failed compare observes some value and is not in it. This orders the cursor's own values only; it is not a happens-before edge for anything else, and nothing relies on one” [signed:T10-r3:107#c3]. |
+| Access order | In the base, the election and cursor exchanges, credit decrement and mark clear use the latest value [claim:PB-0608]. The model uses relaxed cursor operations. The source also supplies acquire loads and acquire-release exchanges [claim:PB-0601]. For E-4, “Only successful exchanges are in the modification order. A failed compare observes some value and is not in it. This orders the cursor's own values only; it is not a happens-before edge for anything else, and nothing relies on one” [signed:T10-r3:107#c3]. |
 | Receiver | In the base, follow block, receiver, stop-mark, queue and start-state accesses through `mem.access` [claim:PB-0517]. Compare the HB first reports by mode [claim:PB-0228]. HB2 compares the non-final activation’s last receiver access with final cleanup [claim:PB-0029]. The receiver-only control omits block and mark accesses and fails HB2 with a release-only decrement [claim:PB-0016]. |
 
 ### Polling and translated stop
@@ -280,8 +283,8 @@ outward and committed channels [claim:PB-0084] [claim:PB-0013].
 
 | Duty | Check and residual |
 |---|---|
-| Query protocol | PQ1–PQ3 check repeated entry, completion, use of the previous result and the decrement [claim:PB-0054] [claim:PB-0055] [claim:PB-0053]. PQ4 checks the claim-free decision and mark. PQ5 checks the fresh result before a cursor read or cancellation. PQ6 compares return with the last sample [claim:PB-0056] [claim:PB-0057] [claim:PB-0058]. T7 excludes cleanup or terminal entry during a poll [claim:PB-0035]. See CL-01 through CL-03. |
-| Cursor | C1 excludes a claim after cancellation [claim:PB-0037]. C3 bounds the interval and C5 requires the latest observation [claim:PB-0154] [claim:PB-0155]. C4 requires a changed cursor on exchange failure. The fair-spin exception concerns the claim exchange alone [claim:PB-0496]. X1–X3 check single ownership of each index, entry and return of `execute` [claim:PB-0036] [claim:PB-0152] [claim:PB-0153]. |
+| Query protocol | PQ1–PQ3 check repeated entry, completion, use of the previous result and the decrement [claim:PB-0054] [claim:PB-0055] [claim:PB-0053]. PQ4 checks the claim-free decision and mark. PQ5 checks the fresh result before a cursor read or cancellation. PQ6 requires a single sample for an engaged token and a negative result without sampling for an absent token. PQ7 checks the next action of that activation [claim:PB-0056] [claim:PB-0057] [claim:PB-0058]. T7 excludes cleanup or terminal entry during a poll [claim:PB-0035]. See CL-01 through CL-03. |
+| Cursor | C1 excludes a claim after cancellation [claim:PB-0037]. C3 bounds the interval and C5 requires the latest observation [claim:PB-0154] [claim:PB-0155]. C4 requires a changed cursor on exchange failure. The claim controls distinguish an internal retry from a failed exchange followed by a poll [claim:PB-0496]. X1–X3 check single ownership of each index, entry and return of `execute` [claim:PB-0036] [claim:PB-0152] [claim:PB-0153]. |
 | Access and retirement | H1 checks the publisher, credit holder or final activation’s right to access the operation [claim:PB-0026] [claim:PB-0027]. OD1 requires credit for mark and cursor operations [claim:PB-0059]. OD2 bars count loads, OD3 checks the read-modify-write and its order with the receiver-only exception [claim:PB-0221] [claim:PB-0016], and OD4 assigns cleanup and completion from its result [claim:PB-0060] [claim:PB-0062]. See CL-04 and CL-05. |
 | Lifetime | K1–K3 check negative counts, unauthorized release and premature finality [claim:PB-0030] [claim:PB-0142] [claim:PB-0143]. R1/R2 guard block and receiver lifetime [claim:PB-0024] [claim:PB-0025]. R4/R5 check spill release and its matching allocation [claim:PB-0150] [claim:PB-0151]. At a published batch’s terminal, T6 requires copy, destruction, applicable release and terminal entry in order with the block lifetime ended [claim:PB-0503] [claim:PB-0504]. |
 | Terminal | T1 rejects duplicate entry. T2 and T5 check execution returns and outstanding credits [claim:PB-0145] [claim:PB-0032] [claim:PB-0034]. T3/T4, T8 and A1 distinguish a caller-side error from the final worker’s completion [claim:PB-0033] [claim:PB-0146] [claim:PB-0147] [claim:PB-0148]. |
@@ -314,6 +317,9 @@ A cyclic graph can also admit an infinite walk. The passing base
 inputs, combine R3 and T0 with L1 under the [progress premises](RANKING-START-RETRY.md)
 [claim:PB-0209] [claim:PB-0086] [signed:KT-r2:132#c2]. “M-06 is discharged on the analysed scenarios by the fair-cycle check with executed-call labelling, plus the written ranking argument for the start retry.” [signed:SYN-r5:373#a]
 The same restriction follows the M-06 references in the kind table [claim:PB-0172].
+Outside whole-graph analysis, the local stutter check can produce a closed walk.
+The [inventory](drain_inventory.py) rejects an unclassified cyclic pass.
+The local check alone cannot establish drain.
 “A-2 stays a checked result on those scenarios, and large scenarios carry bounded evidence.” [signed:SYN-r5:374#c]
 See [CL-14](REQUALIFICATION.md#cl-14-inventory) for cyclic passes outside the analysis
 [claim:PB-0090] [claim:PB-0171].

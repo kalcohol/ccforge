@@ -1,20 +1,21 @@
-# I1a parallel-backend source variants
+# I1b parallel-backend source variants
 
-These context patches are against the locked candidate 3 source
+These context patches are against the I1b source
 (`src/std/parallel_scheduler/default_pool.cpp`). The [manifest](manifest.json) records SHA-256 of
 the pristine input (V00) and of each complete file after patching. The
-[outcomes](OUTCOMES.md) record which rows ran and failed on the ten signed configurations, after step 2
-(the step-3 post-replay) and before it (step 0).
-Use the [kind table](../KIND-TABLE.md#6-frozen-designation-list) for the frozen designation list and
-for deciding which failures are evidence. A crash, timeout, trap or sanitizer-runtime failure is
-not a named kill, and survival alone is not proof of equivalence.
+[outcomes](OUTCOMES.md) preserve the I1a results. The historical I1a V00 had SHA-256
+`02c09ec6671458a5bdf9eb1e200067b5e717f0efcdf68763db38a4d56c9f281f`.
+Compare the I1b replay with the new V00, including the new bulk rows.
+Use the [kind table](../KIND-TABLE.md#6-frozen-designation-list) for the frozen designation list.
+The [I1b reassessment](../KIND-TABLE.md#i1b-evidence-kinds) covers the new rows.
+A runtime failure by itself cannot discharge a named check. Survival still requires an equivalence argument.
 
 | Variant | Finding | Edit | Role |
 |---|---|---|---|
 | [V01](V01.patch) | H1 / F1 | Write false to the stopped mark on a no-stop poll. | FORM analogue, R1. |
 | [V02](V02.patch) | H12a / F2 | Discard a first `stop_requested()` sample, then take the usual sample. | FORM analogue, R2. |
 | [V03](V03.patch) | H13a / F4 | Add a discarded `fetch_sub(0, acq_rel)` before the real decrement. | FORM analogue, R3. |
-| [V04](V04.patch) | H13b / F5 | Discard the decrement's result and finish unconditionally. | FORM analogue only at k = 1, R4. |
+| [V04](V04.patch) | H13b / F5 | Discard the decrement's result and finish unconditionally. | The I1a R4 argument ends at k = 1. With k = 2 the required OBS row is `05_protocol-orders`. |
 | [V05](V05.patch) | H3 / F7 | Use a weak rather than strong exchange for IDLE election. | Unbounded spurious-retry variant, not the bounded edit of argument E7. |
 | [V06](V06.patch) | H4a / F8 | Detach before launching the slot. | P1 assertion on D1, D4 and D5. |
 | [V07](V07.patch) | H4b / F9 | Try to detach the saved slot after its launcher throws. | P1 assertion on D5–D8, with D9 as the legal control. |
@@ -25,13 +26,36 @@ not a named kill, and survival alone is not proof of equivalence.
 | [V11](V11.patch) | H9 / F16 and F17 | Retry the aligned spill allocation after its first throw. | P4 assertion on D16, with D17 as the legal control. D14 and D15 retain their existing kills. |
 | [V12](V12.patch) | H10 / F18 | Link the core to its engine's phase before launch and add a discarded acquire load at worker entry. | Restructured FORM analogue, R5. |
 | [V13](V13.patch) | H2 / F6 | On a retained slot block with no core, spin until the core exists. | Start-retry progress variant. P6's named deadline assertion on D19 (`start retry did not finish before the row deadline`) fires on all ten configurations: named corroboration. The model's L1 discharges the progress duty. |
-| [V14](V14.patch) | H7 / F14 | Notify one worker rather than all on every publication. | Unconditional wake edit, not the guarded edit of argument E6. |
+| [V14](V14.patch) | H7 / F14 | Notify one worker rather than all on every publication. | The required two-record row is `02_protocol-wake`. E6 concerns a separate guarded edit. |
 | [V15](V15.patch) | H12b / F3 | A null-token poll reports stop. | Positive control, `wrong terminal channel` on D1. |
 | [V16](V16.patch) | Fit / T10-04 and T10-05 | Reject a span of exactly the unadjusted block size. | Existing allocation assertion on D3. |
-| [V17](V17.patch) | Alignment / T10-07 | Return the raw span base instead of calling `std::align`. | P8 corroboration only. UBSan reports or Zig traps at the misaligned construction before P8 can run. |
-| [V18](V18.patch) | H5 / F10 | Poll a bounded number of times for a dequeue before the publisher's notify. | The model's new N8 clause discharges it. It passes every C++ row and corroborates nothing. |
+| [V17](V17.patch) | Alignment / T10-07 | Return the raw span base instead of calling `std::align`. | Require `05_protocol-fit` before construction on every lane, including Zig. Keep P8 as separate corroboration. |
+| [V18](V18.patch) | H5 / F10 | Poll a bounded number of times for a dequeue before the publisher's notify. | The model's new N8 clause discharges it. In I1a it passed the C++ rows and corroborates nothing. |
 | [V19](V19.patch) | H9 / F16 and F17 | Retry the spill once after calling a returning new-handler. | P4's `spill allocation attempted more than once` assertion on D16 discharges it. D17 passes. |
 | [V99](V99.patch) | Publication reachability | Abort on entry to `__publish`, before locking or linking. | Canary. A row that passes both V00 and V99 did not enter publication on that run. |
+
+## I1b designated additions
+
+The existing rows retain their lane and skip policies. For each new pair the V00 row must
+pass and the variant must reach its named assertion in the same row. Timeouts,
+traps and generic crashes cannot substitute for these diagnostics.
+
+| Variant | CTest row | Required diagnostic |
+|---|---|---|
+| V04 | `execution_i1b_05_protocol-orders` | `non-final credit attempted cleanup` |
+| V14 | `execution_i1b_02_protocol-wake` | `multi-record publication must wake all waiters` |
+| V17 | `execution_i1b_05_protocol-fit` | `adjusted fit did not return aligned address` |
+
+The final-credit control waits for the first activation to park before allowing
+the other to retire. The wake row parks both workers and holds the first
+activation for the second dequeue. The fit row checks the exact adjusted
+address, the short-by-one case, an empty span and an exact unadjusted fit.
+P8 still checks placement, now starting with the block header.
+
+After each run, feed its unmodified verbose V00 CTest log to
+`python3 -IB test/execution/parallel_backend_trace.py PATH_TO_LOG`.
+The comparison requires all four initial recordings and their four replays.
+The sanitizer allocation skips extend to the two I1b allocation rows under TSan.
 
 ## Replay
 
@@ -95,6 +119,7 @@ replay_lane() {
     shift 4
     local b="build/i1a-variants/i1a-replay-$lane"
     local -a runner=("${mount[@]}") targets=("${fixtures[@]}") env_args=()
+    case "$lane" in llvm|asan|tsan) targets+=(test_execution_parallel_backend_experimental) ;; esac
     local -a config=(-DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_STANDARD="$std" "${narrow[@]}" "$@")
     case "$profile" in
         tsan)
@@ -108,7 +133,7 @@ replay_lane() {
             env_args+=(--env 'ASAN_OPTIONS=detect_container_overflow=0:abort_on_error=1'
                        --env 'UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1')
             ;;
-        zig) targets+=("$control") ;;
+        zig) runner+=(--env ZIG_GLOBAL_CACHE_DIR=/src/build/zig-cache); targets+=("$control") ;;
         plain) ;;
         *) return 2 ;;
     esac
@@ -134,7 +159,7 @@ replay_lane() {
     fi
     python3 -B "$replay" run --source-root "$root" --build-dir "$root/$b" \
         --output-dir "$review/logs/$lane" --all --targets "${targets[@]}" \
-        --regex '^execution_i1a_' --timeout 120 --parallel 1 --build-jobs 4 \
+        --regex '^execution_i1[ab]_' --timeout 120 --parallel 1 --build-jobs 4 \
         "${env_args[@]}" --map-path "$root" /src --prefix "${runner[@]}"
     local rc=$?
     cmp "$original" "$root/src/std/parallel_scheduler/default_pool.cpp" || return
@@ -171,7 +196,7 @@ gcc_sanitizer_replay() {
     fi
     python3 -B "$replay" run --source-root "$root" --build-dir "$root/$b" \
         --output-dir "$review/logs/gcc-$sanitizer" --all --targets "${fixtures[@]}" "$control" \
-        --regex '^execution_i1a_' --timeout 120 --parallel 1 --build-jobs 4 \
+        --regex '^execution_i1[ab]_' --timeout 120 --parallel 1 --build-jobs 4 \
         --map-path "$root" /src --prefix "${runner[@]}"
     local rc=$?
     cmp "$original" "$root/src/std/parallel_scheduler/default_pool.cpp" || return
@@ -199,7 +224,7 @@ FORGE_MACOS_REF= FORGE_MACOS_KEEP=1 bash scripts/verify-macos-ssh.sh "$MAC_HOST"
 ```
 
 Keep the Windows build name short: with a long name the Debug Ninja object paths exceed the MSVC path limit (C1083). Use the exact source, build and `vcvars` paths printed by the Windows wrapper and the exact
-kept directory printed by the macOS wrapper. A kept build must contain the signed I1a test
+kept directory printed by the macOS wrapper. A kept build must contain the signed I1a and I1b test
 registrations. Use an installed Visual Studio generator instead of Ninja when needed and keep
 `--config Debug` for the multi-config build.
 
@@ -220,7 +245,7 @@ if not exist "%REVIEW%" mkdir "%REVIEW%"
 python -B "%REPLAY%" prepare
 fc /b "%SRC%\src\std\parallel_scheduler\default_pool.cpp" "%ORIG%"
 python -B "%REPLAY%" run --source-root "%SRC%" --build-dir "%BLD%" --config Debug ^
-  --output-dir "%REVIEW%\logs\msvc" --all --regex "^execution_i1a_" --timeout 120 --parallel 1 --build-jobs 4 ^
+  --output-dir "%REVIEW%\logs\msvc" --all --regex "^execution_i1[ab]_" --timeout 120 --parallel 1 --build-jobs 4 ^
   --targets test_execution_parallel_backend test_execution_parallel_backend_static
 fc /b "%SRC%\src\std\parallel_scheduler\default_pool.cpp" "%ORIG%"
 ```
@@ -245,9 +270,9 @@ cmp "$original" "$src/src/std/parallel_scheduler/default_pool.cpp"
 mac_replay() {
     local std="$1"
     python3 -B "$replay" run --source-root "$src" --build-dir "$kept/build-cxx$std" \
-        --output-dir "$review/logs/macos-cxx$std" --all --regex '^execution_i1a_' \
+        --output-dir "$review/logs/macos-cxx$std" --all --regex '^execution_i1[ab]_' \
         --timeout 120 --parallel 1 --build-jobs 4 \
-        --targets test_execution_parallel_backend test_execution_parallel_backend_static
+        --targets test_execution_parallel_backend test_execution_parallel_backend_static test_execution_parallel_backend_experimental
     local rc=$?
     cmp "$original" "$src/src/std/parallel_scheduler/default_pool.cpp" || return
     return "$rc"
@@ -256,4 +281,4 @@ mac_replay 23
 mac_replay 26
 ```
 
-Windows and macOS are narrowed only at replay build/test time. They reuse the original cache, build the two I1a executables and transitive dependencies, and select I1a by name. Platform-specific skips and controls remain as configured by the original scripts.
+Windows and macOS are narrowed only at replay build/test time. They reuse the original cache, build the ordinary and static images with their transitive dependencies, and select I1a and I1b by name. macOS also builds the experimental policy image. Platform-specific skips and controls remain as configured by the original scripts.

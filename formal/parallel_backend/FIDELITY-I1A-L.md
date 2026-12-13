@@ -1,15 +1,20 @@
-# I1a-L source fidelity assessment
+# I1b source fidelity assessment
 
 The frozen candidate's `src/std/parallel_scheduler/default_pool.cpp` has SHA-256
 <!--g:source-digest-->`02c09ec6671458a5bdf9eb1e200067b5e717f0efcdf68763db38a4d56c9f281f`<!--/g--> .
-This assessment reviews the statements between the <!--g:anchors-->55<!--/g--> I1a anchors, not just the anchored
-expressions. There are <!--g:steps-i1a-->42<!--/g--> fragment-bearing I1a actions, with the <!--g:steps-i1b-->5<!--/g--> bulk actions deferred.
-The source contains one-record ordinary publication only. The Part B′ observations change the
-bounded checker, not the source, anchors or step set.
+The <!--g:anchors-->55<!--/g--> shared anchors cover <!--g:steps-i1a-->42<!--/g--> I1a actions.
+The <!--g:steps-i1b-->5<!--/g--> bulk actions have their own anchors [claim:PB-0002] [claim:PB-0125].
+The original ordinary-only assessment used the [I1a input](variants/README.md) and its earlier anchor set [claim:PB-0003].
+This assessment follows the source between the current anchors, including the private factory.
+
+`__instance` establishes the production backend once in aligned static storage and
+returns a shared pointer aliased from an empty owner. Dropping a handle does not
+destroy the engine. The three virtuals reach `__enqueue` with a borrowed proxy and span.
+The private factory neither selects the public backend nor installs a target.
 
 ## Start, wait and retry
 
-- `__submit` admits before either sizing or allocation. `__admit` dispatches on its acquire
+- `__enqueue` admits before either sizing or allocation. `__admit` dispatches on its acquire
   phase load, and its strong compare-exchange from IDLE uses acquire on failure and dispatches on
   the observed replacement value. It does not use a stale pre-CAS local or retry a weak exchange.
   READY returns the plain W published before the READY release store. ATTEMPTING compares only
@@ -43,10 +48,19 @@ bounded checker, not the source, anchors or step set.
 
 ## Publication, worker handoff and lifetime
 
-- `__prepare` uses the fixed chunk and quota of 1, computes k using the admitted W, and
-  fits the `__op_block` by checked size and alignment. A miss uses one aligned allocation,
-  with no lock or retry, before construction. It creates the header and record, initializes
-  the proxy, count, spill/base, header pointer and final next pointer before publication.
+- `__prepare` uses c = 1 for unchunked work. For chunked work it divides n by W
+  and then by four, clamping the result to at least one. The quota for n > 0 uses
+  quotient plus a nonzero-remainder bit. This avoids rounding-addition overflow.
+  W comes from admission and limits the quota. Empty work keeps a single activation.
+  P3 checks k independently with the modeled chunk size [claim:PB-0227]. Synthetic
+  fixed chunks and a seeded cursor are inputs to the model.
+- The size check subtracts the header size before dividing the remaining capacity
+  by record size. A fit uses the adjusted address. A miss uses an aligned allocation
+  before construction, without retry. The header and contiguous record array have
+  separate lifetimes within the same storage. Static assertions check the record
+  offset and single-activation extent. Initialization sets the proxy, work,
+  range, spill descriptor, k and credit count, then forms the chain including its
+  null tail. The C++ sizing and fit tests cover byte arithmetic outside the model.
   Either admission or preparation throwing goes straight to the handler and does not link a
   record. Allocation internals and finite foreign waits are governed by A-3 rather than
   classified as backend waits.
@@ -57,7 +71,7 @@ bounded checker, not the source, anchors or step set.
   counterpart for polling instead of notifying. There is no access to the operation block
   after unlock, no visit to the worker dequeuer, and no branch, poll, wait or call after the
   notify. The return from the helper is immediately followed by the
-  return from `__submit`. The source's other return is the catch handler's
+  return from `__enqueue`. The source's other return is the catch handler's
   `set_error(std::current_exception()); return;` shape. This matches the invocation frame
   closed at `ret` or at entry into the caller-side error terminal. The model does not
   synthesize a checkpoint between that terminal and the C++ return.
@@ -68,15 +82,36 @@ bounded checker, not the source, anchors or step set.
   activation, operation processing and terminal callbacks. Queue lock and phase waits are
   distinct from a publisher waiting for pool work.
 
+## Positive bulk work
+
+- `__run_bulk` starts an iteration by polling. After a negative result it reads
+  the cursor. Exhaustion ends the activation. Otherwise the desired value adds
+  the smaller of c and the remaining length. A strong exchange grants the
+  half-open interval to the winner. Execution returns before the next poll.
+  A lost exchange leads directly to another poll.
+- A positive result enters `__cancel`. It loads the cursor and attempts to set it
+  to n while work remains. On failure the updated expected value supplies the
+  next observation. Reaching n returns without a mark. A successful exchange
+  writes the mark before retirement. A final claim precludes a later winning
+  cancellation, even if the item call has yet to return.
+- The source uses acquire cursor reads and acquire-release exchanges with acquire
+  failure. The model checks the cursor with relaxed ordering [claim:PB-0601].
+  Its ownership argument uses the observed old values and the modification order.
+  The count carries activation effects to cleanup independently of the cursor.
+  The controlled C++ run records the inputs and results of the exchanges.
+  The comparison checks bootstrap separately because the selected model starts ready.
+
 ## Claim-free decision and cleanup
 
-- `__activate` calls the claim-free body before retiring. That body queries once and uses
+- For ordinary or empty work `__activate` calls the claim-free body before retiring. That body queries once and uses
   short-circuit evaluation to sample the returned token only when present. A negative report
   does not write the mark. A positive report calls `__set_stopped` before the activation's
-  release. There is no cursor claim or proxy-item execution in this source. The logical model
+  release. This branch makes no claim or item call. The logical model
   poll, registration/observation and return anchors are in the same two statements of
   `__poll`; decomposition of the frontend adapter is an abstraction, not three source calls.
-- `__retire` performs the sole count decrement with `acq_rel`. The returned comparison with 1
+- `__retire` performs one `acq_rel` count decrement per activation. A non-final
+  activation uses only its saved result afterwards. Even a delayed test report
+  goes to storage owned by the harness. The returned comparison with 1
   is the branch in `__activate` that authorizes `__finish`, not the kind of operation. In
   `__finish`, all six copied values, including the record pointer, precede the two destruction
   calls. Conditional release tests and uses the copied spill information and matches the

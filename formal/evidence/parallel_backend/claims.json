@@ -3961,12 +3961,12 @@
     {
       "id": "PB-0200",
       "status": "active",
-      "assertion": "`FIDELITY-I1A-L.md` holds the written fidelity assessment of the I1a-L source.",
+      "assertion": "`FIDELITY-I1A-L.md` holds the written fidelity assessment of the I1b source.",
       "pointers": [
         {
           "kind": "repo",
           "path": "formal/parallel_backend/FIDELITY-I1A-L.md",
-          "fragment": "# I1a-L source fidelity assessment"
+          "fragment": "# I1b source fidelity assessment"
         },
         {
           "kind": "excerpt",

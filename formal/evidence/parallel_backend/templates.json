@@ -158,7 +158,7 @@
         "key": "](parallel_backend/README.md)",
         "cell": 2
       },
-      "text": "{{ lock:last_full_qualification.date }}\uff1a{{ lock:last_full_qualification.configuration_count | thousands }} \u914d\u7f6e\uff08provisional\uff0c\u76f4\u81f3 I1b\uff09"
+      "text": "{{ lock:last_full_qualification.date }}\uff1a{{ lock:last_full_qualification.configuration_count | thousands }} \u914d\u7f6e"
     }
   ]
 }
