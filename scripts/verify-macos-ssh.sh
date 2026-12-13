@@ -4,6 +4,7 @@
 # Usage: bash scripts/verify-macos-ssh.sh [host]
 # Environment: FORGE_MACOS_HOST, FORGE_MACOS_REF, FORGE_MACOS_KEEP=1,
 #              FORGE_MACOS_PATH_PREFIX (default /opt/homebrew/bin:/usr/local/bin),
+#              FORGE_VERIFY_PARALLEL_LINK=1 adds the scheduler link matrix,
 #              FORGE_FIXTURE_JOBS (default 4, independent CTest projects only).
 set -euo pipefail
 
@@ -151,9 +152,12 @@ macos_main() {
         ssh "${MACOS_SSH_OPTIONS[@]}" "${MACOS_HOST}" \
             "cat > ${remote_arg}/${archive}.tgz" <"${MACOS_LOCAL}/${archive}.tgz"
     done
-    local path_arg
+    local path_arg link_candidate=off
+    if [[ "${FORGE_VERIFY_PARALLEL_LINK:-0}" == 1 ]]; then
+        link_candidate="${commit:-worktree}"
+    fi
     path_arg=$(macos_quote "${FORGE_MACOS_PATH_PREFIX-/opt/homebrew/bin:/usr/local/bin}")
-    ssh "${MACOS_SSH_OPTIONS[@]}" "${MACOS_HOST}" "bash -s -- ${remote_arg} ${path_arg} ${fixture_jobs}" <<'REMOTE'
+    ssh "${MACOS_SSH_OPTIONS[@]}" "${MACOS_HOST}" "bash -s -- ${remote_arg} ${path_arg} ${fixture_jobs} ${link_candidate}" <<'REMOTE'
 set -euo pipefail
 root="$1"
 fixture_jobs="${3:-4}"
@@ -189,6 +193,12 @@ else
 fi
 status=0
 for std in 23 26; do
+    if [[ "$4" != off ]]; then
+        out="${root}/link-${std}"
+        CXX="$(xcrun --find clang++)" cmake "-DOUT=${out}" "-DSTD=${std}" "-DCANDIDATE=$4" \
+            -P "${root}/src/test/execution/parallel_scheduler_link/run.cmake"
+        cat "${out}/manifest.tsv"
+    fi
     mode_status=0
     build="${root}/build-cxx${std}"
     printf '[macos] configure C++%s\n' "${std}"

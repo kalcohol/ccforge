@@ -20,6 +20,7 @@ param(
     [switch]$SkipGoogletestProvision,
     [switch]$SkipGateChecks,
     [switch]$SkipInstallPackageCheck,
+    [string]$ParallelLinkCandidate = "",
     [switch]$SkipSimdChecks,
     [ValidateRange(1, 4)][int]$ConfigureJobs = 4
 )
@@ -401,6 +402,14 @@ function Invoke-InstallPackageCheck {
     Invoke-ForgeNative "install package: run std consumer" `
         (Get-BuiltExecutable $consumerBuild "ccforge_install_std_consumer" $Config $MultiConfig)
 
+    $parallel = (Get-Content -LiteralPath (Join-Path $consumerBuild "parallel-default.txt") -Raw).Trim()
+    if ($parallel -eq "TRUE") {
+        Invoke-ForgeNative "install package: run scheduler consumer" `
+            (Get-BuiltExecutable $consumerBuild "ccforge_parallel_consumer" $Config $MultiConfig)
+    } elseif ($parallel -ne "FALSE") {
+        throw "Missing scheduler provider decision"
+    }
+
     $hiveDecision = (Get-Content -LiteralPath (Join-Path $consumerBuild "hive-consumers.txt") -Raw).Trim()
     if ($hiveDecision -eq "ENABLED") {
         Invoke-ForgeNative "install package: run Hive std consumer" `
@@ -505,6 +514,14 @@ try {
     $compilerVersion = Invoke-ForgeNativeCapture `
         -Label "compiler version" -FilePath "cl.exe" -Arguments @("/Bv")
     Assert-OutputContains $compilerVersion.Output "Microsoft" "compiler version"
+
+    if ($ParallelLinkCandidate) {
+        $out = Reset-ForgeBuildChild $sourceRoot "$BuildName-link"
+        $driver = Join-Path $sourceRoot "test\execution\parallel_scheduler_link\run.cmake"
+        Invoke-ForgeNative "scheduler link matrix" "cmake" `
+            @("-DOUT=$out", "-DSTD=23", "-DCANDIDATE=$ParallelLinkCandidate", "-P", $driver)
+        Get-Content -LiteralPath (Join-Path $out "manifest.tsv")
+    }
 
     $configure = @(Get-ConfigurePrefix `
         $sourceRoot $buildDir $Generator $Configuration $multiConfig)

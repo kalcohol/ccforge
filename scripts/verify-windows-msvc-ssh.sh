@@ -6,6 +6,7 @@
 #   scripts/verify-windows-msvc-ssh.sh <host> [vs-version]
 #
 # Environment overrides:
+#   FORGE_VERIFY_PARALLEL_LINK=1 adds the scheduler link matrix.
 #   FORGE_WINDOWS_HOST, FORGE_WINDOWS_VS_VERSION, FORGE_WINDOWS_VS_ROOT,
 #   FORGE_WINDOWS_VC_VARS, FORGE_WINDOWS_REPO, FORGE_WINDOWS_REF,
 #   FORGE_WINDOWS_BUILD_NAME, FORGE_WINDOWS_GENERATOR,
@@ -214,6 +215,15 @@ forge_windows_ssh_main() {
         forge_create_local_source_archive "${archive}" "${file_list}"
         local archive_hash
         archive_hash="$(forge_sha256_file "${archive}")"
+        if [[ "${FORGE_VERIFY_PARALLEL_LINK:-0}" == 1 ]]; then
+            local candidate
+            candidate=$(git -C "${REPO_ROOT}" rev-parse HEAD)
+            if [[ -n "$(git -C "${REPO_ROOT}" status --porcelain)" ]]; then
+                candidate="archive-${archive_hash}"
+            fi
+            params+=$'\n'
+            params+="\$params.ParallelLinkCandidate = $(forge_ps_literal "${candidate}")"
+        fi
         printf '[msvc-ssh] local-source-sha256=%s\n' "${archive_hash}"
 
         FORGE_WINDOWS_CLEANUP_REMOTE_SOURCE="$(forge_remote_ps '
@@ -285,6 +295,9 @@ try {
     Write-Host "[msvc-ssh] source-commit=$resolved"
 '
         clone_script+="${params}"
+        if [[ "${FORGE_VERIFY_PARALLEL_LINK:-0}" == 1 ]]; then
+            clone_script+=$'\n    $params.ParallelLinkCandidate = $resolved'
+        fi
         clone_script+=$'\n    $params.SourcePath = $source\n'
         clone_script+='$verifier = Join-Path $source "scripts\verify-windows-msvc.ps1"
     & $verifier @params
