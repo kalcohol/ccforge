@@ -10,7 +10,11 @@ if(CMAKE_CXX_STANDARD LESS 23)
 endif()
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+if(DEFINED CCFORGE_FOREIGN_TARGET)
+    add_library(${CCFORGE_FOREIGN_TARGET} INTERFACE IMPORTED)
+endif()
 find_package(CCForge 0.1 CONFIG REQUIRED)
+include(../execution/parallel_scheduler_smoke/consumer.cmake)
 
 foreach(_ccforge_gtest_target IN ITEMS
         gtest
