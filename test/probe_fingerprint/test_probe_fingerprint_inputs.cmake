@@ -226,9 +226,8 @@ endfunction()
 
 _forge_check_configuration_case(same_full)
 _forge_check_configuration_case(same_standard_only)
-get_filename_component(_root "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
 _forge_check_configuration_case(different_provider_source
-    "_FORGE_PROVIDER_SOURCE_DIR: 'defined:${_root}/src' -> 'defined:${_root}/other'")
+    "_FORGE_PROVIDER_SOURCE_DIR: 'defined:first/src' -> 'defined:second/src'")
 _forge_check_configuration_case(different_full
     "FORGE_ENABLE_FORGE_RUNTIME: 'defined:ON' -> 'defined:OFF'"
     "FORGE_FORCE_SIMD_BACKPORT: 'defined:OFF' -> 'defined:ON'")
