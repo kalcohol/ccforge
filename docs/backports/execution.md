@@ -670,7 +670,12 @@ endif()
 **选用默认后端**时，直接把 `forge::std_parallel_scheduler` 链接到最终目标。它编译一个独立的、支持位置无关代码的对象。
 即使开启 unity build，这个对象也单独编译。安装包只分发源码。静态中间库只链接 `forge::std`，
 由它的最终使用者选后端。若把默认目标暴露在导出接口里，CMake 会报告
-`forge_std_parallel_scheduler` 缺少 export set。
+`forge_std_parallel_scheduler` 缺少 export set。安装测试中，错误地把默认对象链接到待导出的静态库 `intermediate` 时，
+CMake 给出以下诊断。
+
+```text
+CMake Error: install(EXPORT "Consumers" ...) includes target "intermediate" which requires target "forge_std_parallel_scheduler" that is not in any export set.
+```
 
 **程序提供后端**时，链接 `forge::std`，并定义一次
 `std::execution::parallel_scheduler_replacement::query_parallel_scheduler_backend()`。
