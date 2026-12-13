@@ -33,6 +33,9 @@ if(FORGE_ENABLE_INSTALL)
     set(FORGE_INSTALL_BACKPORTDIR "${CMAKE_INSTALL_DATADIR}/ccforge/backport"
         CACHE STRING "Install directory for CC Forge standard-header backports")
 
+    set(FORGE_INSTALL_SOURCEDIR "${CMAKE_INSTALL_DATADIR}/ccforge/src"
+        CACHE STRING "Install directory for CC Forge optional sources")
+
     set(_forge_package_extension_check "")
     if(FORGE_ENABLE_EXTENSIONS)
         set(_forge_package_extension_check [=[
@@ -48,6 +51,7 @@ endif()
         PATH_VARS
             CMAKE_INSTALL_INCLUDEDIR
             FORGE_INSTALL_BACKPORTDIR
+            FORGE_INSTALL_SOURCEDIR
     )
 
     write_basic_package_version_file(
@@ -63,6 +67,11 @@ endif()
     endif()
     install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/backport/"
         DESTINATION "${FORGE_INSTALL_BACKPORTDIR}")
+    install(FILES
+        src/std/parallel_scheduler/parallel_scheduler_default.cpp
+        src/std/parallel_scheduler/default_pool.cpp
+        src/std/parallel_scheduler/default_query.cpp
+        DESTINATION "${FORGE_INSTALL_SOURCEDIR}/std/parallel_scheduler")
     install(FILES
         "${CMAKE_CURRENT_SOURCE_DIR}/forge.cmake"
         "${CMAKE_CURRENT_SOURCE_DIR}/cmake/ForgeBackportProbes.cmake"

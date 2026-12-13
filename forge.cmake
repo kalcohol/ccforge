@@ -26,6 +26,12 @@ elseif(NOT DEFINED FORGE_BACKPORT_DIR)
     set(FORGE_BACKPORT_DIR "${FORGE_ROOT_DIR}/backport")
 endif()
 
+if(DEFINED _CCFORGE_PACKAGE_SOURCE_DIR)
+    set(_FORGE_PROVIDER_SOURCE_DIR "${_CCFORGE_PACKAGE_SOURCE_DIR}")
+else()
+    set(_FORGE_PROVIDER_SOURCE_DIR "${FORGE_ROOT_DIR}/src")
+endif()
+
 if(DEFINED _CCFORGE_PACKAGE_CMAKE_DIR)
     set(FORGE_CMAKE_DIR "${_CCFORGE_PACKAGE_CMAKE_DIR}")
 elseif(NOT DEFINED FORGE_CMAKE_DIR)
@@ -162,6 +168,36 @@ if(FORGE_NEEDS_BACKPORT)
             $<BUILD_INTERFACE:${FORGE_BACKPORT_DIR}>)
     endif()
 endif()
+
+# The final image opts in by linking this target directly. OBJECT keeps
+# provider selection independent of archive extraction and link order.
+foreach(_forge_target IN ITEMS forge_std_parallel_scheduler forge::std_parallel_scheduler)
+    if(TARGET ${_forge_target})
+        message(FATAL_ERROR "CC Forge cannot create ${_forge_target} because that target already exists")
+    endif()
+endforeach()
+if(_forge_parallel_available)
+    add_library(forge_std_parallel_scheduler OBJECT EXCLUDE_FROM_ALL
+        "${_FORGE_PROVIDER_SOURCE_DIR}/std/parallel_scheduler/parallel_scheduler_default.cpp")
+    set_target_properties(forge_std_parallel_scheduler PROPERTIES
+        POSITION_INDEPENDENT_CODE ON UNITY_BUILD OFF)
+    target_link_libraries(forge_std_parallel_scheduler PUBLIC forge::std)
+else()
+    add_library(forge_std_parallel_scheduler INTERFACE)
+    target_link_libraries(forge_std_parallel_scheduler INTERFACE forge::std)
+    if(_forge_parallel_injected)
+        message(STATUS "forge: std::execution parallel scheduler default backend unavailable: the std::thread facility does not link")
+        # Keep non-users working. A direct user gets the reason at generation.
+        target_link_libraries(forge_std_parallel_scheduler INTERFACE
+            forge::std_parallel_scheduler_requires_std_thread)
+    endif()
+endif()
+set_property(TARGET forge_std_parallel_scheduler PROPERTY
+    FORGE_HAS_STD_PARALLEL_SCHEDULER_DEFAULT "${_forge_parallel_available}")
+add_library(forge::std_parallel_scheduler ALIAS forge_std_parallel_scheduler)
+unset(_forge_parallel_injected)
+unset(_forge_parallel_available)
+unset(_forge_parallel_complete)
 
 # The task decisions, readable from any directory that can see the target:
 # FORGE_HAS_STD_TASK mirrors the backport macro in the configured mode.

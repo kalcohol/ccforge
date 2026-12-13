@@ -155,7 +155,7 @@ verify_standard_only_package() {
     log "staging the package source without include/forge"
     mkdir -p "${source_dir}"
     cp -R "${REPO_ROOT}/CMakeLists.txt" "${REPO_ROOT}/forge.cmake" \
-        "${REPO_ROOT}/cmake" "${REPO_ROOT}/backport" "${source_dir}/"
+        "${REPO_ROOT}/cmake" "${REPO_ROOT}/backport" "${REPO_ROOT}/src" "${source_dir}/"
     configure_project "${source_dir}" "${build_dir}" \
         -DCMAKE_CXX_STANDARD="${STD}" \
         -DFORGE_ENABLE_EXTENSIONS=OFF -DFORGE_ENABLE_INSTALL=ON \

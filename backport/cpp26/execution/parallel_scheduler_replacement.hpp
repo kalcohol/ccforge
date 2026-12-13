@@ -73,7 +73,7 @@ struct parallel_scheduler_backend {
     virtual void schedule_bulk_unchunked(size_t, bulk_item_receiver_proxy&, span<byte>) noexcept = 0;
 };
 
-// Supplied by the program in the final image. The backport has no provider.
+// Defined once by the program or the optional default provider in the final image.
 shared_ptr<parallel_scheduler_backend> query_parallel_scheduler_backend();
 
 } // namespace std::execution::parallel_scheduler_replacement
