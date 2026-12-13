@@ -71,8 +71,8 @@ template<std::size_t Bytes, std::size_t Alignment>
 struct padded_sender {
     using sender_concept = ex::sender_tag;
     using completion_signatures = ex::completion_signatures<ex::set_value_t(), ex::set_stopped_t()>;
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept -> completion_signatures { return {}; }
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept -> completion_signatures { return {}; }
     observations* observed;
     auto get_env() const noexcept -> ex::env<> { return {}; }
 

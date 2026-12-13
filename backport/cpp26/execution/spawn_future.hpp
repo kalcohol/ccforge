@@ -273,8 +273,7 @@ struct __shared_state : std::enable_shared_from_this<__shared_state<S, Env, Asso
     using spawn_env_t = __spawn_env<Env>;
     using started_sender_t = decltype(std::execution::write_env(
         std::declval<__forge_counting_scope::__stop_sender<S>>(), std::declval<Env>()));
-    using upstream_cs_t = decltype(std::execution::get_completion_signatures(
-        std::declval<started_sender_t>(), std::declval<__empty_env>()));
+    using upstream_cs_t = completion_signatures_of_t<started_sender_t, __empty_env>;
     using output_cs_t = __future_completion_signatures_t<upstream_cs_t>;
     using result_t = __result_variant_t<output_cs_t>;
     using inner_recv_t = __inner_recv<__shared_state>;
@@ -637,8 +636,8 @@ struct __sender {
         }
     }
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class... Env>
+    static constexpr auto get_completion_signatures() noexcept
         -> typename std::remove_cvref_t<Self>::state_t::output_cs_t {
         return {};
     }

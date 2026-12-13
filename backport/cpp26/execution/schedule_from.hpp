@@ -73,11 +73,10 @@ struct __sender {
     [[no_unique_address]] __data __data_;
     [[no_unique_address]] S __sndr_;
 
-    template<class Self, class Env>
+    template<class Self, class... Env>
     static constexpr auto get_completion_signatures() noexcept
-        -> decltype(std::execution::get_completion_signatures(
-            std::declval<__forge_detail::__child_category_t<Self, S>>(),
-            std::declval<__fwd_env_t<Env>>())) {
+        -> completion_signatures_of_t<
+            __forge_detail::__child_category_t<Self, S>, __fwd_env_t<Env>...> {
         return {};
     }
 

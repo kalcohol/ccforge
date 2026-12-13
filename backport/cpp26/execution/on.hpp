@@ -187,7 +187,7 @@ struct __starts_on_sender {
     template<class Env>
     using __cs = typename __starts_cs<Scheduler, S, Env>::type;
 
-    template<class Self, class Env>
+    template<class Self, class Env = __empty_env>
     static constexpr auto get_completion_signatures() noexcept -> __cs<Env> { return {}; }
 
     template<receiver R>
@@ -303,7 +303,7 @@ struct __sender {
     using __cs = completion_signatures_of_t<__composed_sender_t<Scheduler, S,
         decltype(std::execution::get_start_scheduler(std::declval<Env>()))>, Env>;
 
-    template<class Self, class Env>
+    template<class Self, class Env = __empty_env>
     static constexpr auto get_completion_signatures() noexcept -> __cs<Env> { return {}; }
 
     template<receiver R>

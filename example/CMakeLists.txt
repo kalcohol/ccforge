@@ -110,6 +110,8 @@ if(FORGE_EXAMPLE_HAS_MDSPAN)
 endif()
 
 if(FORGE_ENABLE_EXTENSIONS)
+    forge_add_example(forge_scope_exit forge_scope_exit_example.cpp OWNER FORGE)
+    forge_add_example(forge_synchronized forge_synchronized_example.cpp OWNER FORGE THREADS)
     forge_add_example(forge_unique_resource_example forge_unique_resource_example.cpp OWNER FORGE)
     forge_example_standard_gate(SENDERS _forge_senders_available)
     if(_forge_senders_available)
@@ -152,6 +154,8 @@ if(FORGE_ENABLE_EXTENSIONS)
                 forge_timer_context
                 forge_runtime_context
                 forge_async_scope
+                forge_async_drain
+                forge_async_semaphore
                 forge_channel
                 forge_resource_context
                 forge_strand

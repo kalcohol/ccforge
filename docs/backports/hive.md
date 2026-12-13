@@ -28,6 +28,11 @@ int main() {
 遍历顺序由容器决定，空槽会被复用；`emplace_hint` 忽略提示。
 容器本身没有 `==` 和 `<=>`，需要比较内容时应自行选择顺序或集合语义。
 
+用一对迭代器构造时，`std::hive h(first, last)` 和 `std::hive h(first, last, limits)`
+都按[序列容器的推导规则](https://eel.is/c++draft/sequences.general)从
+`std::iterator_traits<I>::value_type` 推导元素类型，支持传统输入迭代器。
+用 `std::from_range` 构造时，元素类型由 `std::ranges::range_value_t<R>` 决定。
+
 ## 核心概念
 
 活动块承载存活元素及已删除槽；保留块暂不承载存活元素，可供后续插入使用。
@@ -80,6 +85,10 @@ Backport 默认范围为 `{8, 4096}`，受硬上限钳制；硬上限每块最�
 `unique(pred)` 按遍历顺序删除相邻等价段，每段保留第一个元素，返回删除个数。
 若要按键整体去重，应先按与等价关系一致的顺序 `sort`。
 
+`std::erase(h, value)` 删除所有满足 `element == value` 的元素并返回删除个数。
+元素所在命名空间的同名 `erase_if` 不参与这一操作。需要自定义删除条件时，
+直接调用 `std::erase_if(h, pred)`。
+
 `splice(source)` 要求两边分配器相等。源活动块超出目标块容量限制时抛出
 `length_error`。成功调用时转移源容器的活动块，源容器的保留块不转移；句柄及
 `end()` 的变化见失效规则表。若 `splice` 抛出任何异常，则没有任何效果，
@@ -96,6 +105,10 @@ Backport 支持平面地址模型：指针到 `uintptr_t` 的映射保序，且�
 
 链接 `forge::std`（需要扩展时链接 `forge::forge`），包含 `<hive>`。
 需要 C++23 及以上，且标准库须提供 `std::from_range`；下游消费者不需要 GoogleTest。
+
+若工具链也提供 C++23 [`std::ranges::to`](https://eel.is/c++draft/range.utility.conv.to)，
+可以用 `std::ranges::to<std::pmr::hive<int>>(input, alloc)` 收集单遍输入并传入分配器。
+这里的 `alloc` 是 `std::pmr::polymorphic_allocator<int>`，其内存资源需要活到容器销毁之后。
 
 完整 native 让位，partial native 警告并让位；没有 native 声明时注入 backport。
 探测细节见 [native 让位](../native-handoff.md)。

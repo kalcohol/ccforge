@@ -40,7 +40,7 @@ template<bool OverlayLocal>
 struct probe_sender {
     using sender_concept = ex::sender_tag;
     template<class Self, class Env>
-    static auto get_completion_signatures() noexcept {
+    static constexpr auto get_completion_signatures() noexcept {
         static_assert(has_local<Env> == OverlayLocal);
         return ex::completion_signatures<ex::set_value_t(int)>{};
     }
@@ -93,7 +93,7 @@ struct transfer_schedule_sender {
     int destination;
     transfer_schedule_attrs get_env() const noexcept { return {}; }
     template<class Self, class Env>
-    static auto get_completion_signatures() noexcept {
+    static constexpr auto get_completion_signatures() noexcept {
         static_assert(!has_local<Env>);
         static_assert(std::same_as<decltype(ex::get_completion_domain<ex::set_value_t>(
             transfer_schedule_attrs{}, std::declval<Env>())), transfer_destination_domain>);
@@ -432,8 +432,8 @@ struct let_predecessor {
     // Returning attributes by value exercises a query result referring into
     // the temporary attributes, which let must copy before returning.
     Attrs get_env() const noexcept { return attrs; }
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept {
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept {
         if constexpr (std::same_as<Tag, ex::set_error_t>) {
             return ex::completion_signatures<ex::set_error_t(int)>{};
         } else {

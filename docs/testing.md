@@ -178,9 +178,13 @@ FORGE_VERIFY_FLOOR_SKIP_DOC_AUDIT=1 scripts/verify-selfhosted-floor.sh
 scripts/verify-native.sh [gcc16|gcc16-slim|llvm|zig|local|gcc-exec|tsan|asan|all]
 ```
 
+`FORGE_TEST_ENABLE_MDSPAN_ALIGNMENT` 的初始值跟随 `FORGE_TEST_ENABLE_SUBMDSPAN`。
+可以独立打开前者，验证维度、对齐查询、访问器转换及行切片。Windows 主测试单独
+打开它。配置阶段同时验证回移对无效对齐的诊断。
+
 目标含义：
 
-- `llvm`：LLVM/libc++ 容器，`-std=c++26`，覆盖 libc++ inject-path 全量测试
+- `llvm`：LLVM/libc++ 容器，`-std=c++26`，覆盖 libc++ 回移路径全量测试及原生 `dims` 交接
 - `zig`：Zig 容器，C++23 backport inject path；Debug/O0 下保留 UB checks，
   使用 `-fsanitize=undefined -fsanitize-trap=undefined`。Zig 0.14 的 reporting
   runtime 会连带引入精度不足的 `long double` 数学实现并覆盖系统 libm，
@@ -229,8 +233,13 @@ podman run --rm --userns=keep-id -v "$PWD:/src:Z" -w /src ...
 
 ## macOS SSH 验证
 
-`bash scripts/verify-macos-ssh.sh` 通过 `FORGE_MACOS_HOST` 指定 SSH 主机，串行运行
-C++23 和 C++26 的 configure/build/test，启用 tests 与 examples。主机需要 arm64 macOS、
+`bash scripts/verify-macos-ssh.sh` 通过 `FORGE_MACOS_HOST` 指定 SSH 主机，依次运行
+C++23 和 C++26 的 configure/build/test，启用 tests 与 examples。每种语言模式先串行
+运行常规测试，再并行运行带 `forge_fixture_parallel` 标签、各自使用独立构建目录和
+安装目录的嵌套项目。发送端可设置 `FORGE_FIXTURE_JOBS` 指定并发数，默认 4，
+设为 1 可串行复核。两组都会执行，任一组失败都会使该语言模式失败。
+
+主机需要 arm64 macOS、
 支持两种语言模式的 Xcode command line tools（AppleClang、Apple libc++）、CMake/CTest
 与 Make；Ninja 可选，存在时优先使用。远端执行前，脚本将
 `FORGE_MACOS_PATH_PREFIX`（默认 `/opt/homebrew/bin:/usr/local/bin`）添加到 `PATH` 开头，
@@ -288,6 +297,11 @@ powershell -ExecutionPolicy Bypass -File scripts\verify-windows-msvc.ps1 `
   -Vcvars "C:\path\to\VC\Auxiliary\Build\vcvars64.bat"
 ```
 
+默认最多同时配置 4 个独立构建目录。主测试与 IO 的 `AUTO`、`ON`、`OFF` 各用一个
+目录。主测试完成后，两组 SIMD 配置可并行。每批配置按提交顺序输出结果，全部已启动
+的进程退出后才报告失败。构建、CTest 和安装包消费仍按各自的依赖顺序执行。
+PowerShell 参数 `-ConfigureJobs` 可取 1 到 4，设为 1 可串行复核。
+
 从 Linux/macOS 通过 SSH 调用远端 Windows 主机时，SSH wrapper 只是 transport
 layer；真正的验证逻辑仍在远端执行同一个 PowerShell 脚本：
 
@@ -305,6 +319,7 @@ SSH wrapper 的参数只描述验证环境，不改变测试语义：
 - `FORGE_WINDOWS_REPO` / `FORGE_WINDOWS_REF`：远端 clone 模式的 source；
 - `FORGE_WINDOWS_BUILD_NAME` / `FORGE_WINDOWS_GENERATOR` /
   `FORGE_WINDOWS_CONFIGURATION`：构建目录 basename、CMake generator 和配置；
+- `FORGE_WINDOWS_CONFIGURE_JOBS` 对应 `-ConfigureJobs`，限制同时运行的 CMake 配置数。
 - `FORGE_WINDOWS_USE_LOCAL_SOURCE=1`：把当前 worktree 打包到远端临时目录，适合验证
   尚未 push 的改动；
 - `FORGE_WINDOWS_CTEST_REGEX`：focused smoke，例如 `forge_io_iocp`；
@@ -337,7 +352,7 @@ scripts/verify-windows-msvc-ssh.sh
 ```
 
 `FORGE_WINDOWS_CTEST_REGEX` 用于 focused smoke，例如只跑 `forge_io_iocp`。省略时使用
-PowerShell 脚本默认的 `execution|unique_resource|std_target|forge`，其中
+PowerShell 脚本默认的 `execution|unique_resource|std_target|forge|^(dims|aligned_accessor|sufficiently_aligned|hive_portable|indirect|polymorphic|saturation_arithmetic|optional_ref|inplace_vector|function_ref|ranges_as_input|ranges_concat)_runtime$`，其中
 `unique_resource` 匹配 Forge 扩展的 CTest 名称。`FORGE_WINDOWS_KEEP=1`
 可保留远端临时源码/clone 以便调试；不要把具体主机名、用户目录或工具链安装路径写进
 仓库文档。
@@ -405,6 +420,32 @@ MSVC 19.44 可以 configure，但在 P2300/domain/write_env 的 constrained CPO
 未设置 `STDEXEC_ROOT` 时脚本返回 77 并打印 `result=skipped`，方便把它接入本地
 可选验证而不把 skip 误判为失败。
 
+## Execution 多实现对照
+
+`scripts/probe-execution-comparison.sh` 是可选的 C++23 行为对照。它使用本地的
+[NVIDIA stdexec 225947df](https://github.com/NVIDIA/stdexec/tree/225947df8188fe48ebf04f5fd5084cf4bf76f7df)
+和 [Beman execution 92752700](https://github.com/bemanproject/execution/tree/9275270055b34aa9e319632128d89e8ea401858b)。
+使用这两个提交的原始 `include/` 目录。脚本通过 CMake 核对文件名和内容的 SHA-256
+摘要，换行转换或额外文件也会改变结果。运行需要 Bash、CMake、Ninja 和 `diff`。
+
+```bash
+STDEXEC_ROOT=../stdexec BEMAN_EXECUTION_ROOT=../execution \
+  bash scripts/probe-execution-comparison.sh
+```
+
+同一份[用例](../test/execution/comparison/behavior.cpp)分别编译为三个独立程序。
+Forge 消费者只链接 `forge::std` 和线程库，两个参考程序各自只添加本实现的头文件目录。
+对照覆盖移动值通过 `just | then`、`when_all` 的结果顺序、类型化错误、回调异常和停止。
+每次终态调用输出一行，三个程序分别与[预期记录](../test/execution/comparison/expected.txt)
+逐行比较。差异需结合标准措辞复核。脚本不下载依赖，也不参与原生接管判定或默认测试。
+
+| 退出码 | 含义 |
+| --- | --- |
+| 0 | 三个程序均匹配预期 |
+| 1 | 程序均已运行完毕，至少一份记录与预期不同 |
+| 2 | 参考头或版本不符，或配置、编译、运行未成功，无法比较行为 |
+| 77 | 任一参考根目录变量未设置，或工具链已接管 `<execution>` 中的 sender 接口 |
+
 ## Native handoff 与 partial-native guards
 
 改 wrapper、probe 或 feature-test macro 时，优先使用 lane-specific evidence，不要只看
@@ -417,6 +458,10 @@ MSVC 19.44 可以 configure，但在 P2300/domain/write_env 的 constrained CPO
   的工具链上的 backport inject path。
 - `scripts/verify-native.sh gcc-exec` 是当前 libstdc++ execution backport lane；native
   `std::execution` 还不是常规 mainstream lane。
+- `<execution>` 的完整原生探针还要在常量求值中取得固定签名与依赖环境的签名，
+  核对 `sender_in`、`dependent_sender` 和 `completion_signatures_of_t`。
+  单独声明 `get_completion_signatures`、`dependent_sender` 或 `dependent_sender_error`
+  已足以触发部分原生让位。详见[原生接管](native-handoff.md)。
 - `scripts/probe-stdexec-feasibility.sh` 只是 optional reference probe，因为 stdexec 使用
   自己的 `stdexec::` headers 和 namespace。
 
@@ -454,7 +499,15 @@ focused stress case，再把该 audit 视为 closed。
 
 - `FORGE_TEST_ENABLE_EXECUTION`
 - `FORGE_TEST_ENABLE_SIMD`
+- `FORGE_TEST_ENABLE_INDIRECT`
+- `FORGE_TEST_ENABLE_POLYMORPHIC`
+- `FORGE_TEST_ENABLE_SATURATION_ARITHMETIC`
+- `FORGE_TEST_ENABLE_OPTIONAL_REF`
+- `FORGE_TEST_ENABLE_INPLACE_VECTOR`
+- `FORGE_TEST_ENABLE_RANGES_AS_INPUT`
+- `FORGE_TEST_ENABLE_RANGES_CONCAT`
 - `FORGE_TEST_ENABLE_HIVE`
+- `FORGE_TEST_ENABLE_FUNCTION_REF`
 - `FORGE_TEST_ENABLE_CONSTANT_WRAPPER`
 - `FORGE_TEST_ENABLE_UNIQUE_RESOURCE`
 - `FORGE_TEST_ENABLE_SUBMDSPAN`
@@ -475,7 +528,7 @@ focused stress case，再把该 audit 视为 closed。
 必须让位且不能在同一 `namespace std` 中补声明；`gcc16` lane 另外断言这个
 stand-aside 决策。纯 execution、TSan 和 ASan 子集会显式关闭该组，完整 `llvm`、
 `zig` 与本地完整 lanes 则保留覆盖。Windows 主 smoke 保留该组的 CMake 默认 ON，
-但默认 CTest regex `execution|unique_resource|std_target|forge` 不选择
+但默认 CTest regex `execution|unique_resource|std_target|forge|^(dims|aligned_accessor|sufficiently_aligned|hive_portable|indirect|polymorphic|saturation_arithmetic|optional_ref|inplace_vector|function_ref|ranges_as_input|ranges_concat)_runtime$` 不选择
 constant_wrapper 专用 tests，因此不计作该组的 runtime / CTest compile-probe 覆盖；
 需要时显式用 `FORGE_WINDOWS_CTEST_REGEX=constant_wrapper` 运行。独立 SIMD builds
 关闭该组。
@@ -486,6 +539,18 @@ Execution、SIMD 与 linalg 的 conformance suites 会在对应 Forge backport �
 x86-64 上的 GCC/Clang 在 SIMD backport 实际注入且配置主机能执行 AVX2 与 POPCNT 时，
 另以 `-mavx2 -mpopcnt` 构建 `test_simd_mask_int_avx2`，覆盖只在启用这两项 ISA 扩展时
 才使用的 mask 归约路径；交叉编译或主机不支持时不注册。
+
+`indirect_runtime` 与 `polymorphic_runtime` 分别检查值语义、分配器传播、PMR、异常清理及具体类型的保留。原生 `indirect` 若通过接口探测但未通过移动后置条件检查，保留通用测试，由单独的配置探针报告差异。
+
+`saturation_arithmetic_runtime` 在完整原生与回移模式下检查五个饱和运算函数的参与类型、常量求值与边界。若 `CHAR_BIT == 8`，还会遍历有符号与无符号 8 位整数的所有合法操作数组合。
+
+`function_ref_runtime` 验证非拥有调用、限定符、成员绑定和推导。完整实现还检查兼容特化之间的复制和赋值。回移模式增加空目标和常量调用的编译拒绝测试。独立的原生交接测试覆盖仅有声明、仅有宏和旧式常量包装。详见[非拥有函数引用](backports/function-ref.md)。
+
+`optional_ref_runtime` 和 `inplace_vector_runtime` 在完整原生与回移模式下运行。原生实现不完整或依赖不可用时跳过对应组。它们分别检查引用绑定、单子操作与借用范围，以及容量、插入位置、异常回滚和元素生命期。
+
+`ranges_as_input_runtime` 检查单遍输入、迭代器转发、借用、大小和容量估计。仅有早期原生支持时，若核心表面探测通过，保留单遍迭代测试。
+
+`ranges_concat_runtime` 检查空段、混合引用、双向和随机访问、单遍流与无界末段。完整接口还检查大小提示和哨兵距离。
 
 `FORGE_TEST_ENABLE_HIVE` 控制 Hive 测试组。backport、完整或 partial native 下均注册
 `hive_portable_runtime`、可移植编译检查和 `hive_test_gate_matrix`；可移植测试仅依赖
@@ -576,7 +641,8 @@ transform 的选择回归。`execution_standard_forms_compile` 构建标准调�
 `execution_standard_forms` 运行这些调用。
 配置阶段通过 [标准移除探针](../test/execution/compile/test_execution_reject_removed_names.cpp)
 和 [Forge 移除探针](../test/forge/compile/test_forge_reject_removed_observers.cpp)
-分别检查第 1–33 项和第 34–35 项。未显式限定的名称按
+分别检查第 1–33 项和第 34–35 项。旧签名查询类型和值参数形式
+另由[签名与连接探针](#完成签名与连接)检查。未显式限定的名称按
 `std::execution` 中的旧拼写检查，scope 成员按所属类型检查。
 
 | 编号 | 检查移除的名称或调用形式 |
@@ -741,8 +807,9 @@ completion-scheduler 选择。在 receiver 缺少 scheduler 时，inline predece
 `starts_on`、两种形式的 `on`、`continues_on`、`write_env`、共享 adaptor、
 `stopped_as_error`、`affine`、锁定的 `associate` 与用户包装 sender 检查 successor / child
 环境类型只取决于去除引用与 const 的环境类型（借用、右值引用和按值的环境得到同一类型，签名与
-连接对非 volatile 的控制环境一致；基线的 volatile 左值和右值引用组继续验证借用及
-const volatile 查询）、
+连接对非 volatile 的控制环境一致）。它还检查 volatile 与 const volatile 左值环境的
+借用，`then`、`let_value`、`continues_on` 和 `write_env` 各自拒绝无法绑定的 volatile
+右值引用环境。`affine` 对照签名与实际运行的调度器。其余检查包括
 物化环境由 `get_env` 的纯右值直接初始化并归 operation state 所有（转发构造函数的环境与库的
 tag 类型）、视图副本在原视图销毁后仍有效且不调用环境的复制或移动、各 adaptor
 对 child 的参与检查、数组环境，以及静态 signature 成员的常量求值。配置期
@@ -761,22 +828,40 @@ constexpr forwarding 分类、借用结果的引用身份，以及经 FWD-ENV �
 包含从 CPO 副本调用、`get_scheduler` 的底层成员只求值一次、completion-scheduler
 初始 tag 与递归 value tag、pack 优先及 unary 回退、同型相等与不等、跨类型递归和终端借用引用。
 `get_scheduler_allocator` 的两个分支均验证所选对象。两种 allocator 查询均接受 fancy pointer
-和非 `void` deallocate。两个静态签名正控制仍使用去除 cv/ref 的环境模板实参。
+和非 `void` deallocate。静态签名检查精确匹配环境实参，分别区分对象、
+左值引用、const 左值引用和右值引用。
 
-CC.1a 的 `execution_connect_cc1` 验证自定义 domain 的签名异常规格不实例化原 sender 的
-签名定制 (CC1-06)，并保留可绑定的 receiver 环境类型控制及 coroutine 实际 stopped
-完成的要求 (CC1-15)。`ConnectCC1Preservation` 固定 volatile 左值环境的直接和关联签名、交付及
-`let_value` 组合后的 scope join，验证 volatile 左值及右值 receiver 的成员连接保持基线，
-并固定默认 domain 下 volatile 右值 receiver 的可用 coroutine 连接。
-`execution_connect_cc1_resolver` 检查 scheduler 终端的 constexpr 和直接构造、递归次数、借用身份
-及保留的混合类型答案。`execution_connect_cc1_sweep` 和 `SplitTest.CC1LibrarySweep` 在三个环境下
-检查双向签名集合相等及计数交付。启用 policy 时覆盖 policy bulk，实验配置另有
-`execution_connect_cc1_sweep_experimental`。六个 D1 `defect_23` 仍为预期失败。
-静态签名新形式、精确的 volatile domain 判定、A5b 的绑定检查及四个 adaptor 的负控制、
-推导后的 transform `noexcept` (CC1-07(ii))、`affine` 的精确环境 lowering 和附加
-用例、volatile 右值 receiver 的 `get_env`/`env_of_t` 与 connect 路径，以及 coroutine
-签名谓词的调整均留给 signature-forms 批次。该批次还保留最后一轮评审的
-`associate`、coroutine 和 `run_loop` 组合探针。
+### 完成签名与连接
+
+重新配置启用 execution 测试的构建目录，才能检查配置期正反例。只重跑 CTest
+不会重新编译这些探针。M 的覆盖可分三部分核对。
+
+- [连接要求探针](../test/execution/compile/test_execution_connect_requirements.cpp)
+  的 `FORGE_CONNECT_REQUIREMENTS_CONTROL` 要求正例编译并链接。
+  `FORGE_CONNECT_REJECT_*` 分别拒绝旧的 `get_completion_signatures_t`、一个或两个
+  值参数的查询、无效或引用类型的操作结果、缺少签名或未接收全部完成等情形。
+  用例把 `connect_result_t`、`requires` 和 `noexcept` 与实际连接分开，
+  只在求值的调用中触发 `connect` 的 Mandates。还对照了 `associate` 内外、
+  volatile 右值 receiver 与 start domain 换成 awaitable 的情况，确保不会对变换结果
+  重新发起一轮签名查询。
+- `execution_connect_cc2` 检查静态成员优先、实例成员不参与、非常量或无效结果
+  不回退，以及无环境和 `E&&` 在直接查询、嵌套包装与 `associate` 中的差别。
+  运行时对照 start domain 返回稳定左值，以及直接连接和 `when_all` 组合中
+  不可移动的 `Op` 与 `const Op`。`execution_stopped_optional_constraints_compile`
+  对直接与管道两种形式强制求值查询，另用四个拒绝单元检查实际调用。
+- [B-D1-23](../test/execution/stage2_heldout_d1.cmake) 每个有 policy 对象的模式下
+  对 `bulk`、`bulk_chunked`、`bulk_unchunked` 各检查 TH、MIXED 两种回调。
+  六个正例必须编译链接，六个缺少 `exception_ptr` 完成的连接必须编译失败。
+  这些检查已从 `WILL_FAIL` 移到配置期，核对结果时不要再按旧的 CTest 条数计数。
+
+`execution_connect_cc1` 检查定制 domain 替换 sender 后不实例化原签名成员、
+receiver 环境类别和协程实际发送的 stopped。`ConnectCC1Preservation` 对照
+volatile 左值环境在直接、关联和 `let_value` 组合中的签名与交付，完成后等待 scope
+排空。另对照 volatile 左值 receiver 选择协程连接和 volatile 右值使用空环境。
+`execution_connect_cc1_resolver` 检查终端直接构造、递归次数、借用身份、R6 的混合
+答案、volatile 右值终止及副本回退的异常规格。`execution_connect_cc1_sweep` 与
+`SplitTest.CC1LibrarySweep` 检查三个环境下的双向签名集合相等和交付次数。
+启用 policy 时覆盖 policy bulk，实验配置另有 `execution_connect_cc1_sweep_experimental`。
 
 普通 Forge runtime、erasure 和 IO 测试使用成员定制。`forge_task_member_queries`
 涵盖 task promise 的查询。`forge_member_queries` 编译探针随
@@ -1282,6 +1367,8 @@ member / ADL co_await、as_awaitable member、domain transform 与 noexcept。
 配套 runtime `execution_awaitable_conformance`
 覆盖 value / void / error / stopped completion 内销毁 coroutine operation、跨线程恢复后自毁、
 when_all 混合 awaitable / sender 和 scope wrap / associate / spawn_future。
+准备链用例区分桥保留的 promise 环境与连接期间的临时环境，检查两阶段变换中的移动、
+实际借值地址和完成前后的销毁顺序。抛出时只销毁已构造的中间对象。
 `forge_task` 的 backport 专用用例覆盖 split 重放，以及 Forge scope、resource_context、
 start_detached、any_sender_of、erased_sender、wait_result、task 与 IO bridge。
 两条 sanitizer lanes 均选择这两个 runtime 目标。
@@ -1298,3 +1385,29 @@ receiver/value ADL 隔离、operation move 所有权、split 的 rvalue-only awa
 class-type（含 cv/ref）、continuation handler 返回类型、固定 exception_ptr 导致的 spawn 拒绝，
 以及缺少 error / stopped completion 的 receiver。失败必须发生在编译阶段，不能依赖未定义符号。
 原有 wave3 的零 / 多参数值、multi-alternative identity fallback 与完成时 frame 销毁覆盖继续保留。
+
+### 可控时间与协程测量
+
+`forge_manual_time` 用测试专用的时钟逐步推进 sender，检查同一截止时间的顺序、嵌套调度、
+`split` 的共享结果，以及通道收取和停止请求的两种先后次序。用 `elapse(dt)` 只推进时钟，
+`step()` 触发一个到期的计时器，`run_ready()` 执行所有已到期的计时器并返回执行次数。
+`advance(dt)` 则沿途按各自的截止时间依次触发。测试保留了 `forge_timer_context` 的真实线程覆盖。
+
+同时启用 Forge runtime 和 IO 测试后，可以在不同编译器和优化级别下重复以下测量。
+
+```bash
+cmake --build build/local --target test_forge_manual_time test_forge_coro_stack test_forge_coro_frames
+ctest --test-dir build/local -R '^forge_(manual_time|coro_stack|coro_frames)$' --no-tests=error -V
+```
+
+- `forge_coro_stack` 在连续 64 次同步等待后逐次采样，比较 `std::execution::task`（可用时）、
+  `forge::task` 和 `forge::io::io_task`。记录刷新栈深的次数和相对首次采样的最大增长字节数。
+  校准失败时保留功能检查并标记测量不可用。数值受编译器和优化影响，不设跨平台阈值。
+- `forge_coro_frames` 比较同线程和跨线程消费，核对执行与析构线程以及创建期间分配的内存块
+  在何处释放。字节数包括创建时的附加存储，编译器可能省略帧分配。ASan 和 TSan 下由运行时
+  接管分配函数，仅检查执行和析构。
+
+若要比较调度位置和帧释放位置，可运行独立的
+[io_task 分配与调度测量](../test/forge/benchmark/MEASUREMENT_PROTOCOL.txt)。
+它分别观测同线程、任务内切换线程和转交整个任务三条路径。计时和内存计数分轮执行，
+不改变默认分配策略。

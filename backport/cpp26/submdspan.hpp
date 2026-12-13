@@ -1284,10 +1284,36 @@ constexpr auto submdspan_mapping(const Mapping& src, SliceSpecifiers... slices) 
 // [mdspan.sub.sub] submdspan
 // ---------------------------------------------------------------------------
 
+namespace __forge_submdspan_detail {
+
+template<class T>
+inline constexpr bool is_mapping_result_v = false;
+
+template<class M>
+inline constexpr bool is_mapping_result_v<submdspan_mapping_result<M>> = true;
+
+template<size_t>
+using full_slice_t = full_extent_t;
+
+// Test the all-full-extent call by ADL, including the empty pack for rank zero.
+template<class Mapping, size_t... Is>
+consteval bool sliceable_mapping_impl(index_sequence<Is...>) {
+    return requires(Mapping& lm, full_slice_t<Is>&... fe) {
+        requires is_mapping_result_v<remove_cvref_t<decltype(submdspan_mapping(lm, fe...))>>;
+    };
+}
+
+template<class Mapping>
+concept sliceable_mapping = sliceable_mapping_impl<Mapping>(
+    make_index_sequence<Mapping::extents_type::rank()>{});
+
+} // namespace __forge_submdspan_detail
+
 template <class ElementType, class Extents, class LayoutPolicy,
           class AccessorPolicy, class... SliceSpecifiers>
-    requires __forge_submdspan_detail::has_valid_raw_slice_types_v<
-        Extents, SliceSpecifiers...>
+    requires __forge_submdspan_detail::has_valid_raw_slice_types_v<Extents, SliceSpecifiers...> &&
+             __forge_submdspan_detail::sliceable_mapping<
+                 typename LayoutPolicy::template mapping<Extents>>
 constexpr auto submdspan(
     const mdspan<ElementType, Extents, LayoutPolicy, AccessorPolicy>& src,
     SliceSpecifiers... raw_slices)

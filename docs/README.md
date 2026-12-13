@@ -38,6 +38,11 @@ headers 刻意保留 `.hpp` 入口，例如 `<forge/io.hpp>`。
 
 ## Backport 文档
 
+- [`std::indirect` 和 `std::polymorphic`](backports/value-ownership.md)
+- [`std::inplace_vector` 和 `std::optional<T&>`](backports/inplace-vector.md)
+- [`std::saturating_*`](backports/saturation-arithmetic.md)
+- [`std::views::concat`](backports/concat.md)
+- [`std::views::as_input`](backports/as-input.md)
 - [`std::hive`](backports/hive.md)
 - [`std::execution`](backports/execution.md)
 - [`std::linalg`](backports/linalg.md)

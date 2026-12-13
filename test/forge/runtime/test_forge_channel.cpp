@@ -5,20 +5,26 @@
 #include "forge_counting_resource.hpp"
 #include "operation_destroy.hpp"
 #include <execution>
+#include <array>
 #include <atomic>
 #include <chrono>
+#include <exception>
+#include <functional>
 #include <memory>
+#include <memory_resource>
 #include <optional>
 #include <thread>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 namespace {
 
 struct send_state {
     bool value = false;
-    bool error = false;
+    std::exception_ptr error;
     bool stopped = false;
+    int completions = 0;
 };
 
 struct send_receiver {
@@ -26,10 +32,12 @@ struct send_receiver {
 
     std::shared_ptr<send_state> state;
 
-    void set_value() && noexcept { state->value = true; }
-    void set_stopped() && noexcept { state->stopped = true; }
-    template<class E>
-    void set_error(E&&) && noexcept { state->error = true; }
+    void set_value() && noexcept { ++state->completions; state->value = true; }
+    void set_stopped() && noexcept { ++state->completions; state->stopped = true; }
+    void set_error(std::exception_ptr error) && noexcept {
+        ++state->completions;
+        state->error = std::move(error);
+    }
     auto get_env() const noexcept -> forge::empty_env { return {}; }
 };
 
@@ -156,9 +164,27 @@ struct retirement_observing_send_receiver {
     auto get_env() const noexcept -> forge::empty_env { return {}; }
 };
 
-} // namespace
+struct shutdown_recv_receiver {
+    using receiver_concept = std::execution::receiver_tag;
 
-TEST(ChannelTest, RetiresCompletedReceiverBeforeCounterpartCompletion) {
+    forge_test::destroy_context_base* context;
+    std::unique_ptr<forge::bounded_channel<int>>* channel;
+    std::weak_ptr<void> state;
+    int* completions;
+
+    void set_value(int) && noexcept { ADD_FAILURE(); }
+    void set_stopped() && noexcept {
+        auto* owner = channel;
+        auto observed = state;
+        ++*completions;
+        context->destroy();
+        owner->reset();
+        EXPECT_FALSE(observed.expired());
+    }
+    auto get_env() const noexcept -> forge::empty_env { return {}; }
+};
+
+void check_receiver_retirement(bool send_first) {
     forge::bounded_channel<int> channel{0};
     bool destroyed = false;
     bool retired = false;
@@ -173,14 +199,22 @@ TEST(ChannelTest, RetiresCompletedReceiverBeforeCounterpartCompletion) {
         return std::execution::connect(channel.async_recv(),
             retiring_recv_receiver{&context, std::move(marker), &recv_completions});
     });
-    std::execution::start(recv_op);
-    EXPECT_FALSE(destroyed);
-    EXPECT_FALSE(retired);
-
     auto send_op = std::execution::connect(channel.async_send(7),
         retirement_observing_send_receiver{
             &channel, &retired, &observed, &send_completions});
-    std::execution::start(send_op);
+    if (send_first) {
+        std::execution::start(send_op);
+    } else {
+        std::execution::start(recv_op);
+    }
+    EXPECT_FALSE(destroyed);
+    EXPECT_FALSE(retired);
+    EXPECT_EQ(send_completions, 0);
+    if (send_first) {
+        std::execution::start(recv_op);
+    } else {
+        std::execution::start(send_op);
+    }
 
     EXPECT_TRUE(destroyed);
     EXPECT_FALSE(context.has_value);
@@ -189,6 +223,38 @@ TEST(ChannelTest, RetiresCompletedReceiverBeforeCounterpartCompletion) {
     EXPECT_EQ(recv_completions, 1);
     EXPECT_EQ(send_completions, 1);
     EXPECT_TRUE(channel.closed());
+}
+
+} // namespace
+
+TEST(ChannelTest, RetiresCompletedReceiverBeforeCounterpartCompletion) {
+    check_receiver_retirement(false);
+}
+
+TEST(ChannelTest, RetiresIncomingReceiverBeforePendingSendCompletion) {
+    check_receiver_retirement(true);
+}
+
+TEST(ChannelTest, ShutdownKeepsStateAliveWhenReceiverReleasesChannel) {
+    auto channel = std::make_unique<forge::bounded_channel<int>>(0);
+    std::weak_ptr<void> state = channel->async_recv().state;
+    bool destroyed = false;
+    int completions = 0;
+    using recv_op_t = std::execution::connect_result_t<
+        decltype(channel->async_recv()), shutdown_recv_receiver>;
+    forge_test::operation_destroy_context<recv_op_t> context{&destroyed};
+    auto& op = context.emplace_from([&] {
+        return std::execution::connect(channel->async_recv(),
+            shutdown_recv_receiver{&context, &channel, state, &completions});
+    });
+    std::execution::start(op);
+    ASSERT_TRUE(channel);
+    channel->shutdown();
+
+    EXPECT_TRUE(destroyed);
+    EXPECT_FALSE(channel);
+    EXPECT_EQ(completions, 1);
+    EXPECT_TRUE(state.expired());
 }
 
 TEST(ChannelTest, SendThenRecvDeliversValue) {
@@ -265,27 +331,214 @@ TEST(ChannelTest, OptionsConstructorUsesCustomMemoryResource) {
     EXPECT_EQ(resource.allocations(), resource.deallocations());
 }
 
-TEST(ChannelTest, BufferAllocationFailureCompletesErrorAndPreservesChannel) {
-    forge_test::fail_next_resource resource;
-    forge::bounded_channel<int> channel{forge::bounded_channel_options{
-        .capacity = 1,
-        .memory = &resource,
-    }};
-    auto state = std::make_shared<send_state>();
-    auto sender = channel.async_send(1);
-    auto op = std::execution::connect(std::move(sender), send_receiver{state});
+TEST(ChannelTest, BufferedBurstsShareStorageAndReleaseItWhenDrained) {
+    forge_test::counting_resource memory;
+    forge::bounded_channel<int> channel{forge::bounded_channel_options{4096, &memory}};
+    const auto idle = memory.outstanding();
+    const auto before = memory.allocations();
+    for (int i = 0; i < 128; ++i) {
+        ASSERT_TRUE(channel.try_send(i));
+    }
+    EXPECT_LT(memory.allocations() - before, 64u);
+    for (int i = 0; i < 512; ++i) {
+        ASSERT_EQ(channel.try_recv(), i);
+        ASSERT_TRUE(channel.try_send(128 + i));
+    }
+    channel.close();
+    for (int i = 512; i < 640; ++i) {
+        ASSERT_EQ(channel.try_recv(), i);
+    }
+    EXPECT_FALSE(channel.try_recv());
+    EXPECT_EQ(memory.outstanding(), idle);
+}
 
-    resource.fail_next_allocation();
+TEST(ChannelTest, FailedBlockGrowthLeavesMoveOnlyInputAvailableForRetry) {
+    forge_test::fail_next_resource memory;
+    forge::bounded_channel<std::unique_ptr<int>> channel{
+        forge::bounded_channel_options{32, &memory}};
+    const auto idle = memory.outstanding();
+    int retries = 0;
+    for (int i = 0; i < 32; ++i) {
+        auto value = std::make_unique<int>(i);
+        memory.fail_next_allocation();
+        try {
+            ASSERT_TRUE(channel.try_send(std::move(value)));
+        } catch (const std::bad_alloc&) {
+            ++retries;
+            ASSERT_TRUE(value);
+            ASSERT_EQ(*value, i);
+            ASSERT_TRUE(channel.try_send(std::move(value)));
+        }
+        memory.fail_on_allocation(0);
+        EXPECT_FALSE(value);
+    }
+    EXPECT_GT(retries, 2);
+    EXPECT_LT(retries, 32);
+    auto extra = std::make_unique<int>(32);
+    EXPECT_FALSE(channel.try_send(std::move(extra)));
+    EXPECT_TRUE(extra);
+    for (int i = 0; i < 32; ++i) {
+        auto value = channel.try_recv();
+        ASSERT_TRUE(value && *value);
+        EXPECT_EQ(**value, i);
+    }
+    EXPECT_EQ(memory.outstanding(), idle);
+}
+
+TEST(ChannelTest, PromotionAfterBlockGrowthFailureStaysBehindOlderValues) {
+    forge_test::fail_next_resource memory;
+    // Two individual messages followed by a full block.
+    forge::bounded_channel<int> channel{forge::bounded_channel_options{10, &memory}};
+    for (int i = 0; i < 10; ++i) {
+        ASSERT_TRUE(channel.try_send(i));
+    }
+    auto failed = std::make_shared<send_state>();
+    auto pending = std::make_shared<send_state>();
+    auto op = std::execution::connect(channel.async_send(10), send_receiver{failed});
+    auto next = std::execution::connect(channel.async_send(11), send_receiver{pending});
     std::execution::start(op);
+    std::execution::start(next);
+    memory.fail_next_allocation();
+    EXPECT_EQ(channel.try_recv(), 0);
+    EXPECT_TRUE(failed->error);
+    EXPECT_EQ(failed->completions, 1);
+    EXPECT_FALSE(channel.try_send(12));
+    EXPECT_EQ(channel.try_recv(), 1);
+    EXPECT_TRUE(pending->value);
+    EXPECT_EQ(pending->completions, 1);
+    channel.close();
+    for (int i = 2; i < 10; ++i) {
+        EXPECT_EQ(channel.try_recv(), i);
+    }
+    EXPECT_EQ(channel.try_recv(), 11);
+    EXPECT_FALSE(channel.try_recv());
+}
 
-    EXPECT_FALSE(state->value);
-    EXPECT_TRUE(state->error);
-    EXPECT_FALSE(state->stopped);
+struct discard_probe {
+    std::function<void()>* release;
+    explicit discard_probe(std::function<void()>* fn) noexcept : release(fn) {}
+    discard_probe(discard_probe&& other) noexcept
+        : release(std::exchange(other.release, nullptr)) {}
+    ~discard_probe() {
+        if (release) (*release)();
+    }
+};
 
-    EXPECT_TRUE(forge::sync_wait(channel.async_send(2)).has_value());
-    auto received = forge::sync_wait(channel.async_recv());
-    ASSERT_TRUE(received.has_value());
-    EXPECT_EQ(std::get<0>(*received), 2);
+TEST(ChannelTest, StopDestroysDiscardedBlocksOutsideChannelLock) {
+    forge_test::counting_resource memory;
+    int count = 0;
+    std::function<void()> release;
+    forge::bounded_channel<discard_probe> channel{forge::bounded_channel_options{32, &memory}};
+    const auto idle = memory.outstanding();
+    release = [&] {
+        ++count;
+        EXPECT_FALSE(channel.try_recv());
+    };
+    for (int i = 0; i < 32; ++i) {
+        ASSERT_TRUE(channel.try_send(discard_probe{&release}));
+    }
+    channel.request_stop();
+    channel.request_stop();
+    EXPECT_EQ(count, 32);
+    EXPECT_EQ(memory.outstanding(), idle);
+}
+
+TEST(ChannelTest, SendOnlyQueueAcceptsOptionalTags) {
+    forge::bounded_channel<std::nullopt_t> missing{4};
+    forge::bounded_channel<std::in_place_t> in_place{4};
+    for (int i = 0; i < 4; ++i) {
+        ASSERT_TRUE(missing.try_send(std::nullopt));
+        ASSERT_TRUE(in_place.try_send(std::in_place));
+    }
+    missing.request_stop();
+    in_place.request_stop();
+}
+
+struct allocator_sample {
+    using allocator_type = std::pmr::polymorphic_allocator<std::byte>;
+    std::pmr::memory_resource* resource = nullptr;
+    allocator_sample() = default;
+    allocator_sample(allocator_sample&&) noexcept = default;
+    allocator_sample(std::allocator_arg_t, allocator_type a, allocator_sample&&) noexcept
+        : resource(a.resource()) {}
+};
+
+TEST(ChannelTest, BufferedConstructionPreservesAllocatorForValuesAndPairs) {
+    forge_test::counting_resource memory;
+    forge::bounded_channel_options options{8, &memory};
+    forge::bounded_channel<allocator_sample> values{options};
+    forge::bounded_channel<std::pair<allocator_sample, int>> pairs{options};
+    for (int i = 0; i < 8; ++i) {
+        ASSERT_TRUE(values.try_send(allocator_sample{}));
+        ASSERT_TRUE(pairs.try_send(std::pair{allocator_sample{}, i}));
+    }
+    for (int i = 0; i < 8; ++i) {
+        auto value = values.try_recv();
+        auto pair = pairs.try_recv();
+        ASSERT_TRUE(value && pair);
+        EXPECT_EQ(value->resource, &memory);
+        EXPECT_EQ(pair->first.resource, &memory);
+        EXPECT_EQ(pair->second, i);
+    }
+}
+
+TEST(ChannelTest, BufferAllocationFailureCompletesErrorAndPreservesChannel) {
+    std::size_t connect_calls = 0;
+    std::size_t total = 0;
+    auto run = [&](std::size_t nth) {
+        SCOPED_TRACE(nth);
+        const bool inject = nth != 0 && nth <= total;
+        const bool fail_connect = inject && nth <= connect_calls;
+        forge_test::fail_next_resource resource;
+        {
+            forge::bounded_channel<int> channel{forge::bounded_channel_options{
+                .capacity = 2, .memory = &resource}};
+            ASSERT_TRUE(channel.try_send(0));
+            auto state = std::make_shared<send_state>();
+            auto sender = channel.async_send(1);
+            const auto before = resource.allocations();
+            resource.fail_on_allocation(nth);
+            bool threw = false;
+            try {
+                auto op = std::execution::connect(std::move(sender), send_receiver{state});
+                if (nth == 0) connect_calls = resource.allocations() - before;
+                std::execution::start(op);
+            } catch (const std::bad_alloc&) {
+                threw = true;
+            }
+            resource.fail_on_allocation(0);
+            const auto allocated = resource.allocations() - before;
+            if (nth == 0) total = allocated;
+            EXPECT_EQ(allocated, inject ? nth - 1 : total);
+            EXPECT_EQ(threw, fail_connect);
+            EXPECT_EQ(state->completions, fail_connect ? 0 : 1);
+            EXPECT_EQ(state->value, !inject);
+            EXPECT_FALSE(state->stopped);
+            if (inject && !fail_connect) {
+                ASSERT_TRUE(state->error);
+                EXPECT_THROW(std::rethrow_exception(state->error), std::bad_alloc);
+            } else {
+                EXPECT_FALSE(state->error);
+            }
+
+            EXPECT_EQ(channel.try_recv(), std::optional{0});
+            if (!inject) {
+                EXPECT_EQ(channel.try_recv(), std::optional{1});
+            }
+            EXPECT_FALSE(channel.try_recv());
+            EXPECT_TRUE(forge::sync_wait(channel.async_send(2)).has_value());
+            auto received = forge::sync_wait(channel.async_recv());
+            ASSERT_TRUE(received.has_value());
+            EXPECT_EQ(std::get<0>(*received), 2);
+        }
+        EXPECT_EQ(resource.outstanding(), 0u);
+    };
+
+    // Measure both phases on this STL, then include one past the last allocation.
+    run(0);
+    ASSERT_GT(connect_calls, 0u);
+    ASSERT_GT(total, connect_calls);
+    for (std::size_t n = 1; n <= total + 1; ++n) run(n);
 }
 
 TEST(ChannelTest, FailedBufferPromotionDoesNotLetTrySendOvertakePendingSend) {
@@ -671,6 +924,74 @@ TEST(ChannelTest, CancelingMiddlePendingSendPreservesFifo) {
     EXPECT_TRUE(first_state->value);
     EXPECT_TRUE(last_state->value);
     EXPECT_FALSE(channel.try_recv().has_value());
+}
+
+// These completions are nested on the requesting thread. Record without
+// allocating in a receiver, and count any extras even after the trace is full.
+struct send_trace {
+    enum event { unexpected, cancelled, promoted, closing, rejected, finished };
+    std::array<event, 5> events{};
+    std::size_t count = 0;
+
+    void record(event e) noexcept {
+        if (count < events.size()) events[count] = e;
+        ++count;
+    }
+
+    struct receiver {
+        using receiver_concept = std::execution::receiver_tag;
+        send_trace* trace;
+        event on_value;
+        event on_stopped;
+        std::inplace_stop_token token{};
+
+        void set_value() && noexcept { trace->record(on_value); }
+        void set_stopped() && noexcept { trace->record(on_stopped); }
+        void set_error(std::exception_ptr) && noexcept { trace->record(unexpected); }
+        auto get_env() const noexcept {
+            return std::execution::prop(std::get_stop_token, token);
+        }
+    };
+};
+
+TEST(ChannelTest, CancelledSenderCanPromoteOneSuccessorThenCloseOrStop) {
+    using log = send_trace;
+    for (bool discard : {false, true}) {
+        SCOPED_TRACE(discard);
+        forge::bounded_channel<int> channel{1};
+        ASSERT_TRUE(channel.try_send(1));
+        std::inplace_stop_source stop;
+        log trace;
+        std::optional<int> drained;
+        auto head = channel.async_send(2) | std::execution::upon_stopped([&] {
+            trace.record(log::cancelled);
+            // The cancelled head must already be out of the queue. Reading
+            // one item promotes 3, leaving only 4 pending for close or stop.
+            drained = channel.try_recv();
+            trace.record(log::closing);
+            if (discard) channel.request_stop();
+            else channel.close();
+        });
+        auto first = std::execution::connect(std::move(head),
+            log::receiver{&trace, log::finished, log::unexpected, stop.get_token()});
+        auto second = std::execution::connect(channel.async_send(3),
+            log::receiver{&trace, log::promoted, log::unexpected});
+        auto third = std::execution::connect(channel.async_send(4),
+            log::receiver{&trace, log::unexpected, log::rejected});
+        std::execution::start(first);
+        std::execution::start(second);
+        std::execution::start(third);
+        EXPECT_EQ(trace.count, 0u);
+
+        stop.request_stop();
+        EXPECT_EQ(drained, 1);
+        EXPECT_EQ(channel.try_recv(), discard ? std::nullopt : std::optional{3});
+        EXPECT_FALSE(channel.try_recv());
+        channel.shutdown();
+        EXPECT_EQ(trace.count, trace.events.size());
+        EXPECT_EQ(trace.events, (std::array{log::cancelled, log::promoted, log::closing,
+                                            log::rejected, log::finished}));
+    }
 }
 
 TEST(ChannelTest, CompletionDoesNotHoldChannelMutex) {

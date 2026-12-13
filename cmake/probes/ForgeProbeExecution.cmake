@@ -19,6 +19,50 @@ _forge_check_native_program("
     #error incomplete senders feature surface
     #endif
 
+    namespace ex = std::execution;
+
+    // Exercise [exec.getcomplsigs] on user-defined senders. A type alias
+    // alone does not require the public query to be a constant expression.
+    struct query_environment {};
+
+    struct fixed_sender {
+        using sender_concept = ex::sender_tag;
+        ex::env<> get_env() const noexcept { return {}; }
+
+        template<class Self>
+        static consteval auto get_completion_signatures() {
+            return ex::completion_signatures<ex::set_value_t(int)>{};
+        }
+    };
+
+    struct dependent_sender {
+        using sender_concept = ex::sender_tag;
+        ex::env<> get_env() const noexcept { return {}; }
+
+        template<class Self, class Env>
+            requires std::same_as<Env, query_environment>
+        static consteval auto get_completion_signatures() {
+            return ex::completion_signatures<ex::set_value_t()>{};
+        }
+    };
+
+    template<class Sender, class Expected, class... Env>
+    consteval bool check_signatures() {
+        static_cast<void>(ex::get_completion_signatures<Sender, Env...>());
+        return ex::sender_in<Sender, Env...> &&
+            std::same_as<decltype(ex::get_completion_signatures<Sender, Env...>()), Expected> &&
+            std::same_as<ex::completion_signatures_of_t<Sender, Env...>, Expected>;
+    }
+
+    using fixed_signatures = ex::completion_signatures<ex::set_value_t(int)>;
+    static_assert(check_signatures<fixed_sender, fixed_signatures>());
+    static_assert(!ex::dependent_sender<fixed_sender>);
+    static_assert(check_signatures<fixed_sender, fixed_signatures, query_environment>());
+    static_assert(ex::dependent_sender<dependent_sender>);
+    static_assert(!ex::sender_in<dependent_sender>);
+    static_assert(check_signatures<dependent_sender,
+        ex::completion_signatures<ex::set_value_t()>, query_environment>());
+
     struct callback_fn {
         void operator()() noexcept {}
     };
@@ -346,6 +390,20 @@ macro(_forge_probe_execution_name _result _qualified_name)
     int main() { return 0; }
 " ${_result})
 endmacro()
+# A library can declare only a signature query or its associated concepts
+# before it advertises the feature macro or any of the usual core markers.
+if(NOT FORGE_SENDERS_PARTIAL)
+    foreach(_forge_signature_name IN ITEMS get_completion_signatures dependent_sender dependent_sender_error)
+        unset(_forge_signature_declared CACHE)
+        _forge_probe_execution_name(_forge_signature_declared std::execution::${_forge_signature_name})
+        if(_forge_signature_declared)
+            set(FORGE_SENDERS_PARTIAL TRUE)
+            break()
+        endif()
+    endforeach()
+    unset(_forge_signature_declared CACHE)
+    unset(_forge_signature_name)
+endif()
 macro(_forge_probe_execution_macro _result _macro_name)
     _forge_check_native_declaration("
     #include <execution>
@@ -422,8 +480,7 @@ unset(_forge_family_lower)
 # it needs. Both parts are program checks: a task that is declared and cannot
 # be linked is not complete. The probe is in two parts so that the diagnostic
 # can name the start-scheduler arm that separates the current task from an
-# older one. The schedule signatures of task_scheduler in stoppable and
-# unstoppable environments are not sampled.
+# older one. The first part also schedules through the erased scheduler.
 set(_forge_task_full FALSE)
 set(_forge_task_missing "")
 if(FORGE_SENDERS_FULL AND FORGE_TASK_PARTIAL)
@@ -485,6 +542,25 @@ if(FORGE_SENDERS_FULL AND FORGE_TASK_PARTIAL)
     static_assert(probe_has<default_signatures, ex::set_error_t(std::exception_ptr)>);
     static_assert(probe_has<default_signatures, ex::set_stopped_t()>);
 
+    // [exec.task.scheduler] adds stopped only for a stoppable environment.
+    struct stoppable_environment {
+        std::inplace_stop_token query(const std::get_stop_token_t&) const noexcept { return {}; }
+    };
+    using scheduled = decltype(ex::schedule(std::declval<ex::task_scheduler&>()));
+    using unstoppable = ex::completion_signatures_of_t<scheduled, ex::env<>>;
+    using stoppable = ex::completion_signatures_of_t<scheduled, stoppable_environment>;
+    static_assert(probe_count<unstoppable> == 1);
+    static_assert(probe_has<unstoppable, ex::set_value_t()>);
+    static_assert(probe_count<stoppable> == 2);
+    static_assert(probe_has<stoppable, ex::set_value_t()>);
+    static_assert(probe_has<stoppable, ex::set_stopped_t()>);
+
+    struct schedule_receiver {
+        using receiver_concept = ex::receiver_tag;
+        ex::env<> get_env() const noexcept { return {}; }
+        void set_value() && noexcept {}
+    };
+
     ex::task<int, probe_environment> probe_task(bool fails) {
         if (fails) {
             co_yield ex::with_error{1};
@@ -537,6 +613,8 @@ if(FORGE_SENDERS_FULL AND FORGE_TASK_PARTIAL)
         ex::task_scheduler erased(ex::inline_scheduler{}, probe_allocator<std::byte>{&allocation_count});
         ex::task_scheduler copy(erased);
         const bool equal = erased == copy && erased == ex::inline_scheduler{};
+        auto scheduled_operation = ex::connect(ex::schedule(erased), schedule_receiver{});
+        ex::start(scheduled_operation);
         auto operation = ex::connect(probe_task(argc == 0), probe_receiver{});
         ex::start(operation);
         return equal ? 0 : 1;

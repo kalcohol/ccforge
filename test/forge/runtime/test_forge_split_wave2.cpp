@@ -254,9 +254,8 @@ TEST(SplitTest, ContinuesOnCopiesCachedReferenceValuesAcrossHop) {
     auto sender = std::execution::continues_on(
         forge::split(std::execution::just(std::string{"cached"})),
         std::execution::inline_scheduler{});
-    using signatures_t = decltype(std::execution::get_completion_signatures(
-        sender,
-        std::execution::env<>{}));
+    using signatures_t = std::execution::completion_signatures_of_t<
+        decltype((sender)), std::execution::env<>>;
     static_assert(std::is_same_v<
         signatures_t,
         std::execution::completion_signatures<

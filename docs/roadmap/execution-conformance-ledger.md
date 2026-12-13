@@ -1,16 +1,29 @@
 # `std::execution` 一致性台账
 
-> 状态：active；最后核对：2026-11-13，基线 `5e4a9eb`；取代关系：无。状态分类不代表正文已全部重新审计。
+> 状态：active；最后核对：2026-12-13，基线 `bb8bc117`；取代关系：无。状态分类不代表正文已全部重新审计。
 
 
 这份台账记录最近几轮 runtime hardening 后，Forge execution backport 的当前状态。它刻意与
 用户向的 [`std::execution`](../backports/execution.md) 文档分开：后者说明如何使用，本文是为
 future native handoff 和 conformance work 保留的工程审计记录。
 
-当前收敛清单见
+早期收敛清单见
 [`execution-wd-convergence-checklist.md`](execution-wd-convergence-checklist.md)。
 Owner 已接受为了贴近当前 working draft 而做 breaking API change，因此下表的
 "native-handoff action" 优先标准收敛，而不是保留旧 extension spelling。
+
+## 本次核对范围
+
+2026-12-13 对照仓库实现和项目决议，核对了以下几组容易误读的记录。
+
+- M 对照 C++26 与已采纳的 LWG 决议，核对了完成签名、环境类别、`connect` 和
+  D1 的 receiver 检查。[CC.1 与 CC.2 对照](#cc1-residuals)区分实现范围和保留差异。
+- 标准 `task` 的分阶段实现见 [F 至 H1 的记录](#f-task-frame-and-terminal-notes)。
+  `forge::task` 是独立的冻结扩展。普通调度和批量路由的覆盖范围也须分开看。
+- [I2a](#i2a-parallel-frontend-with-a-supplied-backend) 使用程序提供的后端。
+  默认后端的 G1 决策点与标准 `task` 的 G1 帧分配批次无关。
+- O 已获批准按[整体方案](#d3-剩余工作如何一起验收)重启 D3 剩余工作。
+  逐完成通道的属性与两个 wait 的回退不在 M 的验收范围内。
 
 ## 当前实现状态
 
@@ -34,7 +47,7 @@ Execution backport 当前包含：
 - coroutine bridge：`as_awaitable`、`with_awaitable_senders`；
 - scopes：`simple_counting_scope`、stop-aware `counting_scope`；
 - domain dispatch：receiver-env start-domain selection，以及 `connect` 和
-  completion-signature computation 中的 sender-env completion-domain 递归
+  带环境的签名查询中的 sender-env completion-domain 递归
   `transform_sender`，并公开 current-shaped `transform_sender` / `apply_sender` entry points。
 
 因此，不应再把若干早期审计记录当成 open work：identity-only domain dispatch、
@@ -56,17 +69,17 @@ correctness issue，否则不作为下一轮默认目标。符合标准的原生
 | Surface | 状态 | 证据 / 剩余差异 |
 | --- | --- | --- |
 | `just`, `just_error`, `just_stopped` | Implemented subset | `just.hpp`；receiver allocator 在 noexcept get-state 内逐元素重建 data；无 allocator 按值类别直接复制/移动；connect 按 /28 条件 noexcept。尚未提供通用 product/tag surface。 |
-| `read_env`, `write_env` | Implemented subset | `read_env` 以 `Q()(Env&)` 的有效、非 void 结果约束参与条件；value 类型与条件 error channel 取自保存的 `Q&` 对 receiver environment 的实际调用，保留 cv/ref 与环境值类别；两工厂支持 constexpr。`write_env` 保留 overlay 优先，receiver environment 经 FWD-ENV 视图按实参分类并保留值类别转发，静态 signature 成员可常量求值；const-lvalue 直接连接 child。Query data 使用 receiver allocator 重建，connect 受有效查询约束并条件 noexcept。缺失 dependent-sender 诊断仍为 subset。 `read_env` 使用对象拼写，`write_env` 只接受两参数调用。 |
+| `read_env`, `write_env` | Implemented subset | `read_env` 以 `Q()(Env&)` 的有效、非 void 结果约束参与条件。value 类型与条件 error channel 取自保存的 `Q&` 对 receiver environment 的实际调用，保留 cv/ref 与环境值类别。两工厂支持 constexpr。`write_env` 保留 overlay 优先，receiver environment 经 FWD-ENV 视图按实参分类并保留值类别转发，静态 signature 成员可常量求值。const-lvalue 直接连接 child。Query data 使用 receiver allocator 重建，connect 受有效查询约束并条件 noexcept。`read_env` 的静态签名需要环境，缺省时满足 `dependent_sender`。`read_env` 使用对象拼写，`write_env` 只接受两参数调用。 |
 | `then`, `upon_error`, `upon_stopped` | Implemented subset | `then.hpp`, `upon.hpp`；binary callable 满足 movable-value，closure 按 bound-argument 初始化约束；每个匹配 completion 的 invocability 参与 signature/connect 约束。Child 与 signatures 使用 FWD-ENV 及一致值类别，const-lvalue 直接连接 child，不预先复制；callable 使用 receiver allocator 重建；connect 条件 noexcept，调用异常条件添加 exception_ptr。尚未提供通用 product/tag surface。 |
 | `let_value`, `let_error`, `let_stopped` | Implemented subset | `let.hpp`；completion-tag 对应的 let-env 选择 completion scheduler、domain 或空环境，successor 仅转发 receiver forwarding queries。按值保存 scheduler，通过 `get_start_scheduler` 以纯右值提供该 scheduler；依据 `[exec.sched]/3`（scheduler 复制不以异常退出）该答案无条件 noexcept，满足 `[exec.get.start.scheduler]/2`。直接 `get_domain` 在保存的 scheduler 的 const 左值上查询。`get_scheduler` 转发 receiver 的答案。Successor 环境类型只取决于 let-env 与去除引用和 const 的 receiver environment 类型；`/9.4` 的参与检查与 `/8.2` 的连接环境只在 query 分类规则上不同；receiver environment 一律以 const 左值查询，纯右值环境由 operation state 持有、视图只是指针，见“转发视图的 operand”。Args 与 predecessor/successor typed holders 分别位于去重 variant；先保存参数，再销毁 predecessor，随后调用函数并连接 successor，无类型擦除或存储回退分配。Decay-copy、invoke 与 connect 使用同一 nothrow 公式，条件添加 exception_ptr。无效 successor/参数通过约束拒绝；let_stopped creation 要求 nullary invocable。Predecessor 的连接和签名采用 /10 的未过滤环境，/9 与 /12 冲突见下文。 |
 | `starts_on` | Implemented subset | `on.hpp`；二参数 CPO，typed variant 在目标 hop 后连接 child，移动/连接失败在该 agent 报告 exception_ptr，签名采用 lowering 的条件 nothrow 公式；lambda 的异常规格含 scheduler。Scheduler connect 仍在 outer connect；调度 signatures、guards、operation 与 runtime 统一使用 scheduler 非 const 左值。无 heap/type erasure。Child 与 let lowering 共用环境选择，所选 completion scheduler 提供值类型的 get_start_scheduler 和直接 get_domain。FWD-ENV 用于 `sender_in` 参与检查，声明的 signatures 取自满足 `forwarding-query` 类型要求的连接环境。 |
 | `continues_on` | Implemented subset | `continues_on.hpp`；typed scheduler/predecessor operations 与 tagged decayed tuple variant，无存储回退分配；result datums 要求 decay-copyable，失败通过 signature/connect 约束拒绝。仅声明可能抛出的 decay-copy exception_ptr，合入实际非 const 左值 schedule 结果的 error/stopped；signature、guard、operation 和 runtime 类别一致。Completion queries 按所传环境的实际 tag 集合参与；unary 采用空环境，目标 schedule 无 error 时可发布 error scheduler/domain。目标 domain 仍先通过 schedule attrs 后通过 scheduler 的成员查询；全部 completion tags 禁止 child 转发，其他 forwarding attrs、两条 receiver env 与 signatures 使用 FWD-ENV，借用引用身份保持。Connect 仍 potentially throwing，尚无通用 make-sender surface。 采用 P3826R3 的二参数 CPO 形式，后续若工作草案恢复 pipeability 则跟进。 |
-| `on` | Implemented subset | `on.hpp` 暴露两种形式及 scheduler/closure pipe。组合 `continues_on(starts_on(...), orig_sch)` 或 `continues_on(closure(continues_on(...)), orig_sch)` 的 operation 以普通成员直接构造，无类型擦除或缓冲回退；支持多种 value shapes，沿用条件 `exception_ptr` 规则。第一种形式从 receiver env 查询 `get_start_scheduler`；closure form 在 signatures 与 connect 中走同一条未过滤路径 `get_completion_scheduler<set_value_t>(get_env(child), env)`，不经 FWD-ENV，支持环境相关答案及 inline fallback：connect 中 `env` 是 receiver 的实际表达式 `get_env(rcvr)`，静态 signatures 中是去除 cv/ref 的环境类型的右值，尚不使用精确环境类型（R11）。原 completion scheduler 无法在 receiver 的实际环境中查询时，`connect` 不参与；若去 cv/ref 的环境仍能查询到该 scheduler，`sender_in<S, E&>` 可保持为 true。 第一形式仅转发 child 的非 completion forwarding attributes；其静态 signature 成员与 `continues_on`、`schedule_from` 的同名成员可常量求值；第一形式随 starts_on 采用 hop 后 child connect；closure 形式保持 continues_on 的 eager child connect。完整与绑定 closure 调用均要求 pipeable sender adaptor closure。sender 与 closure 基类兼有时选择 sender 形式。 |
+| `on` | Implemented subset | `on.hpp` 暴露两种形式及 scheduler/closure pipe。组合 `continues_on(starts_on(...), orig_sch)` 或 `continues_on(closure(continues_on(...)), orig_sch)` 的 operation 以普通成员直接构造，无类型擦除或缓冲回退。支持多种 value shapes，沿用条件 `exception_ptr` 规则。第一种形式从 receiver env 查询 `get_start_scheduler`。closure form 在 signatures 与 connect 中走同一条未过滤路径 `get_completion_scheduler<set_value_t>(get_env(child), env)`，不经 FWD-ENV，支持环境相关答案及 inline fallback。静态成员使用确切的 `Env`，连接使用 receiver 的 `get_env(rcvr)`。该环境下无法取得原 completion scheduler 时，闭包形式不参与连接。第一形式仅转发 child 的非 completion forwarding attributes。其静态 signature 成员与 `continues_on`、`schedule_from` 的同名成员可常量求值。第一形式随 starts_on 采用 hop 后 child connect。closure 形式保持 continues_on 的 eager child connect。完整与绑定 closure 调用均要求 pipeable sender adaptor closure。sender 与 closure 基类兼有时选择 sender 形式。 |
 | `bulk` | Implemented, serial execution | `bulk.hpp`；仅在原生 `<execution>` 提供 policy 对象时声明 policy-shaped 重载。D1a：三个 bulk CPO 产生 `[exec.bulk]/3` 的结构化 product `[tag, data, child]` 与 `[policy, shape, fn]`（T1 A/B）。D1b：默认 value transform 降级到 `bulk_chunked`（T1 C/S、R10，T5 S/B）。左值或 const 右值将 child 复制一次，以右值连接副本。每个 child value signature 检查原 callable 的 unchunked arity；child/signatures 使用 FWD-ENV。原 callable 不观察 receiver allocator；默认 lowering 的 connect 保持 potentially throwing。若 domain 保留 `bulk_t`，默认 completion 只转发 child 的结果。无需传入 policy 的串行接口由 `forge::bulk` 提供。 |
 | `bulk_chunked`, `bulk_unchunked` | Implemented, serial execution | `bulk.hpp`；与 `bulk` 使用同一原生 policy 对象判定。`bulk_unchunked` 等价 serial `bulk`，`[exec.bulk]/9.1.1.2` 建议每次迭代使用不同的 execution agent。`bulk_chunked` 仅在 shape 为正时使用一个 `[0, shape)` chunk；串行均在 `Shape` 内运算，不做 SPI normalization。每个 value shape 按 complete 的 arity 检查，child/signatures 使用 FWD-ENV 及一致值类别，const-lvalue 不预先复制 child；callable 使用 receiver allocator，connect 条件 noexcept。无需传入 policy 的串行接口由 `forge::bulk_chunked` 与 `forge::bulk_unchunked` 提供。 |
 | Native bulk policy availability and binding | Portability limit, not a deviation | Batch PG shares the per-TU native policy-object decision with Forge bulk and linalg. The direct forms accept native objects including non-copyable libc++ policies. The standard pipe forms decay-copy bound arguments under [exec.adapt.obj](https://eel.is/c++draft/exec.adapt.obj). Copyability of policy types is unspecified, so the flagged libc++ configure probes reject the `par` pipe for all three CPOs and compile and link their direct controls. On libraries with copyable policies the runtime tests also exercise the pipe forms. Forge bulk binds only shape and callback, supplying native `seq` at application. libc++ 16 and earlier report no policy objects (floor). The libc++ 17, 18 and 20+ conditions are derived from the vendor headers, not exercised; libc++ 19, Zig's libc++ and Apple's are exercised. |
 | `unstoppable` sender adaptor | Implemented subset | `unstoppable.hpp`；结果为 write_env(sndr, prop(get_stop_token, never_stop_token{})) 的类型；仅提供直接调用。 |
-| `stopped_as_optional`, `stopped_as_error` | Implemented subset | `stopped_as.hpp`；提供 direct-call；`stopped_as_optional` 要求恰好一个非 `void` value signature，单签名多个参数形成 `optional<tuple<...>>`；该 shape 验证延迟到实际环境的 signature 查询 / `connect`，是已接受的 creation Mandate 延迟偏差，未实现 WD `make-sender` 的无环境 / 环境依赖分类；CPO 自身可直接 pipe，`stopped_as_error(error)` 返回标准 pipe closure。 Optional child/signatures 使用 FWD-ENV 并检查 value 保存；error child 保留未过滤环境。stopped_as_error binary 要求 movable-value，closure 要求可初始化 bound error；signature/connect 对无效 child 替换失败。 |
+| `stopped_as_optional`, `stopped_as_error` | Implemented subset | `stopped_as.hpp` 提供直接调用。`stopped_as_optional` 要求恰好一个非 `void` value signature，单签名多个参数形成 `optional<tuple<...>>`。该 shape 验证延迟到实际环境的 signature 查询 / `connect`，是已接受的 creation Mandate 延迟偏差，创建时未应用 WD `make-sender` 的分类规则。CPO 自身可直接 pipe，`stopped_as_error(error)` 返回标准 pipe closure。 Optional child/signatures 使用 FWD-ENV 并检查 value 保存。error child 保留未过滤环境。stopped_as_error binary 要求 movable-value，closure 要求可初始化 bound error。signature/connect 对无效 child 替换失败。 |
 | `into_variant` | Implemented subset | `into_variant.hpp`；CPO 自身支持 direct-call 和 bare pipe；`sync_wait` / `when_all` 复用单参数入口。 Child/signatures 经 FWD-ENV 及一致值类别，const-lvalue 不预先复制 child；全部 result datums 要求 decay-copyable，connect 条件 noexcept。通用 product/tag surface 仍未提供。 |
 | `when_all`, `when_all_with_variant` | Implemented subset | `when_all` 按 WD 要求至少一个 child sender；typed tuple 保存各 child 的 typed holder，operation state 在 holder 内作为普通成员从 factory prvalue 直接初始化，支持空、non-final、immovable 类型；values、errors、stop source 和 optional stop callback 静态存储，operation-state storage 本身不再分配，无大小或对齐导致的堆回退。非分配 children / schedulers / receivers / environment queries / 用户函数 / 结果类型的组合无需全局分配；top-level 是否注册取决于 receiver token 的 `stop_possible()`，inner `when_all` 会在 parent 的 stop source 上注册，inplace registration 均零分配。自定义 token callback 的自行分配另计。Child `connect` 抛出时销毁已构造 children。保留 error 优先于 stopped、stop request 行为、child start 前注册 callback 和 completion 前注销 callback；child env 暴露内部 stop token，以 forwarding-query 类型约束转发一参数查询；签名查询和连接共用其环境类型，签名、存储与连接均保留 child 的 cv/ref。两个以上 value signatures 的 child 使组合 sender 不满足 sender_in；多形态使用 when_all_with_variant。按 /13 以 receiver 的 FWD-ENV 生成 optional decayed tuples，类型不成立时用空 tuple，/15.1 此时声明 set_value_t()。分配、异常和 lifecycle tests 覆盖。 兼容 awaitable child 经共享 CPO 连接，另含全局 frame allocation。 |
 | `forge::split` | Forge extension | `<forge/split.hpp>` 支持完整原生 senders 与 backport。Shared source 在 `std::execution::env<>` 下按传入的 value category 调用 `std::execution::connect`。订阅者的签名使用同一环境和类别公布的 source signatures，要求它们与连接的实际交付一致。单一 value shape 经 decay 后缓存并以 `const&` 广播，error 转为 `std::exception_ptr`，保留 source 的 stopped channel。Shared state 内直接构造 concrete child operation；state 与各 subscriber/control block 使用 source attributes 的 allocator，缺省为 `std::allocator<void>`；入链无需分配。支持兼容 awaitable，其 child frame 分配另计。已启动后放弃订阅者时 source 继续运行。 |
@@ -82,56 +95,79 @@ correctness issue，否则不作为下一轮默认目标。符合标准的原生
 | `transform_sender`, `apply_sender` | Implemented current-WD-shaped subset | 公开入口为受约束函数模板，支持显式模板实参与 ADL；default_domain 标准成员限制 sender / queryable，默认左值结果保留引用；`connect` 对原始 source 类别应用相同的 `sender` 约束。transform 仍依次递归应用 completion / start domain；apply 采用 explicit-domain-first、algorithm-tag fallback。两个阶段均只识别带 tag 的 domain transform；缺失时调用默认变换。 |
 | `affine` | Implemented subset | `affine.hpp`；签名与 connect 要求环境提供 infallible start scheduler。有效时按 child 值类别优先选择 .affine()，否则以 continues_on 和转发全部 scheduler queries 的 unstoppable wrapper 保留多 value shapes；connect 仍 potentially throwing。未为 library senders 添加可选 .affine() 成员。Forge pool/strand 在所有环境声明 value/stopped；仅 stoppable token 环境满足 infallible-scheduler，env<>（无 start scheduler）及无 stop token / never_stop_token 的 start 环境均不满足 sender_in。Wrapper 按 &、const&、&& 转发 schedule 类别，mutable-only schedule 可用；签名与 connect 对四种 child cv/ref 选择相同定制。 |
 | `env`, `prop` | Implemented query surface subset | `prop` 的 const variadic query、tag holder 与 value 两元素 aggregate 形状及花括号/圆括号两参数 CTAD 保留，含函数模板内非依赖表达式与 reference_wrapper 解包；holder 删除拷贝/移动赋值，对 const 可赋值 tag 也生效，空 tag 不增加大小。callable Mandate 因 schedule attributes 使用 prop 时递归触发 scheduler concept 而暂缓；两模板均不可赋值，保留所需的拷贝/移动构造。`env` 参数使用等价于 `std::destructible` 的内部 queryable 约束；显式 guide 使用 `template<__forge_queryable... Envs>` 以保证 Clang 的 reference_wrapper 解包，WD 的 `template<class... Envs>` 与此写法无可观察差异，非 queryable 类型本就不能形成 env。借用 referent 的 cv/ref、查询返回引用及底层条件 noexcept 保留。子环境按声明顺序选首个能回答具名 query 的成员。 |
-| `get_env` | Implemented subset | 调用 const `get_env()` 成员并检查 noexcept 与 queryable Mandates；缺失时返回 `env<>`。支持 constexpr。 |
-| `sender_tag`, `receiver_tag`, `operation_state_tag`, `scheduler_tag`, `tag_of_t` | Implemented subset | 只有 `schedule_from` 提供结构化访问，其他库 sender 的 `tag_of_t` 无法成立；自定义 domain 无法按工作草案方式匹配这些库 sender。标记类型使用工作草案的 `*_tag` 拼写。 |
+| `get_env` | Implemented subset | 通过 AS-CONST 调用 `get_env()` 成员并检查 noexcept 与 queryable Mandates。成员不可用或实参为 volatile 右值时返回 `env<>`。`env_of_t<T>` 取 `decltype(get_env(declval<T>()))`。 |
+| `sender_tag`, `receiver_tag`, `operation_state_tag`, `scheduler_tag`, `tag_of_t` | Implemented subset | `schedule_from` 与三个 `bulk` 产品提供结构化访问。缺少该接口的 sender 无法通过 `tag_of_t` 匹配定制 domain。标记类型使用工作草案的 `*_tag` 拼写。 |
 | `get_scheduler` | Implemented subset | const 成员查询须 noexcept，再通过 value completion-scheduler CPO 与 HIDE-SCHED(env) 解析 scheduler。结果可能从借用引用变为 scheduler 值；inline_scheduler 的属性注入经 /5.2 的 auto(q) 返回值。 |
 | `get_start_scheduler` | Implemented subset | const 成员查询检查 noexcept 及去 cv/ref 后的 scheduler 类型，支持 constexpr。 |
 | `get_delegation_scheduler` | Implemented subset | const 成员查询检查 noexcept 及去 cv/ref 后的 scheduler 类型，支持 constexpr。 |
-| `get_completion_scheduler` | Implemented subset | 限制三个 completion tags；TRY-QUERY 后递归解析 value scheduler，直至无查询或同型且相等。非空环境且输入满足 scheduler、auto(q) 可构造时按 /5.2 返回输入副本；每个成功分支均检查去 cv/ref 后的 scheduler 结果 Mandate。仅在指定表达式上判断 MANDATE-NOTHROW，存储用的复制/移动无需声明 noexcept；终端纯右值直接返回（包括不同类型链的末尾），终端借用答案保留引用，同型按值循环直接初始化 current。剩余 R6、R7 与 R10 见 CC.1 residuals。Inline scheduler / attrs 无 unary value 答案；环境缺少 scheduler 时两者均通过各自默认分支取得 inline scheduler，let 选择 SCHED-ENV(inline_scheduler)。Run-loop 与 Forge schedulers 对实际 completion tags 验证 scheduler / attrs parity；未诊断 signature consistency，见措辞问题。 |
+| `get_completion_scheduler` | Implemented subset | 限制三个 completion tags。TRY-QUERY 后递归解析 value scheduler，直至无查询或同型且相等。非空环境且输入满足 scheduler、auto(q) 可构造时按 /5.2 返回输入副本。每个成功分支均检查去 cv/ref 后的 scheduler 结果 Mandate。仅在指定表达式上判断 MANDATE-NOTHROW，存储用的复制/移动无需声明 noexcept。终端纯右值直接返回（包括不同类型链的末尾），终端借用答案保留引用，同型按值循环直接初始化 current。混合 cv 或引用答案的按值循环见 R6。/5.2 按实际构造推导异常规格，volatile 右值答案终止递归。Inline scheduler / attrs 无 unary value 答案。环境缺少 scheduler 时两者均通过各自默认分支取得 inline scheduler，let 选择 SCHED-ENV(inline_scheduler)。Run-loop 与 Forge schedulers 对实际 completion tags 验证 scheduler / attrs parity。未诊断 signature consistency，见措辞问题。 |
 | `forwarding_query` | Implemented subset | 位于 `std`；先选成员并断言 noexcept / bool，其次是派生类型，最后是 false。直接调用与常量语境检查 constexpr；无法对所有非恒定实参诊断常量表达式 Mandate。FWD-ENV 的对象分类、`let` 连接环境的 `forwarding-query` 类型约束诊断与 when_all 类型约束边界见下文。 |
 | `get_await_completion_adaptor` | Implemented subset | const 成员查询执行 nothrow Mandate，支持 constexpr。 |
 | `get_domain`, `get_completion_domain` | Implemented subset | 成员查询及草案默认规则只选择 domain 类型，公开 CPO 按 MANDATE-NOTHROW(D()) 默认构造；D() 不可用时查询不参与；可用但抛出的构造违反硬 Mandate。get_domain 的 scheduler 分支使用 HIDE-SCHED，以 addressof 取得环境地址，删除或重载 operator& 不影响 domain 选择与后续 transformation；精确原环境 overload 不再控制此选择。Completion-domain /2.3 经过完整 completion-scheduler CPO，并保留 continues_on 的过滤环境映射。递归 connect / transformed completion signatures 共用 domain model。 |
 | `get_allocator`, `get_scheduler_allocator` | Implemented subset | 标准实体位于 `std`；无 default allocator。两者均为 forwarding query，选中成员查询要求 noexcept 与去 cv/ref 后的 `simple-allocator`，保留结果值类别并支持 constexpr。`get_scheduler_allocator` 优先选专用成员，缺失时回退到普通 allocator 成员。spawn / spawn_future / split 仍使用 `get_allocator`。 |
-| `parallel_scheduler_replacement::{receiver_proxy, bulk_item_receiver_proxy, parallel_scheduler_backend}` | Batch C SPI only | [`[exec.parschedrepl.recvproxy]`](https://eel.is/c++draft/exec.parschedrepl.recvproxy) and [`[exec.parschedrepl.psb]`](https://eel.is/c++draft/exec.parschedrepl.psb). The three types are present ahead of `parallel_scheduler`. The only supported query/result pair is `std::get_stop_token_t` → `std::inplace_stop_token`. The reader owns the token before the environment expires, and exact values preserve identity, including disengaged values. The proxy uses only the portable static form, independently of the [public `unstoppable_token` concept](#unstoppable-token). A static constant `false` gives a disengaged value without instantiating the adapter's callback. A mismatched token with only a non-static observer takes the adapter path even if its observer always returns `false`. There, a `callback_type` not constructible from the proxy forwarder and each of `Token`, `Token&` and `const Token&` is ill-formed. This targeted `static_assert` is batch policy, not a direct requirement of [`[stoptoken.concepts]` /7.3](https://eel.is/c++draft/stoptoken.concepts#7.3), which applies registration semantics to compatible callback combinations. With a compatible callback, a false `stop_possible()` on the actual token at first query gives a disengaged value without registration (C-03(c)). Otherwise one lazy forwarding source keeps a stable token identity, even if upstream possibility later disappears. Unsupported pairs and invalid query calls return `nullopt` for valid `optional<P>` instantiations. Uses the #9385 editorial reading and the [stop-adapter model](../../formal/proxy_stop_adapter/README.md). No provider or feature macro. The frontend and external query are tracked separately under I2a. |
+| `parallel_scheduler_replacement::{receiver_proxy, bulk_item_receiver_proxy, parallel_scheduler_backend}` | Batch C SPI only | [`[exec.parschedrepl.recvproxy]`](https://eel.is/c++draft/exec.parschedrepl.recvproxy) and [`[exec.parschedrepl.psb]`](https://eel.is/c++draft/exec.parschedrepl.psb). The only supported query/result pair is `std::get_stop_token_t` → `std::inplace_stop_token`. The reader owns the token before the environment expires, and exact values preserve identity, including disengaged values. The proxy uses only the portable static form, independently of the [public `unstoppable_token` concept](#unstoppable-token). A static constant `false` gives a disengaged value without instantiating the adapter's callback. A mismatched token with only a non-static observer takes the adapter path even if its observer always returns `false`. There, a `callback_type` not constructible from the proxy forwarder and each of `Token`, `Token&` and `const Token&` is ill-formed. This targeted `static_assert` is batch policy, not a direct requirement of [`[stoptoken.concepts]` /7.3](https://eel.is/c++draft/stoptoken.concepts#7.3), which applies registration semantics to compatible callback combinations. With a compatible callback, a false `stop_possible()` on the actual token at first query gives a disengaged value without registration (C-03(c)). Otherwise one lazy forwarding source keeps a stable token identity, even if upstream possibility later disappears. Unsupported pairs and invalid query calls return `nullopt` for valid `optional<P>` instantiations. Uses the #9385 editorial reading and the [stop-adapter model](../../formal/proxy_stop_adapter/README.md). No provider or feature macro. The frontend and external query are tracked separately under I2a. |
 | `task_scheduler` | Stage 1 ordinary scheduling (E1) | [`[exec.task.scheduler]`](https://eel.is/c++draft/exec.task.scheduler) TS-S, TS-01–08, TS-10, TS-13 and subrows. Explicit non-self erasure mandates an infallible scheduler in `env<>`. Copies, including construction from an erased rvalue, share the resource. Equality compares concrete values of the same type across allocator types, and forward progress follows the wrapped scheduler. The sender attributes report the eraser and its distinct domain for value and for stopped in a supplied stoppable environment, never for error. The sender advertises value, plus stopped only in a stoppable environment. Ordinary dispatch calls `schedule(sched_)` on the stored lvalue. The wrapper offers an in-place stop token when that sender can be used infallibly with it, otherwise it connects in `env<>`. For translated stops, the eraser reserves the source cell at connect and prepares it before wrapped dispatch, reusing Batch C's independently pinned forwarder. Exact and statically unstoppable tokens need no cell. The retained allocator owns the backend, the translated cell and any overflow when the wrapped operation cannot fit the aligned span. Overflow allocation failure terminates inside backend `schedule`. TS-04's allocation-free backend is limited to `inline_scheduler` with `std::allocator<void>`. All other independent erasures allocate through their supplied allocator. E1-01–05 cover the ordinary surface. No `__cpp_lib_task` macro is published. |
 | `get_stop_token` | Implemented subset | 标准实体位于 `std`；缺失查询返回 never_stop_token，提供 std::stop_token_of_t。选中成员查询要求 noexcept 与去 cv/ref 后的 stoppable_token，支持 constexpr。 |
 | <a id="unstoppable-token"></a>`unstoppable_token` | ST17 compiler-dependent fallback | The [public backport concept](../../backport/cpp26/execution/stop_token.hpp) keeps the portable static check and adds the const-object requirement in [`[stoptoken.concepts]` /4](https://eel.is/c++draft/stoptoken.concepts#4) on GCC ≥ 16, AppleClang ≥ 21 and MSVC ≥ 19.52 (not clang-cl), based on measurements with GCC 16.2, AppleClang 21.0.0 and MSVC 19.52. That requirement also accepts a non-static `constexpr stop_possible()` that returns false without reading the token. Clang 19 (including Zig 0.14's Clang) rejects the draft requirement at definition time, so it and all unmeasured compiler families or versions outside the selected ranges use the static check alone. Front ends that also advertise the GNU or MSVC macros (NVCC, EDG-based compilers, Intel classic, NVHPC) count as unmeasured. Neither check constructs a token or assumes its instance state. The native concept stands in when `__cpp_lib_inplace_stop_token` is at least `202400L`. The [locked proxy adapter](../../formal/proxy_stop_adapter/README.md) takes the static classification from its caller. The replacement proxy retains its static-only classifier, and `std::execution::task` passes this public concept. |
 | `get_forward_progress_guarantee` | Implemented subset | 按 scheduler 表达式类别、copyable、queryable、sender schedule result 与 progress atom 检查。内部 scheduler shape 打破定义循环，公开 schedule_result_t；schedule CPO 检查 sender 结果，start 检查左值与 void。所有仓库 scheduler 均显式提供 progress 成员。progress 查询须由成员提供，检查结果类型及 noexcept。 |
-| `completion_signatures`, `completion_signatures_of_t`, value/error utilities | Implemented utility subset | CC.1a 保留基线的 domain 快速路径判定（`remove_cvref_t<Env>`）。最终变换的 sender 仍按基线顺序选择签名：先尝试环境模板实参为 `remove_cvref_t<Env>` 的静态双参数成员，再尝试实例成员，均不可用才合成 awaitable 签名。首个良构表达式决定结果，无效结果不回退；静态签名列表的引用结果仍无效。无环境时仅静态双参数和实例成员使用 `env<>`。自定义 transform 路径的异常规格不实例化原 sender 的签名定制 (S5)。R1–R4 和 R11 见 CC.1 residuals。Alias 要求 sender_in。引用、固定参数个数的 Tuple / Variant 与 stopped 收集由编译探针固定；dependent-sender 诊断另列。 标准接口为 `value_types_of_t`、`error_types_of_t` 与 `sends_stopped`。 |
+| `get_completion_signatures`, `completion_signatures`, `completion_signatures_of_t` | Implemented subset | `consteval` 类型查询，传零个或一个环境。`sender_in` 检查常量求值，`completion_signatures_of_t` 以它为约束。`value_types_of_t`、`error_types_of_t` 和 `sends_stopped` 默认使用显式的 `env<>`。引用、固定参数个数的 Tuple / Variant 与 stopped 收集由编译探针固定。 |
 | Algorithm `_t` names | Implemented names | then / upon / let / bulk family、on、into_variant、stopped utilities 及 spawn_t / associate_t 暴露 WD 类型别名；未加入 native COMPLETE probe 集合。bulk 家族已提供结构化 product（D1a）；其余算法的结构化 sender tag 匹配仍依赖独立 product surface。 |
-| Core CPO customization | Member dispatch | `set_value`、`set_error`、`set_stopped`、`start`、`schedule` 调用相应成员；`connect` 在 domain transform 后选择成员或 awaitable fallback。两条路径先检查原 source 类别的 `sender` 约束。自定义路径仍查询一次具名 receiver；domain 判定、候选检查与异常计算均保留基线行为。默认路径保留 R5。Awaitable 路径仍检查已变换 sender 的 `sender_in` 及声明签名的 receiver 兼容性，再检查 coroutine 实际发送的完成；移除前两个谓词留给 signature-forms 批次。Connect 结果仍由 `auto` 推导，/6.1、/6.8 和 /6.9 的 Mandates 留给 CC.2。其中 `receiver-of` Mandate 未强制：抛出异常的 bulk 可调用对象会广告 `set_error_t(exception_ptr)`，`connect` 仍接受缺少该完成的 receiver。stage-2 held-out 测试以 `execution_stage2_heldout_d1_defect_23_{th,mixed}_*` 作为 `WILL_FAIL` ratchet 固定这一缺口；强制后它们转红，须改为 must-fail 探针。 |
+| Core CPO customization | Member dispatch | `set_value`、`set_error`、`set_stopped`、`start`、`schedule` 调用相应成员。`connect` 检查原表达式的 `sender` 和 `receiver`，按实际变换结果选择成员或协程。精确的返回类型、求值时的 Mandates 及引用结果的解释见下表。 |
 | Completion receiver value categories | Implemented | set_value / set_error / set_stopped 拒绝左值和 const 右值；成员调用执行 void / noexcept Mandates。 |
 
 ### CC.1 residuals
 
-| ID | Remaining behavior |
-| --- | --- |
-| R1 | A query with no environment substitutes `env<>` for the contextual static and instance steps. At the CC.1 base, 47 of the 49 library static declarations were strictly two-parameter. The signature-forms batch will move to `get_completion_signatures<Sndr, Env...>()`, `dependent_sender`, and library members with `class... Env`. |
-| R2 | The instance form keeps its base precedence: erased contextual lookup precedes the instance probe, and the instance precedes synthesis. Removing the instance form and requalifying `when_all` belong to the signature-forms batch. |
-| R3 | The value-shaped CPO cannot distinguish an `E&&` environment from an object argument or no-environment `Self = S&&` from `S`. Child queries, including through locked `associate`, can inherit this loss of fidelity. Exact rvalue-reference typing for static lookup and the environment promise, and draft precedence for the one-argument static form, are deferred. P-R3 (preserving base synthesis for explicit rvalue-reference environments) and its proposed synthesis-first fallback are deferred with those forms. A connection with an rvalue-reference environment may still advertise a different list from the draft, so the `sender_in` and `receiver-of` Mandates cannot yet be faithfully enforced there. |
-| R4 | Lookup validates the selected result's completion-signatures specialization, but does not require a constant expression. A nonconstant member returning the right type can satisfy `sender_in`; deferred to the signature-forms batch. |
-| R5 | The default connect fast path bypasses `transform_sender`. It neither performs nor accounts for the default rvalue sender move and does not call the receiver's `get_env`. |
-| R6 | The resolver retains the by-value loop for a single scheduler type with mixed cv qualifications, and for an initial `S&` followed by an `S` answer. The draft can recurse and return a reference into a temporary in the former case, or return the initial lvalue on equality in the latter. |
-| R7 | The completion-scheduler CPO is unconditionally `noexcept`, including when the /5.2 `auto(q)` fallback has a potentially throwing copy constructor. |
-| R8 | Coroutine connect checks direct construction of the decayed receiver. An explicit copy constructor can satisfy this check and still fail implicit initialization of the coroutine's by-value parameter. |
-| R9 | Connect still returns deduced `auto`. The exact result type and the /6.1, /6.8 and /6.9 Mandates are deferred to CC.2. |
-| R10 | A stable `volatile S&&` with a `const volatile` value-tag member still follows that link in the resolver, exactly as a volatile lvalue does. Literal AS-CONST on the xvalue cannot bind and would make the first answer terminal. Correcting the result type and checking the original category are deferred to the signature-forms batch. |
-| R11 | Both sides of S1 are deferred to the signature-forms batch: selecting a viable exact contextual call and rejecting a contextual member that excludes the exact environment even if the erased argument works. CC.1a does not try exact contextual lookup at all. Adding it behind base lookup in candidate 3 still changed nested results, and could not help a locked `associate` member whose deduced return type hard-errors in its body while querying a child that rejects the erased environment. Carry that direct/composed pair to `associate` requalification, where child-query viability can be checked in the declaration. |
+M 将早期 CC.1a 留下的签名形式、环境路径与 CC.2 的连接要求放在一起核对。
+这里保留原编号，便于对照旧审查记录。以下描述代码路径，平台与协议验收另见
+[测试指南](../testing.md#execution-成员定制测试)。
 
-The CC.1a reduced landing changes only S5 and the §4 resolver. The bindable
-A1–A4 and A7/A9 type controls and the four preservation tests pin existing
-answers. The deferred environment and signature changes must be qualified
-together with the locked `associate` and `run_loop` paths and the coroutine
-bridge:
-
-| Deferred | Base behavior retained by CC.1a |
+| 编号 | 当前行为与边界 |
 | --- | --- |
-| A5a (CC1-08) | The domain fast-path check erases environment cv/ref. Selecting the volatile start domain independently of erased static signatures made `associate` advertise `int` and deliver `long` to `let_value`. |
-| A5b (CC1-09 and CC1-12's four-adaptor negatives) | No shared binding guard on the signature or connect path, and the custom signature transform still receives the named environment as an lvalue. The four adaptors keep their positive volatile-rvalue environment groups. A5b targets an unbindable environment returned by a bindable receiver, not a volatile-rvalue receiver expression. The owner accepted the R2 consequence of A5b: a wrapper that explicitly tests the changed volatile-rvalue `sender_in` answer in an instance constraint can switch forms. That consequence moves with A5b and does not occur in CC.1a. Requalify association and coroutine participation before adding either half. |
-| A6 (CC1-07(i)) | Dispatch, eligibility, and the transform exception calculation use the environment type of a const lvalue of the cv/ref-stripped receiver type. The runtime custom path queries the named receiver. Keeping these together preserves the member path in the volatile-lvalue receiver composition. |
-| Deduced transform exception calculation (CC1-07(ii)) | Keep the base exception calculation. Deducing the transform from the cv-stripped receiver's environment could incorrectly make a locked `run_loop` connection nonthrowing even though the actual volatile overload could throw. Requalify deduction against the actual transform and member call with A6. |
-| Exact-environment `affine` lowering (CC1-12) | Keep base lowering through `const Env&` and the base borrowed-environment tests. The four explicit environment arguments, extra evaluated fixture, and both outer exact-signature assertions are deferred with the binding and signature changes. |
-| Q4 and A8 (CC1-10 and CC1-10b) | A direct volatile-xvalue `get_env` call still does not bind, and `env_of_t` still uses `const T&`. On the custom connect path the named volatile receiver still supplies its environment. Q4 alone changes the outer awaitable predicate's list even when connect's domain selection and runtime query are restored. |
+| R1 | [`[exec.getcomplsigs]`](https://eel.is/c++draft/exec.getcomplsigs) 省略环境时直接用 `S`，不变换也不补 `env<>`。`when_all` 的无环境分支同样按无环境查询子项。`read_env` 等依赖环境的成员仍要求显式环境。 |
+| R2 | 已移除值参数 CPO、`get_completion_signatures_t`、实例成员与将 `Env` 去掉 cv/ref 后重试的路径。有环境时先查 `<Self, Env>`，再查 `<Self>`。没有静态候选才合成 awaitable 的签名。 |
+| R3、R11 | 有环境时 `Self` 为 `decltype(transform_sender(declval<S>(), declval<Env>()))`。静态成员与 awaitable 的环境 promise 按原样使用 `Env`。`E`、`E&`、`const E&` 和 `E&&` 分开查找。`associate` 在声明中检查子查询，保留确切环境。 |
+| R4 | 首个良构调用决定结果。检查去 cv/ref 后是否为 `completion_signatures` 特化，公开函数按值返回。无效结果或不能常量求值时 `sender_in` 为假，不因结果无效改选下一候选。查询函数没有 `noexcept` 说明。 |
+| R5 | 默认和定制路径都先变换，再连接。`[exec.domain.default]` 的默认转换在两阶段分别对右值做值构造，左值保留引用。普通 `bulk` 在 value 阶段先降为 `bulk_chunked`。 |
+| R6，保留 | `get_completion_scheduler` 对同一 scheduler 类型的混合 cv 答案仍按值循环。草案按不同限定类型递归时可能留下对临时对象的引用。首个答案为 `S&`、下一答案为 `S` 时也按值返回，即使相等时草案会返回首个左值。完全相同的左值引用类型仍保留身份。 |
+| R7、R10 | `[exec.get.compl.sched]/5.2` 的 `auto(q)` 回退按实际构造推导 `noexcept`。`volatile S&&` 无法绑定 AS-CONST 时直接返回首个答案，不把它改作具名左值继续查询。 |
+| R8 | 协程路径要求变换结果和 receiver 能隐式传给按值参数，并检查协程实际发送的 value、`exception_ptr` 和 stopped。不会以变换结果为新起点再次查签名。 |
+| R9 | `connect_result_t` 保留成员返回类型，包括不可移动的 `const Op`。`when_all` 的子操作工厂保留这一类型。求值时另按下文的 /6.1 解释检查结果。 |
+
+**环境与变换。** `env_of_t<R>` 取实际 receiver 类别的环境。`connect` 对原 receiver
+调用 `get_env` 后再变换，`noexcept` 包含变换和所选连接。成员为保存的 receiver
+再次查询环境时，属于独立调用。A5a、A6 涵盖 volatile 左值的环境与 receiver，
+包括经 `associate`、`let_value` 的实际交付。A5b 处理可查询的 receiver 返回
+`volatile E&&` 的情形，若无法绑定 `transform_sender` 的 `const Env&`，有环境的签名
+查询与连接都不参与。Q4 处理 receiver 本身为 volatile 右值的情形，`get_env` 给出
+`env<>`。`affine` 的调度器选择显式传入 `env_of_t<R>`，避免推导丢掉 `E&&`。
+
+**变换结果的值类别。** 每个递归阶段终止于稳定的左值时保留引用。若定制返回
+xvalue，回移按值物化该结果，以免返回对内部临时 sender 的引用。即使引用指向
+外部稳定对象，同样会物化。相比逐字保留 `T&&`，这可能改变 `Self`、构造次数与
+`noexcept`，并要求能从该结果构造对象。此项差异只针对变换结果，环境 `E&&` 仍保留。
+
+**常量求值。** [`[exec.snd.concepts]`](https://eel.is/c++draft/exec.snd.concepts)
+用无环境查询抛出的 `dependent_sender_error` 区分环境依赖。只有语言和库分别支持
+`__cpp_constexpr_exceptions >= 202411L` 和 `__cpp_lib_constexpr_exceptions >= 202502L` 时，
+回移才在常量求值中捕获该异常。C++23 等缺少支持的路径只检查无环境静态成员和
+awaitable 合成是否都不可用，无法识别自定义成员主动抛出的 `dependent_sender_error`。
+不能常量求值和依赖环境是两种判定，`!sender_in<S>` 不能代替 `dependent_sender<S>`。
+通用 `make-sender` 的创建阶段诊断仍未覆盖全部适配器。公共查询不会添加环境，
+但 `let_*`、`starts_on`、`on(sch, sndr)` 和 `continues_on` 等适配器的成员模板仍将
+自身的环境形参默认为 `env<>`。不能据此推断组合内的每个子查询都省略了环境。
+
+**CC.2 的求值边界。** 对照 [`[exec.connect]/6`](https://eel.is/c++draft/exec.connect#6)，
+公开连接保留成员优先的选择。/6.1 对选中的成员结果采用负责人指定的较强解释，
+按 `operation_state<decltype(call)>` 检查，因此 `Op&` 也会被拒绝。
+/6.8 检查原 sender 在 `env_of_t<R>` 下满足 `sender_in`，成立才按 /6.9 检查
+receiver 能接收其全部签名。这也涵盖协程路径上额外声明的完成。三项断言位于函数体，
+`connect_result_t`、`noexcept` 和 `requires` 不会单独触发它们，用户成员自己的约束
+仍可能实例化签名。/6.3–6.7 要求不同 receiver 间的异常规格一致性，属于无需诊断的
+程序要求，回移没有跨所有 receiver 做穷举检查。
+
+**D1。** B-D1-23 的三种 `bulk` 与 TH、MIXED 两种可抛回调，在每个有 policy
+对象的模式下各有六对配置期正反例。遗漏 `set_error(std::exception_ptr)` 的
+receiver 在求值连接时拒绝，原 `WILL_FAIL` 项已移除。D1 J2 的索引类别例外仍保留。
 
 ### Pilot D2 bulk routing
 
@@ -220,18 +256,20 @@ Batch F implements the frame-ownership and terminal-delivery core of `std::execu
 - **TC-04.** The requirements on the three configured types are checked by the member `connect`, with a `static_assert` each: `start_scheduler_type` models `scheduler`; `stop_source_type` models the stoppable-source requirements of [stoptoken.concepts], tested on a const lvalue for the token and the two observers and on a non-const lvalue for `request_stop`; `allocator_type` satisfies the simple-allocator check that the allocator queries use, which is what a concept can test of the Allocator requirements. They are not checked when the task type is instantiated, because a configured type may be defined in terms of that task (a scheduler whose schedule sender owns a task that names the scheduler as its start scheduler), and its requirement can then be decided only once the task is complete. The class itself checks only what needs no complete type: `start_scheduler_type` and `allocator_type` are class types, and `stop_source_type` has the `get_token()` that `stop_token_type` is declared with. A task type that is never connected is therefore diagnosed for a non-class scheduler or allocator and for a source without a token, and not for the rest. The draft states these as semantic requirements without a mandated diagnostic. The object-type restrictions of ST-06 and ST-07 are checked in the class as before.
 - **TM-03, TM-04.** The completion signatures are the value signature, each configured error signature and `set_stopped_t()`, as a set: tests look for membership and count, not order. `get_completion_signatures` returns an object of that `completion_signatures` type in a constant expression.
 - **PR-06.** `await_transform(sndr)` is `as_awaitable(sndr, *this)` when `start_scheduler_type` is exactly `inline_scheduler`, and `as_awaitable(affine(sndr), *this)` otherwise. An operand that is neither a sender nor an awaitable is rejected.
-- **Qualified await operands.** The await path is qualified for exactly ten one-level operands, with an inline start scheduler (I) and with a different, infallible queued start scheduler (Q): `just()`, `just(v)`, `then(just(v), f)`, `just_error(ep)`, `just_stopped()`, `read_env(get_start_scheduler)`, a child task and a sender with a member `affine()` under both; `continues_on(just(v), w)` for a second scheduler under Q; and a named, copyable lvalue sender with category-dependent `connect` under I (LWG 4547). Under Q the task continues on Q after the awaited sender completes, also when that sender completed on another resource. Other compositions are not qualified in stage 1.
+- **Qualified await operands.** Stage 1 covered ten one-level operands, with an inline start scheduler (I) and with a different, infallible queued start scheduler (Q): `just()`, `just(v)`, `then(just(v), f)`, `just_error(ep)`, `just_stopped()`, `read_env(get_start_scheduler)`, a child task and a sender with a member `affine()` under both; `continues_on(just(v), w)` for a second scheduler under Q; and a named, copyable lvalue sender with category-dependent `connect` under I (LWG 4547). Under Q the task continues on Q after the awaited sender completes, also when that sender completed on another resource. The additional composition checks below use these same public interfaces.
+- **Composed awaits (P).** In `test_execution_task_integration`, the inline case resumes on the agent delivering `then(schedule(worker), f)`. The queued case completes two children in reverse order, checks the result order of `when_all`, and follows a nested task through a second await using `starts_on`. It checks value, error, stopped, the number of terminal calls and destruction of the frames. A separate `sync_wait` case uses a real worker thread and a `run_loop` to verify that the default task resumes on the waiting thread. These traces do not establish a bound on stack depth or cover arbitrary sender combinations.
+- **Native handoff (P).** [The task probes](../native-handoff.md) cover operation construction and starting on an erased scheduler and distinguish the signatures with and without an interruptible stop token. Runtime consumers exercise both task value and error completion. A synthetic native header tests the selection logic. It cannot certify a vendor's implementation.
 - **Cv-qualified `start_scheduler_type` on the await path.** A const or volatile object alias is accepted. Senders with ordinary value results are awaited as under any other scheduler. Awaiting `read_env(get_start_scheduler)` under a `volatile` alias is not supported: its value result has the volatile type, which `continues_on` cannot store.
 - **Resumption depth.** Observational, not a guarantee. With an inline start scheduler, 64 successive awaits of `just()` in one task give one finite trace on every build. Whether each resumption runs deeper on the machine stack than the one before depends on the compiler and its optimization level: Clang 19 measured a nesting of one at `-O0`, at `-O2` and under TSan; GCC 16 measured one at `-O2` and 64, one level for each await, at `-O0` and at `-O1` under TSan. Under ASan the measure is not usable on either compiler. A long run of awaits that complete synchronously can therefore use stack in proportion to its length in an unoptimized GCC build. The test publishes a number only when its measure tells eight nested calls from eight successive ones in that build, and otherwise reports the measurement as unavailable.
 
-### 未实现 / 暂不纳入的 current-draft surface
+### 分阶段实现和单独跟踪的接口
 
 | Surface | 处置 | 原因 / 后续条件 |
 | --- | --- | --- |
 | `task`, `with_error` | Stage 1: frame core (F), frame allocation (G1), environment (G2) and public integration (H1) | [`[exec.task]`](https://eel.is/c++draft/exec.task) TM-01, TM-02, TM-06, TM-07, ST-S, ST-03, ST-05, PR-S, PR-01–05, PR-07–11 and subrows. A coroutine call returns the single owner of an initially suspended frame. Move exchanges the handle, and connecting an rvalue moves it into an immovable operation whose base adopts it before the receiver or either environment is constructed, so a throwing connect releases the frame once. `start` associates the operation, the receiver and the start scheduler, then resumes directly. Every terminal exchanges the handle out, destroys the frame and only then enters the receiver, which may destroy the operation inside the call. Results, the stored exception and reference referents live outside the frame. Frames are allocated as `[task.promise]` /13–19 specify (PR-13–19). See [F notes](#f-task-frame-and-terminal-notes) for the recorded Forge choices, frame allocation, the environment, the class surface and the qualified await operands. The [frame model](../../formal/task_frame/README.md) locks the terminal header. No `__cpp_lib_task` macro is published. `forge::task` and `forge::io::io_task` remain separate extensions. |
 | `task_scheduler` bulk customization | E2.1 backend slots, E2.2 public routing | TS-09 uses a just-like sender with empty value completion inline and forwards the wrapped scheduler's contextual value-scheduler query. That resolved scheduler determines the domain when available. An explicit value domain on a scheduler that only schedules as an lvalue and has no contextual scheduler answer stays a private request-routing fallback. TS-11/12 dispatch both SPI slots through public `bulk` with native `par`, including at zero count. The wrapped domain can intercept plain `bulk` or its default lowering, with no eraser re-entry for the distinct wrapped domain. Without native policies the slots run serially without consulting the wrapped bulk customization. Both modes require on-resource entry (T3 Q1); direct off-resource entry runs on the caller, with no hop. The wrapped receiver exposes only an in-place stop token. An incompatible wrapped error is ill-formed. An aligned span that fits the connected operation alone needs no allocation. Otherwise the operation and spill owner use the retained allocator. The operation and any spill are released before terminal entry. Formation failures deliver the original exception through the bulk error channel (T6 J-T6-5); ordinary `schedule` is unchanged. E2.1-01–03 cover direct SPI. E2.2-01–03 cover the public route described below. E1-06 still checks the ordered result when the wrapped scheduler uses the serial default. |
-| `parallel_scheduler`, `get_parallel_scheduler`, `parallel_scheduler_replacement::query_parallel_scheduler_backend` | I2a, program-supplied backend | One ordinary provider definition in the final image. Equality compares stored backend pointers, not shared ownership. Progress is `parallel`. Ordinary schedule advertises exactly W4's three channels. Bulk delegates to the contextual value scheduler's backend. There is no default backend, replacement mechanism or feature macro. |
-| `dependent_sender_error`, dependent-sender concept surface | Not implemented | 当前 completion-signature diagnostics 不建模这组 dependent sender contract。需要先有可移植编译器/参考实现证据。 |
+| `parallel_scheduler`, `get_parallel_scheduler`, `parallel_scheduler_replacement::query_parallel_scheduler_backend` | I2a, program-supplied backend | One ordinary provider definition in the final image. Equality compares stored backend pointers, not shared ownership. Progress is `parallel`. Ordinary schedule advertises exactly W4's three channels. Bulk delegates to the contextual value scheduler's backend. There is no default backend, replacement mechanism or feature macro. The default backend is deferred (2026-12-08); see the [I2a section](#i2a-parallel-frontend-with-a-supplied-backend). |
+| `dependent_sender_error`, `dependent_sender` | Compiler-dependent subset | 已提供异常类型和概念。缺少常量求值异常能力时的分类边界见 [CC.1](#cc1-residuals)。 |
 | `indeterminate_domain` | Implemented | 提供候选 transform 返回类型 Mandate、默认 transform、按首次出现顺序去重的 common_type 合并；交换 operands 保持候选集合与 transform 行为，不保证精确类型对称。COMMON-DOMAIN 仅在 common type 的完整默认构造表达式有效时选中该类型。 |
 | `inlinable_receiver` | Implemented concept | 检查 receiver 与 noexcept make_receiver_for，允许 incomplete ChildOp；不改变 operation-state 存储。 |
 | `sender_adaptor_closure` | Implemented | 按 [`[execution.syn]`](https://eel.is/c++draft/execution.syn) / [`[exec.adapt.obj]`](https://eel.is/c++draft/exec.adapt.obj) 暴露 class-type 约束的公开 CRTP base，允许 incomplete `D`。Pipe 识别要求公开且无歧义的自身 specialization、无其他 specialization base，并排除 sender；所有库内 closures 通过同一机制参与。支持用户 closure 与库 closure 双向组合、按原 cv/ref 类别初始化保存对象，以及四种非 volatile 调用类别的 perfect forwarding、条件 `noexcept` 和 `constexpr`；编译探测覆盖错误 / 多重 / 不可访问派生、非 sender 左操作数与 move-only capture。 |
@@ -241,7 +279,7 @@ Batch F implements the frame-ownership and terminal-delivery core of `std::execu
 | E2.2 row | Public task-domain behavior | Evidence |
 | --- | --- | --- |
 | TS-14 | The synopsis's tagged `transform_sender(set_value, bulk-sndr, env)` takes precedence over the detail declaration's omitted tag. Its exception specification follows decay construction from the original category. | E2.2-01, direct lvalue and rvalue calls with a throwing copy and nonthrowing move. |
-| TS-14.1 | **D-TS14 (signed R-TS14, E2.2b).** The literal `sender_in<BulkSndr, Env>` is self-referential because the public signature query transforms the product first. In its place, the transform requires a genuine final bulk product satisfying `sender`, a queryable deduced environment, decay construction from the original category, and R4. The serial bulk signature alias checks the category-correct child in `FWD-ENV-T(Env)` and J3 invocation for every value signature (two indices for chunked, one for unchunked). It does not query or connect the outer product, name a domain, or wrap the deduced environment. An independent domain still controls public dispatch: valid raw signatures with a signatureless replacement admit the direct task call, and invalid raw signatures with a usable replacement reject it, reversing the literal direct answers (rows 7–8). stdexec's transform checks only the tag and `sender`, and the resulting sender queries the child in the unforwarded environment without checking the callable. In row 12, Forge declines the direct task transform and the product has no public signatures or connection because the child needs a non-forwarding query, which stdexec can use to obtain the child's signatures. In row 17, R4 can make a guarded overload lose to a fallback returning `just()`, so public `sender_in` can be true where stdexec's is false. In row 18, a child sending a move-only `M&` can pass R4 with work accepting `M&`, but the selected task sender has no signatures or connection because it cannot decay-copy the datum. Termination is guaranteed only for well-founded child queries, including finite bulk nesting, not arbitrary child customizations that re-enter the same specialization. Keeping `volatile` on the environment referent in the task path is unchanged. The shared domain fast-path test and static signature argument still use `remove_cvref_t<Env>`. The proposed shared transform binding checks are deferred (A5b). | E2.2-01, signed rows 1–19 for both final tags, including independent replacements, concrete environments with and without conversion, the exact `snapshot_env` public call, guarded and generic fallbacks, child category and every-value checks. The cv-sensitive forwarding query through public connect/start remains covered. |
+| TS-14.1 | **D-TS14 (signed R-TS14, E2.2b).** The literal `sender_in<BulkSndr, Env>` is self-referential because the public signature query transforms the product first. In its place, the transform requires a genuine final bulk product satisfying `sender`, a queryable deduced environment, decay construction from the original category, and R4. The serial bulk signature alias checks the category-correct child in `FWD-ENV-T(Env)` and J3 invocation for every value signature (two indices for chunked, one for unchunked). It does not query or connect the outer product, name a domain, or wrap the deduced environment. An independent domain still controls public dispatch. Valid raw signatures with a signatureless replacement admit the direct task call, and invalid raw signatures with a usable replacement reject it, reversing the literal direct answers (rows 7–8). stdexec's transform checks only the tag and `sender`, and the resulting sender queries the child in the unforwarded environment without checking the callable. In row 12, Forge declines the direct task transform and the product has no public signatures or connection because the child needs a non-forwarding query, which stdexec can use to obtain the child's signatures. In row 17, R4 can make a guarded overload lose to a fallback returning `just()`, so public `sender_in` can be true where stdexec's is false. In row 18, a child sending a move-only `M&` can pass R4 with work accepting `M&`, but the selected task sender has no signatures or connection because it cannot decay-copy the datum. Termination is guaranteed only for well-founded child queries, including finite bulk nesting, not arbitrary child customizations that re-enter the same specialization. Keeping `volatile` on the environment referent in the task path is unchanged. The shared signature query preserves the environment type and checks that the transform can bind it (A5b). | E2.2-01, signed rows 1–19 for both final tags, including independent replacements, concrete environments with and without conversion, the exact `snapshot_env` public call, guarded and generic fallbacks, child category and every-value checks. The cv-sensitive forwarding query through public connect/start remains covered. |
 | TS-14.2 | Decay-constructs the product from its original expression category. A noncopyable lvalue is rejected; the same rvalue participates. | E2.2-01, paired copy/move probes, and E2.2-03, copy and child-connect failures escape without a terminal. |
 | TS-14.3 | Handles the final `bulk_chunked` and `bulk_unchunked` products. Direct plain `bulk` is rejected; D1 lowering reaches the chunked tag through the public route. Hand-built lookalike bulk products are not qualified. | E2.2-01 wrong-tag pair and E2.2-02 policy/shape matrix. |
 | TS-15 | Resolves the child's contextual value-completion scheduler with `FWD-ENV(env)`. Only an exact decayed `task_scheduler` selects a backend, even if the child has no value signature. Otherwise the sentinel has `sender_tag` but no signatures or connection. The child sees only forwarding queries from the stored receiver environment, including when that environment was returned as a prvalue or is a volatile referent. Child error and stopped bypass all preparation and keep their channels and payload categories. | E2.2-01 scheduler sentinel pairs, E2.2-02 two distinguishable erasers and delayed datums, E2.2-03 child terminal controls. |
@@ -280,6 +318,14 @@ wins over backend success or stopped, but the backend's own error wins over both
 (J-T6-4). Unlisted payloads keep their original exception (J-T6-7); the wording
 in [exec.bulk]/9 is narrower. Formation/capture and range failures have distinct
 phases. The existing D2 transform pipeline and native-policy gates are unchanged.
+
+### Default backend restart
+
+The first I1a implementation was deferred on 2026-12-08 and archived.
+I1a′ subsequently stopped at G1 for a separate decision. The approved
+continuation qualified the private pool and bulk backend through I1b.
+G2 selects source delivery for the optional provider. The scheduling
+protocol and the program-supplied interface remain independent of packaging.
 
 ### I1a default-pool core
 
@@ -381,9 +427,9 @@ under S8, including a direct observation of non-final retirement for F5.
 - 2026-11-21 Búzios LWG Motion 1 将 [P4453R1](https://wg21.link/P4453R1)
   同时纳入 C++26 re-DIS 与 C++29 working draft。D3a 按
   [编辑 PR #9416](https://github.com/cplusplus/draft/pull/9416) 实现 `std::get_scheduler_allocator_t`
-  与查询对象，包含 PR 补入的对象定义。`[task.state]` 的 start scheduler 选择及查询结果的
-  生存期规则随尚未实现的标准 `task` family 一并延后。论文 §3 说明 `parallel_scheduler`
-  的 allocator 设计，没有规范性变更。
+  与查询对象，包含 PR 补入的对象定义。`[task.state]` 的 start scheduler 选择和查询结果生存期在 D3a 时延后，
+  后续实现和已验证的边界见[标准 `task` 的 G2 记录](#f-task-frame-and-terminal-notes)。
+  论文 §3 说明 `parallel_scheduler` 的 allocator 设计，没有规范性变更。
 - D3a 将 allocator 查询的 `simple-allocator` 修正为 `[allocator.requirements.general]`
   的字面要求。分配结果的解引用须为 `value_type&`，deallocate 表达式只须良构，
   并保留 `copy_constructible` 与 `equality_comparable` 两项要求。原先排除 fancy pointer
@@ -405,7 +451,7 @@ risk triage 的事实来源。
 | `std::execution::counting_scope::join()` | Implemented current-WD-shaped subset | `simple_counting_scope::join()` 和 `counting_scope::join()` 返回 async senders；空 scope 在 `start()` 调用线程内联完成，非空 scope 的 count drain 在 mutex 外启动 receiver env 的 start-scheduler operation，并在完成前建立 terminal `joined` state。 | 两个 scope 的 destructor 遵循 current-WD：仅允许 joined / unused / unused-and-closed，否则 terminate（包括 naturally-drained-but-unjoined）；在 mutex 下检查 state，与最后一次 decrement critical section 同步。保持 zero-count inline / real-drain 后拒绝 association、start-scheduler handoff、last-decrement vs join-register races 压力测试。 |
 | Scope-token `wrap` / `associate` / member `spawn` | 已收敛 surface，语义实现当前目标 | Token-member `associate` / `spawn` 已移除。`simple_counting_scope::token::wrap` 是 identity forwarding；`counting_scope::token::wrap` 给 child env 暴露 fused stop token，scope stop 与下游 receiver/env stop 任一请求都会让 child 观察到 stop。Top-level `associate` / `spawn` / `spawn_future` 拥有 association。 | 继续测试 allocator/env、fused stop-token lifetime 和 async join details；不要在 `std::execution` 恢复 token-member helpers。 |
 | Throwing receiver completion callbacks | 工作草案要求 | `set_value`、`set_error`、`set_stopped` 必须不抛异常，receiver 必须不抛异常地移动；negative compile probe 固定这些标准规则。 | 保持拒绝。 |
-| Execution domain dispatch | Tested current-WD subset | Public `transform_sender`、`connect` 和 completion-signature computation 应用 sender completion-domain recursion，再应用 receiver start-domain recursion；`apply_sender` 采用 explicit-domain-first、sender-tag fallback；非 default-domain 的 `get_completion_signatures(sender, env)` 使用同一 transformed sender type。 | 保持 recursive transforms、customization order、forwarding/noexcept 和 transformed-signature computation 覆盖，包括 rawless source senders。 |
+| Execution domain dispatch | Tested current-WD subset | `transform_sender`、`connect` 和 `get_completion_signatures<S, Env>()` 先递归应用 completion domain，再应用 start domain。`apply_sender` 优先选显式 domain，回退到算法 tag。无环境签名查询跳过变换。 | 保持 recursive transforms、customization order、forwarding/noexcept 和 transformed-signature computation 覆盖，包括 rawless source senders。 |
 | `forge::task` stopped completion | Forge local utility | value/error 仍在 final_suspend 完成；stopped 直接从 unhandled_stopped 完成并返回 noop_coroutine，body 不恢复，frame 与等待点局部对象由 owner 析构；两条路径均允许 receiver 在完成内销毁 operation。 | 按 [exec.as.awaitable]/4.3 保持 stopped abandonment；普通测试覆盖 just_stopped、closed channel、nested task，同步及异线程自毁，检查 awaiting expression 后代码不运行。 |
 | `forge::any_scheduler` | Forge local utility | 建模 Forge local scheduler concept，使用 shared-state identity equality；scheduler 与 schedule env 以成员提供 value / error / stopped completion-scheduler roundtrip，保持 shared-state identity；progress 显式报告 weakly_parallel。 | 保持在 `forge::`，不声称标准 type-erasure API。 |
 | `forge::wait_result`, `wait_result_of` | Forge local utility | 接受实际带 inplace stop token / run_loop scheduler 的 wait 环境兼容的 awaitable；同步保留 value、stopped 与 closed-set typed error outcome，不通过 throw 表达。 | 保持 sender_in 环境约束与普通 awaitable 消费的独立验证。 |
@@ -451,30 +497,18 @@ cv/ref 转交 query。
 environment、adaptor 的 child receiver environment）的类型只取决于去除引用与 const 的
 环境类型（保留 volatile，因为它决定哪些成员可用；`volatile E&` 的环境被借用并以
 const volatile 查询）：视图是指向环境的指针，不持有环境，因此引用结果与纯右值结果得到
-同一个视图类型，也不含 receiver 类型。转发视图保留 volatile 左值环境，而 domain 快速路径
-判定与静态签名实参仍去除 cv/ref。视图仍使用 const 左值查询
-（`[exec.async.ops]/13`、`[exec.snd.expos]/47.1`、`[exec.getcomplsigs]/5`）。
-把 receiver environment 原样交给 child 的静态 adaptor（`let` 的 predecessor、
-`stopped_as_error`、closure 形式的 `on` 及其返回 scheduler 的选择）在签名查询中使用去除
-cv/ref 的环境类型的右值，在连接中使用实际环境表达式。对值类别敏感的 child 可以看到不同的环境
-(R11)。`read_env` 的实例定制直接以 `E&` 查询时保留 `E&`，在静态 adaptor 内则可能丢失该类别。`when_all` 的签名实例成员和 child receiver
-共用规范化的 stop overlay 类型，对 borrowed 与 prvalue 环境一致，并保留 volatile。
-/13 的 FWD-ENV 用于值存储；若两种环境产生不同结果，遵循 /13 的类型与 /15.1 的交付。
-P3557 的失败常量求值在 backport 的表达式式签名 CPO 中以不可用的签名查询表示。
-counting-scope 的 stop 包装差异留待后续环境一致性批次；E3 已将 `forge::split`
-的签名查询与 shared source 的连接统一到 `std::execution::env<>`。
-第 6、7 轮引入的确切环境类型路径和各 sender 的内部标记已不为任何保留的要求所需，全部删除；
-D2 恢复了 8de815c 的 type-based 查询；CC.1a 保留这条表达式式路径和基线查找形式
-(R2、R3、R11)。
-静态成员的 `Self` 仍由 `[exec.getcomplsigs]/1` 的变换结果类型决定。视图类型相同后，`declval<Env>()` 参与视图与
-连接视图不再可区分：`continues_on`、`schedule_from`、`write_env` 与共享 adaptor 的参与检查和
-声明的 signatures 使用同一个视图。`let` 与 `starts_on` 仍有两个角色：参与检查使用
-`/9.4` 的视图（按对象分类 query），声明的 signatures 取自 `/8.2` 的连接视图（按类型分类），
-两者只在分类规则上不同。
-带环境实参的实例成员是本 backport 在 WD 协议之外保留的形式 (R2)；静态成员仅取得类型，
-不会取得环境对象。`affine` 保持基线行为：静态签名使用去除 cv/ref 的环境类型，
-connect 约束使用实际的 `env_of_t<R>`，lowering 则通过推导的 `const Env&` 选择 scheduler。
-对 cv/ref 敏感的查询可能得到不同答案 (R11)。确切环境的 lowering 与 A5b 一起留待后续批次。
+同一个视图类型，也不含 receiver 类型。视图在 const 左值上查询底层环境。
+`let` 的 predecessor、`stopped_as_error` 与闭包形式 `on` 等直接使用未过滤环境的
+适配器，签名计算保留确切的环境实参。`read_env` 的静态成员分别检查具名环境和
+实际环境类别。`when_all` 在显式环境下使用与 child receiver 相同类型的 stop
+overlay，/13 的 FWD-ENV 用于值存储。若二者产生不同结果，遵循 /13 的类型与
+/15.1 的交付。无环境查询直接使用各 child 的无环境签名。`forge::split` 的
+shared source 仍用显式 `std::execution::env<>` 查询和连接。
+
+`continues_on`、`schedule_from`、`write_env` 与共享 adaptor 的参与检查和声明的
+签名使用同一个转发视图。`let` 与 `starts_on` 的参与检查使用 /9.4 的视图，
+按对象分类 query。声明的签名取自 /8.2 的连接视图，按类型分类。
+`affine` 的 lowering 使用与签名和连接约束相同的环境实参。
 `write_env` 的 joined environment 按 `[exec.write.env]/3-4` 先以 const 左值查询 overlay，
 再经同一 FWD-ENV 视图查询 receiver environment：按实参分类 query 并保留其 cv/ref，
 仍为 unary 查询。
@@ -528,10 +562,10 @@ Sender attributes 的转发视图保留 `get_env(sndr)` 的确切类型（引用
   [P3826R5 §5.3](https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2026/p3826r5.html)
   的 `starts_on(gpu, just()) | then(fn)` 例子要求 `just` 公布所提供环境的 domain，
   这是后续 factory attributes 的意图依据。
-- 批次 D3b.2 的 factory attributes 随 D3b 暂停。
+- 批次 D3b.2 的 factory attributes 与下游适配器一起验收。
   现有 adaptor 转发 child attributes，直接引入 factory 答案会暴露三类问题：报告错误的
   completion 位置、公布已被 adaptor 消除的 completion channel，以及在错误的环境中查询。
-- D3b 暂停（负责人 2026-11-27 决定）：批次 D3b.3（单 child adaptor 按输出 channel 计算
+- 负责人于 2026-11-27 暂停 D3b。批次 D3b.3（单 child adaptor 按输出 channel 计算
   completion attributes）经六轮独立审查仍未通过，未合入；最后两轮按逐组件的局部正确性判据
   审查，剩余问题集中在可调用对象各重载是否抛异常的组合、`COMMON-DOMAIN` 的集合语义、
   未使用 channel 的探测顺序，以及两种环境形式之间的调度器一致性。实现与验收判据保存在
@@ -539,8 +573,7 @@ Sender attributes 的转发视图保留 `get_env(sndr)` 的确切类型（引用
   adaptor 的 FWD-ENV 转发及其已知的不精确回答：`then`、`upon_*` 等可能转发已被 adaptor
   消除的 channel 或已改变的 completion 位置；`let_*`、`starts_on` 与闭包形式 `on` 的转发
   （LWG 4419）；`continues_on` 拒绝时的回答；以及 `associate`、counting-scope wrapper 与
-  run loop 的回答。重启前须将 D3b.2–D3b.4 与 D3c 的 producer 部分作为一个整体统一规划，
-  并设定审查轮数上限；两个 wait 消费者继续使用 completion-domain fallback。
+  run loop 的回答。下节记录重启范围与轮数。两个 wait 消费者继续使用 completion-domain fallback。
 - `[exec.sched]/1` 要求 progress 查询，而 `[exec.get.fwd.progress]/2` 又要求 scheduler；
   通过不含 progress 的内部 shape 打破循环。Inline 指定查询列表缺少 progress，仍保留显式成员。
 - Schedule sender 的 parity 与 signatures 一致性等措辞问题留待后续调度工作核对。
@@ -549,12 +582,40 @@ Sender attributes 的转发视图保留 `get_env(sndr)` 的确切类型（引用
   分别不提前调整 inline / run-loop progress（两者仍为 `weakly_parallel`）、两参数 `on` 的
   void customization domain 和 common-domain 的 `default_domain` 候选。
 - `[exec.read.env]` 的无环境 check-types 对缺失查询抛 unspecified-exception，与
-  make-sender 的 non-dependent/dependent 分类有张力；目前用约束表达可观察的 sender_in 失败。
+  make-sender 的分类有张力。回移的 `read_env` 只提供带环境的静态查询，按
+  `dependent_sender` 处理。
 - RECURSE-QUERY 的“同型”按去 cv/ref 的 scheduler 类型比较；终端借用结果保留引用。
 - `[exec.domain.indeterminate]` 对 common_type 的候选 pack 仅给出去重集合语义，没有规定
   顺序；首次出现顺序使两个不同 indeterminate operands 交换后可得到不同 specialization。
   这与 `[meta.trans.other]` 对 common_type 的对称要求冲突；没有可移植的 canonical 类型
   顺序。本实现保留首次出现顺序，只承诺候选集合相同和 transform 行为相同。
+
+### D3 剩余工作如何一起验收
+
+**负责人于 2026-12-13 批准本节的整体验收方案。** D3b.1 的命名查询沿用现有实现。
+D3b.2–D3b.4 和 D3c 的生产者部分共同决定一个组合对外报告的完成位置。
+以下各行共用一份验收表和一次合入决定。归档分支只提供对照。
+
+| 范围 | 代表组合 | 必须核对的结果 |
+| --- | --- | --- |
+| D3b.2 工厂 | `just`、`just_error`、`just_stopped`、`read_env` | 逐个标明哪些完成通道存在，哪些查询适用 |
+| D3b.3 单输入适配器 | `then`、`upon_*`、`bulk*`、`into_variant`、`stopped_as_*`、`write_env` | 按每个可调用重载判断是否可能报错，核对消失、新增和保留的通道 |
+| D3b.4 调度和嵌套 | `let_*`、`starts_on`、两种 `on`、`continues_on`、`affine`、`schedule_from` | 区分前驱与后继的实际环境，分别覆盖内联完成、调度交接和调度未成功的适用路径 |
+| D3c 生产者 | `when_all`、`associate`、`spawn_future`、计数作用域包装、调度器及受影响的 Forge 生产者 | 同时核对直接查询和经上述组合观察到的调度器与域。冻结组件只作兼容对照 |
+
+重启时先选定有限的实际组合。每行记录发送者和值类别、接收环境、值、错误及停止三种
+完成签名，对应的查询结果，以及连接后实际交付的位置。分别核对显式传环境和省略环境的
+查询。交换域候选的顺序、混合可能抛出与不抛出的重载，并用负向编译对照确认未用通道
+不会触发查询。对两种 wait 保持现有回退，另行核对普通值和变体值的消费结果。
+
+从[测试注册表](../../test/execution/CMakeLists.txt)选取查询、属性转发、调度器环境、
+域、调度交接、批量路由、CC.1、协程桥和消费者相关测试。重新配置以运行负向探针。
+按[测试指南](../testing.md)核对原生接管与各平台。若触及锁定实现，随修改重验相应模型。
+协议模型不能代替属性与签名的编译和运行对照。
+
+整批最多两轮独立复核。第一轮核对完整表及复核者独立选择的组合，集中修订一次。
+第二轮重跑全表并复核修订。遇到需要扩大范围、缺少必要证据或第二轮仍有阻塞项时，
+保留候选和检查结果，交负责人决定。轮数按整批计算。
 
 ### Other Residuals
 
@@ -592,7 +653,8 @@ stdexec 属于可选参考实现探测，不代表 native handoff 完成。流�
 
 ## 快照范围与待复查事项
 
-这是 2026-08-23 快照，之后的提交未复审；下一次工作草案快照审计时需重新核对整个台账，需负责人另行决定。
+全量草案对照的基线是 2026-08-23。之后按各批次增补，覆盖范围见各节。
+下一次全量草案复审仍需负责人另行决定。
 
 `spawn_future` 的 allocator 只覆盖 shared state 和 consumer record，不覆盖溢出子 op 或 callback 控制块。
 
@@ -604,7 +666,7 @@ stdexec 属于可选参考实现探测，不代表 native handoff 完成。流�
 （负责人决议，2026-11-19）。仅使 backport 更严格的措辞问题仍按字面实现。
 成员定制及已移除的名称与调用形式列于
 [执行库迁移表](../backports/execution.md#已移除扩展与迁移)。
-`get_completion_signatures_t` 等现有 CPO 类型名另随接口形状调整。
+`get_completion_signatures_t` 与按值调用的签名查询已移除，替换方式见同一迁移表。
 
 2026-11-25 的 P0-1 移除了 `forge::scope_count` 与 `forge::scope_is_closed`。两种 counting scope 都使用 `close()` 与 `join()` 协调，应用若需要诊断快照则由调用方维护计数和关闭状态。内部 observer 仅用于实现与白盒测试，不属于公共 API。标准接口见 [counting scopes](https://eel.is/c++draft/exec.counting.scopes)。`sync_wait` 的恰好一种 value completion 要求见 [sync_wait](https://eel.is/c++draft/exec.sync.wait)。
 
@@ -627,7 +689,7 @@ P0-7 移除了上文快照中 Forge bulk 对私有 backport adaptor 的依赖。
 
 - `starts_on` 按 `[exec.starts.on]/4` 与 `[exec.let]/2, /8.2` 构造 child environment。SCHED-ENV 仅转发所选 completion scheduler 的直接 `sch.query(get_domain)`，在保存的 scheduler 的 const 左值上查询。当该 scheduler 只回答 completion-domain 时，目标工作可以继承 receiver 的 domain。这是工作草案当前措辞的结果。
 - `[exec.starts.on]/4` 的 lambda nothrow 取自整个 OutSndr（含 scheduler），不是仅 child；实现逐字遵循。
-- `[exec.let]/9`、/12 用 FWD-ENV 推导 predecessor，/10 却连接未过滤环境；本实现选择 /10，使签名与实际连接走同一条未过滤路径，stopped_as_error 同样保留未过滤环境。实际连接使用 receiver 的环境表达式；静态签名使用去除 cv/ref 的环境类型的右值。对 cv/ref 敏感的答案可以不同 (R11)，见“实际 query 分类”。
+- `[exec.let]/9`、/12 用 FWD-ENV 推导 predecessor，/10 却连接未过滤环境。本实现选择 /10，使签名与实际连接走同一条未过滤路径，stopped_as_error 同样保留未过滤环境。实际连接使用 receiver 的环境表达式，静态签名保留原环境类型，见“实际 query 分类”。
 - `[exec.continues.on]/2` 仅规定二参数 CPO 调用。P2300R10 指定为 pipeable sender adaptor object；
   P3826R3 移入原 schedule_from 措辞。本实现采用二参数 CPO 形式；若工作草案恢复 pipeability，本实现随之更新。
 - `[exec.bulk]/4` drafting-error exception (D1 J1–J2). The lowered wrapper invokes the stored callable as a non-const lvalue, as /8 checks and the reference wrapper does. Its `noexcept` tests `is_nothrow_invocable_v<Func&, Shape, Vs&...>`, following the reference exception specification. Testing the named lvalue `begin` instead can reject a prvalue-only index or drop the `exception_ptr` completion for a throwing rvalue overload. The invocation itself is the draft's `func(begin++, vs...)`.
@@ -699,4 +761,4 @@ P0-7 移除了上文快照中 Forge bulk 对私有 backport adaptor 的依赖。
 - `connect` 的 coroutine operation 可移动，WD 的 operation-state-task 禁止移动。
   Coroutine frame 使用全局分配。when_all、split、associate、counting-scope wrap、spawn_future 与 sync_wait 间接接收 awaitable 时会包含这项 child allocation，原来针对不自行分配 children 的保证保持成立。spawn 仍拒绝 exception_ptr completion。
 - Forge start_detached、async_scope / resource_context、any_sender_of、split / sync_wait、io::await_sender 接受实际环境及结果契约兼容的 awaitable；any_sender_of 对 copyable source 的 lvalue 借用契约保持，环境不兼容的 scope / IO 调用由约束拒绝。
-- GET-AWAITER 的 deleted、inaccessible 或 ambiguous operator call probe 视为缺失，若另有有效 awaiter 方法则满足 sender，而实际 await/connect 为 ill-formed；无法在形成 await expression 前区分它与仅值类别不匹配的 operator；final promise 上不可调用的 overloaded / template await_transform 无法用继承式 name probe 完整识别。普通 awaiter 探测与 sender 探测共用 member / ADL emulation。Constexpr-exception diagnostics 仍属独立未实现项。
+- GET-AWAITER 的 deleted、inaccessible 或 ambiguous operator call probe 视为缺失，若另有有效 awaiter 方法则满足 sender，而实际 await/connect 为 ill-formed。无法在形成 await expression 前区分它与仅值类别不匹配的 operator。final promise 上不可调用的 overloaded / template await_transform 无法用继承式 name probe 完整识别。普通 awaiter 探测与 sender 探测共用 member / ADL emulation。常量求值异常的支持范围见上文 CC.1。

@@ -1,0 +1,2 @@
+// Model a library without inplace_vector, even if <version> advertised it.
+#undef __cpp_lib_inplace_vector

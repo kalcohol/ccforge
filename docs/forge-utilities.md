@@ -15,6 +15,7 @@
 
 | 状态 | 组件 |
 | --- | --- |
+| **Experimental** | [`scope_exit`](#scope-exit)、[`synchronized`](#synchronized)、[`async_semaphore`](#async-semaphore)（独立试用） |
 | **Experimental · maintained** | `split`；类型擦除（`any_sender`、`erased_sender`、`any_receiver`、`any_scheduler`、`any_stop_token`）；`unique_resource`；`static_thread_pool`；`strand`；消息通道（`channel.hpp`，含 `bounded_channel`） |
 | **Experimental · frozen pending decision** | `task`、`system_context`、`async_scope`、`start_detached`；整个 IO 层（含协程适配、流、IO 类型擦除和 OS 后端） |
 | **Experimental · frozen pending explicit promotion** | `single_thread_context`、`timer_context`、`runtime_context`、`resource_context`、`resource_policy`、`wait_result`、SIMD 别名（`simd_abi`、`simd_native_abi`）、`empty_env`、`sync_wait`、`transfer_just`、`bulk*` |
@@ -53,6 +54,61 @@ IO backend umbrella 使用独立头：
 IO vocabulary、memory streams、coroutine bridge 和 combinators 使用
 `<forge/io/...>` direct headers，不受 OS backend gate 控制。详见
 [`forge::io`](forge-io.md)。
+
+## Scope exit
+
+直接包含 `<forge/scope_exit.hpp>`。在修改数据后立即登记同步回滚动作，成功时再调用
+`release()`。提前返回和异常展开都会执行仍生效的动作。
+
+```cpp
+values.emplace_back();
+forge::scope_exit rollback{[&]() noexcept { values.pop_back(); }};
+if (!parse_into(values.back())) return false;
+rollback.release();
+return true;
+```
+
+类型推导按值保存动作。构造、调用和析构都必须不抛异常，引用捕获的对象须活到动作执行完毕。
+守卫不能复制或赋值。动作可无异常移动构造时，可以移动守卫，清理职责随之转移。
+`release()` 可重复调用。需要异步等待的收尾应在执行流程中显式完成。
+完整示例见[整数解析和回滚](../example/forge_scope_exit_example.cpp)。
+
+## Synchronized
+
+`forge::synchronized<T, Mutex = std::mutex>` 把一个值和保护它的互斥量放在一起。
+链接 `forge::forge`，直接包含 `<forge/synchronized.hpp>`。下面的代码在同一次加锁中
+更新两个字段，随后在另一次加锁中取出一致的快照。
+
+```cpp
+#include <forge/synchronized.hpp>
+#include <utility>
+
+struct totals { int batches = 0, items = 0; };
+forge::synchronized<totals> progress;
+
+void record(int items) {
+    progress.with_lock([items] (totals& state) {
+        ++state.batches;
+        state.items += items;
+    });
+}
+
+totals snapshot() {
+    return std::as_const(progress).with_lock([](const totals& state) { return state; });
+}
+```
+
+包装对象不可复制或移动。可以对 `T` 做值初始化，传入已有的值，或用
+`std::in_place, args...` 原地构造不可移动的对象。自定义互斥量必须可默认构造且满足
+`BasicLockable`。在非 `volatile` 的左值上调用 `with_lock` 时，回调接收 `T&`，
+对 `const` 包装对象则接收 `const T&`。两者都同步获取独占锁，可能阻塞调用线程。
+
+回调可返回 `void` 或独立的值，返回值构造完毕后才解锁。异常会向外传播，锁会释放，
+已写入的更改会保留。接口拒绝直接返回引用，调用方还须避免通过指针、视图、迭代器
+或捕获引用的闭包把受保护对象的别名带出回调。
+
+使用默认互斥量时，回调不可重入同一对象。把等待、异步挂起和 IO 放在回调外，
+只在持锁时处理共享数据。完整示例见[两个线程更新进度](../example/forge_synchronized_example.cpp)。
 
 ## Unique resource
 
@@ -273,6 +329,11 @@ coroutine-native completion backend proof 落地。详细语义见 [`forge::io`]
   `try_send` 被拒绝（满、closed、stopped）时不消费 rvalue 实参，调用方的对象保持
   原样可重试。
 
+容量按消息条数计。通道不会按容量预先分配整块存储。小消息在积压时可以共享
+按需分配的缓冲块，排空后释放。大消息和需要分配器参与构造的消息仍逐项存放。
+一个未填满的块可能比相同数量的单独节点占用更多字节。块大小与分配次数属于
+实现细节。容量不限制等待发送的操作数，生产者还需单独控制未完成的提交。
+
 `bounded_channel` 会观察 receiver stop token：operation `start()` 前如果 token 已请求，
 会直接 `set_stopped()`；如果 send/recv 已经进入 pending 队列且 token 后续请求停止，
 channel 会把该 pending operation 从队列移除并在 mutex 外完成 `set_stopped()`。不带
@@ -297,6 +358,66 @@ receiver 在不再需要完成参数后，可以在 `set_value` / `set_error` / 
 不会恢复正在等待的 coroutine。Task 完成 stopped 后返回 `noop_coroutine()`，body
 不再执行（包括 awaiting expression 后的代码和用户 `catch(...)`），frame 与局部对象
 保持在等待点，由拥有它的 operation 析构；该路径不经过 `final_suspend`。
+
+## Async semaphore
+
+直接包含 `<forge/async_semaphore.hpp>`，链接 `forge::forge`。任务的内存需求不同时，
+可以用字节数作为额度。下例限制同时处理的缓冲区合计最多 8192 字节。
+
+```cpp
+forge::async_semaphore budget{8192};
+auto work = std::execution::continues_on(budget.acquire(4096), worker)
+          | std::execution::then([](forge::async_semaphore::permit quota) {
+                std::vector<std::byte> buffer(quota.weight());
+                process(buffer);
+            });
+```
+
+- 构造时的容量必须大于零。调用 `acquire(n)` 时要求 `1 <= n <= 容量`。两处参数错误
+  均同步抛出 `std::invalid_argument`。申请在 sender 启动时入队，按入队顺序发放。
+  队首申请较大时，剩余额度可能暂时闲置。
+- 成功交付可移动、不可复制的 `permit`。析构或显式 `release()` 一次归还全部额度。
+  移动后的源对象和已归还的凭证 `weight()` 为零，重复归还无效。只在真正用完时归还。
+- 等待中的停止请求和额度归还由同一把锁决定先后。停止先被处理时以 `set_stopped`
+  完成，发放已确定时保留凭证。安装停止回调时的异常通过 `set_error(std::exception_ptr)`
+  传递。已启动的操作状态须存活到其完成。
+- `close()` 和析构拒绝后续申请，尚未获批的等待者以停止完成。已发放的凭证仍有效，
+  持有状态的 sender 可以在原对象析构后启动并收到停止。关闭可重复调用。若另一线程正在
+  交付，关闭可在其交付完其余结果前返回。
+- 每个对象串行交付结果。启动、归还、取消及关闭均可能在调用线程、锁外直接执行接收器。
+  接收器可以发起新的申请或关闭，但不可阻塞等待同一对象继续交付。耗时工作可用
+  `continues_on` 转交工作线程。用 `when_all` 等待多项申请时，让每项工作在完成前
+  归还凭证，避免把所有凭证保存在最终结果里。持续消费场景见
+  [限制在途任务并等待异步清理](forge-cookbook.md#限制在途任务并等待异步清理)。
+
+完整示例见[按字节数限制三个并行任务](../example/forge_async_semaphore_example.cpp)。
+
+## Async drain
+
+[单线程流水线示例](../example/forge_async_drain_example.cpp)把生产者和它派发的子工作
+放在同一个 `std::execution::simple_counting_scope` 中。生产者返回已提交的批次数，
+子工作稍后才会更新总量。外部调用方可以同时等待这两个条件。
+
+```cpp
+namespace ex = std::execution;
+auto token = scope.get_token();
+auto result = ex::spawn_future(dispatch(input, pool.get_scheduler(), token, total), token);
+auto pipeline = ex::when_all(std::move(result), ex::unstoppable(scope.join()));
+auto submitted = std::this_thread::sync_wait(std::move(pipeline));
+```
+
+`spawn_future` 立即启动生产者并持有作用域关联。只要生产者仍在派发工作，就不要
+提前调用 `close()`。外部的 `join()` 可以先开始等待。把它放在同一作用域内的生产者
+中等待，会让生产者等到自己结束。示例只在拥有者线程上调用 `sync_wait`，唯一的工作线程
+仍可继续处理队列。调用方持有工作线程池、输入通道和结果存储，直到排空结束。
+
+成功、异常或停止都会经过 `when_all` 的汇合点。只对 `join()` 使用 `unstoppable`，
+让外部停止请求仍能抵达生产者。生产者停止时，已经提交给这个简单计数作用域的子工作
+仍可完成。示例也处理了生产者启动后、连接结果消费者时抛出异常的情况。
+
+这个组合适用于等待已有工作结束。它不会自动调用任意资源的异步关闭操作。子工作需要
+各自处理错误，示例中交给 `spawn` 的回调均为 `noexcept`。回归测试 `forge_async_drain`
+在最终接收器中核对排空顺序，分别覆盖移动值、异常、关闭输入和等待输入期间的外部取消。
 
 ## 类型擦除
 
@@ -399,9 +520,7 @@ ctest --test-dir build/local -R '^forge_' --output-on-failure
   `counting_scope::join`）也能拿到与外层一致的调度器（例如 `sync_wait` 的
   run_loop）。外层 env 没有 start scheduler 时回退到一个 inline 调度器：join 这类
   completion 会停留在触发它的线程上（等价于无重调度的旧行为）。其他 receiver env
-  query 不会传播。Stopped completion 通过 coroutine bridge 的内部异常返回 task
-  frame，可以被用户 `catch(...)` 捕获；promise 的 stopped 状态是 sticky 的，后续异常
-  不会覆盖 stopped completion。Moved-from task 不能再次连接，尝试连接会抛
+  query 不会传播。Moved-from task 不能再次连接，尝试连接会抛
   `std::logic_error`。`task<T>` 支持 throwing-move 的 `T`：completion 把已存储
   的结果按引用交给 receiver（调用表达式中不构造 `T`），物化值的 receiver（如
   `sync_wait`）在自己体内 try/catch 并把抛出路由到 error channel；`co_return`
@@ -473,6 +592,6 @@ callback 异常以 `std::exception_ptr` 传递。
 ## 已移除的线性代数扩展
 
 `forge/linalg.hpp` 已移除。对于可接受浮点或复数转换的代码，改用 `<linalg>` 的标准入口。
-精确整数与 SSQ 行为没有直接的标准替代；旧行为保存在归档分支
-`archive/forge-linalg-integer-extensions-20261125`（`93b97c361f72f90611da6bfc2c20ce14a3d13aff`）。
+精确整数与 SSQ 行为没有直接的标准替代；旧行为保存在归档标签
+`history/forge-linalg-integer-extensions-20261125`（`93b97c361f72f90611da6bfc2c20ce14a3d13aff`）。
 逐项迁移见 [linalg 说明](backports/linalg.md#已移除的非草案形式)。

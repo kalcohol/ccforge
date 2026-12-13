@@ -90,7 +90,7 @@ struct __schedule_op {
 struct __schedule_sender {
     using sender_concept = std::execution::sender_tag;
 
-    template<class Self, class Env>
+    template<class Self, class Env = std::execution::env<>>
     static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<std::execution::set_value_t()> {
         return {};
@@ -303,8 +303,8 @@ public:
     task& operator=(const task&) = delete;
     ~task() { if (__coro_) __coro_.destroy(); }
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class Env = std::execution::env<>>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_value_t(T),
             std::execution::set_error_t(std::exception_ptr),
@@ -389,8 +389,8 @@ public:
     task& operator=(const task&) = delete;
     ~task() { if (__coro_) __coro_.destroy(); }
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class Env = std::execution::env<>>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_value_t(),
             std::execution::set_error_t(std::exception_ptr),

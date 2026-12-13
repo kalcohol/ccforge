@@ -42,7 +42,7 @@ struct reference_value_sender {
 
     int* value = nullptr;
 
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_value_t(int&)> {
@@ -76,7 +76,7 @@ struct reference_error_sender {
 
     const spawn_future_marker_error* error = nullptr;
 
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_error_t(const spawn_future_marker_error&)> {
@@ -210,7 +210,7 @@ struct allocator_attrs_sender {
         : source(std::move(sndr)), attributes(std::move(alloc), queries) {}
 
     template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures_of_t<S, Env> {
         return {};
     }
@@ -325,8 +325,8 @@ struct retained_stop_sender {
     int inline_channel = -1;
     bool fail_connect = false;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<std::execution::set_value_t(int),
             std::execution::set_error_t(spawn_future_marker_error),
             std::execution::set_stopped_t()> { return {}; }
@@ -1815,8 +1815,8 @@ struct future_connect_error {};
 struct future_state_probe_sender {
     using sender_concept = std::execution::sender_tag;
     using completion_signatures = std::execution::completion_signatures<std::execution::set_value_t()>;
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept -> completion_signatures { return {}; }
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept -> completion_signatures { return {}; }
     std::execution::simple_counting_scope* scope;
     int* live;
     bool* destroyed_while_associated;

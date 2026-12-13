@@ -12,8 +12,8 @@ namespace {
 struct error_code_sender {
     using sender_concept = std::execution::sender_tag;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class Env = std::execution::env<>>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_error_t(std::error_code)> {
         return {};
@@ -48,8 +48,8 @@ struct error_code_sender {
 struct multi_value_sender {
     using sender_concept = std::execution::sender_tag;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class Env = std::execution::env<>>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_value_t(int),
             std::execution::set_value_t(double)> {
@@ -86,8 +86,8 @@ struct throwing_move_error {
 struct throwing_error_sender {
     using sender_concept = std::execution::sender_tag;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class Env = std::execution::env<>>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_error_t(throwing_move_error)> {
         return {};

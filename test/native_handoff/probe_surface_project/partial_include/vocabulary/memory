@@ -1,0 +1,10 @@
+#pragma once
+
+#include <cstddef>
+
+// Incomplete declarations and an early macro suppress three independent backports.
+namespace std {
+template<size_t N, class T> bool is_sufficiently_aligned(T*);
+template<class T, class Allocator> class indirect;
+}
+#define __cpp_lib_polymorphic 202502L

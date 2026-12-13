@@ -116,11 +116,11 @@ template<class S, class Env>
 using __result_t = typename __result<S, Env>::type;
 
 template<class S, class Env>
-auto __lower(S&& source, const Env& environment) -> __result_t<S, Env> {
+auto __lower(S&& source, Env&& environment) -> __result_t<S, Env> {
     if constexpr (requires { static_cast<S&&>(source).affine(); }) {
         return static_cast<S&&>(source).affine();
     } else {
-        auto sch = std::execution::get_start_scheduler(environment);
+        auto sch = std::execution::get_start_scheduler(static_cast<Env&&>(environment));
         return std::execution::continues_on(static_cast<S&&>(source),
             __unstoppable_scheduler<std::remove_cvref_t<decltype(sch)>>{std::move(sch)});
     }
@@ -140,36 +140,38 @@ struct __sender {
                  (std::copy_constructible<S> ||
                   (std::is_rvalue_reference_v<Self&&> && !std::is_const_v<std::remove_reference_t<Self>>)) &&
                  sender_in<__result_t<__child_t<Self>, Env>, Env>
-    static auto get_completion_signatures() noexcept
+    static constexpr auto get_completion_signatures() noexcept
         -> completion_signatures_of_t<__result_t<__child_t<Self>, Env>, Env> { return {}; }
 
+    // Deduction alone would conflate object and xvalue environments.
     template<receiver R>
         requires std::copy_constructible<S> && __valid_env<env_of_t<R>> &&
                  sender_in<__result_t<S&, env_of_t<R>>, env_of_t<R>>
     auto connect(R receiver) & -> connect_result_t<__result_t<S&, env_of_t<R>>, R> {
         return std::execution::connect(
-            __lower(__source, std::execution::get_env(receiver)), std::move(receiver));
+            __lower<S&, env_of_t<R>>(__source, std::execution::get_env(receiver)), std::move(receiver));
     }
 
     template<receiver R>
         requires __valid_env<env_of_t<R>> && sender_in<__result_t<S, env_of_t<R>>, env_of_t<R>>
     auto connect(R receiver) && -> connect_result_t<__result_t<S, env_of_t<R>>, R> {
         return std::execution::connect(
-            __lower(std::move(__source), std::execution::get_env(receiver)), std::move(receiver));
+            __lower<S, env_of_t<R>>(std::move(__source), std::execution::get_env(receiver)), std::move(receiver));
     }
 
     template<receiver R>
         requires std::copy_constructible<S> && __valid_env<env_of_t<R>> &&
                  sender_in<__result_t<const S&, env_of_t<R>>, env_of_t<R>>
     auto connect(R receiver) const& -> connect_result_t<__result_t<const S&, env_of_t<R>>, R> {
-        return std::execution::connect(__lower(__source, std::execution::get_env(receiver)), std::move(receiver));
+        return std::execution::connect(
+            __lower<const S&, env_of_t<R>>(__source, std::execution::get_env(receiver)), std::move(receiver));
     }
     template<receiver R>
         requires std::copy_constructible<S> && __valid_env<env_of_t<R>> &&
                  sender_in<__result_t<const S, env_of_t<R>>, env_of_t<R>>
     auto connect(R receiver) const&& -> connect_result_t<__result_t<const S, env_of_t<R>>, R> {
         return std::execution::connect(
-            __lower(std::move(__source), std::execution::get_env(receiver)), std::move(receiver));
+            __lower<const S, env_of_t<R>>(std::move(__source), std::execution::get_env(receiver)), std::move(receiver));
     }
     template<class R> void connect(R) & = delete;
     template<class R> void connect(R) const& = delete;

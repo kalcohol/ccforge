@@ -1,0 +1,6 @@
+#pragma once
+
+namespace std::execution {
+template<class Sender, class... Envs>
+consteval auto get_completion_signatures();
+}

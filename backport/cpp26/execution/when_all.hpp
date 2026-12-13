@@ -70,17 +70,36 @@ struct __child_env {
 template<class Env>
 using __child_env_t = __child_env<__forge_env_detail::__normalized_env_t<Env>>;
 
+// No environment and an explicit env<> have different query semantics.
+struct __no_env {};
+
+template<class Env>
+struct __signature_env {
+    template<class Child>
+    using child = completion_signatures_of_t<Child, __child_env_t<Env>>;
+    template<class Child>
+    using forwarded = completion_signatures_of_t<Child, __forge_detail::__fwd_env_t<Env>>;
+};
+
+template<>
+struct __signature_env<__no_env> {
+    template<class Child>
+    using child = completion_signatures_of_t<Child>;
+    template<class Child>
+    using forwarded = completion_signatures_of_t<Child>;
+};
+
 template<class Child, class Env>
-using __child_cs_t = completion_signatures_of_t<Child, __child_env_t<Env>>;
+using __child_cs_t = typename __signature_env<Env>::template child<Child>;
 
 template<class Env, class... Children>
 concept __valid_children =
-    (sender_in<Children, __child_env_t<Env>> && ...) &&
+    (requires { typename __child_cs_t<Children, Env>; } && ...) &&
     ((__forge_meta::__value_count<__child_cs_t<Children, Env>> < 2) && ...) &&
     (__forge_detail::__decay_copyable_cs<__child_cs_t<Children, Env>>::value && ...);
 
 template<class Child, class Env>
-using __fwd_cs_t = completion_signatures_of_t<Child, __forge_detail::__fwd_env_t<Env>>;
+using __fwd_cs_t = typename __signature_env<Env>::template forwarded<Child>;
 
 template<class Env, class... Children>
 struct __value_storage {
@@ -350,7 +369,7 @@ struct __op : __forge_detail::__immovable {
     __op(OuterRecv&& r, Tuple&& sndrs, std::index_sequence<Is...>)
         : __outer_recv(std::move(r))
         , __outer_env(__outer_recv)
-        , __children([&]() {
+        , __children([&]() -> decltype(auto) {
             return std::execution::connect(std::get<Is>(std::forward<Tuple>(sndrs)),
                 __child_recv<Is, OuterRecv, Senders...>{this,
                     {std::addressof(__outer_env.__get()), __stop_src.get_token()}});
@@ -465,39 +484,24 @@ struct __op : __forge_detail::__immovable {
     }
 };
 
+template<class Self, class Child>
+using __child_t = decltype(std::forward_like<Self>(std::declval<Child&>()));
+
+template<class Self, class Env, class... Children>
+concept __valid_categories = !std::is_volatile_v<std::remove_reference_t<Self>> &&
+    __valid_children<Env, __child_t<Self, Children>...>;
+
 template<class... Senders>
 struct __sender {
     using sender_concept = sender_tag;
     std::tuple<Senders...> __sndrs;
 
-    template<class Env>
-        requires __valid_children<Env, Senders&...>
-    constexpr auto get_completion_signatures(Env&&) & noexcept {
-        return __signatures<Env, Senders&...>();
+    // Query precisely the tuple element categories used by connect.
+    template<class Self, class Env = __no_env>
+        requires __valid_categories<Self, Env, Senders...>
+    static constexpr auto get_completion_signatures() noexcept {
+        return __signatures<Env, __child_t<Self, Senders>...>();
     }
-
-    template<class Env>
-        requires __valid_children<Env, Senders&&...>
-    constexpr auto get_completion_signatures(Env&&) && noexcept {
-        return __signatures<Env, Senders&&...>();
-    }
-
-    template<class Env>
-        requires __valid_children<Env, const Senders&...>
-    constexpr auto get_completion_signatures(Env&&) const& noexcept {
-        return __signatures<Env, const Senders&...>();
-    }
-
-    template<class Env>
-        requires __valid_children<Env, const Senders&&...>
-    constexpr auto get_completion_signatures(Env&&) const&& noexcept {
-        return __signatures<Env, const Senders&&...>();
-    }
-
-    // A rejected child category must not retry a const-lvalue query or connection.
-    template<class Env> void get_completion_signatures(Env&&) & = delete;
-    template<class Env> void get_completion_signatures(Env&&) && = delete;
-    template<class Env> void get_completion_signatures(Env&&) const&& = delete;
 
     template<receiver R>
         requires __connectable_children<R, Senders&...>

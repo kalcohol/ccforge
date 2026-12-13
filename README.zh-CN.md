@@ -23,10 +23,20 @@ CC Forge 是一个 C++23 header-only 库，提供面向 C++26 的标准库 backp
 | --- | --- | --- |
 | `std::execution` senders/receivers | `<execution>` | 实用 P2300 子集 |
 | `std::simd` | `<simd>` | C++26 [simd.syn] 表面 |
+| `std::indirect`, `std::polymorphic` | `<memory>` | [值语义的间接存储](docs/backports/value-ownership.md) |
+| `std::inplace_vector`, `std::optional<T&>` | `<inplace_vector>`, `<optional>` | [固定容量序列和可选引用](docs/backports/inplace-vector.md) |
+| `std::views::concat` | `<ranges>` | [拼接多个范围的视图](docs/backports/concat.md) |
+| `std::views::as_input` | `<ranges>` | [单遍输入视图](docs/backports/as-input.md) |
 | `std::hive` | `<hive>` | C++26 backport；[范围与限制](docs/backports/hive.md) |
+| `std::dims`, `std::aligned_accessor`, `std::is_sufficiently_aligned` | `<mdspan>`, `<memory>` | [维度与对齐](docs/backports/mdspan.md) |
 | `std::submdspan` 与 padded layouts | `<mdspan>` | 当前 C++26 draft surface |
 | `std::linalg` | `<linalg>` | 实用 BLAS level 1/2/3 子集 |
+| `std::saturating_*` | `<numeric>` | [整数饱和运算](docs/backports/saturation-arithmetic.md) |
+| `std::function_ref` | `<functional>` | [非拥有函数引用](docs/backports/function-ref.md) |
 | `std::constant_wrapper` | `<utility>` | C++26 + P4206 DR backport |
+| `forge::scope_exit` | `<forge/scope_exit.hpp>` | [在作用域退出时回滚修改](docs/forge-utilities.md#scope-exit) |
+| `forge::async_semaphore` | `<forge/async_semaphore.hpp>` | [按任务权重限制在途工作量](docs/forge-utilities.md#async-semaphore) |
+| `forge::synchronized` | `<forge/synchronized.hpp>` | [在独占锁保护下访问共享数据](docs/forge-utilities.md#synchronized) |
 | `forge::unique_resource` | `<forge/unique_resource.hpp>` | 按作用域管理资源所有权，[用法和迁移](docs/forge-utilities.md#unique-resource) |
 | `forge::` runtime utilities | `<forge/execution.hpp>` | 结构化异步支撑层：线程池、scope、channel、strand、timer |
 | `forge::io` | `<forge/io.hpp>` | Linux epoll 与 io_uring、Windows IOCP；macOS/BSD 无 OS readiness/completion backend；仍构建可移植 byte-stream/coroutine targets |

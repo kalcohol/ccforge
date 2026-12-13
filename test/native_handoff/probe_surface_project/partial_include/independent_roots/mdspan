@@ -3,8 +3,12 @@
 #include <cstddef>
 
 #define __cpp_lib_mdspan 202207L
+#define __cpp_lib_aligned_accessor 202411L
 
 namespace std {
+
+template<size_t Rank, class IndexType>
+struct dims;
 
 inline constexpr size_t dynamic_extent = static_cast<size_t>(-1);
 

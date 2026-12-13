@@ -11,18 +11,51 @@ surface；`forge::forge` 在此基础上再加入 `include/forge` 的非标准�
 设为 `OFF` 时只创建标准头 target，不加载扩展模块或运行平台 IO probe。该选项
 与语言模式和 force flags 共用一个配置指纹，因此同一次 configure 中重复引入时须一致。
 
-## 工具链原生进度（固定验证镜像，最后核对 2026-11-13）
+维度与对齐分别按 `DIMS`、`ALIGNED_ACCESSOR` 和 `IS_SUFFICIENTLY_ALIGNED` 探测。
+每个名字独立让位。例如 LLVM 19 的 C++26 模式可直接使用原生 `dims`，同时
+回移后两项。GCC 16 的 C++26 模式三项均让位。第三项属于 `<memory>`，
+不需要基础 `<mdspan>`。这三个决定都没有强制注入开关。
 
-这些特性均已并入或服务于 C++26。主流标准库的原生实现进度决定各个 backport 是否让位。
+## 工具链原生进度
 
-| 特性 | libstdc++ (GCC) | libc++ (Clang) | 含义 |
-|------|-----------------|----------------|------|
-| `std::simd` | 当前 GCC 16 验证镜像在 C++26 有 core declarations，但缺 math、bit、complex、creation 与 gather/scatter 等完整 surface；C++23 下 `<simd>` 不提供声明 | 未实现 | GCC 16 lane 要求 C++26 命中 partial-native 让位、C++23 正确注入 |
-| `std::constant_wrapper` / padded mdspan layouts | GCC 16 已有 `202603L` pre-P4206 `constant_wrapper`；padded layouts 缺 dynamic-padding 默认模板参数 | 未实现 | 两者都通过完整 surface probe 与 partial probe 区分；旧 native 声明按 partial 让位 |
-| `std::submdspan` | 当前 GCC 16 验证镜像通过 Forge 的完整 surface probe | 未实现 | GCC 16 lane 要求完整原生并严格让位 |
-| `std::execution` (P2300) | 未实现 | 未实现 | backport 仍是唯一路径 |
-| `std::linalg` | 未实现 | 未实现 | backport 仍是唯一路径 |
-| `std::hive` | 无原生，注入 | 无原生，注入 | 以配置 probe 为准 |
+2026-12-13 在固定 Linux 镜像中用 CMake 实测，关闭编译器语言扩展和
+`FORGE_ENABLE_EXTENSIONS`，未强制注入。GCC 16.2、LLVM 19.1 和 Zig
+在 C++23 模式下的 21 项配置结果相同，合并为一列。每组都构建并运行了可用的标准示例。
+
+**完整原生**表示通过仓库对这一组接口的探测。**部分原生**也使用工具链自己的声明，
+具体表达式是否可用要看该工具链。**回移**表示使用仓库实现，范围及偏差见各组件文档。
+探测验证的是选用哪份实现，不能证明它满足整章标准。
+
+| 设施 | 配置输出中的名称 | 三组 C++23 | GCC 16 C++26 | LLVM 19 C++26 |
+| --- | --- | --- | --- | --- |
+| [SIMD](backports/simd.md) | `SIMD` | 回移 | 部分原生 | 回移 |
+| [发送者与接收者](backports/execution.md) | `SENDERS` | 回移 | 回移 | 回移 |
+| [标准 task](#execution-的-task-cohort) | `TASK` | 回移 | 回移 | 回移 |
+| 默认并行调度后端 | `PARALLEL_SCHEDULER` | 不可用 | 不可用 | 不可用 |
+| 并行调度后端替换接口 | `PARALLEL_SPI` | 回移 | 回移 | 回移 |
+| [constant_wrapper](backports/mdspan.md) | `CONSTANT_WRAPPER` | 回移 | 部分原生 | 回移 |
+| [function_ref](backports/function-ref.md) | `FUNCTION_REF` | 回移 | 部分原生 | 回移 |
+| [饱和运算](backports/saturation-arithmetic.md) | `SATURATION_ARITHMETIC` | 回移 | 完整原生 | 回移 |
+| [hive](backports/hive.md) | `HIVE` | 回移 | 回移 | 回移 |
+| [可选引用](backports/inplace-vector.md) | `OPTIONAL_REF` | 回移 | 完整原生 | 回移 |
+| [views::as_input](backports/as-input.md) | `RANGES_AS_INPUT` | 回移 | 部分原生 | 回移 |
+| [views::concat](backports/concat.md) | `RANGES_CONCAT` | 回移 | 部分原生 | 回移 |
+| [inplace_vector](backports/inplace-vector.md) | `INPLACE_VECTOR` | 回移 | 完整原生 | 回移 |
+| [indirect](backports/value-ownership.md) | `INDIRECT` | 回移 | 部分原生 | 回移 |
+| [polymorphic](backports/value-ownership.md) | `POLYMORPHIC` | 回移 | 完整原生 | 回移 |
+| [is_sufficiently_aligned](backports/mdspan.md) | `IS_SUFFICIENTLY_ALIGNED` | 回移 | 完整原生 | 回移 |
+| [dims](backports/mdspan.md) | `DIMS` | 回移 | 完整原生 | 完整原生 |
+| [aligned_accessor](backports/mdspan.md) | `ALIGNED_ACCESSOR` | 回移 | 完整原生 | 回移 |
+| [带填充的布局](backports/mdspan.md) | `MDSPAN_PADDED_LAYOUTS` | 回移 | 部分原生 | 回移 |
+| [submdspan](backports/mdspan.md) | `SUBMDSPAN` | 回移 | 完整原生 | 回移 |
+| [linalg](backports/linalg.md) | `LINALG` | 回移 | 回移 | 回移 |
+
+- `PARALLEL_SCHEDULER=UNAVAILABLE` 指默认后端。要调用 `get_parallel_scheduler()`，
+  程序仍可通过[替换接口](roadmap/execution-conformance-ledger.md#i2a-parallel-frontend-with-a-supplied-backend)提供后端。
+- GCC 16 在 C++26 下报告 `202603L` 的 `function_ref`，完整接口探测仍只判为部分原生。
+  `constant_wrapper`、带填充布局和 `indirect` 也按各自的表达式探测让位。
+- 饱和运算检查 P4052 的五个名称。LLVM 19 在 C++26 下只提供 `202311L` 的旧名称，
+  因此仍需补齐新名称。`views::as_input` 还要检查原生闭包支持。
 
 ## 三态探测
 
@@ -43,12 +76,13 @@ surface；`forge::forge` 在此基础上再加入 `include/forge` 的非标准�
 Native handoff 的回归应优先看“是否正确让位”和“是否正确注册/不注册对应测试”，不要依赖单个全局 CTest 数量：
 
 - `scripts/verify-native.sh gcc16` 是 native stand-aside 的主线验证：当前固定镜像在
-  C++26 要求 `std::simd`、padded mdspan layouts 与 pre-DR
+  C++26 要求 `std::simd`、padded mdspan layouts、`std::function_ref` 与
   `std::constant_wrapper` 命中 partial-native 让位分支，并要求
-  `std::submdspan` 通过完整原生 probe；随后
+  `std::submdspan` 和 `std::saturating_*` 通过完整原生 probe。随后
   以 C++23 运行 SIMD-only suite，要求 declaration-free `<simd>` 命中 BACKPORT。
   脚本分别匹配这些诊断；FULL probe 覆盖各主要 public sub-surface，不以少数 core
   符号代替完整性证据。
+- `native_handoff_probe_surface_{sampled,independent_roots}` 分别模拟 `<numeric>` 只提供当前宏和只在旧宏下声明 `saturating_cast` 两种情况，核对 PARTIAL、配置警告和消费方退位。
 - `native_handoff_partial_simd_configure` 使用合成的 incomplete `<simd>` 头验证
   partial-native 分支；`native_handoff_probe_surface_{sampled,independent_roots}`
   进一步让 `<execution>`、`<simd>`、padded mdspan、submdspan 和 linalg 分别只暴露
@@ -62,6 +96,12 @@ Native handoff 的回归应优先看“是否正确让位”和“是否正确�
   `std::get_scheduler_allocator` 对象及其类型，以及对 allocator 环境的实际调用与精确结果类型、stop token、
   transfer/composition、精确 completion/result shape 和 `std::this_thread::sync_wait`，
   并能承载 Forge 自有的 `any_stop_token`。
+  按 [`exec.getcomplsigs`](https://eel.is/c++draft/exec.getcomplsigs)，完整探针还会
+  在常量求值中调用 `std::execution::get_completion_signatures<S, Env...>()`。
+  它核对带环境的调用能回退到单模板实参静态成员，并用只接受指定环境的发送者
+  检查 `dependent_sender`、`sender_in` 与查询结果。仅有签名别名或仅能运行期
+  查询的实现按部分原生处理。独立声明查询、`dependent_sender` 或
+  `dependent_sender_error` 也会触发让位。
   `native_handoff_senders_missing_scheduler_allocator_configure` 验证仅缺少该查询的
   fixture 降为 PARTIAL；仅提供该查询的类型、仅提供对象、或同时提供两者的独立 fixture
   也都必须命中 PARTIAL。
@@ -156,12 +196,18 @@ core 的完整探针同样必须链接成可执行文件：“完整”指可用
 try-compile 设成静态库），声明了却链接不上的 task 按不完整处理。第一步编译一个实际的 coroutine
 （`co_return`、带类型的 `co_yield`、默认别名、右值 `connect` 与 `start`），经公开查询取得
 completion signatures 并按集合比较 value、所配置的 error 和 stopped，再用非 `std::allocator` 的
-allocator 构造 `task_scheduler` 并做两种相等比较。第二步用一个只能由 scheduler allocator 构造的
+allocator 构造 `task_scheduler`，做两种相等比较并连接和启动 `schedule` 的结果。
+按 [`exec.task.scheduler`](https://eel.is/c++draft/exec.task.scheduler)，
+该发送者在不可停止的环境中只有 `set_value_t()`，在可停止的环境中还应有
+`set_stopped_t()`。探针对两组签名分别检查，允许不同的排列顺序。
+第二步用一个只能由 scheduler allocator 构造的
 start scheduler 实例化 `start`（[task.state]/4）；该 scheduler 与它的 schedule sender 对 value
 completion scheduler 的回答一致。只有 scheduler 与默认构造两级的旧 task 在第二步失败，诊断会指出
-这一点。探针是抽样：`task_scheduler` 的 schedule sender 在可 stop 与不可 stop 环境下的 completion
-signatures 没有被抽查，`TASK=COMPLETE` 不包含对这一点的结论。`parallel_scheduler` 一族的完整性
-（包括对原生运行时的链接探针）属于第三阶段；第一阶段见到它的任何痕迹都按不完整处理。
+这一点。`parallel_scheduler` 一族仍单独验收，现阶段其任何痕迹都按不完整处理。
+
+配置时只编译和链接探针。完整原生 task 另有 `native_handoff_task_runtime` 消费程序，
+用 `inline_scheduler` 检查一次调度、正常返回和带类型的错误各完成一次。
+交叉编译时保留编译链接检查，跳过本机运行。
 
 这组决定作为 `forge::std` 的 target property 发布，在任何能看到该 target 的目录里读取：
 
@@ -211,7 +257,9 @@ C++26 下各配置一次，语言模式由各 fixture 自己决定，与外层�
 各自在同一个 build tree 内依次切换多个 fixture：`toolchain_sequence`、`synthetic_sequence` 和
 `task_sequence` 每一步都改变探针输入，检查指纹随之变化、回到同一 fixture 时指纹复原；
 `control_sequence` 另含一组在相同路径上就地修改模拟库的步骤，检查指纹不变而“完整”结论仍然跟着
-改变。`subdirectory` 经 `add_subdirectory` 引入并从父项目读取 property。
+改变。`schedule_signatures` 分别控制两种停止环境和调度的运行时链接。
+`subdirectory` 经 `add_subdirectory` 引入并从父项目读取 property。
+完整的合成 task 和 `forge_as_native` 对照都复用上述消费程序。
 这些 fixture 不在 MSVC 上注册。
 
 ## Force flags（诊断开关）
@@ -255,8 +303,8 @@ include path。与标准同名的包装头（如 `backport/linalg`）先包含�
 受支持的消费方式是链接 `forge::std` / `forge::forge`（或使用安装包导出的同名
 target），让 `forge.cmake` 的探针宏与 include path 一起传播。仅手工添加
 `-I backport` 不属于兼容契约：在已有 partial/native 声明的工具链上，缺少
-`FORGE_HAS_NATIVE_*` 决策宏可能产生重定义。Padded layouts、`submdspan` 和 `linalg`
-还依赖工具链先提供可用的 C++23 base `<mdspan>`；没有该 foundation 时 CMake 会把这些
+`FORGE_HAS_NATIVE_*` 决策宏可能产生重定义。`dims`、`aligned_accessor`、padded layouts、
+`submdspan` 和 `linalg` 还依赖工具链先提供可用的 C++23 base `<mdspan>`；没有该 foundation 时 CMake 会把这些
 依赖面报告为 `UNAVAILABLE`，不会声称已注入。
 
 标准入口保持无后缀头名；`forge::` 扩展入口保持 `.hpp` 头名。这是有意边界：

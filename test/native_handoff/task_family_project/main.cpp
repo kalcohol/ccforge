@@ -96,6 +96,8 @@ int main() {
 #if defined(TASK_FIXTURE_TASK_MACRO) || defined(TASK_FIXTURE_TASK_MACRO_HOST_MACROS) || \
     defined(TASK_FIXTURE_OLD_TASK) || \
     defined(TASK_FIXTURE_UPDATED_TASK) || defined(TASK_FIXTURE_UNSIGNED_TASK) || \
+    defined(TASK_FIXTURE_ALWAYS_STOPPED) || defined(TASK_FIXTURE_NEVER_STOPPED) || \
+    defined(TASK_FIXTURE_UNLINKED_SCHEDULE) || \
     defined(TASK_FIXTURE_UNLINKED_TASK) || defined(TASK_FIXTURE_INPLACE_UPDATED_TASK) || \
     defined(TASK_FIXTURE_INPLACE_OLD_TASK) || defined(TASK_FIXTURE_THREADED_TASK)
 #define TASK_FIXTURE_HAS_VENDOR_TASK_MACRO 1
@@ -177,8 +179,10 @@ using native_ladder = decltype(std::execution::synthetic_task::select_start_sche
     std::execution::inline_scheduler, std::execution::env<>>);
 #endif
 
+#if !defined(TASK_FIXTURE_RUNTIME_MAIN)
 int main() {
     return 0;
 }
+#endif
 
 #endif

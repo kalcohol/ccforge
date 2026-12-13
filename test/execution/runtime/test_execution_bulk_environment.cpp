@@ -217,7 +217,11 @@ void check_context(Algo algo) {
     seen.copies = 0;
     {
         auto op = ex::connect(as_category<Cat>(sender), receiver{&seen});
-        EXPECT_EQ(seen.copies, Lowered && Cat != category::rvalue ? 1 : 0);
+        // Plain bulk lowers to a mutable sender. Final tags keep const through
+        // both default-domain passes, which borrow lvalues and copy const rvalues.
+        constexpr int copies = Lowered ? (Cat != category::rvalue ? 1 : 0)
+                                       : (Cat == category::const_rvalue ? 2 : 0);
+        EXPECT_EQ(seen.copies, copies);
         EXPECT_EQ(seen.rvalue_connections, rvalue_child ? 1 : 0);
         EXPECT_EQ(seen.const_connections, rvalue_child ? 0 : 1);
         ASSERT_NE(seen.live, nullptr);

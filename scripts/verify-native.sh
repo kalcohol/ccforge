@@ -102,10 +102,18 @@ container_run() {
 
 FORGE_EXECUTION_AND_FORGE_TEST_ARGS=(
     -DFORGE_BUILD_EXAMPLES=OFF
+    -DFORGE_TEST_ENABLE_INDIRECT=OFF
+    -DFORGE_TEST_ENABLE_POLYMORPHIC=OFF
+    -DFORGE_TEST_ENABLE_SATURATION_ARITHMETIC=OFF
+    -DFORGE_TEST_ENABLE_OPTIONAL_REF=OFF
+    -DFORGE_TEST_ENABLE_INPLACE_VECTOR=OFF
+    -DFORGE_TEST_ENABLE_RANGES_AS_INPUT=OFF
+    -DFORGE_TEST_ENABLE_RANGES_CONCAT=OFF
     -DFORGE_TEST_ENABLE_HIVE=OFF
     -DFORGE_TEST_ENABLE_EXECUTION=ON
     -DFORGE_TEST_ENABLE_SIMD=OFF
     -DFORGE_TEST_ENABLE_CONSTANT_WRAPPER=OFF
+    -DFORGE_TEST_ENABLE_FUNCTION_REF=OFF
     -DFORGE_TEST_ENABLE_UNIQUE_RESOURCE=OFF
     -DFORGE_TEST_ENABLE_SUBMDSPAN=OFF
     -DFORGE_TEST_ENABLE_LINALG=OFF
@@ -115,10 +123,18 @@ FORGE_EXECUTION_AND_FORGE_TEST_ARGS=(
 
 FORGE_NATIVE_HANDOFF_ONLY_TEST_ARGS=(
     -DFORGE_BUILD_EXAMPLES=OFF
+    -DFORGE_TEST_ENABLE_INDIRECT=ON
+    -DFORGE_TEST_ENABLE_POLYMORPHIC=ON
+    -DFORGE_TEST_ENABLE_SATURATION_ARITHMETIC=ON
+    -DFORGE_TEST_ENABLE_OPTIONAL_REF=ON
+    -DFORGE_TEST_ENABLE_INPLACE_VECTOR=ON
+    -DFORGE_TEST_ENABLE_RANGES_AS_INPUT=ON
+    -DFORGE_TEST_ENABLE_RANGES_CONCAT=ON
     -DFORGE_TEST_ENABLE_HIVE=ON
     -DFORGE_TEST_ENABLE_EXECUTION=OFF
     -DFORGE_TEST_ENABLE_SIMD=OFF
     -DFORGE_TEST_ENABLE_CONSTANT_WRAPPER=ON
+    -DFORGE_TEST_ENABLE_FUNCTION_REF=ON
     -DFORGE_TEST_ENABLE_UNIQUE_RESOURCE=OFF
     -DFORGE_TEST_ENABLE_SUBMDSPAN=ON
     -DFORGE_TEST_ENABLE_LINALG=ON
@@ -128,10 +144,18 @@ FORGE_NATIVE_HANDOFF_ONLY_TEST_ARGS=(
 
 FORGE_SIMD_ONLY_TEST_ARGS=(
     -DFORGE_BUILD_EXAMPLES=OFF
+    -DFORGE_TEST_ENABLE_INDIRECT=OFF
+    -DFORGE_TEST_ENABLE_POLYMORPHIC=OFF
+    -DFORGE_TEST_ENABLE_SATURATION_ARITHMETIC=OFF
+    -DFORGE_TEST_ENABLE_OPTIONAL_REF=OFF
+    -DFORGE_TEST_ENABLE_INPLACE_VECTOR=OFF
+    -DFORGE_TEST_ENABLE_RANGES_AS_INPUT=OFF
+    -DFORGE_TEST_ENABLE_RANGES_CONCAT=OFF
     -DFORGE_TEST_ENABLE_HIVE=OFF
     -DFORGE_TEST_ENABLE_EXECUTION=OFF
     -DFORGE_TEST_ENABLE_SIMD=ON
     -DFORGE_TEST_ENABLE_CONSTANT_WRAPPER=OFF
+    -DFORGE_TEST_ENABLE_FUNCTION_REF=OFF
     -DFORGE_TEST_ENABLE_UNIQUE_RESOURCE=OFF
     -DFORGE_TEST_ENABLE_SUBMDSPAN=OFF
     -DFORGE_TEST_ENABLE_LINALG=OFF
@@ -194,8 +218,19 @@ target_gcc16() {
         2>&1 | tee "${logfile}"
     assert_partial_stands_aside "${logfile}" "std::simd" SIMD
     assert_partial_stands_aside "${logfile}" "std::constant_wrapper" CONSTANT_WRAPPER
+    assert_partial_stands_aside "${logfile}" "std::function_ref" FUNCTION_REF
     assert_partial_stands_aside "${logfile}" "std::mdspan padded layouts" MDSPAN_PADDED_LAYOUTS
+    assert_complete_stands_aside "${logfile}" "std::dims" DIMS
+    assert_complete_stands_aside "${logfile}" "std::aligned_accessor" ALIGNED_ACCESSOR
+    assert_complete_stands_aside "${logfile}" "std::is_sufficiently_aligned" IS_SUFFICIENTLY_ALIGNED
     assert_complete_stands_aside "${logfile}" "std::submdspan" SUBMDSPAN
+    assert_partial_stands_aside "${logfile}" "std::indirect" INDIRECT
+    assert_complete_stands_aside "${logfile}" "std::polymorphic" POLYMORPHIC
+    assert_complete_stands_aside "${logfile}" "std::saturating_*" SATURATION_ARITHMETIC
+    assert_complete_stands_aside "${logfile}" "std::optional<T&>" OPTIONAL_REF
+    assert_complete_stands_aside "${logfile}" "std::inplace_vector" INPLACE_VECTOR
+    assert_partial_stands_aside "${logfile}" "std::views::as_input" RANGES_AS_INPUT
+    assert_partial_stands_aside "${logfile}" "std::views::concat" RANGES_CONCAT
     assert_backport_injects "${logfile}" "std::hive" HIVE
     log "gcc16: building + testing (native handoff must compile cleanly)"
     container_run forge-gcc16 build/gcc16 26 "${FORGE_NATIVE_HANDOFF_ONLY_TEST_ARGS[@]}" \
@@ -219,6 +254,7 @@ target_gcc16() {
             ctest --test-dir build/gcc16-examples -R "^example_" --output-on-failure
         '
 
+    local probe
     local floor_logfile="${LOG_DIR}/gcc16-cxx23-configure.log"
     log "gcc16: verifying the C++23 std::simd backport floor"
     "${PODMAN}" run --rm --userns=keep-id -v "${REPO_ROOT}:/src:Z" -w /src forge-gcc16 \
@@ -235,16 +271,20 @@ target_gcc16() {
         ' bash "${FORGE_SIMD_ONLY_TEST_ARGS[@]}" \
         2>&1 | tee "${floor_logfile}"
     assert_backport_injects "${floor_logfile}" "std::simd at the C++23 floor" SIMD
+    for probe in DIMS ALIGNED_ACCESSOR IS_SUFFICIENTLY_ALIGNED; do
+        assert_backport_injects "${floor_logfile}" "${probe} at the C++23 floor" "${probe}"
+    done
     ok "gcc16 verified"
 }
 
 target_llvm() {
     build_image forge-llvm containers/Containerfile.llvm
-    log "llvm/libc++: configuring + testing -std=c++26 (all backports inject)"
+    log "llvm/libc++: configuring + testing -std=c++26 (native dims, injected alignment)"
     local logfile="${LOG_DIR}/llvm-configure.log"
     container_run forge-llvm build/llvm 26 -DFORGE_TEST_REQUIRE_LIBCPP_EXPERIMENTAL_POLICIES=ON 2>&1 | tee "${logfile}"
     local probe
-    for probe in SIMD SENDERS CONSTANT_WRAPPER MDSPAN_PADDED_LAYOUTS SUBMDSPAN LINALG HIVE; do
+    assert_complete_stands_aside "${logfile}" "std::dims" DIMS
+    for probe in SIMD SENDERS CONSTANT_WRAPPER FUNCTION_REF ALIGNED_ACCESSOR IS_SUFFICIENTLY_ALIGNED MDSPAN_PADDED_LAYOUTS SUBMDSPAN LINALG HIVE RANGES_AS_INPUT RANGES_CONCAT OPTIONAL_REF INPLACE_VECTOR INDIRECT POLYMORPHIC SATURATION_ARITHMETIC; do
         assert_backport_injects "${logfile}" "${probe}" "${probe}"
     done
     ok "llvm verified"
@@ -281,8 +321,19 @@ target_gcc16_slim() {
         ' bash "${FORGE_NATIVE_HANDOFF_ONLY_TEST_ARGS[@]}" 2>&1 | tee "${logfile}"
     assert_partial_stands_aside "${logfile}" "std::simd" SIMD
     assert_partial_stands_aside "${logfile}" "std::constant_wrapper" CONSTANT_WRAPPER
+    assert_partial_stands_aside "${logfile}" "std::function_ref" FUNCTION_REF
     assert_partial_stands_aside "${logfile}" "std::mdspan padded layouts" MDSPAN_PADDED_LAYOUTS
+    assert_complete_stands_aside "${logfile}" "std::dims" DIMS
+    assert_complete_stands_aside "${logfile}" "std::aligned_accessor" ALIGNED_ACCESSOR
+    assert_complete_stands_aside "${logfile}" "std::is_sufficiently_aligned" IS_SUFFICIENTLY_ALIGNED
     assert_complete_stands_aside "${logfile}" "std::submdspan" SUBMDSPAN
+    assert_partial_stands_aside "${logfile}" "std::indirect" INDIRECT
+    assert_complete_stands_aside "${logfile}" "std::polymorphic" POLYMORPHIC
+    assert_complete_stands_aside "${logfile}" "std::saturating_*" SATURATION_ARITHMETIC
+    assert_complete_stands_aside "${logfile}" "std::optional<T&>" OPTIONAL_REF
+    assert_complete_stands_aside "${logfile}" "std::inplace_vector" INPLACE_VECTOR
+    assert_partial_stands_aside "${logfile}" "std::views::as_input" RANGES_AS_INPUT
+    assert_partial_stands_aside "${logfile}" "std::views::concat" RANGES_CONCAT
     assert_backport_injects "${logfile}" "std::hive" HIVE
     "${PODMAN}" run --rm --userns=keep-id -v "${REPO_ROOT}:/src:Z" -w /src forge-gcc16 \
         bash -lc '
@@ -403,8 +454,13 @@ target_asan() {
                   -DFORGE_BUILD_EXAMPLES=OFF \
                   -DFORGE_TEST_ENABLE_EXECUTION=OFF \
                   -DFORGE_TEST_ENABLE_SIMD=ON \
+                  -DFORGE_TEST_ENABLE_INDIRECT=OFF -DFORGE_TEST_ENABLE_POLYMORPHIC=OFF \
+                  -DFORGE_TEST_ENABLE_SATURATION_ARITHMETIC=OFF \
+                  -DFORGE_TEST_ENABLE_OPTIONAL_REF=OFF -DFORGE_TEST_ENABLE_INPLACE_VECTOR=OFF \
+                  -DFORGE_TEST_ENABLE_RANGES_AS_INPUT=OFF \
+                  -DFORGE_TEST_ENABLE_RANGES_CONCAT=OFF \
                   -DFORGE_TEST_ENABLE_HIVE=OFF \
-                  -DFORGE_TEST_ENABLE_CONSTANT_WRAPPER=OFF \
+                  -DFORGE_TEST_ENABLE_CONSTANT_WRAPPER=OFF -DFORGE_TEST_ENABLE_FUNCTION_REF=OFF \
                   -DFORGE_TEST_ENABLE_UNIQUE_RESOURCE=OFF \
                   -DFORGE_TEST_ENABLE_SUBMDSPAN=OFF \
                   -DFORGE_TEST_ENABLE_LINALG=OFF \

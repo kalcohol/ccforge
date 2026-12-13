@@ -21,9 +21,14 @@ set(configure_args
     -B "${BINARY_DIR}"
     -DCMAKE_CXX_STANDARD=${CXX_STANDARD}
     -DFORGE_ROOT_DIR=${FORGE_ROOT_DIR}
+    -DSIMD_CASE=${SIMD_CASE}
+    -DFORGE_ENABLE_EXTENSIONS=OFF
     -DFORGE_BUILD_TESTS=OFF
     -DFORGE_BUILD_EXAMPLES=OFF
     -DFORGE_ENABLE_FORGE_IO=OFF)
+if(DEFINED PARENT_CACHE AND NOT PARENT_CACHE STREQUAL "")
+    list(APPEND configure_args -C "${PARENT_CACHE}")
+endif()
 if(DEFINED CXX_COMPILER AND NOT CXX_COMPILER STREQUAL "")
     list(APPEND configure_args "-DCMAKE_CXX_COMPILER=${CXX_COMPILER}")
 endif()
@@ -41,23 +46,29 @@ execute_process(
 
 set(configure_log "${configure_output}\n${configure_error}")
 if(NOT configure_result EQUAL 0)
-    message(FATAL_ERROR "partial std::simd handoff configure failed:\n${configure_log}")
+    message(FATAL_ERROR "${SIMD_CASE} std::simd handoff configure failed:\n${configure_log}")
 endif()
 
-if(NOT configure_log MATCHES "std::simd native support is present but INCOMPLETE")
-    message(FATAL_ERROR "partial std::simd configure did not exercise the partial-native branch:\n${configure_log}")
+if(SIMD_CASE STREQUAL "cpp26")
+    if(NOT configure_log MATCHES "CC Forge probe: SIMD=COMPLETE"
+            OR configure_log MATCHES "std::simd native support is present but INCOMPLETE")
+        message(FATAL_ERROR "C++26 std::simd must pass the complete probe:\n${configure_log}")
+    endif()
+elseif(NOT configure_log MATCHES "CC Forge probe: SIMD=PARTIAL"
+        OR NOT configure_log MATCHES "std::simd native support is present but INCOMPLETE")
+    message(FATAL_ERROR "partial std::simd must warn and stand aside:\n${configure_log}")
 endif()
 
 if(configure_log MATCHES "std::simd backport enabled")
-    message(FATAL_ERROR "partial std::simd configure injected the backport instead of standing aside:\n${configure_log}")
+    message(FATAL_ERROR "${SIMD_CASE} std::simd configure injected the backport instead of standing aside:\n${configure_log}")
 endif()
 
 execute_process(
-    COMMAND "${CMAKE_COMMAND}" --build "${BINARY_DIR}" --target partial_simd_consumer
+    COMMAND "${CMAKE_COMMAND}" --build "${BINARY_DIR}" --target simd_consumer
     RESULT_VARIABLE build_result
     OUTPUT_VARIABLE build_output
     ERROR_VARIABLE build_error)
 
 if(NOT build_result EQUAL 0)
-    message(FATAL_ERROR "partial std::simd consumer build failed:\n${build_output}\n${build_error}")
+    message(FATAL_ERROR "${SIMD_CASE} std::simd consumer build failed:\n${build_output}\n${build_error}")
 endif()

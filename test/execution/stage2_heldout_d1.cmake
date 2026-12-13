@@ -23,48 +23,6 @@ function(forge_q2_d1_probe mode id should_compile message)
         "HELDOUT-B ${message} (${mode})" OWNER STD)
 endfunction()
 
-# A must-fail unit that the library is known to accept. Its wrong answer must
-# not stop configuration: it becomes a known-failure CTest (see WILL_FAIL
-# below). ARGN selects the positive; the rejected form adds FORGE_Q2_REJECT=1.
-function(forge_q2_d1_defect_probe mode id message)
-    forge_prepare_policy_probe(${mode})
-    set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
-    set(CMAKE_REQUIRED_LINK_OPTIONS "")
-    set(CMAKE_REQUIRED_INCLUDES
-        "${FORGE_EXECUTION_TEST_ROOT}/compile"
-        "${FORGE_EXECUTION_TEST_SUPPORT_DIR}")
-    list(APPEND CMAKE_REQUIRED_DEFINITIONS ${_forge_rejection_compile_options}
-        -DFORGE_Q2_MODE_M1=${FORGE_TEST_${mode}_POLICY_COPYABLE} ${ARGN})
-    set(_source "${FORGE_EXECUTION_TEST_ROOT}/compile/test_execution_stage2_heldout_d1_probes.cpp")
-    # The same settings must compile the positive, so that a rejection below
-    # cannot come from the probe's own setup and pass the CTest for nothing.
-    forge_detect_cxx_source_compiles(FORGE_Q2_D1_${mode}_${id}_SETUP "${_source}" OWNER STD)
-    if(NOT FORGE_Q2_D1_${mode}_${id}_SETUP)
-        message(FATAL_ERROR
-            "HELDOUT-B ${message}: the positive must compile with the defect probe's settings (${mode})")
-    endif()
-    list(APPEND CMAKE_REQUIRED_DEFINITIONS -DFORGE_Q2_REJECT=1)
-    forge_detect_cxx_source_compiles(FORGE_Q2_D1_${mode}_${id}_REJECT "${_source}" OWNER STD)
-    string(TOLOWER "${id}" _name)
-    set(_name "execution_stage2_heldout_d1_defect_${_name}")
-    if(mode STREQUAL "EXPERIMENTAL")
-        string(APPEND _name "_experimental")
-    endif()
-    # Known-failure ratchet (D1-DEF-1): the connect Mandate receiver-of is not
-    # enforced, an open residual in docs/roadmap/execution-conformance-ledger.md.
-    # While the library accepts the unit the control fails, and WILL_FAIL keeps
-    # the suite green. Once the follow-up slice "connect Mandates enforcement"
-    # lands, the unit is rejected, the control succeeds, WILL_FAIL reports that
-    # as a failure, and this ratchet must be replaced by a must-fail probe.
-    if(FORGE_Q2_D1_${mode}_${id}_REJECT)
-        add_test(NAME ${_name} COMMAND ${CMAKE_COMMAND} -E echo "DEFECT: HELDOUT-B ${message} (${mode})")
-        set_tests_properties(${_name} PROPERTIES FAIL_REGULAR_EXPRESSION "DEFECT:")
-    else()
-        add_test(NAME ${_name} COMMAND ${CMAKE_COMMAND} -E echo "rejected, as the manifest requires")
-    endif()
-    set_tests_properties(${_name} PROPERTIES WILL_FAIL TRUE)
-endfunction()
-
 # A positive and its rejected forms: the units differ in FORGE_Q2_REJECT only.
 function(forge_q2_d1_pair mode id challenge forms)
     forge_q2_d1_probe(${mode} ${id}_CONTROL TRUE "${challenge}: the positive ${id} must compile" ${ARGN})
@@ -102,22 +60,11 @@ function(forge_q2_d1_probes mode)
         if(NOT _cpo STREQUAL "bulk")
             forge_q2_d1_pair(${mode} 21_${_cpo} B-D1-21 "1" ${_a} -DFORGE_Q2_CASE=21)
         endif()
-        # B-D1-23: TH and Mixed against a receiver without exception_ptr. The
-        # unit holds only connect(S&&, RV). Both rejections are the recorded
-        # defect D1-DEF-1: the library accepts the unit, so each is a
-        # known-failure CTest, not a fatal probe.
-        foreach(_f IN ITEMS TH MIXED)
-            set(_index 1)
-            if(_f STREQUAL "MIXED")
-                set(_index 2)
-            endif()
-            forge_q2_d1_probe(${mode} 23_${_f}_${_cpo}_CONTROL TRUE
-                "B-D1-23: the ${_f} positive must compile for ${_cpo}"
-                ${_a} -DFORGE_Q2_CASE=23 -DFORGE_Q2_F=${_index})
-            forge_q2_d1_defect_probe(${mode} 23_${_f}_${_cpo}
-                "B-D1-23: ${_cpo} with ${_f} connected a receiver that lacks set_error(exception_ptr)"
-                ${_a} -DFORGE_Q2_CASE=23 -DFORGE_Q2_F=${_index})
-        endforeach()
+        # Both potentially throwing forms require a receiver for exception_ptr.
+        forge_q2_d1_pair(${mode} 23_TH_${_cpo} B-D1-23 "1"
+            ${_a} -DFORGE_Q2_CASE=23 -DFORGE_Q2_F=1)
+        forge_q2_d1_pair(${mode} 23_MIXED_${_cpo} B-D1-23 "1"
+            ${_a} -DFORGE_Q2_CASE=23 -DFORGE_Q2_F=2)
         # B-D1-24 (a)-(f) with a non-dependent child; (e) is the chunked row.
         if(_chunked)
             forge_q2_d1_pair(${mode} 24_${_cpo} B-D1-24 "5" ${_a} -DFORGE_Q2_CASE=24)

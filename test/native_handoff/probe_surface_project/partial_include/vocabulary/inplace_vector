@@ -1,0 +1,7 @@
+#pragma once
+
+// A declaration-only implementation without a feature-test macro.
+#include <cstddef>
+namespace std {
+template<class T, size_t N> class inplace_vector;
+}

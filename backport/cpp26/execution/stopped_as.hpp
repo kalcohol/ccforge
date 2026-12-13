@@ -62,9 +62,9 @@ struct __valid_optional_cs<completion_signatures<Sigs...>>
           (0 + ... + __optional_value_shape<Sigs>::count) == 1 &&
           (__optional_value_shape<Sigs>::nonempty || ...)> {};
 
-template<class S, class Env>
+template<class S, class... Env>
 concept __optional_source_in = requires {
-    requires __valid_optional_cs<completion_signatures_of_t<S, Env>>::value;
+    requires __valid_optional_cs<completion_signatures_of_t<S, Env...>>::value;
 };
 
 template<class... Vs>
@@ -290,11 +290,11 @@ struct __optional_sender {
         return __optional_op<S, R, optional_t>(__sndr, std::move(r));
     }
 
-    template<class Self, class Env>
-        requires __optional_source_in<typename std::remove_cvref_t<Self>::source_t, __forge_detail::__fwd_env_t<Env>>
+    template<class Self, class... Env>
+        requires __optional_source_in<typename std::remove_cvref_t<Self>::source_t, __forge_detail::__fwd_env_t<Env>...>
     static constexpr auto get_completion_signatures() noexcept
         -> typename __optional_cs<completion_signatures_of_t<
-            typename std::remove_cvref_t<Self>::source_t, __forge_detail::__fwd_env_t<Env>>>::type {
+            typename std::remove_cvref_t<Self>::source_t, __forge_detail::__fwd_env_t<Env>...>>::type {
         return {};
     }
 
@@ -377,11 +377,11 @@ struct __error_sender {
             __sndr, __err, std::move(r));
     }
 
-    template<class Env>
-    using __cs = typename __error_cs<completion_signatures_of_t<S, Env>, Err>::type;
+    template<class... Env>
+    using __cs = typename __error_cs<completion_signatures_of_t<S, Env...>, Err>::type;
 
-    template<class Self, class Env>
-    static constexpr auto get_completion_signatures() noexcept -> __cs<Env> { return {}; }
+    template<class Self, class... Env>
+    static constexpr auto get_completion_signatures() noexcept -> __cs<Env...> { return {}; }
 
     auto get_env() const noexcept {
         return __forge_env_detail::__fwd_attrs_view<env_of_t<S>>::__of(__sndr);

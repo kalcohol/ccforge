@@ -1,3 +1,27 @@
+#include <memory_resource>
+#include <memory>
+#if defined(CCFORGE_USE_SATURATION_ARITHMETIC)
+#  include <numeric>
+static_assert(std::saturating_cast<unsigned>(-1) == 0u);
+#endif
+#if defined(CCFORGE_USE_INPLACE_VECTOR)
+#  include <inplace_vector>
+#  include <optional>
+#endif
+#if defined(CCFORGE_USE_RANGES_CONCAT)
+#  include <ranges>
+static_assert([] {
+    int a[]{1}, b[]{2};
+    return std::views::concat(a, b)[1] == 2;
+}());
+#endif
+#if defined(CCFORGE_USE_RANGES_AS_INPUT)
+#  include <ranges>
+static_assert([] {
+    int a[]{3, 5};
+    return *(a | std::views::as_input).begin() == 3;
+}());
+#endif
 #include <execution>
 #include <tuple>
 #include <type_traits>
@@ -23,5 +47,21 @@ int main() {
                   std::constant_wrapper<5>>);
 #endif
 
+#if defined(CCFORGE_USE_INPLACE_VECTOR)
+    std::inplace_vector<int, 1> values;
+    std::optional<int&> ref = values.try_push_back(7);
+    if (!ref || &*ref != &values.front()) return 2;
+#endif
+#if defined(CCFORGE_USE_INDIRECT)
+    std::pmr::indirect<int> number(9);
+    if (*number != 9) return 3;
+#endif
+#if defined(CCFORGE_USE_POLYMORPHIC)
+    struct Base { virtual int get() const = 0; };
+    struct Derived final : Base { int get() const override { return 11; } };
+    std::pmr::polymorphic<Base> obj(std::in_place_type<Derived>);
+    auto copy = obj;
+    if (copy->get() != 11 || &*copy == &*obj) return 4;
+#endif
     return 0;
 }

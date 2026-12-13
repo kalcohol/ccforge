@@ -73,7 +73,7 @@ struct operation : __forge_detail::__immovable {
 struct sender {
     using sender_concept = sender_tag;
 
-    template<class Self, class Env>
+    template<class Self, class... Env>
     static constexpr auto get_completion_signatures() noexcept
         -> completion_signatures<set_value_t()> {
         return {};

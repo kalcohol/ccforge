@@ -52,16 +52,16 @@ struct member_sender {
 
 template<int N, class Value, bool Nothrow = true>
 struct replacement : member_sender<N, Nothrow> {
-    template<class, class>
-    static auto get_completion_signatures() noexcept -> values<Value> { return {}; }
+    template<class, class...>
+    static constexpr auto get_completion_signatures() noexcept -> values<Value> { return {}; }
 };
 
 template<class>
 inline constexpr bool never = false;
 
 struct poisoned_source : member_sender<0> {
-    template<class Self, class>
-    static auto get_completion_signatures() {
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() {
         static_assert(never<Self>, "raw sender signature must not be instantiated");
         return values<void*>{};
     }
@@ -82,7 +82,7 @@ using poison_env = start_environment<start_domain<poisoned_source, replacement<6
 TEST(ConnectCC1, CustomTransformNeverQueriesTheOriginal) {
     static_assert(ex::sender_in<poisoned_source, poison_env>);
     static_assert(std::same_as<ex::completion_signatures_of_t<poisoned_source, poison_env>, values<int>>);
-    static_assert(!noexcept(ex::get_completion_signatures(poisoned_source{}, poison_env{})));
+    static_assert(!noexcept(ex::get_completion_signatures<poisoned_source, poison_env>()));
     int result = 0;
     poison_env env;
     auto op = ex::connect(poisoned_source{}, receiver<poison_env>{&env, &result});
@@ -120,6 +120,9 @@ struct no_stopped {
 };
 
 TEST(ConnectCC1, ActualCoroutineCompletionsAreStillRequired) {
+    static_assert(std::same_as<ex::completion_signatures_of_t<ready_awaitable<>>,
+        ex::completion_signatures<ex::set_value_t(int), ex::set_error_t(std::exception_ptr),
+                                  ex::set_stopped_t()>>);
     static_assert(can_connect<ready_awaitable<>, receiver<>>);
     static_assert(!can_connect<ready_awaitable<>, no_stopped>);
 }

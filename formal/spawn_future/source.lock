@@ -1,8 +1,8 @@
 {
-  "assessment": "Marker and query spellings and the queryable constraint retain their types and meanings. Direct env CTAD preserves both forwarded xvalues and the materialized allocator property move. Eager producer and consumer ownership, callback and allocator operations and publication order are unaffected.",
+  "assessment": "The upstream type now uses the explicit empty environment in the type-based query per LWG 4568. The future publishes the same decayed output set with a constant static query. Eager start, registration, completion publication, detachment, cancellation and ownership transfers retain the same synchronization. The model covers these runtime transitions. Static signature selection is exercised by C++ tests.",
   "checker_digest": "013a678399a58b70794fbf4833a6ae8d2bb74821e81525181cb7f2142ed05b62",
   "configuration_count": 912,
-  "date": "2026-11-19",
+  "date": "2026-12-13",
   "expected_digest": "e64fd8cf082ca202f149d0a14a37430f7e50bb986641467461d3ffe68dbe082b",
   "last_full_qualification": {
     "assessment": "Engine-only change: the narrow matcher forms and optional single-input child support do not change this model's transitions, memory orders, abstraction boundaries or fragments; the complete header analysis and step resolutions are identical.",
@@ -25,7 +25,7 @@
   },
   "python": "3.13.13",
   "source": "backport/cpp26/execution/spawn_future.hpp",
-  "source_digest": "417d241e7d41a405e0620231ef00e35cb1be782b1677545f48d2a631502c2fc1",
+  "source_digest": "561842ce284b7f612a56fdf4efb01cf7d062f5c3091a7574319eb1fb978e5dc8",
   "source_digest_mode": "sha256-crlf-to-lf-bytes-v4",
   "tier": "quick"
 }

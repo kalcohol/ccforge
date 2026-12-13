@@ -59,8 +59,8 @@ struct borrowed_error_sender {
     using sender_concept = std::execution::sender_tag;
     const throwing_copy_error* error;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class Env = std::execution::env<>>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_error_t(const throwing_copy_error&)> { return {}; }
 
@@ -226,8 +226,8 @@ struct throwing_connect_op {
 struct throwing_connect_sender {
     using sender_concept = std::execution::sender_tag;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class Env = std::execution::env<>>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_value_t()> {
         return {};
@@ -543,8 +543,8 @@ struct stop_wait_sender {
 
     std::shared_ptr<stop_wait_state> state;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class Env = std::execution::env<>>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_value_t(int),
             std::execution::set_stopped_t()> {
@@ -649,8 +649,8 @@ struct gated_async_sender {
     std::shared_ptr<gated_async_state> state;
     gated_completion completion = gated_completion::value;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class Env = std::execution::env<>>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_value_t(int),
             std::execution::set_error_t(interop_marker_error),
@@ -695,8 +695,8 @@ struct inline_probe_sender {
 
     inline_probe_state* state = nullptr;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class Env = std::execution::env<>>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_value_t(int)> {
         return {};
@@ -732,8 +732,8 @@ struct stop_probe_op {
 struct stop_probe_sender {
     using sender_concept = std::execution::sender_tag;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class Env = std::execution::env<>>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_value_t(int),
             std::execution::set_stopped_t()> {

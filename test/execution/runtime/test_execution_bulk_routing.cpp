@@ -136,7 +136,7 @@ struct terminal_sender {
     }
 
     template<class, class Env>
-    static auto get_completion_signatures() noexcept {
+    static constexpr auto get_completion_signatures() noexcept {
         using child_signatures = ex::completion_signatures_of_t<child, Env>;
         if constexpr (StopOnEmpty) {
             static_assert(std::same_as<child_signatures, empty_value>);
@@ -196,7 +196,7 @@ struct scheduled {
     using sender_concept = ex::sender_tag;
     int outcome;
 
-    template<class, class>
+    template<class, class...>
     static constexpr auto get_completion_signatures() noexcept {
         if constexpr (Fallible) {
             return ex::completion_signatures<ex::set_value_t(), ex::set_error_t(typed_error),

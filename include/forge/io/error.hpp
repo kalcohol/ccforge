@@ -155,8 +155,8 @@ struct typed_sender {
 
     Sender source;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept -> completion_signatures {
+    template<class Self, class Env = std::execution::env<>>
+    static constexpr auto get_completion_signatures() noexcept -> completion_signatures {
         return {};
     }
 

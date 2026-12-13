@@ -520,6 +520,12 @@ template<__forge_queryable... Envs>
 env(Envs...) -> env<std::unwrap_reference_t<Envs>...>;
 
 struct get_env_t {
+    // AS-CONST cannot bind a volatile rvalue, even if it has a const
+    // volatile member. Keep the lvalue overload available below.
+    template<class T>
+        requires std::is_volatile_v<T>
+    constexpr auto operator()(T&&) const noexcept -> __empty_env { return {}; }
+
     template<class T>
     constexpr decltype(auto) operator()(const T& obj) const noexcept {
         if constexpr (__forge_env_detail::__member_get_env<T>) {
@@ -534,7 +540,7 @@ struct get_env_t {
 inline constexpr get_env_t get_env{};
 
 template<class T>
-using env_of_t = decltype(std::execution::get_env(std::declval<const T&>()));
+using env_of_t = decltype(std::execution::get_env(std::declval<T>()));
 
 namespace __forge_env_detail {
 
@@ -689,7 +695,9 @@ constexpr decltype(auto) __resolve_scheduler(Query&& query, Envs&&... envs) noex
     // Keep the value-tag specialization dependent until the CPO type is complete.
     using V = std::conditional_t<true, set_value_t, S>;
     using Q = get_completion_scheduler_t<V>;
-    if constexpr (!__try_queryable<Q, S&, Envs...>) {
+    if constexpr ((!std::is_lvalue_reference_v<S> &&
+                   std::is_volatile_v<std::remove_reference_t<S>>) ||
+                  !__try_queryable<Q, S&, Envs...>) {
         return query();
     } else {
         using next_t = decltype(__try_query<std::execution::get_completion_scheduler<V>>(
@@ -736,7 +744,9 @@ struct get_completion_scheduler_t {
                  (__forge_env_detail::__try_queryable<get_completion_scheduler_t, Attrs, Envs...> ||
                   (sizeof...(Envs) != 0 && __forge_env_detail::__scheduler<Attrs>() &&
                    requires(Attrs&& a) { auto(static_cast<Attrs&&>(a)); }))
-    constexpr decltype(auto) operator()(Attrs&& attrs, Envs&&... envs) const noexcept {
+    constexpr decltype(auto) operator()(Attrs&& attrs, Envs&&... envs) const
+        noexcept(__forge_env_detail::__try_queryable<get_completion_scheduler_t, Attrs, Envs...> ||
+                 std::is_nothrow_constructible_v<std::remove_cvref_t<Attrs>, Attrs>) {
         if constexpr (__forge_env_detail::__try_queryable<get_completion_scheduler_t, Attrs, Envs...>) {
             auto query = [&]() noexcept -> decltype(auto) {
                 return __forge_env_detail::__try_query<std::execution::get_completion_scheduler<CPO>>(

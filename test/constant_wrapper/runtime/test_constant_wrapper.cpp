@@ -402,6 +402,30 @@ static_assert(!has_binary_plus<
               nonstructural_static_value,
               decltype(std::cw<1>)>);
 
+// [const.wrap.class] deduces the actual operand, not its wrapper base.
+template<auto V>
+struct derived_constant : std::constant_wrapper<1> {
+    static constexpr auto value = V;
+};
+struct derived_runtime : std::constant_wrapper<1> {
+    static inline int value = 7;
+};
+static_assert(std::is_same_v<decltype(+derived_constant<7>{}), std::constant_wrapper<7>>);
+static_assert(std::is_same_v<decltype(+derived_runtime{}), int>);
+static_assert(std::is_same_v<decltype(derived_constant<7>{} + derived_constant<3>{}),
+                             std::constant_wrapper<10>>);
+static_assert(std::is_same_v<decltype(derived_constant<flag{true}>{} && std::cw<flag{false}>),
+                             std::constant_wrapper<flag{false}>>);
+static_assert(std::is_same_v<decltype(derived_constant<&member_value>{}->*
+                                      derived_constant<&member_owner::value>{}),
+                             std::constant_wrapper<11>>);
+static_assert(std::is_same_v<decltype(std::cw<&member_value> ->*
+                                      derived_constant<&member_owner::value>{}),
+                             std::constant_wrapper<11>>);
+static_assert(std::is_same_v<decltype(derived_constant<&member_value>{} ->*
+                                      std::cw<&member_owner::value>),
+                             std::constant_wrapper<11>>);
+
 static_assert(decltype(+std::cw<-3>)::value == -3);
 static_assert(decltype(-std::cw<3>)::value == -3);
 static_assert(decltype(~std::cw<0u>)::value == ~0u);

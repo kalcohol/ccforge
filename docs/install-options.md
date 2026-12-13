@@ -23,6 +23,11 @@ target_link_libraries(myapp PRIVATE forge::std)
 
 通过 `CMAKE_PREFIX_PATH` 指向安装前缀。消费者不需要 GoogleTest；开发测试需要先初始化 `3rdparty/googletest`。
 
+需要回移时，安装包从 CMake 3.23 起将 `forge::std` 的回移目录设为普通头文件搜索路径，
+使其与源码方式一样排在 Zig 自带的 libc++ 等系统目录之前。
+若在 CMake 3.20–3.22 下使用 Zig，可在消费目标上设置
+[`NO_SYSTEM_FROM_IMPORTED`](https://cmake.org/cmake/help/latest/prop_tgt/NO_SYSTEM_FROM_IMPORTED.html) 为 `ON`。
+
 安装包在 consumer 配置时重新运行 probe。`find_package` 前未设置
 `CMAKE_CXX_STANDARD` 会报告 `CC Forge requires an explicit CMAKE_CXX_STANDARD`；
 接收 `forge::forge` / `forge::std` 编译要求的 C++ translation unit，其有效语言模式

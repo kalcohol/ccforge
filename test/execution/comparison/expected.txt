@@ -1,0 +1,5 @@
+move value 42
+join values 11 5
+typed error 13
+throw exception 7
+stop stopped

@@ -36,7 +36,7 @@ struct sender_move_counts {
 struct rvalue_connect_only_sender {
     using sender_concept = std::execution::sender_tag;
 
-    template<class Self, class Env>
+    template<class Self, class Env = std::execution::env<>>
     static constexpr auto get_completion_signatures() noexcept -> cs_int {
         return {};
     }
@@ -98,7 +98,7 @@ struct tracking_sender {
         }
     }
 
-    template<class Self, class Env>
+    template<class Self, class Env = std::execution::env<>>
     static constexpr auto get_completion_signatures() noexcept -> cs_int {
         return {};
     }
@@ -147,7 +147,7 @@ struct throwing_move_sender {
         }
     }
 
-    template<class Self, class Env>
+    template<class Self, class Env = std::execution::env<>>
     static constexpr auto get_completion_signatures() noexcept -> cs_int {
         return {};
     }
@@ -199,7 +199,7 @@ struct alignas(64) over_aligned_sender {
         }
     }
 
-    template<class Self, class Env>
+    template<class Self, class Env = std::execution::env<>>
     static constexpr auto get_completion_signatures() noexcept -> cs_int {
         return {};
     }
@@ -242,7 +242,7 @@ struct consuming_sender {
     consuming_sender(const consuming_sender&) = delete;
 
     // An lvalue signature query would hide this sender from erasure.
-    template<class Self, class Env>
+    template<class Self, class Env = std::execution::env<>>
         requires (!std::is_lvalue_reference_v<Self>)
     static constexpr auto get_completion_signatures() noexcept -> cs_int { return {}; }
 
@@ -358,7 +358,7 @@ static_assert(!std::constructible_from<forge::any_sender_of<cs_empty>,
 struct multi_shape_sender {
     using sender_concept = std::execution::sender_tag;
 
-    template<class Self, class Env>
+    template<class Self, class Env = std::execution::env<>>
     static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_value_t(int),
@@ -376,7 +376,7 @@ template<class E>
 struct const_ref_error_sender {
     using sender_concept = std::execution::sender_tag;
 
-    template<class Self, class Env>
+    template<class Self, class Env = std::execution::env<>>
     static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_value_t(int), std::execution::set_error_t(const E&)> { return {}; }
@@ -412,7 +412,7 @@ template<class E>
 struct mutable_ref_error_sender {
     using sender_concept = std::execution::sender_tag;
 
-    template<class Self, class Env>
+    template<class Self, class Env = std::execution::env<>>
     static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_value_t(int), std::execution::set_error_t(E&)> { return {}; }
@@ -445,7 +445,7 @@ template<bool RequireEmptyReceiver>
 struct receiver_sensitive_sender {
     using sender_concept = std::execution::sender_tag;
 
-    template<class Self, class Env>
+    template<class Self, class Env = std::execution::env<>>
     static constexpr auto get_completion_signatures() noexcept -> cs_int { return {}; }
 
     template<std::execution::receiver R>
@@ -467,7 +467,7 @@ template<bool Stop>
 struct empty_value_sender {
     using sender_concept = std::execution::sender_tag;
 
-    template<class Self, class Env>
+    template<class Self, class Env = std::execution::env<>>
     static constexpr auto get_completion_signatures() noexcept -> cs_empty { return {}; }
 
     template<class R>
@@ -510,6 +510,14 @@ TEST(AnySenderTest, SyncWaitPreservesError) {
     }
 }
 
+// [exec.snd.transform] runs the completion and start transforms. Each
+// [exec.domain.default] fallback materializes a move-only rvalue once.
+static void expect_consumed(const sender_move_counts& counts, int storage_moves) {
+    constexpr int transform_moves = 2;
+    EXPECT_EQ(counts.moves, storage_moves + transform_moves);
+    EXPECT_EQ(counts.destroyed, storage_moves + transform_moves + 1);
+}
+
 TEST(AnySenderTest, MoveConstructsSmallObjectStorageSender) {
     sender_move_counts counts;
 
@@ -526,11 +534,10 @@ TEST(AnySenderTest, MoveConstructsSmallObjectStorageSender) {
         ASSERT_TRUE(result.has_value());
         EXPECT_EQ(std::get<0>(*result), 17);
         EXPECT_FALSE(bool(moved));
-        EXPECT_EQ(counts.moves, 2);
-        EXPECT_EQ(counts.destroyed, 3);
+        expect_consumed(counts, 2);
     }
 
-    EXPECT_GE(counts.destroyed, 3);
+    expect_consumed(counts, 2);
 }
 
 TEST(AnySenderTest, MoveAssignsSmallObjectStorageSender) {
@@ -542,6 +549,8 @@ TEST(AnySenderTest, MoveAssignsSmallObjectStorageSender) {
 
         second = std::move(first);
         EXPECT_FALSE(bool(first));
+        EXPECT_EQ(counts.moves, 2);
+        EXPECT_EQ(counts.destroyed, 2);
 
         auto result = second.sync_wait();
         ASSERT_TRUE(result.has_value());
@@ -549,7 +558,7 @@ TEST(AnySenderTest, MoveAssignsSmallObjectStorageSender) {
         EXPECT_FALSE(bool(second));
     }
 
-    EXPECT_GE(counts.destroyed, 3);
+    expect_consumed(counts, 2);
 }
 
 TEST(AnySenderTest, ThrowingMoveSmallSenderUsesHeapFallback) {
@@ -569,11 +578,10 @@ TEST(AnySenderTest, ThrowingMoveSmallSenderUsesHeapFallback) {
         ASSERT_TRUE(result.has_value());
         EXPECT_EQ(std::get<0>(*result), 29);
         EXPECT_FALSE(bool(moved));
-        EXPECT_EQ(counts.moves, 1);
-        EXPECT_EQ(counts.destroyed, 2);
+        expect_consumed(counts, 1);
     }
 
-    EXPECT_GE(counts.destroyed, 2);
+    expect_consumed(counts, 1);
 }
 
 TEST(AnySenderTest, DestroysOverAlignedHeapFallbackSender) {
@@ -582,13 +590,14 @@ TEST(AnySenderTest, DestroysOverAlignedHeapFallbackSender) {
     {
         forge::any_sender_of<cs_int> erased =
             over_aligned_sender{&counts, 33};
+        EXPECT_EQ(counts.moves, 1);
+        EXPECT_EQ(counts.destroyed, 1);
         auto result = erased.sync_wait();
         ASSERT_TRUE(result.has_value());
         EXPECT_EQ(std::get<0>(*result), 33);
         EXPECT_FALSE(bool(erased));
-        EXPECT_EQ(counts.moves, 1);
-        EXPECT_EQ(counts.destroyed, 2);
+        expect_consumed(counts, 1);
     }
 
-    EXPECT_GE(counts.destroyed, 2);
+    expect_consumed(counts, 1);
 }

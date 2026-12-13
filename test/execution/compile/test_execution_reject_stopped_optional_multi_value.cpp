@@ -7,5 +7,5 @@ int main() {
     using source = signature_sender<ex::completion_signatures<
         ex::set_value_t(int), ex::set_value_t(const int&)>>;
     auto sender = source{} | ex::stopped_as_optional;
-    (void)ex::get_completion_signatures(std::move(sender), ex::env<>{});
+    (void)ex::get_completion_signatures<decltype(std::move(sender)), ex::env<>>();
 }

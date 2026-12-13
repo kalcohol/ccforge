@@ -86,8 +86,8 @@ struct __sender {
 
     Tag __tag;
 
-    template<class Env>
-    auto get_completion_signatures(Env&&) const noexcept -> __cs<Tag, Env> { return {}; }
+    template<class Self, class Env>
+    static constexpr auto get_completion_signatures() noexcept -> __cs<Tag, Env> { return {}; }
 
     template<receiver R>
         requires __valid_query<Tag, env_of_t<R>>

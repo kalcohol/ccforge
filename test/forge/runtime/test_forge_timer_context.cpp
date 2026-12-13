@@ -74,10 +74,9 @@ template<class S>
 struct finish_before_start_returns {
     using sender_concept = std::execution::sender_tag;
     S sender;
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
-        -> decltype(std::execution::get_completion_signatures(
-            std::declval<S>(), std::declval<Env>())) { return {}; }
+    template<class Self, class... Envs>
+    static constexpr auto get_completion_signatures() noexcept
+        -> std::execution::completion_signatures_of_t<S, Envs...> { return {}; }
     template<class R>
     struct op {
         using operation_state_concept = std::execution::operation_state_tag;

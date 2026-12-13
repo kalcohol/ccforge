@@ -246,7 +246,7 @@ dot product 路径；`layout_stride`、packed layout 和非 default accessor 保
 [LWG 4302](https://cplusplus.github.io/LWG/issue4302) 从工作草案移除了 SSQ 函数及结果类型。
 2026-11-25 的 P0-1 也移除了 `forge/linalg.hpp`，包括整数扩展、SSQ 和原生转发包装器。
 精确整数范数、整数 Givens 运算与 SSQ 行为均无直接标准替代；浮点转换不能保证旧结果。
-仍需旧行为时，可使用归档分支 `archive/forge-linalg-integer-extensions-20261125`
+仍需旧行为时，可使用归档标签 `history/forge-linalg-integer-extensions-20261125`
 （`93b97c361f72f90611da6bfc2c20ce14a3d13aff`）。
 
 ## 示例

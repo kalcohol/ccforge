@@ -29,8 +29,7 @@
 //     path macro). If the toolchain has no <mdspan> this silently skips it; the
 //     submdspan backport will not be injected either in that case (because
 //     __cpp_lib_mdspan will remain undefined and the guard below fails).
-//  2. If the toolchain has base mdspan but lacks C++26 padded layouts, inject
-//     the Forge padded layout mappings.
+//  2. Probe dims, aligned_accessor and padded layouts independently.
 //  3. If __cpp_lib_submdspan is not yet current, inject the Forge submdspan
 //     backport.
 
@@ -41,6 +40,16 @@
 #elif defined(__has_include_next)
 #  if __has_include_next(<mdspan>)
 #    include_next <mdspan>
+#  endif
+#endif
+
+// Keep the vendor's aggregate __cpp_lib_mdspan value unchanged.
+#if defined(__cpp_lib_mdspan) && !defined(FORGE_NO_BASE_MDSPAN)
+#  if !defined(FORGE_HAS_NATIVE_DIMS) && __cpp_lib_mdspan < 202406L
+#    include "cpp26/dims.hpp"
+#  endif
+#  if !defined(FORGE_HAS_NATIVE_ALIGNED_ACCESSOR) && !defined(__cpp_lib_aligned_accessor)
+#    include "cpp26/aligned_accessor.hpp"
 #  endif
 #endif
 

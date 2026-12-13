@@ -33,8 +33,8 @@ struct connecting_sender {
     int* connects;
     std::thread::id* agent;
     bool fail;
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept -> ex::completion_signatures<ex::set_value_t()> { return {}; }
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept -> ex::completion_signatures<ex::set_value_t()> { return {}; }
     template<class R>
     auto connect(R r) const -> ex::connect_result_t<decltype(ex::just()), R> {
         ++*connects;
@@ -200,7 +200,7 @@ static_assert(noexcept(ex::connect(std::declval<rejecting_sender>(),
     std::declval<allocated_receiver>())));
 static_assert(noexcept(ex::connect(std::declval<rejecting_sender>(),
     std::declval<receiver>())));
-TEST(ExecutionAdaptorConformance, MissingAllocatorMovesDataOnceWithoutCopies) {
+TEST(ExecutionAdaptorConformance, MissingAllocatorMovesDataOnceAfterSenderTransformations) {
     struct data {
         int* moves;
         int* copies;
@@ -210,14 +210,29 @@ TEST(ExecutionAdaptorConformance, MissingAllocatorMovesDataOnceWithoutCopies) {
     };
     int moves = 0;
     int copies = 0;
-    auto sender = ex::just(data{&moves, &copies});
+    // Each default-domain pass materializes the rvalue. The subsequent
+    // get-state still moves the datum exactly once without an allocator.
+    auto original = ex::just(data{&moves, &copies});
     moves = copies = 0;
+    auto transformed = ex::transform_sender(std::move(original), ex::env<>{});
+    EXPECT_EQ(moves, 2);
+    EXPECT_EQ(copies, 0);
+    moves = 0;
     result out;
-    auto op = ex::connect(std::move(sender), receiver{&out});
+    auto op = std::move(transformed).connect(receiver{&out});
     EXPECT_EQ(moves, 1);
     EXPECT_EQ(copies, 0);
     ex::start(op);
     EXPECT_EQ(out.values, 1);
+
+    auto sender = ex::just(data{&moves, &copies});
+    moves = copies = 0;
+    result connected;
+    auto combined = ex::connect(std::move(sender), receiver{&connected});
+    EXPECT_EQ(moves, 3);
+    EXPECT_EQ(copies, 0);
+    ex::start(combined);
+    EXPECT_EQ(connected.values, 1);
 }
 struct nested_copy_data {
     using allocator_type = std::pmr::polymorphic_allocator<std::byte>;

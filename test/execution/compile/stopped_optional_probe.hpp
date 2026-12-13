@@ -13,8 +13,8 @@ template<class CS>
 struct signature_sender {
     using sender_concept = ex::sender_tag;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept -> CS { return {}; }
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept -> CS { return {}; }
 
     auto get_env() const noexcept -> ex::env<> { return {}; }
 };
@@ -58,7 +58,7 @@ struct dependent_sender {
 
     template<class Self, class Env>
         requires requires(const Env& env) { env.query(completion_query{}); }
-    static auto get_completion_signatures() noexcept
+    static constexpr auto get_completion_signatures() noexcept
         -> decltype(std::declval<const Env&>().query(completion_query{})) { return {}; }
 
     auto get_env() const noexcept -> ex::env<> { return {}; }

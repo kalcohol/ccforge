@@ -24,10 +24,20 @@ missing native support injects Forge's backport headers.
 | --- | --- | --- |
 | `std::execution` senders/receivers | `<execution>` | practical P2300 subset |
 | `std::simd` | `<simd>` | C++26 [simd.syn] surface |
+| `std::indirect`, `std::polymorphic` | `<memory>` | [Indirect storage with value semantics](docs/backports/value-ownership.md) |
+| `std::inplace_vector`, `std::optional<T&>` | `<inplace_vector>`, `<optional>` | [Fixed capacity and optional references](docs/backports/inplace-vector.md) |
+| `std::views::concat` | `<ranges>` | [Concatenate ranges without copying elements](docs/backports/concat.md) |
+| `std::views::as_input` | `<ranges>` | [Single-pass input view](docs/backports/as-input.md) |
 | `std::hive` | `<hive>` | C++26 backport; [scope and limitations](docs/backports/hive.md) |
+| `std::dims`, `std::aligned_accessor`, `std::is_sufficiently_aligned` | `<mdspan>`, `<memory>` | [Dimensions and alignment](docs/backports/mdspan.md) |
 | `std::submdspan` and padded layouts | `<mdspan>` | current C++26 draft surface |
 | `std::linalg` | `<linalg>` | practical BLAS level 1/2/3 subset |
+| `std::saturating_*` | `<numeric>` | [Integer saturation arithmetic](docs/backports/saturation-arithmetic.md) |
+| `std::function_ref` | `<functional>` | [Non-owning function references](docs/backports/function-ref.md) |
 | `std::constant_wrapper` | `<utility>` | C++26 + P4206 DR backport |
+| `forge::scope_exit` | `<forge/scope_exit.hpp>` | [Roll back a change on scope exit](docs/forge-utilities.md#scope-exit) |
+| `forge::async_semaphore` | `<forge/async_semaphore.hpp>` | [Limit in-flight work by weight](docs/forge-utilities.md#async-semaphore) |
+| `forge::synchronized` | `<forge/synchronized.hpp>` | [Access shared state under an exclusive lock](docs/forge-utilities.md#synchronized) |
 | `forge::unique_resource` | `<forge/unique_resource.hpp>` | scoped resource ownership; [usage and migration](docs/forge-utilities.md#unique-resource) |
 | `forge::` runtime utilities | `<forge/execution.hpp>` | structured async support layer: pool, scope, channel, strand, timer |
 | `forge::io` | `<forge/io.hpp>` | Linux epoll and io_uring, Windows IOCP; no OS readiness/completion backend on macOS/BSD (portable byte-stream/coroutine targets still build) |

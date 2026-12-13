@@ -75,7 +75,7 @@ struct source {
 
     template<class Self, class Env>
         requires child_enabled<Env, Query>
-    static auto get_completion_signatures() noexcept {
+    static constexpr auto get_completion_signatures() noexcept {
         if constexpr (std::same_as<Value, void>) return ex::completion_signatures<ex::set_stopped_t()>{};
         else return ex::completion_signatures<ex::set_value_t(Value)>{};
     }
@@ -133,8 +133,8 @@ template<class... Values>
 struct alternatives_source {
     using sender_concept = ex::sender_tag;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept -> ex::completion_signatures<ex::set_value_t(Values)...> {
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept -> ex::completion_signatures<ex::set_value_t(Values)...> {
         return {};
     }
 };
@@ -143,9 +143,9 @@ template<bool Lvalue>
 struct category_source {
     using sender_concept = ex::sender_tag;
 
-    template<class Self, class Env>
+    template<class Self, class...>
         requires (Lvalue ? std::same_as<Self, const category_source&> : !std::is_lvalue_reference_v<Self>)
-    static auto get_completion_signatures() noexcept -> ex::completion_signatures<ex::set_value_t(datum)> {
+    static constexpr auto get_completion_signatures() noexcept -> ex::completion_signatures<ex::set_value_t(datum)> {
         return {};
     }
 };

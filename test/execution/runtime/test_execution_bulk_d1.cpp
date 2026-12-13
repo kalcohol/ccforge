@@ -135,7 +135,7 @@ struct child : counted {
     static constexpr bool rvalue =
         !std::is_lvalue_reference_v<Self> && !std::is_const_v<std::remove_reference_t<Self>>;
 
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr auto get_completion_signatures() noexcept {
         if constexpr (rvalue<Self>) {
             return ex::completion_signatures<ex::set_value_t(int&)>{};
@@ -328,8 +328,11 @@ void check_connection() {
     static_assert(std::is_invocable_v<decltype(ex::get_completion_domain<>),
         Attrs, const ex::env<>&> == ExplicitDefault);
     auto op = ex::connect(forward_category<Cat>(sndr), receiver{&channel});
-    EXPECT_EQ(source_counts.copies, lower && !move ? 1 : 0);
-    EXPECT_EQ(fn_counts.copies, !move ? 1 : 0);
+    // [exec.domain.default] materializes a final-tag const rvalue in both
+    // passes. Plain bulk instead copies once into a mutable lowered sender.
+    constexpr int transform_copies = !lower && Cat == category::const_rvalue ? 2 : 0;
+    EXPECT_EQ(source_counts.copies, transform_copies + (lower && !move ? 1 : 0));
+    EXPECT_EQ(fn_counts.copies, transform_copies + (!move ? 1 : 0));
     EXPECT_EQ(state.rvalue_connections, lower || move ? 1 : 0);
     EXPECT_EQ(state.const_lvalue_connections, lower || move ? 0 : 1);
     EXPECT_EQ(policy.constructions[0], lower ? 1 : 0);
@@ -403,7 +406,7 @@ struct identity_child {
         return ex::env{ex::prop{ex::get_completion_domain<>, identity_bulk_domain{}}};
     }
 
-    template<class, class>
+    template<class, class...>
     static constexpr auto get_completion_signatures() noexcept { return signatures{}; }
 
     template<class R>
@@ -442,7 +445,7 @@ struct bool_child {
     auto get_env() const noexcept {
         return ex::env{ex::prop{ex::get_completion_domain<>, bool_intercept{}}};
     }
-    template<class, class>
+    template<class, class...>
     static constexpr auto get_completion_signatures() noexcept {
         return ex::completion_signatures<ex::set_value_t(int)>{};
     }

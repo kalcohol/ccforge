@@ -297,6 +297,26 @@ private:
     bool valid_deallocations_ = true;
 };
 
+TEST(HivePmr, RangesToForwardsAllocatorAndRoundTripsSinglePassInput) {
+#if defined(__cpp_lib_ranges_to_container) && __cpp_lib_ranges_to_container >= 202202L
+    tracking_resource resource;
+    {
+        std::istringstream input("3 1 4 1");
+        auto hive = std::ranges::to<std::pmr::hive<int>>(
+            std::ranges::istream_view<int>(input),
+            std::pmr::polymorphic_allocator<int>{&resource});
+        EXPECT_EQ(hive.get_allocator().resource(), &resource);
+        EXPECT_GT(resource.outstanding(), 0u);
+        auto copy = hive | std::ranges::to<std::vector<int>>();
+        EXPECT_EQ(copy, (std::vector<int>{3, 1, 4, 1}));
+    }
+    EXPECT_TRUE(resource.valid_deallocations());
+    EXPECT_EQ(resource.outstanding(), 0u);
+#else
+    GTEST_SKIP() << "The standard library lacks C++23 ranges::to";
+#endif
+}
+
 TEST(HivePmr, AliasUsesSuppliedResourceAndReleasesAllStorage) {
     static_assert(std::is_same_v<
                   std::pmr::hive<int>,

@@ -1,0 +1,8 @@
+#pragma once
+
+// A header that advertises reference support but is incomplete.
+#define __cpp_lib_optional 202506L
+namespace std {
+template<class T> class optional;
+template<class T> class optional<T&> {};
+}

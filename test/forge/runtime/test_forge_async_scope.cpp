@@ -28,8 +28,8 @@ struct stop_probe_sender {
 
     std::shared_ptr<stop_probe> probe;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class Env = std::execution::env<>>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<std::execution::set_value_t()> {
         return {};
     }
@@ -73,8 +73,8 @@ struct destruction_sender {
 
     std::shared_ptr<destroyed_state> state;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class Env = std::execution::env<>>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<std::execution::set_value_t()> {
         return {};
     }
@@ -115,8 +115,8 @@ struct teardown_env_sender {
 
     std::shared_ptr<stop_probe> probe;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class Env = std::execution::env<>>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_value_t()> {
         return {};
@@ -210,8 +210,8 @@ struct move_only_lvalue_sender {
     move_only_lvalue_sender(const move_only_lvalue_sender&) = delete;
     move_only_lvalue_sender& operator=(const move_only_lvalue_sender&) = delete;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class Env = std::execution::env<>>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<std::execution::set_value_t()> {
         return {};
     }
@@ -249,8 +249,8 @@ struct boom_error {};
 struct error_sender {
     using sender_concept = std::execution::sender_tag;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class Env = std::execution::env<>>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<std::execution::set_error_t(boom_error)> {
         return {};
     }
@@ -285,8 +285,8 @@ struct connect_error {};
 struct throwing_connect_sender {
     using sender_concept = std::execution::sender_tag;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class Env = std::execution::env<>>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<std::execution::set_value_t()> {
         return {};
     }

@@ -65,8 +65,8 @@ struct lifetime_receiver {
 struct inline_stop_sender {
     using sender_concept = std::execution::sender_tag;
     int channel = 2;
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<std::execution::set_value_t(int),
             std::execution::set_error_t(int), std::execution::set_stopped_t()> { return {}; }
 
@@ -135,8 +135,8 @@ struct overlap_state {
 struct overlap_sender {
     using sender_concept = std::execution::sender_tag;
     overlap_state* state;
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_value_t(reference_payload&),
             std::execution::set_error_t(reference_payload&),

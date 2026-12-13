@@ -152,12 +152,12 @@ struct __sender {
     S __sndr;
     OverrideEnv __env;
 
-    template<class Child, class Env>
-    using __cs = completion_signatures_of_t<Child, __joined_env<OverrideEnv, Env>>;
+    template<class Child, class... Env>
+    using __cs = completion_signatures_of_t<Child, __joined_env<OverrideEnv, Env>...>;
 
-    template<class Self, class Env>
+    template<class Self, class... Env>
     static constexpr auto get_completion_signatures() noexcept
-        -> __cs<__forge_detail::__child_category_t<Self, S>, Env> { return {}; }
+        -> __cs<__forge_detail::__child_category_t<Self, S>, Env...> { return {}; }
 
     template<receiver R>
         requires requires { typename __cs<S, env_of_t<R>>;

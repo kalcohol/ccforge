@@ -649,24 +649,28 @@ static_assert(forwards_stateful_classifier<written_environment<stateful_query_en
 static_assert(forwards_stateful_classifier_through<
     decltype(ex::write_env(checks_stateful_classifier{}, ex::env<>{}))>);
 
-// get_completion_signatures<NewSndr, Env>() names the sender type that the
-// transform yields, which for an rvalue is the object type
-// ([exec.getcomplsigs]/1), and a static member receives the cv-unqualified
-// environment type however the caller spelled it.
+// [exec.getcomplsigs] uses the transformed sender type (an object for a
+// default-transformed rvalue) and the exact environment template argument.
+template<class ExpectedEnv>
 struct self_sensitive_sender {
     using sender_concept = ex::sender_tag;
     template<class Self, class Env>
-        requires (!std::is_reference_v<Self>) && (!std::is_reference_v<Env>)
+        requires (!std::is_reference_v<Self>) && std::same_as<Env, ExpectedEnv>
     static constexpr auto get_completion_signatures() noexcept
         -> ex::completion_signatures<ex::set_value_t()> { return {}; }
 };
 struct plain_environment {};
-static_assert(ex::sender_in<self_sensitive_sender, plain_environment>);
-static_assert(ex::sender_in<self_sensitive_sender&&, plain_environment&&>);
-static_assert(ex::sender_in<self_sensitive_sender&&, const plain_environment&>);
-static_assert(ex::sender_in<self_sensitive_sender, plain_environment&>);
-static_assert(!ex::sender_in<self_sensitive_sender&, plain_environment>);
-static_assert(!ex::sender_in<const self_sensitive_sender&, plain_environment&&>);
+using expects_object = self_sensitive_sender<plain_environment>;
+static_assert(ex::sender_in<expects_object, plain_environment>);
+static_assert(ex::sender_in<expects_object&&, plain_environment>);
+static_assert(!ex::sender_in<expects_object&&, plain_environment&&>);
+static_assert(!ex::sender_in<expects_object&&, const plain_environment&>);
+static_assert(!ex::sender_in<expects_object, plain_environment&>);
+static_assert(ex::sender_in<self_sensitive_sender<plain_environment&&>&&, plain_environment&&>);
+static_assert(ex::sender_in<self_sensitive_sender<const plain_environment&>&&, const plain_environment&>);
+static_assert(ex::sender_in<self_sensitive_sender<plain_environment&>, plain_environment&>);
+static_assert(!ex::sender_in<expects_object&, plain_environment>);
+static_assert(!ex::sender_in<const self_sensitive_sender<plain_environment&&>&, plain_environment&&>);
 
 struct domain_a {};
 struct domain_b {};
@@ -732,7 +736,8 @@ static_assert(!signatures<int> && !signatures<void()> && !signatures<ex::set_err
 static_assert(!signatures<ex::set_stopped_t(int)> && !signatures<ex::set_value_t() noexcept>);
 struct invalid_signatures {
     using sender_concept = ex::sender_tag;
-    template<class Self, class Env> static int get_completion_signatures();
+    template<class Self, class...>
+    static constexpr int get_completion_signatures() { return 0; }
 };
 static_assert(!ex::sender_in<invalid_signatures, ex::env<>>);
 template<class S> concept completion_alias = requires { typename ex::completion_signatures_of_t<S>; };
@@ -743,15 +748,16 @@ struct invalid_instance_signatures {
 };
 struct invalid_legacy_signatures {
     using sender_concept = ex::sender_tag;
-    friend int tag_invoke(ex::get_completion_signatures_t, invalid_legacy_signatures, ex::env<>);
+    template<class Tag>
+    friend int tag_invoke(Tag, invalid_legacy_signatures, ex::env<>);
 };
 static_assert(!ex::sender_in<invalid_instance_signatures, ex::env<>>);
 static_assert(!ex::sender_in<invalid_legacy_signatures, ex::env<>>);
 struct signature_sender {
     using sender_concept = ex::sender_tag;
-    template<class Self, class Env>
-    static auto get_completion_signatures() -> ex::completion_signatures<
-        ex::set_value_t(int&), ex::set_value_t(const long&), ex::set_error_t(int), ex::set_stopped_t()>;
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() -> ex::completion_signatures<
+        ex::set_value_t(int&), ex::set_value_t(const long&), ex::set_error_t(int), ex::set_stopped_t()> { return {}; }
 };
 static_assert(std::same_as<ex::value_types_of_t<signature_sender, ex::env<>, one, two>,
                            types<types<int&>, types<const long&>>>);
@@ -759,9 +765,9 @@ static_assert(std::same_as<ex::error_types_of_t<signature_sender, ex::env<>, one
 static_assert(ex::sends_stopped<signature_sender>);
 struct single_signature_sender {
     using sender_concept = ex::sender_tag;
-    template<class Self, class Env>
-    static auto get_completion_signatures() -> ex::completion_signatures<
-        ex::set_value_t(int&), ex::set_error_t(long&)>;
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() -> ex::completion_signatures<
+        ex::set_value_t(int&), ex::set_error_t(long&)> { return {}; }
 };
 static_assert(std::same_as<ex::value_types_of_t<single_signature_sender, ex::env<>,
     std::tuple, std::type_identity_t>, std::tuple<int&>>);

@@ -147,8 +147,8 @@ struct source {
     Attrs* borrowed = nullptr;
     completion outcome = completion::value;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept
         -> ex::completion_signatures<ex::set_value_t(int), ex::set_error_t(int), ex::set_stopped_t()> {
         return {};
     }

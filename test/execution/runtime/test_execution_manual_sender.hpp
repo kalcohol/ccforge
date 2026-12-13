@@ -105,7 +105,7 @@ struct manual_sender {
 
     std::shared_ptr<manual_state> state;
 
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_value_t(int),

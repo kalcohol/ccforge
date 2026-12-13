@@ -64,7 +64,8 @@ struct unmarked_legacy_sender {
         return {};
     }
 
-    friend completions tag_invoke(ex::get_completion_signatures_t, unmarked_legacy_sender, ex::env<>) noexcept {
+    template<class Tag>
+    friend completions tag_invoke(Tag, unmarked_legacy_sender, ex::env<>) noexcept {
         return {};
     }
 };
@@ -96,8 +97,9 @@ struct awaitable_with_adl {
     void await_suspend(std::coroutine_handle<>) const noexcept {}
     int await_resume() const noexcept { return 42; }
 
+    template<class Tag>
     friend ex::completion_signatures<ex::set_value_t(short)>
-    tag_invoke(ex::get_completion_signatures_t, awaitable_with_adl, ex::env<>) noexcept {
+    tag_invoke(Tag, awaitable_with_adl, ex::env<>) noexcept {
         return {};
     }
 

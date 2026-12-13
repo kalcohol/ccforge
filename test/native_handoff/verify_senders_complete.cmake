@@ -14,7 +14,7 @@ if(NOT DEFINED SENDERS_CASE)
 endif()
 if(SENDERS_CASE STREQUAL "complete")
     set(expected_probe COMPLETE)
-elseif(SENDERS_CASE STREQUAL "missing_scheduler_allocator")
+elseif(SENDERS_CASE MATCHES "^(missing_scheduler_allocator|legacy_signatures|runtime_signatures|missing_fallback|missing_dependency)$")
     set(expected_probe PARTIAL)
 else()
     message(FATAL_ERROR "Unknown senders fixture case: ${SENDERS_CASE}")
@@ -59,4 +59,13 @@ execute_process(
 if(NOT build_result EQUAL 0)
     message(FATAL_ERROR
         "${SENDERS_CASE} senders fixture build failed:\n${build_output}\n${build_error}")
+endif()
+if(NOT CROSSCOMPILING)
+    execute_process(
+        COMMAND "${CMAKE_COMMAND}" --build "${BINARY_DIR}" --target run_senders_consumer
+        RESULT_VARIABLE run_result OUTPUT_VARIABLE run_output ERROR_VARIABLE run_error)
+    if(NOT run_result EQUAL 0)
+        message(FATAL_ERROR
+            "${SENDERS_CASE} senders fixture run failed:\n${run_output}\n${run_error}")
+    endif()
 endif()

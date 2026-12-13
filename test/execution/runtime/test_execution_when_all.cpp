@@ -345,8 +345,8 @@ void check_child_query_filter() {
     static_assert(std::execution::receiver<receiver_t>);
 
     auto direct_sender = std::execution::read_env(observe_child_query<Forwarding>{});
-    using direct_cs_t = decltype(std::execution::get_completion_signatures(
-        direct_sender, std::declval<Env>()));
+    using direct_cs_t = decltype(std::execution::get_completion_signatures<
+        decltype((direct_sender)), Env>());
     static_assert(std::is_same_v<direct_cs_t, std::execution::completion_signatures<
         std::execution::set_value_t(std::conditional_t<HasMember, int, bool>)>>);
     auto direct = std::execution::connect(
@@ -358,8 +358,7 @@ void check_child_query_filter() {
     value = -1;
     auto sndr = std::execution::when_all(
         std::execution::read_env(observe_child_query<Forwarding>{}));
-    using cs_t = decltype(std::execution::get_completion_signatures(
-        sndr, std::declval<Env>()));
+    using cs_t = decltype(std::execution::get_completion_signatures<decltype((sndr)), Env>());
     using result_t = std::conditional_t<Forwarding && HasMember, int, bool>;
     static_assert(std::is_same_v<cs_t, std::execution::completion_signatures<
         std::execution::set_value_t(result_t)>>);
@@ -422,7 +421,7 @@ template<bool RejectMutableLvalue = false>
 struct category_sensitive_when_all_child {
     using sender_concept = std::execution::sender_tag;
 
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr auto get_completion_signatures() noexcept {
         namespace ex = std::execution;
         if constexpr (std::is_const_v<std::remove_reference_t<Self>>) {
@@ -483,7 +482,7 @@ TEST(WhenAllTest, PreservesChildCategoryInSignaturesStorageAndConnection) {
 struct rvalue_only_when_all_child {
     using sender_concept = std::execution::sender_tag;
 
-    template<class Self, class Env>
+    template<class Self, class...>
     static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<std::execution::set_value_t(int)> { return {}; }
 
@@ -513,8 +512,8 @@ TEST(WhenAllTest, WithVariantReportsSingleVariantValuePerChild) {
     auto sndr = std::execution::when_all_with_variant(
         multi_value_sender{},
         other_multi_value_sender{});
-    using cs_t = decltype(std::execution::get_completion_signatures(
-        sndr, std::execution::env<>{}));
+    using cs_t = decltype(std::execution::get_completion_signatures<
+        decltype((sndr)), std::execution::env<>>());
     using first_variant_t = std::variant<std::tuple<int>, std::tuple<double>>;
     using second_variant_t = std::variant<std::tuple<char>, std::tuple<bool>>;
 
@@ -545,8 +544,8 @@ TEST(WhenAllTest, AdvertisesEmptyValueSignatureWhenAChildCannotProduceValue) {
     auto sndr = std::execution::when_all(
         std::execution::just_error(42),
         std::execution::just(2));
-    using cs_t = decltype(std::execution::get_completion_signatures(
-        sndr, std::execution::env<>{}));
+    using cs_t = decltype(std::execution::get_completion_signatures<
+        decltype((sndr)), std::execution::env<>>());
 
     static_assert(std::is_same_v<cs_t,
         std::execution::completion_signatures<
@@ -591,8 +590,7 @@ TEST(WhenAllTest, ChildEnvBorrowsStableNoncopyableOuterEnv) {
         completed = false;
         auto sndr = std::execution::when_all(
             std::execution::read_env(std::execution::get_scheduler));
-        using cs_t = decltype(std::execution::get_completion_signatures(
-            sndr, std::declval<Env&>()));
+        using cs_t = decltype(std::execution::get_completion_signatures<decltype((sndr)), Env&>());
         static_assert(std::is_same_v<cs_t, std::execution::completion_signatures<
             std::execution::set_value_t(std::execution::inline_scheduler)>>);
         auto op = std::execution::connect(
@@ -633,8 +631,8 @@ TEST(WhenAllTest, ChildEnvOwnsImmovablePrvalueOuterEnv) {
     completed = false;
     auto sndr = std::execution::when_all(
         std::execution::read_env(std::execution::get_scheduler));
-    using cs_t = decltype(std::execution::get_completion_signatures(
-        sndr, std::declval<immovable_scheduler_env>()));
+    using cs_t = decltype(std::execution::get_completion_signatures<
+        decltype((sndr)), immovable_scheduler_env>());
     static_assert(std::is_same_v<cs_t, std::execution::completion_signatures<
         std::execution::set_value_t(std::execution::inline_scheduler)>>);
     {

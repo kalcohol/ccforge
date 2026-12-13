@@ -201,7 +201,101 @@ concept __forge_constexpr_param = requires {
         remove_cvref_t<T>::value>;
 });
 
+// Name the left operand before using it as an NTTP. MSVC loses a
+// pointer-valued wrapper operand during substitution of operator->*.
+// Parentheses preserve the original object's identity for class values.
+template <class T>
+inline constexpr decltype(auto) __forge_cw_member_lhs = (T::value);
+
+template <auto X, auto Y, class L, class R>
+    requires requires { L::value ->* R::value; }
+consteval auto __forge_cw_member_access() {
+    // Built-in pointer/member-pointer operands cannot select user overloads.
+    // Evaluate their original NTTPs to avoid an MSVC constexpr evaluator ICE.
+    if constexpr (is_pointer_v<decltype(X)> && is_member_pointer_v<decltype(Y)>) {
+        return X ->* Y;
+    } else {
+        return L::value ->* R::value;
+    }
+}
+
 struct __forge_cw_operators {
+    // [const.wrap.class] uses the operand's own value, including for derived
+    // wrappers. Hidden friends keep these operators out of ordinary lookup.
+#define FORGE_CW_UNARY_OPERATOR(op)                                            \
+    template <__forge_constexpr_param T>                                        \
+    friend constexpr auto operator op(T) noexcept                              \
+        -> FORGE_CW_RESULT(op T::value) { return {}; }
+
+    FORGE_CW_UNARY_OPERATOR(+)
+    FORGE_CW_UNARY_OPERATOR(-)
+    FORGE_CW_UNARY_OPERATOR(~)
+    FORGE_CW_UNARY_OPERATOR(!)
+    FORGE_CW_UNARY_OPERATOR(&)
+    FORGE_CW_UNARY_OPERATOR(*)
+
+#undef FORGE_CW_UNARY_OPERATOR
+
+#define FORGE_CW_BINARY_OPERATOR(op)                                           \
+    template <__forge_constexpr_param L, __forge_constexpr_param R>             \
+    friend constexpr auto operator op(L, R) noexcept                           \
+        -> FORGE_CW_RESULT(L::value op R::value) { return {}; }
+
+    FORGE_CW_BINARY_OPERATOR(+)
+    FORGE_CW_BINARY_OPERATOR(-)
+    FORGE_CW_BINARY_OPERATOR(*)
+    FORGE_CW_BINARY_OPERATOR(/)
+    FORGE_CW_BINARY_OPERATOR(%)
+    FORGE_CW_BINARY_OPERATOR(<<)
+    FORGE_CW_BINARY_OPERATOR(>>)
+    FORGE_CW_BINARY_OPERATOR(&)
+    FORGE_CW_BINARY_OPERATOR(|)
+    FORGE_CW_BINARY_OPERATOR(^)
+    FORGE_CW_BINARY_OPERATOR(<)
+    FORGE_CW_BINARY_OPERATOR(<=)
+    FORGE_CW_BINARY_OPERATOR(==)
+    FORGE_CW_BINARY_OPERATOR(!=)
+    FORGE_CW_BINARY_OPERATOR(>)
+    FORGE_CW_BINARY_OPERATOR(>=)
+
+#undef FORGE_CW_BINARY_OPERATOR
+
+#define FORGE_CW_LOGICAL_OPERATOR(op)                                          \
+    template <__forge_constexpr_param L, __forge_constexpr_param R>             \
+        requires (!is_constructible_v<bool, decltype(L::value)> ||             \
+                  !is_constructible_v<bool, decltype(R::value)>)               \
+    friend constexpr auto operator op(L, R) noexcept                           \
+        -> FORGE_CW_RESULT(L::value op R::value) { return {}; }
+
+    FORGE_CW_LOGICAL_OPERATOR(&&)
+    FORGE_CW_LOGICAL_OPERATOR(||)
+
+#undef FORGE_CW_LOGICAL_OPERATOR
+
+    // MSVC accepts the standard comparison categories as NTTPs. Keep the
+    // built-in comparisons available when their result is not structural.
+    template <__forge_constexpr_param L, __forge_constexpr_param R>
+        requires (!__forge_cw_comparison_category<decltype(L::value <=> R::value)> &&
+                  requires { typename FORGE_CW_RESULT(L::value <=> R::value); })
+    friend constexpr auto operator<=>(L, R) noexcept
+        -> FORGE_CW_RESULT(L::value <=> R::value) {
+        return {};
+    }
+
+    template <__forge_constexpr_param L, __forge_constexpr_param R>
+    friend auto operator,(L, R) = delete;
+
+    template <__forge_constexpr_param L, __forge_constexpr_param R>
+        requires requires {
+            typename FORGE_CW_RESULT(__forge_cw_member_access<
+                __forge_cw_member_lhs<L>, R::value, L, R>());
+        }
+    friend constexpr auto operator->*(L, R) noexcept
+        -> FORGE_CW_RESULT(__forge_cw_member_access<
+            __forge_cw_member_lhs<L>, R::value, L, R>()) {
+        return {};
+    }
+
     // LWG4383/4500: substitute the expression on the const value, not a copy.
     template <__forge_constexpr_param T>
     constexpr auto operator++(this T) noexcept
@@ -390,207 +484,6 @@ public:
         }
     }
 };
-
-#define FORGE_CW_UNARY_OPERATOR(op)                                      \
-    template <auto X, class T>                                           \
-    constexpr auto operator op(constant_wrapper<X, T>) noexcept          \
-        -> FORGE_CW_RESULT(op X) {                                      \
-        return {};                                                       \
-    }
-
-FORGE_CW_UNARY_OPERATOR(+)
-FORGE_CW_UNARY_OPERATOR(-)
-FORGE_CW_UNARY_OPERATOR(~)
-FORGE_CW_UNARY_OPERATOR(!)
-FORGE_CW_UNARY_OPERATOR(*)
-
-#undef FORGE_CW_UNARY_OPERATOR
-
-template <auto X, class T>
-constexpr auto operator&(constant_wrapper<X, T>) noexcept
-    -> FORGE_CW_RESULT(&constant_wrapper<X, T>::value) {
-    return {};
-}
-
-#define FORGE_CW_BINARY_OPERATOR(op)                                           \
-    template <auto X, class XT, auto Y, class YT>                              \
-    constexpr auto operator op(constant_wrapper<X, XT>,                        \
-                               constant_wrapper<Y, YT>) noexcept                \
-        -> FORGE_CW_RESULT(constant_wrapper<X, XT>::value op constant_wrapper<Y, YT>::value) {                                           \
-        return {};                                                              \
-    }                                                                           \
-                                                                                \
-    template <auto X, class XT, __forge_constexpr_param R>                      \
-        requires (!__forge_constant_wrapper<R>)                                 \
-    constexpr auto operator op(constant_wrapper<X, XT>, R) noexcept             \
-        -> FORGE_CW_RESULT(constant_wrapper<X, XT>::value op remove_cvref_t<R>::value) {                     \
-        return {};                                                              \
-    }                                                                           \
-                                                                                \
-    template <__forge_constexpr_param L, auto Y, class YT>                      \
-        requires (!__forge_constant_wrapper<L>)                                 \
-    constexpr auto operator op(L, constant_wrapper<Y, YT>) noexcept             \
-        -> FORGE_CW_RESULT(remove_cvref_t<L>::value op constant_wrapper<Y, YT>::value) {                     \
-        return {};                                                              \
-    }
-
-FORGE_CW_BINARY_OPERATOR(+)
-FORGE_CW_BINARY_OPERATOR(-)
-FORGE_CW_BINARY_OPERATOR(*)
-FORGE_CW_BINARY_OPERATOR(/)
-FORGE_CW_BINARY_OPERATOR(%)
-FORGE_CW_BINARY_OPERATOR(<<)
-FORGE_CW_BINARY_OPERATOR(>>)
-FORGE_CW_BINARY_OPERATOR(&)
-FORGE_CW_BINARY_OPERATOR(|)
-FORGE_CW_BINARY_OPERATOR(^)
-FORGE_CW_BINARY_OPERATOR(<)
-FORGE_CW_BINARY_OPERATOR(<=)
-FORGE_CW_BINARY_OPERATOR(==)
-FORGE_CW_BINARY_OPERATOR(!=)
-FORGE_CW_BINARY_OPERATOR(>)
-FORGE_CW_BINARY_OPERATOR(>=)
-
-#undef FORGE_CW_BINARY_OPERATOR
-
-template <auto X, auto Y, class L, class R>
-    requires requires { L::value ->* R::value; }
-consteval auto __forge_cw_member_access() {
-    // Built-in pointer/member-pointer operands cannot select user overloads.
-    // Evaluate their original NTTPs to avoid an MSVC constexpr evaluator ICE.
-    if constexpr (is_pointer_v<decltype(X)> && is_member_pointer_v<decltype(Y)>) {
-        return X ->* Y;
-    } else {
-        return L::value ->* R::value;
-    }
-}
-
-template <auto X, class XT, auto Y, class YT>
-    requires requires {
-        typename FORGE_CW_RESULT(__forge_cw_member_access<X, Y, constant_wrapper<X, XT>, constant_wrapper<Y, YT>>());
-    }
-constexpr auto operator->*(constant_wrapper<X, XT>,
-                           constant_wrapper<Y, YT>) noexcept
-    -> FORGE_CW_RESULT(__forge_cw_member_access<X, Y, constant_wrapper<X, XT>, constant_wrapper<Y, YT>>()) {
-    return {};
-}
-
-template <auto X, class XT, __forge_constexpr_param R>
-    requires (!__forge_constant_wrapper<R> &&
-              requires {
-                  typename FORGE_CW_RESULT(__forge_cw_member_access<
-                                           X, remove_cvref_t<R>::value,
-                                           constant_wrapper<X, XT>,
-                                           remove_cvref_t<R>>());
-              })
-constexpr auto operator->*(constant_wrapper<X, XT>, R) noexcept
-    -> FORGE_CW_RESULT(__forge_cw_member_access<
-                       X, remove_cvref_t<R>::value,
-                       constant_wrapper<X, XT>,
-                       remove_cvref_t<R>>()) {
-    return {};
-}
-
-template <__forge_constexpr_param L, auto Y, class YT>
-    requires (!__forge_constant_wrapper<L> &&
-              requires {
-                  typename FORGE_CW_RESULT(__forge_cw_member_access<
-                                           remove_cvref_t<L>::value, Y,
-                                           remove_cvref_t<L>,
-                                           constant_wrapper<Y, YT>>());
-              })
-constexpr auto operator->*(L, constant_wrapper<Y, YT>) noexcept
-    -> FORGE_CW_RESULT(__forge_cw_member_access<
-                       remove_cvref_t<L>::value, Y,
-                       remove_cvref_t<L>,
-                       constant_wrapper<Y, YT>>()) {
-    return {};
-}
-
-// MSVC accepts the standard comparison categories as NTTPs even though they
-// are not structural types. Exclude them explicitly so the built-in fallback
-// remains available and relational rewritten candidates do not shadow the
-// constant-preserving overloads above.
-template <auto X, class XT, auto Y, class YT>
-    requires (!__forge_cw_comparison_category<decltype(constant_wrapper<X, XT>::value <=> constant_wrapper<Y, YT>::value)> &&
-              requires { typename FORGE_CW_RESULT(constant_wrapper<X, XT>::value <=> constant_wrapper<Y, YT>::value); })
-constexpr auto operator<=>(constant_wrapper<X, XT>,
-                           constant_wrapper<Y, YT>) noexcept
-    -> FORGE_CW_RESULT(constant_wrapper<X, XT>::value <=> constant_wrapper<Y, YT>::value) {
-    return {};
-}
-
-template <auto X, class XT, __forge_constexpr_param R>
-    requires (!__forge_constant_wrapper<R> &&
-              !__forge_cw_comparison_category<
-                  decltype(constant_wrapper<X, XT>::value <=> remove_cvref_t<R>::value)> &&
-              requires {
-                  typename FORGE_CW_RESULT(
-                      constant_wrapper<X, XT>::value <=> remove_cvref_t<R>::value);
-              })
-constexpr auto operator<=>(constant_wrapper<X, XT>, R) noexcept
-    -> FORGE_CW_RESULT(constant_wrapper<X, XT>::value <=> remove_cvref_t<R>::value) {
-    return {};
-}
-
-template <__forge_constexpr_param L, auto Y, class YT>
-    requires (!__forge_constant_wrapper<L> &&
-              !__forge_cw_comparison_category<
-                  decltype(remove_cvref_t<L>::value <=> constant_wrapper<Y, YT>::value)> &&
-              requires {
-                  typename FORGE_CW_RESULT(
-                      remove_cvref_t<L>::value <=> constant_wrapper<Y, YT>::value);
-              })
-constexpr auto operator<=>(L, constant_wrapper<Y, YT>) noexcept
-    -> FORGE_CW_RESULT(remove_cvref_t<L>::value <=> constant_wrapper<Y, YT>::value) {
-    return {};
-}
-
-#define FORGE_CW_LOGICAL_OPERATOR(op)                                         \
-    template <auto X, class XT, auto Y, class YT>                             \
-        requires (!is_constructible_v<bool, decltype(X)> ||                   \
-                  !is_constructible_v<bool, decltype(Y)>)                     \
-    constexpr auto operator op(constant_wrapper<X, XT>,                       \
-                               constant_wrapper<Y, YT>) noexcept               \
-        -> FORGE_CW_RESULT(constant_wrapper<X, XT>::value op constant_wrapper<Y, YT>::value) {                                          \
-        return {};                                                             \
-    }                                                                          \
-                                                                               \
-    template <auto X, class XT, __forge_constexpr_param R>                     \
-        requires (!__forge_constant_wrapper<R> &&                              \
-                  (!is_constructible_v<bool, decltype(X)> ||                   \
-                   !is_constructible_v<                                        \
-                       bool, decltype(remove_cvref_t<R>::value)>))              \
-    constexpr auto operator op(constant_wrapper<X, XT>, R) noexcept            \
-        -> FORGE_CW_RESULT(constant_wrapper<X, XT>::value op remove_cvref_t<R>::value) {                    \
-        return {};                                                             \
-    }                                                                          \
-                                                                               \
-    template <__forge_constexpr_param L, auto Y, class YT>                     \
-        requires (!__forge_constant_wrapper<L> &&                              \
-                  (!is_constructible_v<                                        \
-                       bool, decltype(remove_cvref_t<L>::value)> ||             \
-                   !is_constructible_v<bool, decltype(Y)>))                     \
-    constexpr auto operator op(L, constant_wrapper<Y, YT>) noexcept            \
-        -> FORGE_CW_RESULT(remove_cvref_t<L>::value op constant_wrapper<Y, YT>::value) {                    \
-        return {};                                                             \
-    }
-
-FORGE_CW_LOGICAL_OPERATOR(&&)
-FORGE_CW_LOGICAL_OPERATOR(||)
-
-#undef FORGE_CW_LOGICAL_OPERATOR
-
-template <auto X, class XT, auto Y, class YT>
-auto operator,(constant_wrapper<X, XT>, constant_wrapper<Y, YT>) = delete;
-
-template <auto X, class XT, __forge_constexpr_param R>
-    requires (!__forge_constant_wrapper<R>)
-auto operator,(constant_wrapper<X, XT>, R) = delete;
-
-template <__forge_constexpr_param L, auto Y, class YT>
-    requires (!__forge_constant_wrapper<L>)
-auto operator,(L, constant_wrapper<Y, YT>) = delete;
 
 template <auto X>
 constexpr auto cw = constant_wrapper<X, decltype(X)>{};

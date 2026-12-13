@@ -40,7 +40,7 @@ struct const_rvalue_child {
     using signatures = ex::completion_signatures<ex::set_value_t(const int&&)>;
     const int* datum;
 
-    template<class, class>
+    template<class, class...>
     static constexpr auto get_completion_signatures() noexcept { return signatures{}; }
 
     template<class R>

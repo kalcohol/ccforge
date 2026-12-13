@@ -3,7 +3,8 @@
 # Requires an initialized 3rdparty/googletest checkout on the sending host.
 # Usage: bash scripts/verify-macos-ssh.sh [host]
 # Environment: FORGE_MACOS_HOST, FORGE_MACOS_REF, FORGE_MACOS_KEEP=1,
-#              FORGE_MACOS_PATH_PREFIX (default /opt/homebrew/bin:/usr/local/bin).
+#              FORGE_MACOS_PATH_PREFIX (default /opt/homebrew/bin:/usr/local/bin),
+#              FORGE_FIXTURE_JOBS (default 4, independent CTest projects only).
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -92,6 +93,11 @@ macos_archive() {
 
 macos_main() {
     MACOS_HOST="${1:-${FORGE_MACOS_HOST:-}}"
+    local fixture_jobs="${FORGE_FIXTURE_JOBS:-4}"
+    if [[ ! "${fixture_jobs}" =~ ^[1-9][0-9]*$ ]]; then
+        printf 'FORGE_FIXTURE_JOBS must be a positive integer\n' >&2
+        return 2
+    fi
     if [[ -z "${MACOS_HOST}" || "${MACOS_HOST}" == -* || "${MACOS_HOST}" == *[[:space:]]* ]]; then
         printf 'usage: %s [host]; set FORGE_MACOS_HOST to a valid SSH host\n' "$0" >&2
         return 2
@@ -147,9 +153,11 @@ macos_main() {
     done
     local path_arg
     path_arg=$(macos_quote "${FORGE_MACOS_PATH_PREFIX-/opt/homebrew/bin:/usr/local/bin}")
-    ssh "${MACOS_SSH_OPTIONS[@]}" "${MACOS_HOST}" "bash -s -- ${remote_arg} ${path_arg}" <<'REMOTE'
+    ssh "${MACOS_SSH_OPTIONS[@]}" "${MACOS_HOST}" "bash -s -- ${remote_arg} ${path_arg} ${fixture_jobs}" <<'REMOTE'
 set -euo pipefail
 root="$1"
+fixture_jobs="${3:-4}"
+fixture_label='^forge_fixture_parallel$'
 export PATH="${2}${2:+:}${PATH}"
 printf '[macos] check host tools\n'
 [[ "$(uname -s)" == Darwin ]]
@@ -192,7 +200,13 @@ for std in 23 26; do
         printf '[macos] build C++%s\n' "${std}"
         if cmake --build "${build}"; then
             printf '[macos] test C++%s\n' "${std}"
-            ctest --test-dir "${build}" --no-tests=error --output-on-failure || mode_status=$?
+            # Only nested projects with private build and install paths may overlap.
+            ctest --test-dir "${build}" --no-tests=error --output-on-failure \
+                -LE "${fixture_label}" -j 1 || mode_status=$?
+            fixture_status=0
+            ctest --test-dir "${build}" --no-tests=ignore --output-on-failure \
+                -L "${fixture_label}" -j "${fixture_jobs}" || fixture_status=$?
+            if ((mode_status == 0)); then mode_status=${fixture_status}; fi
         else
             mode_status=$?
         fi

@@ -144,8 +144,8 @@ struct __sender {
 
     std::shared_ptr<__state_base> state;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept -> __schedule_completions {
+    template<class Self, class Env = std::execution::env<>>
+    static constexpr auto get_completion_signatures() noexcept -> __schedule_completions {
         return {};
     }
 

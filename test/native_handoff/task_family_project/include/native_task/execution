@@ -8,16 +8,15 @@
 // completion signatures, and FORGE_TEST_TASK_UNDEFINED_RUNTIME leaves the
 // erased scheduler's constructor declared and undefined, as a library whose
 // runtime is missing would. FORGE_TEST_TASK_NEEDS_THREADS makes that
-// constructor need the thread library's usage requirements. Like the core
-// beneath it, this is a shape for
-// the probes and not an implementation: a started task only resumes its body
-// and completes with stopped.
+// constructor need the thread library's usage requirements. This fixture
+// supports the synchronous value and single typed error used by the consumer.
 #include "../../../senders_complete_project/complete_include/execution"
 
 #include <coroutine>
 #include <cstddef>
 #include <exception>
 #include <memory>
+#include <optional>
 #include <stop_token>
 #include <type_traits>
 #include <utility>
@@ -32,6 +31,10 @@
 #include <forge_test_task_ladder.h>
 #endif
 #endif
+
+namespace std {
+struct get_stop_token_t {};
+}
 
 namespace std::execution {
 
@@ -61,6 +64,37 @@ template<class Error>
 with_error(Error) -> with_error<Error>;
 
 namespace synthetic_task {
+struct scheduled {
+    using sender_concept = sender_tag;
+    env<> get_env() const noexcept { return {}; }
+
+    template<class Self, class Env>
+    static consteval auto get_completion_signatures() {
+#if defined(FORGE_TEST_TASK_ALWAYS_STOPPED)
+        constexpr bool can_stop = true;
+#elif defined(FORGE_TEST_TASK_NEVER_STOPPED)
+        constexpr bool can_stop = false;
+#else
+        constexpr bool can_stop = requires(const Env& e) { e.query(std::get_stop_token_t{}); };
+#endif
+        if constexpr (can_stop) {
+            return completion_signatures<set_stopped_t(), set_value_t()>{};
+        } else {
+            return completion_signatures<set_value_t()>{};
+        }
+    }
+
+    template<class Receiver>
+    struct operation {
+        using operation_state_concept = operation_state_tag;
+        Receiver receiver;
+        void start() & noexcept { execution::set_value(std::move(receiver)); }
+    };
+
+    template<class Receiver>
+    operation<Receiver> connect(Receiver receiver) const { return {std::move(receiver)}; }
+};
+
 #ifdef FORGE_TEST_THREAD_USAGE
 template<class>
 inline constexpr bool threads_enabled = true;
@@ -92,6 +126,11 @@ public:
     forward_progress_guarantee query(get_forward_progress_guarantee_t) const noexcept {
         return forward_progress_guarantee::weakly_parallel;
     }
+#ifdef FORGE_TEST_TASK_UNLINKED_SCHEDULE
+    synthetic_task::scheduled schedule();
+#else
+    synthetic_task::scheduled schedule() { return {}; }
+#endif
     friend bool operator==(const task_scheduler&, const task_scheduler&) noexcept { return true; }
     template<class Scheduler>
         requires (!same_as<task_scheduler, Scheduler>) && scheduler<Scheduler>
@@ -156,12 +195,25 @@ struct task_signatures<Result, completion_signatures<Errors...>> {
 
 template<class Result>
 struct promise_result {
-    template<class Value>
-    void return_value(Value&&) noexcept {}
+    optional<Result> result;
+    void return_value(Result value) noexcept { result.emplace(std::move(value)); }
+    template<class Receiver>
+    void deliver(Receiver&& receiver) noexcept {
+        execution::set_value(std::move(receiver), std::move(*result));
+    }
 };
 template<>
 struct promise_result<void> {
     void return_void() noexcept {}
+    template<class Receiver>
+    void deliver(Receiver&& receiver) noexcept { execution::set_value(std::move(receiver)); }
+};
+
+template<class Errors>
+struct promise_error;
+template<class Error>
+struct promise_error<completion_signatures<set_error_t(Error)>> {
+    optional<Error> error;
 };
 
 } // namespace synthetic_task
@@ -176,16 +228,18 @@ public:
     using stop_token_type = inplace_stop_token;
     using error_types = typename synthetic_task::error_types_of<Environment>::type;
 
-    class promise_type : public synthetic_task::promise_result<Result> {
+    class promise_type : public synthetic_task::promise_result<Result>,
+                         public synthetic_task::promise_error<error_types> {
     public:
         task get_return_object() noexcept {
             return task(coroutine_handle<promise_type>::from_promise(*this));
         }
         suspend_always initial_suspend() const noexcept { return {}; }
         suspend_always final_suspend() const noexcept { return {}; }
-        void unhandled_exception() noexcept {}
+        void unhandled_exception() noexcept { std::terminate(); }
         template<class Error>
-        suspend_always yield_value(with_error<Error>) noexcept {
+        suspend_always yield_value(with_error<Error> result) noexcept {
+            this->error.emplace(std::move(result.error));
             return {};
         }
     };
@@ -209,7 +263,11 @@ public:
                 synthetic_task::select_start_scheduler<start_scheduler_type>(
                     execution::get_env(receiver_));
             handle_.resume();
-            execution::set_stopped(std::move(receiver_));
+            if (auto& error = handle_.promise().error; error) {
+                execution::set_error(std::move(receiver_), std::move(*error));
+            } else {
+                handle_.promise().deliver(std::move(receiver_));
+            }
         }
 
     private:

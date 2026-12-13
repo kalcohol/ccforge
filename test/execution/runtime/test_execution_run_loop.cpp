@@ -95,9 +95,8 @@ TEST(RunLoopTest, PrerequestedStopCompletesStoppedOnLoop) {
     auto sender = std::execution::write_env(
         std::execution::schedule(scheduler),
         std::move(env));
-    using signatures_t = decltype(std::execution::get_completion_signatures(
-        sender,
-        std::execution::env<>{}));
+    using signatures_t = decltype(std::execution::get_completion_signatures<
+        decltype((sender)), std::execution::env<>>());
     static_assert(std::is_same_v<
         signatures_t,
         std::execution::completion_signatures<

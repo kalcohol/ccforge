@@ -25,10 +25,20 @@ backport ヘッダーを注入します。
 | --- | --- | --- |
 | `std::execution` senders/receivers | `<execution>` | 実用的な P2300 subset |
 | `std::simd` | `<simd>` | C++26 [simd.syn] surface |
+| `std::indirect`, `std::polymorphic` | `<memory>` | [値セマンティクスと間接格納](docs/backports/value-ownership.md) |
+| `std::inplace_vector`, `std::optional<T&>` | `<inplace_vector>`, `<optional>` | [固定容量のコンテナと参照の optional](docs/backports/inplace-vector.md) |
+| `std::views::concat` | `<ranges>` | [複数の範囲を連結するビュー](docs/backports/concat.md) |
+| `std::views::as_input` | `<ranges>` | [単一パスの入力ビュー](docs/backports/as-input.md) |
 | `std::hive` | `<hive>` | C++26 backport；[範囲と制限](docs/backports/hive.md) |
+| `std::dims`, `std::aligned_accessor`, `std::is_sufficiently_aligned` | `<mdspan>`, `<memory>` | [次元とアライメント](docs/backports/mdspan.md) |
 | `std::submdspan` と padded layouts | `<mdspan>` | 現行 C++26 draft surface |
 | `std::linalg` | `<linalg>` | 実用的な BLAS level 1/2/3 subset |
+| `std::saturating_*` | `<numeric>` | [整数の飽和演算](docs/backports/saturation-arithmetic.md) |
+| `std::function_ref` | `<functional>` | [非所有の関数参照](docs/backports/function-ref.md) |
 | `std::constant_wrapper` | `<utility>` | C++26 + P4206 DR backport |
+| `forge::scope_exit` | `<forge/scope_exit.hpp>` | [スコープ終了時に変更を取り消す](docs/forge-utilities.md#scope-exit) |
+| `forge::async_semaphore` | `<forge/async_semaphore.hpp>` | [重みに応じて同時処理量を制限する](docs/forge-utilities.md#async-semaphore) |
+| `forge::synchronized` | `<forge/synchronized.hpp>` | [排他ロックで共有データを保護する](docs/forge-utilities.md#synchronized) |
 | `forge::unique_resource` | `<forge/unique_resource.hpp>` | スコープに基づくリソース管理。[使い方と移行](docs/forge-utilities.md#unique-resource) |
 | `forge::` runtime utilities | `<forge/execution.hpp>` | 構造化 async support：pool、scope、channel、strand、timer |
 | `forge::io` | `<forge/io.hpp>` | Linux epoll と io_uring、Windows IOCP；macOS/BSD では OS readiness/completion backend を提供せず、portable byte-stream/coroutine targets は引き続きビルドする |

@@ -49,7 +49,7 @@ function ConvertFrom-ForgeNativeText {
     return $lines
 }
 
-function Invoke-ForgeNativeCapture {
+function Start-ForgeNativeCapture {
     param(
         [Parameter(Mandatory = $true)][string]$Label,
         [Parameter(Mandatory = $true)][string]$FilePath,
@@ -62,8 +62,6 @@ function Invoke-ForgeNativeCapture {
         Write-Host "[msvc] $Label"
     }
 
-    $stdout = @()
-    $stderr = @()
     $process = New-Object Diagnostics.Process
     try {
         $process.StartInfo = New-Object Diagnostics.ProcessStartInfo
@@ -81,17 +79,34 @@ function Invoke-ForgeNativeCapture {
         if (-not $process.Start()) {
             throw "Could not start native command: $FilePath"
         }
-        $stdoutTask = $process.StandardOutput.ReadToEndAsync()
-        $stderrTask = $process.StandardError.ReadToEndAsync()
+        # Drain both pipes immediately, even while another command is awaited.
+        return @{
+            Process = $process
+            StdOutTask = $process.StandardOutput.ReadToEndAsync()
+            StdErrTask = $process.StandardError.ReadToEndAsync()
+            Label = $Label
+            Quiet = $Quiet
+        }
+    } catch {
+        $process.Dispose()
+        throw
+    }
+}
+
+function Complete-ForgeNativeCapture {
+    param([Parameter(Mandatory = $true)][hashtable]$Pending)
+
+    $process = $Pending.Process
+    try {
         $process.WaitForExit()
-        $stdout = @(ConvertFrom-ForgeNativeText $stdoutTask.GetAwaiter().GetResult())
-        $stderr = @(ConvertFrom-ForgeNativeText $stderrTask.GetAwaiter().GetResult())
+        $stdout = @(ConvertFrom-ForgeNativeText $Pending.StdOutTask.GetAwaiter().GetResult())
+        $stderr = @(ConvertFrom-ForgeNativeText $Pending.StdErrTask.GetAwaiter().GetResult())
         $exitCode = $process.ExitCode
     } finally {
         $process.Dispose()
     }
 
-    if (-not $Quiet) {
+    if (-not $Pending.Quiet) {
         @($stdout + $stderr) | ForEach-Object { Write-Host $_ }
     }
     return @{
@@ -100,6 +115,56 @@ function Invoke-ForgeNativeCapture {
         StdErr = $stderr
         Output = @($stdout + $stderr)
     }
+}
+
+function Invoke-ForgeNativeCapture {
+    param(
+        [Parameter(Mandatory = $true)][string]$Label,
+        [Parameter(Mandatory = $true)][string]$FilePath,
+        [string[]]$Arguments = @(),
+        [string]$WorkingDirectory = "",
+        [switch]$Quiet
+    )
+
+    $pending = Start-ForgeNativeCapture @PSBoundParameters
+    return Complete-ForgeNativeCapture $pending
+}
+
+# Only submit commands with independent output directories. Report in input
+# order and finish all started processes before propagating the first error.
+function Invoke-ForgeNativeBatch {
+    param(
+        [Parameter(Mandatory = $true)][hashtable[]]$Commands,
+        [Parameter(Mandatory = $true)][ValidateRange(1, 4)][int]$Jobs
+    )
+
+    $results = @()
+    for ($i = 0; $i -lt $Commands.Count; $i += $Jobs) {
+        $batch = @()
+        $failure = $null
+        try {
+            for ($j = $i; $j -lt [Math]::Min($i + $Jobs, $Commands.Count); ++$j) {
+                $command = $Commands[$j]
+                $batch += Start-ForgeNativeCapture @command
+            }
+        } catch {
+            $failure = $_
+        } finally {
+            foreach ($pending in $batch) {
+                try {
+                    $result = Complete-ForgeNativeCapture $pending
+                    if ($result.ExitCode -ne 0) {
+                        throw "Command failed ($($pending.Label)) with exit code $($result.ExitCode)"
+                    }
+                    $results += $result
+                } catch {
+                    if ($null -eq $failure) { $failure = $_ }
+                }
+            }
+        }
+        if ($null -ne $failure) { throw $failure }
+    }
+    return $results
 }
 
 function Invoke-ForgeNativeOutput {

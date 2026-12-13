@@ -16,6 +16,15 @@ std::atomic<bool> enabled{false};
 std::atomic<std::size_t> calls{0};
 inline thread_local bool fail_allocations = false;
 
+// Optional per-thread observation of the underlying malloc blocks. Zero bytes
+// denotes release. The observer must not allocate.
+inline thread_local void (*observe)(void*, std::size_t) noexcept = nullptr;
+
+void release(void* p) noexcept {
+    if (observe && p) observe(p, 0);
+    std::free(p);
+}
+
 void count() noexcept {
     if (enabled.load(std::memory_order_relaxed)) {
         calls.fetch_add(1, std::memory_order_relaxed);
@@ -26,7 +35,10 @@ void* allocate(std::size_t size) {
     count();
     if (fail_allocations) throw std::bad_alloc{};
     for (;;) {
-        if (void* p = std::malloc(size == 0 ? 1 : size)) return p;
+        if (void* p = std::malloc(size == 0 ? 1 : size)) {
+            if (observe) observe(p, size == 0 ? 1 : size);
+            return p;
+        }
         if (auto handler = std::get_new_handler()) handler();
         else throw std::bad_alloc{};
     }
@@ -50,7 +62,7 @@ void* allocate_aligned(std::size_t size, std::size_t alignment) {
 }
 
 void free_aligned(void* p) noexcept {
-    if (p) std::free(static_cast<void**>(p)[-1]);
+    if (p) release(static_cast<void**>(p)[-1]);
 }
 
 struct window {
@@ -95,12 +107,12 @@ void* operator new[](std::size_t n, std::align_val_t a, const std::nothrow_t&) n
     try { return allocation_probe::allocate_aligned(n, static_cast<std::size_t>(a)); }
     catch (...) { return nullptr; }
 }
-void operator delete(void* p) noexcept { std::free(p); }
-void operator delete[](void* p) noexcept { std::free(p); }
-void operator delete(void* p, std::size_t) noexcept { std::free(p); }
-void operator delete[](void* p, std::size_t) noexcept { std::free(p); }
-void operator delete(void* p, const std::nothrow_t&) noexcept { std::free(p); }
-void operator delete[](void* p, const std::nothrow_t&) noexcept { std::free(p); }
+void operator delete(void* p) noexcept { allocation_probe::release(p); }
+void operator delete[](void* p) noexcept { allocation_probe::release(p); }
+void operator delete(void* p, std::size_t) noexcept { allocation_probe::release(p); }
+void operator delete[](void* p, std::size_t) noexcept { allocation_probe::release(p); }
+void operator delete(void* p, const std::nothrow_t&) noexcept { allocation_probe::release(p); }
+void operator delete[](void* p, const std::nothrow_t&) noexcept { allocation_probe::release(p); }
 void operator delete(void* p, std::align_val_t) noexcept { allocation_probe::free_aligned(p); }
 void operator delete[](void* p, std::align_val_t) noexcept { allocation_probe::free_aligned(p); }
 void operator delete(void* p, std::size_t, std::align_val_t) noexcept {

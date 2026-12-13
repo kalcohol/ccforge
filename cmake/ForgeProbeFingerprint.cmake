@@ -293,10 +293,18 @@ function(_forge_collect_backport_probe_sources out_var)
         "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/probes/ForgeNativeChecks.cmake"
         "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/probes/ForgeProbeAllocatorOnlyScheduler.hpp"
         "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/probes/ForgeProbeConstantWrapper.cmake"
+        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/probes/ForgeProbeFunctionRef.cmake"
+        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/probes/ForgeProbeAlignment.cmake"
+        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/probes/ForgeProbeSaturationArithmetic.cmake"
         "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/probes/ForgeProbeMdspanPadded.cmake"
         "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/probes/ForgeProbeSubmdspan.cmake"
         "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/probes/ForgeProbeLinalg.cmake"
-        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/probes/ForgeProbeHive.cmake")
+        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/probes/ForgeProbeHive.cmake"
+        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/probes/ForgeProbeOptionalRef.cmake"
+        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/probes/ForgeProbeRangesAsInput.cmake"
+        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/probes/ForgeProbeRangesConcat.cmake"
+        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/probes/ForgeProbeInplaceVector.cmake"
+        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/probes/ForgeProbeMemory.cmake")
     set(${out_var} "${_forge_sources}" PARENT_SCOPE)
 endfunction()
 

@@ -226,8 +226,7 @@ void check_advertised_type(S sender) {
     EXPECT_TRUE(completed);
 }
 
-// A sender that is not part of the library and wraps another one. Its static
-// member receives the cv-unqualified environment type, like every sender's.
+// Pass the exact environment type through a user-defined sender to its child.
 template<class Inner>
 struct user_wrapper {
     using sender_concept = ex::sender_tag;
@@ -676,10 +675,21 @@ struct greedy_env {
 };
 struct greedy_receiver {
     using receiver_concept = ex::receiver_tag;
-    int* calls;
+    struct observations {
+        int original = 0;
+        int stored = 0;
+    };
+    observations* calls;
     int* result;
+    bool stored = false;
+
+    greedy_receiver(observations* c, int* r) noexcept : calls(c), result(r) {}
+    greedy_receiver(greedy_receiver&& other) noexcept
+        : calls(other.calls), result(other.result), stored(true) {}
+
     auto get_env() const noexcept -> greedy_env {
-        ++*calls;
+        if (stored) ++calls->stored;
+        else ++calls->original;
         return greedy_env{greedy_env::made{}, 42};
     }
     void set_value(int value) && noexcept { *result = value; }
@@ -851,9 +861,8 @@ TEST(ExecutionBorrowedEnvTest, ContinuesOnAndWriteEnvForwardRefQualifiedReceiver
 }
 
 TEST(ExecutionBorrowedEnvTest, AssociateAndUserSendersAdvertiseRuntimeEnvironmentType) {
-    // The locked associate and a user sender take the cv-unqualified
-    // environment type for their signatures and connect a nested let with a
-    // borrowed environment.
+    // A user sender and associate both connect a nested let with a borrowed
+    // environment. Its advertised child environment must match the actual one.
     check_advertised_type(user_wrapper{ex::let_value(ex::just(), [] { return type_sender{}; })});
     check_advertised_type(user_wrapper{ex::then(type_sender{}, pass_value{})});
     ex::simple_counting_scope scope;
@@ -872,17 +881,28 @@ TEST(ExecutionBorrowedEnvTest, AssociateAndUserSendersAdvertiseRuntimeEnvironmen
     std::this_thread::sync_wait(scope.join());
 }
 
+template<class S, class R>
+concept can_connect_environment = requires(S s, R r) {
+    ex::connect(std::move(s), std::move(r));
+};
+
 template<class Env, class Sender>
 void check_volatile_environment(Sender sender) {
     using receiver = start_receiver<Env>;
-    static_assert(ex::sender_in<Sender, Env>);
-    static_assert(std::same_as<ex::completion_signatures_of_t<Sender, Env>,
-                               ex::completion_signatures<ex::set_value_t(int)>>);
-    volatile volatile_env env;
-    int result = 0;
-    auto op = ex::connect(std::move(sender), receiver{&env, &result});
-    ex::start(op);
-    EXPECT_EQ(result, 42);
+    // transform_sender's const reference cannot bind a volatile xvalue.
+    if constexpr (std::is_rvalue_reference_v<Env>) {
+        static_assert(!ex::sender_in<Sender, Env>);
+        static_assert(!can_connect_environment<Sender, receiver>);
+    } else {
+        static_assert(ex::sender_in<Sender, Env>);
+        static_assert(std::same_as<ex::completion_signatures_of_t<Sender, Env>,
+                                   ex::completion_signatures<ex::set_value_t(int)>>);
+        volatile volatile_env env;
+        int result = 0;
+        auto op = ex::connect(std::move(sender), receiver{&env, &result});
+        ex::start(op);
+        EXPECT_EQ(result, 42);
+    }
 }
 
 template<class Env>
@@ -898,18 +918,17 @@ void check_volatile_environments() {
 
 TEST(ExecutionBorrowedEnvTest, VolatileEnvironmentIsBorrowedAsVolatile) {
     check_volatile_environments<volatile volatile_env&>();
-    // affine lowers through a const reference parameter, which binds a
-    // volatile lvalue only; that is its 8de815c behaviour.
+    check_volatile_environments<const volatile volatile_env&>();
     check_volatile_environment<volatile volatile_env&>(
+        ex::affine(ex::then(ex::read_env(volatile_query{}), pass_value{})));
+    check_volatile_environment<const volatile volatile_env&>(
         ex::affine(ex::then(ex::read_env(volatile_query{}), pass_value{})));
     check_volatile_environments<volatile volatile_env&&>();
     check_volatile_environments<const volatile volatile_env&&>();
 }
 
-// affine checks and lowers with the scheduler that the receiver's actual
-// environment selects, as at 8de815c. A const volatile referent selects
-// another infallible scheduler type than the cv-unqualified type that the
-// signature query sees; both have the same completions ([exec.affine]/5, /7).
+// Keep the receiver's scheduler selection observable even though both
+// infallible schedulers have the same completions ([exec.affine]/5, /7).
 template<int Tag>
 struct tagged_start_scheduler {
     using scheduler_concept = ex::scheduler_tag;
@@ -1073,21 +1092,23 @@ TEST(ExecutionBorrowedEnvTest, RetainedViewCopyOutlivesTheViewItWasCopiedFrom) {
 }
 
 TEST(ExecutionBorrowedEnvTest, OwnedEnvironmentIsTheObjectThatGetEnvReturned) {
-    int calls = 0;
+    auto check = [](auto sender) {
+        greedy_receiver::observations calls;
+        int result = 0;
+        auto op = ex::connect(std::move(sender), greedy_receiver{&calls, &result});
+        // [exec.connect] transforms using the original receiver. The operation
+        // materializes a separate environment once from its own receiver.
+        EXPECT_EQ(calls.original, 1);
+        EXPECT_EQ(calls.stored, 1);
+        ex::start(op);
+        EXPECT_EQ(result, 42);
+        EXPECT_EQ(calls.original, 1);
+        EXPECT_EQ(calls.stored, 1);
+    };
+    check(ex::then(ex::read_env(needed_query{}), pass_value{}));
+    check(ex::write_env(ex::read_env(needed_query{}), ex::env<>{}));
+    greedy_receiver::observations calls;
     int result = 0;
-    auto then_op = ex::connect(ex::then(ex::read_env(needed_query{}), pass_value{}),
-                               greedy_receiver{&calls, &result});
-    ex::start(then_op);
-    EXPECT_EQ(result, 42);
-    EXPECT_EQ(calls, 1);
-    calls = 0;
-    result = 0;
-    auto write_op = ex::connect(ex::write_env(ex::read_env(needed_query{}), ex::env<>{}),
-                                greedy_receiver{&calls, &result});
-    ex::start(write_op);
-    EXPECT_EQ(result, 42);
-    EXPECT_EQ(calls, 1);
-    result = 0;
     auto let_op = ex::connect(
         ex::let_value(ex::just(), []() noexcept { return ex::read_env(needed_query{}); }),
         greedy_receiver{&calls, &result});

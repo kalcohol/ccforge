@@ -11,8 +11,8 @@
 static_assert(std::same_as<decltype(std::execution::get_env(0)), std::execution::env<>>);
 static_assert(std::same_as<decltype(std::execution::get_env(std::execution::just())),
                            std::execution::env<>>);
-static_assert(std::same_as<decltype(std::execution::get_completion_signatures(
-                               std::execution::just(42))),
+static_assert(std::same_as<std::execution::completion_signatures_of_t<
+                               decltype(std::execution::just(42))>,
                            std::execution::completion_signatures<
                                std::execution::set_value_t(int)>>);
 

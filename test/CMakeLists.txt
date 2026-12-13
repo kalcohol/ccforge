@@ -3,9 +3,19 @@
 option(FORGE_TEST_ENABLE_EXECUTION "Build Forge std::execution tests" ON)
 option(FORGE_TEST_ENABLE_SIMD "Build Forge std::simd tests" ON)
 option(FORGE_TEST_ENABLE_CONSTANT_WRAPPER "Build Forge std::constant_wrapper tests" ON)
+option(FORGE_TEST_ENABLE_FUNCTION_REF "Build std::function_ref tests" ON)
 option(FORGE_TEST_ENABLE_UNIQUE_RESOURCE "Build forge::unique_resource tests" ON)
 option(FORGE_TEST_ENABLE_SUBMDSPAN "Build Forge std::submdspan tests" ON)
+option(FORGE_TEST_ENABLE_MDSPAN_ALIGNMENT
+    "Build dims, aligned_accessor and is_sufficiently_aligned tests" ${FORGE_TEST_ENABLE_SUBMDSPAN})
 option(FORGE_TEST_ENABLE_LINALG "Build Forge std::linalg tests" ON)
+option(FORGE_TEST_ENABLE_INDIRECT "Build std::indirect tests" ON)
+option(FORGE_TEST_ENABLE_POLYMORPHIC "Build std::polymorphic tests" ON)
+option(FORGE_TEST_ENABLE_RANGES_CONCAT "Build std::views::concat tests" ON)
+option(FORGE_TEST_ENABLE_SATURATION_ARITHMETIC "Build std::saturating_* tests" ON)
+option(FORGE_TEST_ENABLE_OPTIONAL_REF "Build std::optional<T&> tests" ON)
+option(FORGE_TEST_ENABLE_INPLACE_VECTOR "Build std::inplace_vector tests" ON)
+option(FORGE_TEST_ENABLE_RANGES_AS_INPUT "Build std::views::as_input tests" ON)
 option(FORGE_TEST_ENABLE_HIVE "Build Forge std::hive tests" ON)
 option(FORGE_TEST_ENABLE_FORGE "Build Forge extension tests" ON)
 option(FORGE_TEST_ENABLE_FORGE_RUNTIME "Build Forge runtime extension tests" ON)
@@ -33,8 +43,17 @@ endif()
 if(FORGE_TEST_ENABLE_EXECUTION
         OR FORGE_TEST_ENABLE_SIMD
         OR FORGE_TEST_ENABLE_CONSTANT_WRAPPER
+        OR FORGE_TEST_ENABLE_FUNCTION_REF
         OR FORGE_TEST_ENABLE_SUBMDSPAN
+        OR FORGE_TEST_ENABLE_MDSPAN_ALIGNMENT
         OR FORGE_TEST_ENABLE_LINALG
+        OR FORGE_TEST_ENABLE_INDIRECT
+        OR FORGE_TEST_ENABLE_POLYMORPHIC
+        OR FORGE_TEST_ENABLE_RANGES_CONCAT
+        OR FORGE_TEST_ENABLE_SATURATION_ARITHMETIC
+        OR FORGE_TEST_ENABLE_OPTIONAL_REF
+        OR FORGE_TEST_ENABLE_INPLACE_VECTOR
+        OR FORGE_TEST_ENABLE_RANGES_AS_INPUT
         OR FORGE_TEST_ENABLE_HIVE
         OR FORGE_TEST_ENABLE_ANY_FORGE
         OR (FORGE_ENABLE_EXTENSIONS AND (FORGE_TEST_ENABLE_UNIQUE_RESOURCE
@@ -123,8 +142,17 @@ set(FORGE_TEST_ENABLE_STD_TARGET OFF)
 if(FORGE_TEST_ENABLE_EXECUTION
         OR FORGE_TEST_ENABLE_SIMD
         OR FORGE_TEST_ENABLE_CONSTANT_WRAPPER
+        OR FORGE_TEST_ENABLE_FUNCTION_REF
         OR FORGE_TEST_ENABLE_SUBMDSPAN
+        OR FORGE_TEST_ENABLE_MDSPAN_ALIGNMENT
         OR FORGE_TEST_ENABLE_LINALG
+        OR FORGE_TEST_ENABLE_INDIRECT
+        OR FORGE_TEST_ENABLE_POLYMORPHIC
+        OR FORGE_TEST_ENABLE_RANGES_CONCAT
+        OR FORGE_TEST_ENABLE_SATURATION_ARITHMETIC
+        OR FORGE_TEST_ENABLE_OPTIONAL_REF
+        OR FORGE_TEST_ENABLE_INPLACE_VECTOR
+        OR FORGE_TEST_ENABLE_RANGES_AS_INPUT
         OR FORGE_TEST_ENABLE_HIVE
         OR FORGE_TEST_ENABLE_NATIVE_HANDOFF)
     set(FORGE_TEST_ENABLE_STD_TARGET ON)
@@ -272,8 +300,16 @@ if(FORGE_TEST_ENABLE_CONSTANT_WRAPPER)
             "Forge: constant_wrapper conformance tests skipped for partial-native standard library")
     endif()
 endif()
+if(FORGE_TEST_ENABLE_FUNCTION_REF AND
+        (FORGE_HAS_FUNCTION_REF_BACKPORT OR
+         (FORGE_FUNCTION_REF_PARTIAL AND FORGE_FUNCTION_REF_COMMON)))
+    add_subdirectory(function_ref)
+endif()
 if(FORGE_ENABLE_EXTENSIONS AND FORGE_TEST_ENABLE_UNIQUE_RESOURCE)
     add_subdirectory(unique_resource)
+endif()
+if(FORGE_TEST_ENABLE_MDSPAN_ALIGNMENT)
+    add_subdirectory(mdspan_alignment)
 endif()
 if(FORGE_TEST_ENABLE_SUBMDSPAN)
     # Keep portable native tests enabled; gate implementation probes separately.
@@ -292,6 +328,54 @@ if(FORGE_TEST_ENABLE_SUBMDSPAN)
 endif()
 if(FORGE_TEST_ENABLE_LINALG)
     add_subdirectory(linalg)
+endif()
+if(FORGE_TEST_ENABLE_INDIRECT AND (FORGE_INDIRECT_SURFACE OR NOT FORGE_INDIRECT_PARTIAL))
+    forge_add_runtime_test(test_indirect
+        "${CMAKE_CURRENT_SOURCE_DIR}/indirect/indirect_test.cpp"
+        indirect_runtime OWNER STD)
+    if(FORGE_INDIRECT_SURFACE AND NOT FORGE_INDIRECT_FULL)
+        target_compile_definitions(test_indirect PRIVATE FORGE_TEST_PARTIAL_INDIRECT=1)
+    endif()
+endif()
+if(FORGE_TEST_ENABLE_POLYMORPHIC AND (FORGE_POLYMORPHIC_FULL OR NOT FORGE_POLYMORPHIC_PARTIAL))
+    forge_add_runtime_test(test_polymorphic
+        "${CMAKE_CURRENT_SOURCE_DIR}/polymorphic/polymorphic_test.cpp"
+        polymorphic_runtime OWNER STD)
+endif()
+if(FORGE_TEST_ENABLE_RANGES_CONCAT AND
+        (FORGE_RANGES_CONCAT_SURFACE OR NOT FORGE_RANGES_CONCAT_PARTIAL))
+    forge_add_runtime_test(test_ranges_concat
+        "${CMAKE_CURRENT_SOURCE_DIR}/ranges_concat/concat_test.cpp"
+        ranges_concat_runtime OWNER STD)
+    if(FORGE_RANGES_CONCAT_PARTIAL)
+        target_compile_definitions(test_ranges_concat PRIVATE FORGE_TEST_RANGES_CONCAT_CORE_ONLY=1)
+    endif()
+endif()
+
+if(FORGE_TEST_ENABLE_SATURATION_ARITHMETIC AND
+        (FORGE_SATURATION_ARITHMETIC_FULL OR NOT FORGE_SATURATION_ARITHMETIC_PARTIAL))
+    forge_add_runtime_test(test_saturation_arithmetic
+        "${CMAKE_CURRENT_SOURCE_DIR}/saturation_arithmetic/saturation_arithmetic_test.cpp"
+        saturation_arithmetic_runtime OWNER STD)
+endif()
+if(FORGE_TEST_ENABLE_OPTIONAL_REF AND
+        (FORGE_OPTIONAL_REF_FULL OR FORGE_HAS_OPTIONAL_REF_BACKPORT))
+    add_subdirectory(optional_ref)
+endif()
+if(FORGE_TEST_ENABLE_INPLACE_VECTOR AND
+        (FORGE_INPLACE_VECTOR_FULL OR FORGE_HAS_INPLACE_VECTOR_BACKPORT))
+    forge_add_runtime_test(test_inplace_vector
+        "${CMAKE_CURRENT_SOURCE_DIR}/inplace_vector/inplace_vector_test.cpp"
+        inplace_vector_runtime OWNER STD)
+endif()
+if(FORGE_TEST_ENABLE_RANGES_AS_INPUT AND
+        (FORGE_RANGES_AS_INPUT_SURFACE OR FORGE_HAS_RANGES_AS_INPUT_BACKPORT))
+    forge_add_runtime_test(test_ranges_as_input
+        "${CMAKE_CURRENT_SOURCE_DIR}/ranges_as_input/as_input_test.cpp"
+        ranges_as_input_runtime OWNER STD)
+    if(FORGE_RANGES_AS_INPUT_PARTIAL)
+        target_compile_definitions(test_ranges_as_input PRIVATE FORGE_TEST_RANGES_AS_INPUT_CORE_ONLY=1)
+    endif()
 endif()
 if(FORGE_TEST_ENABLE_HIVE)
     include("${CMAKE_CURRENT_SOURCE_DIR}/hive/RegisterTests.cmake")

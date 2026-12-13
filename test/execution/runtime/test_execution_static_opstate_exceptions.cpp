@@ -34,8 +34,8 @@ struct receiver {
 struct empty_immovable_sender {
     using sender_concept = ex::sender_tag;
     using completion_signatures = ex::completion_signatures<ex::set_value_t()>;
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept -> completion_signatures { return {}; }
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept -> completion_signatures { return {}; }
 
     template<class R>
     struct op : ex::__forge_detail::__immovable {
@@ -117,8 +117,8 @@ struct connections {
 struct tracked_sender {
     using sender_concept = ex::sender_tag;
     using completion_signatures = ex::completion_signatures<ex::set_value_t(int)>;
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept -> completion_signatures { return {}; }
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept -> completion_signatures { return {}; }
     connections* counts;
 
     template<class R>
@@ -248,8 +248,8 @@ struct choice_sender {
     using sender_concept = ex::sender_tag;
     using completion_signatures = ex::completion_signatures<
         ex::set_value_t(int), ex::set_value_t(const int&), ex::set_value_t(double)>;
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept -> completion_signatures { return {}; }
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept -> completion_signatures { return {}; }
     int choice;
 
     template<class R>
@@ -322,8 +322,8 @@ struct argument_sender {
     using sender_concept = ex::sender_tag;
     using completion_signatures = ex::completion_signatures<
         ex::set_value_t(const throwing_argument&)>;
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept -> completion_signatures { return {}; }
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept -> completion_signatures { return {}; }
     argument_counts* counts;
 
     template<class R>
@@ -367,8 +367,8 @@ struct lifetime_state {
 struct lifetime_sender {
     using sender_concept = ex::sender_tag;
     using completion_signatures = ex::completion_signatures<ex::set_value_t(int)>;
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept -> completion_signatures { return {}; }
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept -> completion_signatures { return {}; }
     lifetime_state* state;
 
     template<class R>
@@ -393,8 +393,8 @@ struct lifetime_sender {
 struct lifetime_inner_sender {
     using sender_concept = ex::sender_tag;
     using completion_signatures = ex::completion_signatures<ex::set_value_t()>;
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept -> completion_signatures { return {}; }
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept -> completion_signatures { return {}; }
     lifetime_state* state;
     template<class R>
     struct op : ex::__forge_detail::__immovable {

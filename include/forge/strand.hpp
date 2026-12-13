@@ -208,8 +208,8 @@ struct __pool_sender {
     using sender_concept = std::execution::sender_tag;
     std::shared_ptr<__pool_detail::__pool_state> pool;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept -> __completion_signatures {
+    template<class Self, class Env = std::execution::env<>>
+    static constexpr auto get_completion_signatures() noexcept -> __completion_signatures {
         return {};
     }
     auto get_env() const noexcept -> forge::empty_env { return {}; }
@@ -285,7 +285,9 @@ struct __state : std::enable_shared_from_this<__state> {
                 }
             } else {
                 try {
-                    queue_.push_back(record);
+                    // Drop the enqueue reference before an inline runner can
+                    // finish the turn. List allocation precedes the noexcept move.
+                    queue_.push_back(std::move(record));
                     if (!running_) {
                         running_ = true;
                         launch = true;
@@ -643,8 +645,8 @@ struct __sender {
 
     std::shared_ptr<__state> state;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept -> __completion_signatures {
+    template<class Self, class Env = std::execution::env<>>
+    static constexpr auto get_completion_signatures() noexcept -> __completion_signatures {
         return {};
     }
 

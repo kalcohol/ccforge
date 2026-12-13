@@ -1,6 +1,6 @@
 // Public integration of std::execution::task: [task.overview], [task.class],
 // [task.members] and the await path of [task.promise]/6, through <execution>
-// alone. Test names carry the pilot acceptance case they cover (H1-02 to
+// alone. Pilot tests carry the acceptance case they cover (H1-02 to
 // H1-04) and, for the ten await operands, their label N1 to N10.
 
 #include <execution>
@@ -21,6 +21,7 @@
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <tuple>
 #include <type_traits>
 #include <utility>
@@ -1000,6 +1001,154 @@ TEST(ExecutionTaskAwaitInline, H103_N8_NamedLvalueSender) {
     EXPECT_EQ(log.copies, 0);
     EXPECT_EQ(log.moves, 0);
     EXPECT_TRUE(connected_the_named_object);
+}
+
+// ---------------------------------------------------------------------------
+// Composed awaits beyond the one-level table. Drive the workers independently
+// so an eager resumption cannot hide behind a final drain of all three queues.
+
+auto queued_digit(worker_scheduler worker, int digit, events* log) {
+    return ex::then(ex::schedule(worker), [=] {
+        log->push_back("digit@" + std::to_string(where()));
+        return digit;
+    });
+}
+
+int_task<inline_environment> inline_after_worker(worker_scheduler worker, events* log, frame_marker = {}) {
+    const int digit = co_await queued_digit(worker, 7, log);
+    log->push_back("resume@" + std::to_string(where()));
+    co_return digit;
+}
+
+TEST(ExecutionTaskAwaitInline, ResumesOnTheCompletingWorkerWithoutAffine) {
+    inline_variant run;
+    events log;
+    const auto done = run.run(inline_after_worker(worker_scheduler{&run.worker}, &log));
+    EXPECT_EQ(log, (events{"digit@2", "resume@2"}));
+    EXPECT_EQ(done.value, 7);
+    EXPECT_EQ(done.agent, 2);
+    EXPECT_EQ(done.frames_at_terminal, 0);
+}
+
+// With the default task_scheduler, sync_wait supplies the home run loop.
+// Pass the worker's thread ID through the value channel, without sharing a log.
+using thread_trip = std::tuple<std::thread::id, std::thread::id, std::thread::id>;
+
+ex::task<thread_trip> await_run_loop(ex::run_loop& worker) {
+    const auto start = std::this_thread::get_id();
+    const auto other = co_await ex::then(ex::schedule(worker.get_scheduler()), [] {
+        return std::this_thread::get_id();
+    });
+    co_return thread_trip{start, other, std::this_thread::get_id()};
+}
+
+TEST(ExecutionTaskIntegration, DefaultTaskReturnsFromAWorkerToTheWaitingThread) {
+    struct worker_loop {
+        ex::run_loop loop;
+        std::thread runner{[this] { loop.run(); }};
+        ~worker_loop() {
+            loop.finish();
+            runner.join();
+        }
+    } worker;
+    const auto caller = std::this_thread::get_id();
+    const auto result = std::this_thread::sync_wait(await_run_loop(worker.loop));
+    ASSERT_TRUE(result);
+    const auto& [start, other, resumed] = std::get<0>(*result);
+    EXPECT_EQ(start, caller);
+    EXPECT_EQ(other, worker.runner.get_id());
+    EXPECT_NE(other, caller);
+    EXPECT_EQ(resumed, caller);
+}
+
+enum class finish_on_worker { value, error, stopped };
+
+int_task<queued_environment> join_workers(worker_scheduler left, worker_scheduler right,
+                                          finish_on_worker finish, events* log, frame_marker = {}) {
+    auto [tens, units] = co_await ex::when_all(queued_digit(left, 4, log), queued_digit(right, 2, log));
+    log->push_back("joined@" + std::to_string(where()));
+
+    if (finish == finish_on_worker::stopped) {
+        co_await ex::starts_on(left, ex::just_stopped());
+        log->push_back("unexpected resume");
+        co_return -1;
+    }
+    const int value = co_await ex::starts_on(left, ex::then(ex::just(10 * tens + units), [=](int n) {
+        log->push_back("compute@" + std::to_string(where()));
+        if (finish == finish_on_worker::error) throw marked_error{n};
+        return n;
+    }));
+    log->push_back("child@" + std::to_string(where()));
+    co_return value;
+}
+
+int_task<queued_environment> await_join(worker_scheduler left, worker_scheduler right,
+                                        finish_on_worker finish, events* log, frame_marker = {}) {
+    try {
+        const int result = co_await join_workers(left, right, finish, log);
+        log->push_back("parent@" + std::to_string(where()));
+        EXPECT_EQ(live_frames, 1);
+        co_return result;
+    } catch (const marked_error&) {
+        log->push_back("caught@" + std::to_string(where()));
+        EXPECT_EQ(live_frames, 1);
+        throw;
+    }
+}
+
+TEST(ExecutionTaskAwaitQueued, JoinsInArgumentOrderAndResumesNestedTasksOnTheirStartQueue) {
+    for (const auto finish : {finish_on_worker::value, finish_on_worker::error, finish_on_worker::stopped}) {
+        SCOPED_TRACE(static_cast<int>(finish));
+        agent queue{1}, left{2}, right{3};
+        events log;
+        outcome done;
+        {
+            auto operation = ex::connect(
+                await_join(worker_scheduler{&left}, worker_scheduler{&right}, finish, &log),
+                probe_receiver<queued_scheduler>{&done, queued_scheduler{&queue}});
+            queue.items.push_back([&operation] { ex::start(operation); });
+            drain(queue);
+            EXPECT_TRUE(log.empty());
+            EXPECT_EQ(live_frames, 2);
+
+            // Complete the second child first. Neither coroutine can resume yet.
+            drain(right);
+            EXPECT_EQ(log, (events{"digit@3"}));
+            EXPECT_TRUE(queue.items.empty());
+            EXPECT_EQ(done.terminals, 0);
+            drain(left);
+            EXPECT_EQ(log, (events{"digit@3", "digit@2"}));
+            EXPECT_EQ(done.terminals, 0);
+
+            // The first resumption on Q starts a second, independent wait.
+            drain(queue);
+            EXPECT_EQ(log, (events{"digit@3", "digit@2", "joined@1"}));
+            EXPECT_GT(drain(left), 0);
+            EXPECT_EQ(live_frames, 2);
+            EXPECT_EQ(done.terminals, 0);
+
+            drain(queue);
+            EXPECT_EQ(done.terminals, 1);
+            EXPECT_EQ(done.agent, 1);
+            EXPECT_EQ(done.frames_at_terminal, 0);
+        }
+        events expected{"digit@3", "digit@2", "joined@1"};
+        if (finish == finish_on_worker::stopped) {
+            EXPECT_EQ(done.channel, "stopped");
+        } else if (finish == finish_on_worker::error) {
+            expected.insert(expected.end(), {"compute@2", "caught@1"});
+            EXPECT_EQ(done.channel, "exception");
+            EXPECT_EQ(mark_of(done.exception), 42);
+        } else {
+            expected.insert(expected.end(), {"compute@2", "child@1", "parent@1"});
+            EXPECT_EQ(done.channel, "value");
+            EXPECT_EQ(done.value, 42);
+        }
+        EXPECT_EQ(log, expected);
+        EXPECT_TRUE(left.items.empty());
+        EXPECT_TRUE(right.items.empty());
+        EXPECT_EQ(done.terminals, 1);
+    }
 }
 
 // ---------------------------------------------------------------------------

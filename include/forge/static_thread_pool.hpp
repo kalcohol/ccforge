@@ -354,8 +354,8 @@ struct __sender {
     using sender_concept = std::execution::sender_tag;
     static_thread_pool* pool;
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept
+    template<class Self, class Env = std::execution::env<>>
+    static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_value_t(),
             std::execution::set_stopped_t()> {
@@ -493,7 +493,9 @@ public:
     static_thread_pool& operator=(static_thread_pool&&) = delete;
 
     void shutdown() noexcept {
-        __state_->__shutdown();
+        // A synchronous capacity notification can release the pool owner.
+        auto state = __state_;
+        state->__shutdown();
     }
 
     [[nodiscard]] bool closed() const noexcept {

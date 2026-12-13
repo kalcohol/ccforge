@@ -1,7 +1,7 @@
 // Native handoff test.
 //
 // This translation unit pulls in every Forge backport wrapper that injects into
-// namespace std (<simd>, <execution>, <mdspan>, <linalg>, <hive>) through forge::std
+// namespace std through forge::std
 // when available, and exercises each public API. Its purpose is to catch ODR /
 // redefinition regressions in the "seamless injection" handshake:
 //
@@ -17,6 +17,15 @@
 #include <simd>
 #include <execution>
 #include <concepts>
+#include <numeric>
+#include <functional>
+#include <optional>
+#include <memory_resource>
+#include <memory>
+#if __has_include(<inplace_vector>)
+#  include <inplace_vector>
+#endif
+#include <ranges>
 #include <tuple>
 #include <type_traits>
 
@@ -35,6 +44,66 @@ concept native_handoff_mapping_equality = requires(
     const Left& left, const Right& right) {
     { left == right } -> std::convertible_to<bool>;
 };
+
+#if (defined(FORGE_HAS_NATIVE_FUNCTION_REF) || defined(FORGE_NO_FUNCTION_REF_BACKPORT)) && defined(FORGE_BACKPORT_FUNCTION_REF_HPP_INCLUDED)
+#error "Forge must not inject function_ref on a native or unavailable surface"
+#endif
+#if defined(FORGE_HAS_NATIVE_DIMS) && defined(FORGE_BACKPORT_DIMS_HPP_INCLUDED)
+#error "Forge must stand aside for native dims"
+#endif
+#if defined(FORGE_HAS_NATIVE_ALIGNED_ACCESSOR) && defined(FORGE_BACKPORT_ALIGNED_ACCESSOR_HPP_INCLUDED)
+#error "Forge must stand aside for a native aligned_accessor"
+#endif
+#if defined(FORGE_HAS_NATIVE_IS_SUFFICIENTLY_ALIGNED) && defined(FORGE_BACKPORT_IS_SUFFICIENTLY_ALIGNED_HPP_INCLUDED)
+#error "Forge must stand aside for a native alignment query"
+#endif
+#if defined(FORGE_HAS_NATIVE_INDIRECT) && defined(FORGE_BACKPORT_INDIRECT_HPP_INCLUDED)
+#error "Forge must stand aside for native indirect"
+#endif
+#if defined(FORGE_HAS_NATIVE_POLYMORPHIC) && defined(FORGE_BACKPORT_POLYMORPHIC_HPP_INCLUDED)
+#error "Forge must stand aside for native polymorphic"
+#endif
+#if defined(FORGE_HAS_NATIVE_SATURATION_ARITHMETIC) && defined(FORGE_BACKPORT_SATURATION_ARITHMETIC_HPP_INCLUDED)
+#error "Forge must stand aside for native saturation arithmetic"
+#endif
+#if defined(FORGE_BACKPORT_SATURATION_ARITHMETIC_HPP_INCLUDED)
+static_assert(std::saturating_cast<unsigned>(-1) == 0u);
+#endif
+#if defined(FORGE_HAS_NATIVE_OPTIONAL_REF) && defined(FORGE_BACKPORT_OPTIONAL_REF_HPP_INCLUDED)
+#error "Forge must stand aside for a native reference optional"
+#endif
+#if defined(FORGE_HAS_NATIVE_INPLACE_VECTOR) && defined(FORGE_BACKPORT_INPLACE_VECTOR_HPP_INCLUDED)
+#error "Forge must stand aside for a native inplace_vector"
+#endif
+
+#if defined(FORGE_HAS_NATIVE_RANGES_CONCAT) && defined(FORGE_BACKPORT_RANGES_CONCAT_HPP_INCLUDED)
+#error Forge must stand aside for native concat.
+#endif
+#if defined(FORGE_BACKPORT_RANGES_CONCAT_HPP_INCLUDED)
+static_assert([] {
+    int a[2]{};
+    return std::views::concat(a, a).reserve_hint() == 4;
+}());
+#endif
+
+#if defined(FORGE_HAS_NATIVE_RANGES_AS_INPUT) && defined(FORGE_BACKPORT_RANGES_AS_INPUT_HPP_INCLUDED)
+#error "Forge must stand aside for native as_input"
+#endif
+#if defined(FORGE_BACKPORT_RANGES_AS_INPUT_HPP_INCLUDED)
+static_assert([] {
+    int a[]{2, 3};
+    return (a | std::views::as_input).reserve_hint() == 2;
+}());
+#endif
+
+#if defined(FORGE_BACKPORT_INPLACE_VECTOR_HPP_INCLUDED)
+TEST(NativeHandoff, InplaceVectorBackport) {
+    std::inplace_vector<int, 1> values;
+    std::optional<int&> item = values.try_push_back(9);
+    ASSERT_TRUE(item);
+    EXPECT_EQ(&*item, &values.front());
+}
+#endif
 
 TEST(NativeHandoff, Simd) {
     std::simd::vec<float> v(2.0f);
