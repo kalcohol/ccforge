@@ -1573,12 +1573,27 @@
     {
       "id": "PB-0090",
       "status": "active",
-      "assertion": "Outside the analysed configurations the comparison classifies no fair cycle.",
+      "assertion": "Outside whole-graph analysis the model checks exact call-free self-edges at each reached vertex for a fair stutter, and the inventory rejects a cyclic pass there.",
       "pointers": [
         {
           "kind": "repo",
           "path": "formal/parallel_backend/tiers.py",
           "fragment": "kw['fair'] = bool(kw.get('fair')) or (t['model'] == 'sc' and ALL[t['scen']].get('drain', True))"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "def check_stutter(w, k, loops):"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "check_stutter(w, k, loops)\n    return out"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/drain_inventory.py",
+          "fragment": "raise ValueError('unclassified passing graph: ' + name)"
         }
       ]
     },

@@ -23,7 +23,7 @@ python3 -B check.py --tier full --jobs 12
 Use [`source_pins.py`](source_pins.py) for the regression checks and the
 [shared guide](../README.md) for the lock commands. For `--check-source`, trace
 <!--g:anchors-->55<!--/g--> anchors through <!--g:steps-i1a-->42<!--/g--> shared actions [claim:PB-0004].
-The bulk references below extend that set. The earlier anchor count belongs to I1a [claim:PB-0130].
+The bulk references below extend that set. The shared-action count excludes the bulk references [claim:PB-0130].
 Check the intervening statements against the [source assessment](FIDELITY-I1A-L.md)
 [claim:PB-0003] [claim:PB-0200]. For the source digest, use the line-ending convention in the lock [claim:PB-0007].
 
@@ -321,7 +321,7 @@ Outside whole-graph analysis, the local stutter check can produce a closed walk.
 The [inventory](drain_inventory.py) rejects an unclassified cyclic pass.
 The local check alone cannot establish drain.
 “A-2 stays a checked result on those scenarios, and large scenarios carry bounded evidence.” [signed:SYN-r5:374#c]
-See [CL-14](REQUALIFICATION.md#cl-14-inventory) for cyclic passes outside the analysis
+See [CL-14](REQUALIFICATION.md#cl-14-inventory) for the inventory of cyclic passes outside whole-graph analysis
 [claim:PB-0090] [claim:PB-0171].
 
 ### Interpreting a cycle
@@ -401,7 +401,7 @@ classification [claim:PB-0105] [claim:PB-0106].
 | Duty | Examples and first reports |
 |---|---|
 | Re-entry | S6 for resetting the phase [claim:PB-0448], N1 for clearing the mark [claim:PB-0449]. |
-| Election and policy | S8 for missing or insufficient acquisition [claim:PB-0479] [claim:PB-0467]. S7 for retrying the launcher [claim:PB-0463], resampling the target [claim:PB-0464], allocating too early [claim:PB-0465] or installing the mark late [claim:PB-0468]. N7 for a late phase wake [claim:PB-0466]. |
+| Election and policy | S8 for missing or insufficient acquisition [claim:PB-0479] [claim:PB-0467]. S7 or S10 for retrying the launcher [claim:PB-0463]. S7 for resampling the target [claim:PB-0464], allocating too early [claim:PB-0465] or installing the mark late [claim:PB-0468]. N7 for a late phase wake [claim:PB-0466]. |
 | Phase and retry | W4 for READY after the initial throw or IDLE after a partial launch [claim:PB-0454] [claim:PB-0455], including the single-submitter cases [claim:PB-0440] [claim:PB-0441]. D3 for retaining an unallocated block [claim:PB-0257]. L1 for rechecking retained resources [claim:PB-0187] [claim:PB-0188] [claim:PB-0189] and stuttering weak elections [claim:PB-0190]. |
 | Worker entry | S9 for reading the core pointer or waiting for READY [claim:PB-0477] [claim:PB-0478]. |
 | Publication | P1 for partial publication with or without preaccounting [claim:PB-0481] [claim:PB-0482]. L3 for initialization under the queue mutex or taking it on the fast path [claim:PB-0473] [claim:PB-0474]. Q2 for adding at the head or taking from the tail [claim:PB-0471] [claim:PB-0472]. |

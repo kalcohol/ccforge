@@ -4,7 +4,7 @@ The frozen candidate's `src/std/parallel_scheduler/default_pool.cpp` has SHA-256
 <!--g:source-digest-->`02c09ec6671458a5bdf9eb1e200067b5e717f0efcdf68763db38a4d56c9f281f`<!--/g--> .
 The <!--g:anchors-->55<!--/g--> shared anchors cover <!--g:steps-i1a-->42<!--/g--> I1a actions.
 The <!--g:steps-i1b-->5<!--/g--> bulk actions have their own anchors [claim:PB-0002] [claim:PB-0125].
-The original ordinary-only assessment used the [I1a input](variants/README.md) and its earlier anchor set [claim:PB-0003].
+The original ordinary-only assessment used the [I1a input](variants/README.md) and its earlier anchor set [signed:SPEC-r2:351-353].
 This assessment follows the source between the current anchors, including the private factory.
 
 `__instance` establishes the production backend once in aligned static storage and
