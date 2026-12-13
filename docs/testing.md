@@ -722,15 +722,37 @@ cmake --build build/llvm --target test_execution_wave1
 ctest --test-dir build/llvm -R 'execution_wave1' --output-on-failure
 ```
 
+## 并行调度后端验收
+
+`execution_parallel_default` 和 `execution_parallel_replacement` 分别从最终程序选用默认对象和自带的查询函数。
+另有四个进程在退出处理函数或静态析构期间提交并等待任务，覆盖首次启动和已启动的线程池。
+`native_handoff_parallel_*` 在独立项目里切换模拟的工具链，分别验证原生声明、链接、线程支持和组件让位。
+常规测试只使用公开入口。下文的 I1a、I1b 专项测试还检查私有实现。
+
+```bash
+ctest --test-dir build/local --output-on-failure -R '^(execution_parallel_|native_handoff_parallel_)'
+scripts/verify-parallel-link.sh all
+```
+
+ELF 链接矩阵需要已有的容器镜像。可以单独选择 `gcc16`、`clang-gnu`、`clang-lld`、
+`libcxx-gnu`、`libcxx-lld`、`zig` 或 `handoff`。同一源码树中的容器依次运行。
+每组结果写入 `build/parallel-link/<lane>/manifest.tsv`。链接用例对源码树和移动后的安装目录分别
+运行 Debug、Release 和 LTO 构建。矩阵检查链接输入、目标文件中的定义，以及在每个程序或常驻共享库内
+实际选择的后端。`exports.tsv` 记录各映像导出查询函数和工厂的情况。跨映像比较和混合两种提供者的结果只作观察。
+开启 `FORGE_VERIFY_PARALLEL_LINK=1` 后，macOS 与 Windows 的远程验证脚本也运行本平台的链接矩阵。
+macOS 使用 C++23 和 C++26，Windows 在已配置的 MSVC 环境下使用 C++23。专项链接矩阵需要 Ninja Multi-Config。
+
+安装测试还覆盖静态中间库与共享库的导出、同一构建树的重复引用，以及未选用后端时不编译默认对象。
+同一配置的子项目共用一份对象，需要兼容的编译和链接选项。在具备对应 UBSan 运行库的 Linux 工具链上，
+另有两个子项目分别使用匹配与不匹配的插桩选项，检查编译选项的作用范围。
+
 ## CMake consumer / install package smoke（CMake 消费与安装包冒烟）
 
-Install package smoke 同时验证三种 header-only CMake 消费方式：直接
-`include(forge.cmake)`、把源码树作为 subproject `add_subdirectory`，以及从独立项目
-调用 `find_package(CCForge CONFIG REQUIRED)`。前两种方式会 configure/build/run
-`test/source_consumer`；安装方式会把 headers、backport wrappers 和 CMake package
-config 安装到临时 prefix，再 configure/build/run `test/install_consumer`。
+安装测试通过 `include(forge.cmake)`、`add_subdirectory` 和 `FetchContent` 构建并运行
+`test/source_consumer`。独立项目 `test/install_consumer` 通过 `find_package(CCForge CONFIG REQUIRED)`
+加载移动后的安装包。测试同时检查标准头、可选后端源码与 CMake 配置，并验证纯标准安装。
 
-三条路径都会断言没有创建 GoogleTest target；安装路径还会检查 prefix 中没有
+四条路径都检查消费者没有创建 GoogleTest target。安装测试还会检查安装目录中没有
 GoogleTest artifact。`3rdparty/googletest` 只用于 CC Forge 自身的顶层测试构建，普通
 header-only consumer 不需要初始化该 submodule：
 
@@ -1061,8 +1083,7 @@ done
 
 ## I1b bulk join candidate
 
-I1b is a local, private candidate. The injected execution suite supplies its
-own query and exercises the pool through the standard SPI. The public
+The I1b tests supply their own query and exercise the pool through the standard SPI. The public
 [I2a provider contract](roadmap/execution-conformance-ledger.md#i2a-parallel-frontend-with-a-supplied-backend)
 is unchanged. On the existing C++23 and C++26 lanes, select both test sets with
 `ctest --test-dir build/local -R '^execution_i1[ab]_' --no-tests=error --output-on-failure`.
