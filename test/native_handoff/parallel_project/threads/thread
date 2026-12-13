@@ -1,0 +1,13 @@
+#pragma once
+#if defined(_MSC_VER)
+#include <fixture_host_thread.hpp>
+#else
+#include_next <thread>
+#endif
+
+// Reached through Threads::Threads only. Declarations still compile. An
+// executable probe must link, even when the toolchain defaults to archives.
+#if defined(_forge_parallel_threads)
+extern int forge_test_missing_thread_runtime();
+inline int forge_test_thread_link = forge_test_missing_thread_runtime();
+#endif

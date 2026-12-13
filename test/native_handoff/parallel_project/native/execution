@@ -1,0 +1,80 @@
+#pragma once
+
+// Simulated vendor. Keep public header paths and marker sets constant across
+// private changes of signature and provider so both complete checks must rerun.
+#include <version>
+#if defined(FIXTURE_TASK)
+#include "../../task_family_project/include/native_task/execution"
+#elif defined(FIXTURE_CORE)
+#include "../../senders_complete_project/complete_include/execution"
+#elif defined(FIXTURE_CORE_NAME)
+namespace std::execution {
+struct connect_t {};
+}
+#elif defined(FIXTURE_SPI_NAME)
+namespace std::execution::parallel_scheduler_replacement {
+struct receiver_proxy;
+}
+#endif
+
+#if defined(FIXTURE_PARALLEL)
+#include <memory>
+#include <span>
+
+namespace std::execution::parallel_scheduler_replacement {
+
+struct receiver_proxy {
+    virtual void set_value() noexcept = 0;
+    virtual void set_error(exception_ptr) noexcept = 0;
+    virtual void set_stopped() noexcept = 0;
+};
+
+struct bulk_item_receiver_proxy : receiver_proxy {
+    virtual void execute(size_t, size_t) noexcept = 0;
+};
+
+struct parallel_scheduler_backend {
+    virtual ~parallel_scheduler_backend() = default;
+    virtual void schedule(receiver_proxy&, span<byte>) noexcept = 0;
+    virtual void schedule_bulk_chunked(size_t, bulk_item_receiver_proxy&, span<byte>) noexcept = 0;
+#if defined(FIXTURE_OLD_SPI)
+    virtual void schedule_bulk_unchunked(size_t, bulk_item_receiver_proxy&, span<const byte>) noexcept = 0;
+#else
+    virtual void schedule_bulk_unchunked(size_t, bulk_item_receiver_proxy&, span<byte>) noexcept = 0;
+#endif
+};
+
+shared_ptr<parallel_scheduler_backend> query_parallel_scheduler_backend();
+
+} // namespace std::execution::parallel_scheduler_replacement
+
+namespace std::execution {
+
+struct parallel_scheduler {
+    using scheduler_concept = scheduler_tag;
+    shared_ptr<parallel_scheduler_replacement::parallel_scheduler_backend> provider;
+
+    synthetic_sender<0> schedule() const noexcept { return {}; }
+    forward_progress_guarantee query(get_forward_progress_guarantee_t) const noexcept {
+        return forward_progress_guarantee::parallel;
+    }
+    friend bool operator==(const parallel_scheduler&, const parallel_scheduler&) noexcept = default;
+};
+
+parallel_scheduler get_parallel_scheduler();
+
+#if !defined(FIXTURE_NO_POLICIES)
+struct parallel_policy {};
+inline constexpr parallel_policy par{};
+#if !defined(FIXTURE_NO_CHUNKED)
+template<class Function>
+synthetic_sender<0> bulk_chunked(synthetic_sender<0>, parallel_policy, int, Function);
+#endif
+#if !defined(FIXTURE_NO_UNCHUNKED)
+template<class Function>
+synthetic_sender<0> bulk_unchunked(synthetic_sender<0>, parallel_policy, int, Function);
+#endif
+#endif
+
+} // namespace std::execution
+#endif

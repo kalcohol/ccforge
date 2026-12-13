@@ -1,0 +1,21 @@
+#pragma once
+
+#include <fixture_options.hpp>
+#if defined(_MSC_VER)
+#include FORGE_TEST_HOST_VERSION
+#else
+#include_next <version>
+#endif
+
+#undef __cpp_lib_senders
+#undef __cpp_lib_task
+#undef __cpp_lib_parallel_scheduler
+#if defined(FIXTURE_CORE)
+#define __cpp_lib_senders 202506L
+#endif
+#if defined(FIXTURE_TASK)
+#define __cpp_lib_task 202506L
+#endif
+#if defined(FIXTURE_MACRO)
+#define __cpp_lib_parallel_scheduler FIXTURE_MACRO
+#endif
