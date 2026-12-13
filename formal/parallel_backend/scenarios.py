@@ -137,7 +137,8 @@ SCENARIOS = {
                                   required_coverage=('dereg', 'forwarder.after_removal', 'forwarder.before_registration',
                                                      'translated.request_before_registration_reflected',
                                                      'forwarder.in_flight_at_terminal_returned_before_outward',
-                                                     'translated.registered_negative_poll_value_forwarder_overlaps_removal_returns_outward_value')),
+                                                     'translated.registered_negative_poll_value_forwarder_overlaps_removal_returns_outward_value',
+                                                     'translated.registered_then_request_sampled_stopped_forwarder_overlaps_removal_returns_outward_stopped')),
     # The same with the forwarder gated behind a non-final decrement, small enough for SC-HB.
     'm03_translated_un2_w2_gated': dict(workers=2, heavy=True, ops=(bulk(2, token='translated'),), expect=((0, VS),),
                                         threads=(sub(0), seq(('await', 'nonfinal.0'), ('fwd_begin', 0), ('fwd_end', 0))),

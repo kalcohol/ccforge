@@ -125,6 +125,7 @@ def run():
     from . import tiers
     reached_call_edges(tiers)
     drain_checks(tiers)
+    historical_patches()
     from .mutants import CATALOG, CONTROLS, failure_manifest
     from .scenarios import SCENARIOS, CONTROL_SCENARIOS
     tasks = tiers.full()
@@ -217,6 +218,37 @@ def run():
     assert any(v.startswith('N1') for v in w.errors)
     round2()
     classifier()
+
+
+def historical_patches():
+    """O-M2-PATCHES. Run this function alone from the repository root with
+    PYTHONPATH=formal python3 -B -c 'from parallel_backend.self_tests import historical_patches; historical_patches()'
+    The ports match the two original edits, including item 19's exception continuation.
+    """
+    from engine.runner import worker
+    from . import tiers
+
+    def killed(scenario, mutant, category):
+        task = tiers.task(scenario, mut=mutant)
+        row = worker((task, None, m.__package__))
+        assert row['complete'] and any(v['category'].startswith(category + ':') for v in row['violations'])
+
+    # Item 19 moves the allocation before the target sample. If allocation throws, the
+    # sample and every remaining construction step are abandoned before reporting error.
+    killed('m04_block_transient', 'slot_block_allocated_before_T', 'S7')
+    assert m.attempt_plan(0) == (('mark_set', 0), ('alloc_block', 0), ('sample_T', 0),
+                                 ('make_core', 0), ('launch', 0, 0))
+    w = m.initial()
+    for name in ('submit', 'ph_load', 'elect', 'mark_set', 'alloc_block'):
+        ((_, action), w), = m.moves(w)
+        assert action[0] == name
+    assert [op[0] for op in w.threads[0]] == ['pub_idle', 'ph_notify', 'mark_clear', 'terminal']
+
+    # Item 24 defers the claim-free stop mark to the cleanup branch of the decrement.
+    killed('m03_ord_stop_w1', 'cf_mark_after_own_retire', 'PQ4')
+    w = m.initial()
+    m.polled(w, 0, ('poll', 0, 0, 'cf'), True)
+    assert w.threads[0][0] == ('retire', 0, 0, 'act', 'mark')
 
 
 def drain_checks(tiers):
@@ -438,16 +470,35 @@ def round2():
     assert cats(w) == []
     # I1a-M2, poll accounting: the count itself is judged.
     def queries(kind, script):
-        m.configure(m.Cfg(threads=((),), ops=(dict(kind=kind, n=2),), workers=1))
+        m.configure(m.Cfg(threads=((),), ops=(dict(kind=kind, n=2, token='live'),), workers=1))
         w = m.initial()
         m.pq_open(w, 0, 1)
+        def answer(seen):
+            m.sampled(w, 0, 0, seen)
+            m.query_done(w, 0, 0, 0, seen)
         for step in script:
-            {'e': lambda: m.query_enter(w, 0, 0), 'd': lambda: m.query_done(w, 0, 0, 0, False),
-             'D': lambda: m.query_done(w, 0, 0, 0, True), 's': lambda: m.query_settled(w, 0, 0),
-             'r': lambda: m.query_act(w, 0, 0, False, 'a cursor read'),
-             'c': lambda: m.query_act(w, 0, 0, True, 'a cancel')}[step]()
+            {'e': lambda: m.query_enter(w, 0, 0), 'd': lambda: answer(False),
+             'D': lambda: answer(True), 's': lambda: m.query_settled(w, 0, 0),
+             'r': lambda: m.query_act(w, 0, 0, False, 'a cursor read', True),
+             'c': lambda: m.query_act(w, 0, 0, True, 'a cancel', True),
+             'b': lambda: m.query_act(w, 0, 0, False, 'a cursor read', False),
+             'C': lambda: m.query_act(w, 0, 0, True, 'a cancel', False),
+             'l': lambda: m.loop_step(w, 0, 0, 'claim', 'poll'),
+             'w': lambda: m.loop_step(w, 0, 0, 'claim', 'exec'),
+             'x': lambda: m.loop_step(w, 0, 0, 'exec', 'exec_ret'),
+             'X': lambda: m.loop_step(w, 0, 0, 'exec_ret', 'poll'),
+             'f': lambda: m.loop_step(w, 0, 0, 'cancel_cas', 'cancel_cas'),
+             'n': lambda: m.loop_step(w, 0, 0, 'cancel_cas', 'retire'),
+             'm': lambda: m.loop_step(w, 0, 0, 'cancel_cas', 'mark'),
+             'M': lambda: m.loop_step(w, 0, 0, 'mark', 'retire')}[step]()
         return [e[:3] for e in w.errors]
-    assert queries('ordinary', 'eds') == [] and queries('unchunked', 'edredrs') == [] and queries('unchunked', 'edreDcs') == []
+    assert queries('ordinary', 'eds') == []
+    for kind in ('chunked', 'unchunked'):
+        for steps in ('edbledrs', 'edbwxXeDcs', 'eDCfns', 'eDCfmMs'):
+            assert queries(kind, steps) == [], steps
+        for steps in ('edre', 'eDce', 'eDCne', 'eDCfe', 'eDCme', 'eDCmMe', 'edbs', 'edbls',
+                      'edbwe', 'edbwxe', 'edbwxXs', 'eDCs', 'eDCfs', 'eDCms'):
+            assert queries(kind, steps) == ['PQ7'], steps
     assert queries('ordinary', 'eded') == ['PQ1'] and queries('ordinary', 's') == ['PQ2'] and queries('unchunked', 's') == ['PQ2']
     assert queries('ordinary', 'es') == ['PQ3', 'PQ2'] and queries('unchunked', 'ee') == ['PQ3', 'PQ1']
     # bulk: a discarded query, a cursor read with no fresh query, a cancel on "no stop", a read on
@@ -478,6 +529,11 @@ def round2():
     enter, done = (lambda w: m.query_enter(w, 0, 0)), (lambda w: m.query_done(w, 0, 0, 0, False))
     load = lambda w: m.stop_load(w, 0, 0, 0)
     assert duty('ordinary', [enter, load, done], 'live') == []
+    assert duty('ordinary', [enter, load, load, done], 'live') == ['PQ6']
+    assert duty('ordinary', [enter, load, done]) == ['PQ6']
+    assert duty('ordinary', [enter, lambda w: m.query_done(w, 0, 0, 0, True)]) == ['PQ6']
+    assert duty('unchunked', [enter, lambda w: m.query_done(w, 0, 0, 0, True)]) == ['PQ6']
+    assert duty('ordinary', [lambda w: m.count_write(w, 0, 0, m.count_now(w, 0), 'acq_rel', True)]) == ['OD3']
     assert duty('ordinary', [load], 'live') == ['TK1'] and duty('ordinary', [enter, load, done, load], 'live') == ['TK1']
     assert duty('ordinary', [enter, load, done, rel(True, 'acq_rel', 1), load], 'live') == ['TK1']
     assert duty('ordinary', [enter, done], 'live') == ['PQ6']                        # returned without sampling
@@ -489,9 +545,23 @@ def round2():
     settle = lambda w: m.query_settled(w, 0, 0)
     assert duty('ordinary', [stopped, enter, load, saw, settle], 'live') == ['PQ4']
     assert duty('ordinary', [stopped, enter, load, saw, lambda w: m.opset(w, 0, m.MK_, True), settle], 'live') == []
-    assert duty('unchunked', [enter, done, lambda w: m.query_act(w, 0, 0, False, 'a cursor read'),
+    assert duty('unchunked', [enter, done, lambda w: m.query_act(w, 0, 0, False, 'a cursor read', True),
                               lambda w: m.cancel_winner(w, 0, 0), settle]) == ['PQ4']
     assert queries('unchunked', 'edc') == ['PQ5'] and queries('unchunked', 'eDr') == ['PQ5'] and queries('unchunked', 'eds') == ['PQ2']
+    m.configure(m.Cfg(threads=((),), ops=(dict(kind='ordinary', token='translated'),), workers=1))
+    for action in ('dereg', 'dereg_wait', 'outward'):
+        for terminals in ((), ((0, 'value', 1),)):
+            w = m.initial()
+            w.terminals = terminals
+            m.execute(w, 0, (action, 0, 'value'))
+            assert cats(w) == ['F2']
+    w = m.initial()
+    w.terminals = ((0, 'value', 1),)
+    for op in (('dereg', 0), ('dereg_wait', 0), ('outward', 0, 'value')):
+        m.execute(w, 1, op)
+    assert not w.errors
+    m.execute(w, 1, ('dereg', 0))
+    assert cats(w) == ['F2']
     m.configure(m.Cfg(threads=((),), ops=(dict(kind='ordinary'),), workers=2, prestart=False,
                       faults=((1, 'detach.0'), (1, 'launch.1'))))
     # Finding 7: a notify discharges the debt of the owner that called it, and only that one.  The

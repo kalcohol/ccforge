@@ -123,7 +123,7 @@ FIELDS = ('threads errors gone att pol tsamp fifo spl allocation predicate rclk 
 PROTECTED = {'obligations', 'facts', 'wit', 'claims', 'cred', 'fin', 'cl', 'att', 'rclk', 'owe', 'powe', 'pq',
              'relv', 'cwin', 'samp', 'pol', 'tsamp', 'fifo', 'spl', 'inv', 'allocation', 'predicate'}
 ORACLE_HELPERS = ('fact', 'witness', 'witness_move', 'claim_put', 'cred_put', 'fin_put', 'cl_step', 'att_new', 'att_stage',
-                  'att_fault', 'att_report', 'rclk_put', 'pq_open', 'query_enter', 'query_done', 'query_act',
+                  'att_fault', 'att_report', 'rclk_put', 'pq_open', 'query_enter', 'query_done', 'query_act', 'loop_step',
                   'release_form', 'cancel_winner', 'sampled', 'policy_call',
                   'fifo_link', 'fifo_take', 'spill_alloc', 'spill_free', 'spill_enter', 'spill_return',
                   'queue_test', 'end_test',
@@ -439,8 +439,8 @@ def poll_credit(w, t, o, j):
 
 
 # ---- poll accounting (T10-15/16/17/18/29): the oracle counts logical queries, it does not sample tags ----
-# pq[o][j] = (entered, completed, result of the last completed query, acted) for the activation of
-# record j; acted says that the activation has done the one thing the last result decides.
+# pq[o][j] = (entered, completed, result of the last completed query, due) for the activation of
+# record j. After a bulk query is acted on, due names the required next event of that activation.
 # A claim-free activation's counts are exact.  A bulk activation makes an unbounded number of queries
 # (T10-18), so its counts saturate at one: what is judged for it is that every query is entered with
 # the previous one completed and acted on, that every cursor read and cancel acts on its own fresh
@@ -463,6 +463,8 @@ def query_enter(w, o, j):
     if n >= 1 and (not is_bulk(o) or not used):
         error(w, 'PQ1: a second query by a claim-free activation, or a query although the result of the previous '
                  'one was not acted on (T10-16, T10-18)')
+    if used and used != 'poll':
+        error(w, 'PQ7: loop poll while the activation owes %s (T10-18/21)' % used)
     change(w, 'pq', o, put(w.pq[o], j, (1, 0, None, False) if is_bulk(o) else (n + 1, d, r, used)))
 
 
@@ -471,7 +473,10 @@ def query_done(w, t, o, j, seen):
     change(w, 'samp', t, None)
     if not 0 <= j < len(w.pq[o]):
         return
-    if C.ops[o].get('token', 'none') != 'none' and sample != (o, bool(seen)):
+    if C.ops[o].get('token', 'none') == 'none':
+        if sample is not None or seen:
+            error(w, 'PQ6: a nullopt query sampled a token or reported stop (T10-15)')
+    elif sample != (o, bool(seen)):
         error(w, 'PQ6: a query returned something other than the report its own sample of the token gave, or '
                  'returned without sampling (T10-15)')
     n, d, r, used = w.pq[o][j]
@@ -480,7 +485,7 @@ def query_done(w, t, o, j, seen):
     change(w, 'pq', o, put(w.pq[o], j, (1, 1, bool(seen), False) if is_bulk(o) else (n, d + 1, bool(seen), False)))
 
 
-def query_act(w, o, j, stop, what):
+def query_act(w, o, j, stop, what, exhausted):
     """The activation does what a result decides: the cursor read of T10-18 (3) after "no stop", the
     cancel of T10-18 (2) after "stop".  Each needs its own fresh completed query with that result."""
     if not 0 <= j < len(w.pq[o]):
@@ -493,7 +498,19 @@ def query_act(w, o, j, stop, what):
     if n != d or d < 1 or used or r != stop:
         error(w, 'PQ5: %s that is not the action on a fresh completed query returning %s (T10-18)' % (
             what, 'stop' if stop else 'no stop'))
-    change(w, 'pq', o, put(w.pq[o], j, (n, d, None, True)))
+    due = 'retire' if exhausted else 'cancel_cas' if stop else 'claim'
+    change(w, 'pq', o, put(w.pq[o], j, (n, d, None, due)))
+
+
+def loop_step(w, o, j, action, successor):
+    """Check an event against this record's previous observation, including a losing CAS.
+    A held call can be interleaved with other records. Only its own next event pays its debt."""
+    if not is_bulk(o) or not 0 <= j < len(w.pq[o]):
+        return
+    n, d, r, due = w.pq[o][j]
+    if due != action:
+        error(w, 'PQ7: %s while the activation owes %s (T10-18/21)' % (action, due))
+    change(w, 'pq', o, put(w.pq[o], j, (n, d, r, successor)))
 
 
 def query_settled(w, o, j):
@@ -508,6 +525,8 @@ def query_settled(w, o, j):
     if d < 1 or (d != 1 and not is_bulk(o)) or (is_bulk(o) and not used):
         error(w, 'PQ2: retirement without a completed query, a claim-free retirement without exactly one, or a bulk '
                  'retirement that did not act on its last query (T10-15/16/18/29)')
+    if used and used != 'retire':
+        error(w, 'PQ7: retirement while the activation owes %s (T10-18/21)' % used)
     if not w.ops[o][MK_] and ((not is_bulk(o) and r is True) or w.cwin[o] == j):
         error(w, 'PQ4: decrement by an activation that decided stop (its claim-free query returned stop, or it won '
                  'the cancel) and has not written the stopped mark (T10-16, T10-21, T10-29)')
@@ -542,6 +561,8 @@ def count_last(w, o):
 
 
 def count_write(w, t, o, value, order, rmw):
+    if value != count_now(w, o) - 1:
+        error(w, 'OD3: credit modification other than a decrement by one (T10-29)')
     mem.publish(w, t, o_credit(o), value, order, rmw=rmw)
 
 
@@ -581,6 +602,8 @@ def stop_load(w, t, o, alt):
 
 
 def sampled(w, t, o, v):
+    if w.samp[t] is not None:
+        error(w, 'PQ6: token sampled twice within one query (T10-15)')
     change(w, 'samp', t, (o, v))
 
 
@@ -1169,7 +1192,8 @@ def step_start(w, t, op, alt):
                 # __slots_ is set before the allocation that throws: the pointer survives the failure.
                 boot(w, t, 'block', True)
                 retain(w, 'block')
-            drop_rest(w, t, o, ('make_core', 'detach', 'launch'))
+            # In the allocation-before-target mutant, the sample is still pending.
+            drop_rest(w, t, o, ('sample_T', 'make_core', 'detach', 'launch'))
             finish_attempt(w, t, o, 'block')
             return True
         if 'block' in w.boot:
@@ -1436,12 +1460,14 @@ def step_publish(w, t, op, alt):
             return True
         n = cfg.get('n', 0)
         if cfg['kind'] == 'ordinary' or n == 0:
-            c, k, bound = 0, 1, 1
+            c, k, bound = 1, 1, 1
         else:
             c = chunk(o, max(1, w.W))
-            rest = n - cfg.get('seed', 0)
-            k = min(rest // c + (rest % c != 0), w.W)
-            bound = min(rest, w.W)
+            # The saturation fixture seeds the cursor, not the count presented to sizing.
+            k = min(n // c + (n % c != 0), w.W)
+            bound = min(n, w.W)
+            if C.mut == 'truncate_record_count':
+                k = min(max(1, n // c), w.W)
             if C.mut == 'ceil_div_overflow':
                 # q = (n + c - 1) / c on the virtual's n, in size_t arithmetic (wraps at SIZE_MAX + 1).
                 top = n + c - 1
@@ -1450,6 +1476,8 @@ def step_publish(w, t, op, alt):
                 k = min(top // c, w.W)
         if not 1 <= k <= bound:
             error(w, 'P3: record count outside 1 <= k <= min(n, W) (T10-02)')
+        if c < 1 or k != (min(1 + (n - 1) // c, w.W) if is_bulk(o) else 1):
+            error(w, 'P3: record count differs from the chunk quota capped by W (T10-02/03)')
         opset(w, o, C_, c)
         opset(w, o, K_, k)
         change(w, 'cred', o, (UNLINKED,) * k)
@@ -1663,6 +1691,8 @@ def observe(w, t, o, mode, alt):
         seen = stop_load(w, t, o, alt)
         if not seen and stop_now(w, o):
             COV.add('poll.missed_request')
+    elif C.mut == 'nullopt_reads_stop':
+        seen = True
     COV.add('poll.%s.%s' % (mode, 'stop' if seen else 'none'))
     if seen:
         witness(w, 'poll_saw_stop.%d' % o)
@@ -1701,6 +1731,8 @@ def polled(w, t, op, seen):
         if seen:
             drop_rest(w, t, o, ('spill', 'init', 'q_lock', 'link', 'q_unlock', 'notify', 'ret'))
             prepend(w, t, ('terminal', o, 'stopped', 'pub', ''))
+    if C.mut == 'dereg_at_poll_return' and C.ops[o].get('token') == 'translated' and o not in w.dereg:
+        prepend(w, t, ('dereg', o), ('dereg_wait', o))
 
 
 def poised(w, t, o, action, b):
@@ -1912,17 +1944,20 @@ def step_worker(w, t, op, alt):
         polled(w, t, op, seen)
     elif a == 'rdcur':
         o, j = op[1], op[2]
-        query_act(w, o, j, False, 'a cursor read')
         touch_block(w, t, o, j)
         b = cursor_load(w, t, o, alt)
         n = C.ops[o]['n']
+        query_act(w, o, j, False, 'a cursor read', b == n)
         if b == n:
             COV.add('cursor.exhausted_read')
             if 'sat.lost.%d.%d' % (o, t) in w.wit:
                 COV.add('saturate.paired_final_claim_then_exhausted_read')
             # No exchange follows this poll: a request made meanwhile was not "between".
             witness_move(w, 'stopreq.poised.%d.%d' % (o, t), '')
-            prepend(w, t, ('retire', o, j, 'act'))
+            if C.mut == 'repoll_exhausted':
+                prepend(w, t, ('poll', o, j, 'loop'))
+            else:
+                prepend(w, t, ('retire', o, j, 'act'))
         else:
             prepend(w, t, ('claim', o, j, b))
     elif a == 'claim':
@@ -1941,6 +1976,8 @@ def step_worker(w, t, op, alt):
         n, c = C.ops[o]['n'], w.ops[o][C_]
         now = cursor_now(w, o)
         e = b + min(c, n - b)
+        if C.mut == 'short_chunk':
+            e = b + 1
         if C.mut == 'wrapping_cursor':
             e = (b + c) % (C.size_max + 1) if C.size_max else b + c
         if C.mut == 'clamp_after_add':
@@ -1950,11 +1987,18 @@ def step_worker(w, t, op, alt):
         if C.mut == 'double_claim':
             won = True
         if not won:
-            # A completed strong exchange fails only against a different, advanced cursor (T10-50).
             cursor_load(w, t, o, cursor_last(w, o))
-            if now == b and C.control not in ('fair_spin_idle_sleeper', 'fair_spin_through_poll'):
-                error(w, 'C4: a failed cursor exchange observed an unchanged cursor (T10-50)')
             COV.add('claim.lost')
+        if C.control == 'fair_spin_idle_sleeper' and alt == 1:
+            # Classifier control: retry the exchange internally, without returning
+            # a result to the activation or making a recurring foreign call.
+            prepend(w, t, op)
+            return True
+        loop_step(w, o, j, 'claim', 'exec' if won else 'poll')
+        if not won:
+            # A completed strong exchange fails only against a different, advanced cursor (T10-50).
+            if now == b and C.control != 'fair_spin_through_poll':
+                error(w, 'C4: a failed cursor exchange observed an unchanged cursor (T10-50)')
             if 'rc.cancel_first.%d.%d' % (o, t) in w.wit:
                 witness(w, 'rc.cancel_first.loser.%d' % o)
             if 'sat.pair.%d.%d' % (o, t) in w.wit:
@@ -1965,14 +2009,12 @@ def step_worker(w, t, op, alt):
             if C.mut == 'failed_claim_skips_poll':
                 # Inner retry loop: do { ... } while (!CAS(b, e)) with no poll after a failure.
                 nxt = ('rdcur', o, j)
-            if C.control == 'fair_spin_idle_sleeper':
-                # Classifier control: a backend-only spin (the exchange is attempted again and again) with
-                # no foreign call in the repeating suffix, so the cycle is inside T10-65's finite-call bound.
-                nxt = op
             prepend(w, t, nxt)
             return True
         if not (b < e <= n):
             error(w, 'C3: claim outside b < e <= n')
+        if b != now or e != min(b + c, n) or (C.ops[o]['kind'] == 'unchunked' and e != b + 1):
+            error(w, 'C6: claim does not advance the current cursor by the required interval (T10-18/19/20)')
         if 'cancel_won.%d' % o in w.facts:
             error(w, 'C1: claim succeeded after a successful cancel')
         if any(x[0] < e and b < x[1] for x in w.claims[o]):
@@ -2006,6 +2048,7 @@ def step_worker(w, t, op, alt):
         prepend(w, t, *rest)
     elif a == 'exec':
         o, j, b, e = op[1], op[2], op[3], op[4]
+        loop_step(w, o, j, 'exec', 'exec_ret')
         no_mutex(w, t, 'execute')
         touch_r(w, t, o, j)
         if not is_worker(t):
@@ -2028,6 +2071,7 @@ def step_worker(w, t, op, alt):
     elif a == 'exec_ret':
         o, j, b, e = op[1], op[2], op[3], op[4]
         if o >= 0:
+            loop_step(w, o, j, 'exec_ret', 'poll')
             touch_r(w, t, o, j)
             if sum(x == (b, e, j, 1) for x in w.claims[o]) != 1:
                 error(w, 'X3: execute returned without exactly one entered claim of this activation (T10-20)')
@@ -2035,16 +2079,18 @@ def step_worker(w, t, op, alt):
         w.inside = tuple(x for x in w.inside if not (x[0] == o and x[1] == b))
     elif a == 'cancel':
         o, j = op[1], op[2]
-        query_act(w, o, j, True, 'a cancel')
         touch_block(w, t, o, j)
         b = cursor_load(w, t, o, alt)
         n = C.ops[o]['n']
+        query_act(w, o, j, True, 'a cancel', b == n)
         if b == n:
             COV.add('cancel.lost')
             if 'claimed_n.%d' % o in w.facts:
                 COV.add('cancel.lost_to_final_claim')
             if C.mut == 'cancel_after_final_claim':
                 prepend(w, t, ('mark', o, j), ('retire', o, j, 'act'))
+            elif C.mut == 'repoll_lost_cancel':
+                prepend(w, t, ('poll', o, j, 'loop'))
             else:
                 prepend(w, t, ('retire', o, j, 'act'))
         else:
@@ -2063,6 +2109,9 @@ def step_worker(w, t, op, alt):
             lost = True                 # a spurious failure of compare_exchange_weak
         if lost and now == b:
             error(w, 'C4: a failed cancel exchange observed an unchanged cursor (T10-21, T10-50)')
+        if not lost and (b != now or b >= n):
+            error(w, 'C6: cancel succeeded without the current unclaimed cursor (T10-21)')
+        loop_step(w, o, j, 'cancel_cas', 'mark' if not lost else 'retire' if now == n else 'cancel_cas')
         if lost:
             # The failed exchange is the re-read of T10-21: it leaves the observed value in b.
             cursor_load(w, t, o, cursor_last(w, o))
@@ -2071,6 +2120,8 @@ def step_worker(w, t, op, alt):
                 witness(w, 'rc.claim_first.loser.%d' % o)
             if C.mut == 'cancel_cas_stale_expected':
                 prepend(w, t, ('cancel_cas', o, j, b))
+            elif C.mut == 'repoll_failed_cancel_cas':
+                prepend(w, t, ('poll', o, j, 'loop'))
             elif now == n:
                 COV.add('cancel.lost')
                 if 'claimed_n.%d' % o in w.facts:
@@ -2094,12 +2145,15 @@ def step_worker(w, t, op, alt):
             cursor_store(w, t, o, n)
         if C.mut == 'credit_leak_on_stop':
             prepend(w, t, ('mark', o, j))
+        elif C.mut == 'repoll_won_cancel':
+            prepend(w, t, ('mark', o, j), ('poll', o, j, 'loop'))
         elif C.mut == 'mark_after_own_retire':
             prepend(w, t, ('retire', o, j, 'act', 'mark'))
         else:
             prepend(w, t, ('mark', o, j), ('retire', o, j, 'act'))
     elif a == 'mark':
         o, j = op[1], op[2]
+        loop_step(w, o, j, 'mark', 'retire')
         if not is_bulk(o) and (not 0 <= j < len(w.pq[o]) or w.pq[o][j][:3] != (1, 1, True)):
             error(w, 'PQ4: stopped mark by a claim-free activation whose single completed query did not return stop (T10-16/17)')
         touch_block(w, t, o, j)
@@ -2153,7 +2207,7 @@ def step_worker(w, t, op, alt):
                     witness(w, 'heldpoll.peer.%d.%d' % (o, x[2]))
         if C.mut == 'second_count_load' or (C.mut == 'final_count_recheck' and old == 1):
             prepend(w, t, ('recount', o, j, ctx))
-        elif old == 1 or op[4:] == ('last',):
+        elif old == 1 or op[4:] == ('last',) or C.mut == 'discard_retire_result':
             # ('last',) is a marker of final_by_last_claim only: "I ran the last chunk" also finishes.
             COV.add('final.%s' % ctx)
             if C.mut == 'read_terminal_data_after_destroy':
@@ -2316,6 +2370,8 @@ def step_worker(w, t, op, alt):
                 witness(w, 'fwd.at_terminal.%d' % o)
             # The frontend continuation carries the channel the backend committed.
             extra += (('dereg', o), ('dereg_wait', o), ('outward', o, channel))
+            if C.mut == 'dereg_at_poll_return' and o in w.dereg:
+                extra = (('outward', o, channel),)
             if C.control == 'outward_without_wait':
                 extra = (('dereg', o), ('outward', o, channel))
             if C.mut == 'dereg_after_wait':
@@ -2345,6 +2401,13 @@ def step_worker(w, t, op, alt):
 
 def step_script(w, t, op, alt):
     a = op[0]
+    if a in ('dereg', 'dereg_wait', 'outward'):
+        # The proxy terminal runs on the thread that entered it. Its removal and
+        # any wait are inside that terminal, before the same thread delivers outward.
+        o = op[1]
+        if (C.ops[o].get('token') != 'translated' or not any(x[0] == o and x[2] == t for x in w.terminals)
+                or w.ops[o][OUT_] or (o in w.dereg) != (a != 'dereg')):
+            error(w, 'F2: translated removal, wait or outward delivery outside the proxy terminal order (T10-35/51)')
     if a == 'signal':
         signal(w, op[1])
     elif a == 'await':

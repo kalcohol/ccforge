@@ -140,6 +140,16 @@ ENTRIES = {
     'h6_peek_after_unlock': ('Read the queue predicate again after unlocking, before activation', 'm01_ord_w1'),
     'duplicate_batch_record': ('Link one record twice and omit the last record of the batch', 'm02_one_worker_two_records'),
     'h9_spill_retry_once': ('Retry a failed spill allocation once before delivering an error', 'm03_bulk_spill_once'),
+    # ---- I1b: bulk sizing, query results, loop successors and frontend timing
+    'truncate_record_count': ('Drop a partial final chunk from the record quota', 'm02_ch3_w2'),
+    'short_chunk': ('Claim only one index even with a larger chunk and enough work', 'm02_ch3_w2'),
+    'nullopt_reads_stop': ('Return stop when the query produced no token', 'm04_last_t2_waiter'),
+    'repoll_exhausted': ('Re-enter the loop on an exhausted cursor read', 'm02_un2_w1'),
+    'repoll_won_cancel': ('Re-enter the loop after a successful cancel and mark', 'm03_held_item_un2_w1'),
+    'repoll_lost_cancel': ('Re-enter the loop after the cancel read found n', 'm03_stop_un2_w1'),
+    'repoll_failed_cancel_cas': ('Poll again instead of acting on the failed cancel exchange observation', 'm03_prestop_un2_w2'),
+    'dereg_at_poll_return': ('Remove the translated registration at poll return before proxy terminal entry', 'm03_translated_ord_w1'),
+    'discard_retire_result': ('V04: discard the decrement result and always enter cleanup', 'm02_one_worker_two_records'),
 }
 CATALOG = {k: dict(description=v[0], killer=v[1], outcome='killed') for k, v in ENTRIES.items()}
 
