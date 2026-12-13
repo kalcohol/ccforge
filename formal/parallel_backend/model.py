@@ -2392,7 +2392,16 @@ def successors(k):
     w = state(k)
     if w.errors:
         return []
-    return moves(w)
+    out = moves(w)
+    if not C.fair:
+        # The large and clocked graphs do not get a second, full SCC search. A set of
+        # exact self-edges is itself a candidate SCC, including when no *one* edge is
+        # fair. Test the complete set of call-free self-edges at this vertex.
+        loops = [(0, t, op[0], 0, pos, op) for pos, ((t, op), v) in enumerate(out)
+                 if w.threads[t] == v.threads[t] and key(v) == k and not call_executed(op[0], w, v)]
+        if loops:
+            check_stutter(w, k, loops)
+    return out
 
 
 # ---- invariants -----------------------------------------------------------
@@ -2842,6 +2851,50 @@ def call_executed(action, before, after):
     if action in RETAINED_CALLS:
         return after.pol != before.pol
     return True
+
+
+def path_to(target):
+    """Recover a prefix for an exact stutter found by the main search, without engine internals."""
+    root = key(initial())
+    parents = {root: None}
+    queue = [root]
+    for k in queue:
+        if k == target:
+            path = []
+            while parents[k] is not None:
+                k, step = parents[k]
+                path.append(step)
+            return path[::-1]
+        for pos, (meta, v) in enumerate(moves(state(k))):
+            if state_violations(v):
+                continue
+            nxt = key(v)
+            if nxt not in parents:
+                parents[nxt] = (k, (*meta, pos))
+                queue.append(nxt)
+                if len(queue) > 400000:
+                    raise AssertionError('witness recovery bound exceeded')
+    raise AssertionError('unreachable stutter')
+
+
+def check_stutter(w, k, loops):
+    """A replayable L1 counterexample suffices. Absence of a stutter is *not* a drain proof.
+    The full journal gate rejects every cyclic pass outside the whole-graph analysis."""
+    global BAD
+    view = dict(status=tuple(status(w, t) for t in range(len(w.threads))), owner=w.owner, pending=pending(w))
+    if k in BAD or judge({0: view}, loops)[0] != 'FAIR':
+        return
+    tag, _, walk = judged_walk([0], loops, lambda _: view)
+    assert tag == 'FAIR'
+    prefix = path_to(k)
+    steps = [(e[1], e[5], e[4]) for e in walk]
+    saved = save_walk(prefix, steps)
+    assert replay_saved(saved)
+    text = lambda rows: ' '.join('t%d:%s' % (t, op[0]) for t, op, _ in rows)
+    FAIR_TAGS.add('fair.cycle.FAIR')
+    FAIR_TAGS.add('fair.witness.FAIR: replayed; prefix=[%s]; closed walk=[%s]; replay=%s' % (
+        text(prefix), text(steps), saved))
+    BAD = BAD.union((k,))
 
 
 def fair_analysis():

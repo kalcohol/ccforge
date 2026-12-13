@@ -121,6 +121,7 @@ def run():
         assert not (isinstance(x, ast.Attribute) and x.attr == 'hist'), ('step_worker reads an atomic history directly', x.lineno)
     from . import tiers
     reached_call_edges(tiers)
+    drain_checks(tiers)
     from .mutants import CATALOG, CONTROLS, failure_manifest
     from .scenarios import SCENARIOS, CONTROL_SCENARIOS
     tasks = tiers.full()
@@ -213,6 +214,29 @@ def run():
     assert any(v.startswith('N1') for v in w.errors)
     round2()
     classifier()
+
+
+def drain_checks(tiers):
+    """High 14: the two weak callers can stutter fairly only by taking turns."""
+    from engine.runner import worker
+    from .drain_inventory import inventory
+    task = tiers.task('m04_weak_two_t2', mut='weak_election_stutter')
+    row = worker((task, None, m.__package__))
+    assert inventory([row], [task])['mutant', 'sc']['stutter_fair'] == 1
+    saved, = [tag.split('; replay=', 1)[1] for tag in row['coverage'] if tag.startswith('fair.witness.FAIR:')]
+    assert m.replay_saved(saved)
+    _, walk = ast.literal_eval(saved)
+    assert len(walk) == 2 and {t for t, _, _, _ in walk} == {0, 1}
+    passed = dict(row, violations=[], acyclic=True)
+    assert inventory([passed], [task])['mutant', 'sc']['acyclic_pass'] == 1
+    for rows in ([], [passed, passed], [dict(row, coverage=[])], [dict(passed, acyclic=False)],
+                 [dict(passed, acyclic=None)], [dict(passed, complete=False)]):
+        try:
+            inventory(rows, [task])
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('invalid drain inventory accepted')
 
 
 def round2():
