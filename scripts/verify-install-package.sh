@@ -212,6 +212,10 @@ verify_standard_only_package() {
     check_provider_collisions after-move install_consumer -DCMAKE_PREFIX_PATH="${relocated_prefix}"
     log "consuming the relocated standard-only prefix with the default mode"
     verify_standard_consumer "${relocated_prefix}" "${BUILD_ROOT}/standard-consumer-build"
+    if [[ "$(uname -s)" == Linux ]] &&
+            grep -Fxq TRUE "${BUILD_ROOT}/standard-consumer-build/parallel-default.txt"; then
+        (source "${REPO_ROOT}/test/execution/parallel_scheduler_package/check.sh" "${relocated_prefix}")
+    fi
 
     log "checking that a standard-only prefix rejects an explicit extension request"
     if configure_project "${REPO_ROOT}/test/install_consumer" "${BUILD_ROOT}/standard-reject-build" \
