@@ -5,7 +5,7 @@
     {
       "id": "PB-0001",
       "status": "active",
-      "assertion": "The lock binds the model to the I1a source `src/std/parallel_scheduler/default_pool.cpp`.",
+      "assertion": "The lock names `src/std/parallel_scheduler/default_pool.cpp` as the model source.",
       "pointers": [
         {
           "kind": "run",
@@ -26,7 +26,7 @@
     {
       "id": "PB-0002",
       "status": "active",
-      "assertion": "The I1a source check resolves none of the five source steps `rdcur`, `claim`, `exec`, `cancel` and `cancel_cas`.",
+      "assertion": "The I1b source check resolves the five bulk steps `rdcur`, `claim`, `exec`, `cancel` and `cancel_cas`.",
       "pointers": [
         {
           "kind": "run",
@@ -41,14 +41,27 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/self_tests.py",
-          "fragment": "assert not any(' | ' in m.STEPS[action].lines for action in m.I1B_SOURCE_STEPS)"
+          "lines": "156-162",
+          "digest": "1bd8c77529aaa8c7"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/check.py",
+          "lines": "26-28",
+          "digest": "4e32f499005c9c5b"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "lines": "105-108",
+          "digest": "f687c943cb6f2e59"
         }
       ]
     },
     {
       "id": "PB-0003",
       "status": "active",
-      "assertion": "The source check uses its 55 anchors, 61 count pins and 13 line pins as fail-closed locators and regression locks on named source forms, not as evidence about unwritten edits.",
+      "assertion": "The I1a source check used 55 anchors, 61 count pins and 13 line pins as fail-closed locators and regression checks on named source forms.",
       "pointers": [
         {
           "kind": "run",
@@ -73,7 +86,8 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/self_tests.py",
-          "fragment": "assert sum(m.STEPS[action].lines.count(' | ') for action in m.I1A_SOURCE_STEPS) == 55"
+          "lines": "158-163",
+          "digest": "3ed10561b768a4dc"
         },
         {
           "kind": "repo",
@@ -83,11 +97,15 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/source_pins.py",
-          "fragment": "assert len(COUNTS) == 61 and len(LINES) == len(set(LINES)) == 13"
+          "fragment": "assert len(COUNTS) == 61 and len(LINES) == len(set(LINES)) == 20"
         },
         {
           "kind": "excerpt",
           "excerpt": "KT-r2:69#c6"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "SPEC-r2:351-353"
         }
       ]
     },
@@ -104,7 +122,14 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/check.py",
-          "fragment": "if action in model.I1A_SOURCE_STEPS:"
+          "lines": "26-28",
+          "digest": "4e32f499005c9c5b"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "lines": "105-108",
+          "digest": "f687c943cb6f2e59"
         }
       ]
     },
@@ -126,7 +151,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "329",
+          "lines": "333",
           "digest": "e3f275adf05fe248"
         }
       ]
@@ -134,16 +159,19 @@
     {
       "id": "PB-0006",
       "status": "active",
-      "assertion": "The I1a source sets `__quota` to 1.",
+      "assertion": "The I1a source set `__quota` to 1.",
       "pointers": [
         {
-          "kind": "repo",
-          "path": "src/std/parallel_scheduler/default_pool.cpp",
-          "fragment": "const std::size_t __quota = 1;"
+          "kind": "excerpt",
+          "excerpt": "KT-r2:258-263#u"
         },
         {
           "kind": "excerpt",
           "excerpt": "KT-r2:241#u"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "FR-r2:17-21#u"
         }
       ]
     },
@@ -346,13 +374,13 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "418-419",
+          "lines": "419-420",
           "digest": "a2ec44796f532853"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "616-617",
+          "lines": "640-641",
           "digest": "2392351272975421"
         }
       ]
@@ -440,7 +468,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/self_tests.py",
-          "lines": "142-147",
+          "lines": "147-152",
           "digest": "a3c5da3fd7fad07f"
         }
       ]
@@ -504,7 +532,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "413-415",
+          "lines": "414-416",
           "digest": "72271f354402b2ba"
         }
       ]
@@ -539,7 +567,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "404-410",
+          "lines": "405-411",
           "digest": "cbad2ba38b1bb1fa"
         }
       ]
@@ -581,7 +609,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2133-2138",
+          "lines": "2253-2258",
           "digest": "878dc3ecc4b78b54"
         }
       ]
@@ -994,7 +1022,7 @@
     {
       "id": "PB-0058",
       "status": "active",
-      "assertion": "PQ6 rejects, at the return, a query of a token that returns without a sample or with a value other than its last sample.",
+      "assertion": "PQ6 rejects a token query that returns without a matching sample and a nullopt query that samples a token or reports stop.",
       "pointers": [
         {
           "kind": "repo",
@@ -1004,7 +1032,8 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "fragment": "if C.ops[o].get('token', 'none') != 'none' and sample != (o, bool(seen)):"
+          "lines": "476-481",
+          "digest": "d75e8121daae2723"
         }
       ]
     },
@@ -1138,7 +1167,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2478-2496",
+          "lines": "2620-2638",
           "digest": "dbab01e71b4cfff6"
         },
         {
@@ -1299,17 +1328,30 @@
     {
       "id": "PB-0078",
       "status": "active",
-      "assertion": "Q2 requires the queue to match the oracle's link order after a link, and a dequeue to take the oldest linked record.",
+      "assertion": "Q2 requires the previous queue prefix followed by a permutation of the new batch, with dequeue taking the oldest linked record.",
       "pointers": [
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "fragment": "'Q2: a batch was not appended at the tail of the queue (T10-09)'"
+          "lines": "675-681",
+          "digest": "feb2d8bfe2a0f1ef"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
           "fragment": "'Q2: a record other than the oldest linked one was dequeued (T10-14)'"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "lines": "1571-1580",
+          "digest": "c514c779f60e90f7"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "lines": "1823-1826",
+          "digest": "1825ba35a6cbb058"
         }
       ]
     },
@@ -1333,12 +1375,13 @@
     {
       "id": "PB-0080",
       "status": "retired",
-      "assertion": "R6 counts successful spill allocations and deallocations, rejects an allocation for a fitting block or a second allocation, and requires one of each for a spill and none for a fit.",
+      "assertion": "R6 counts successful spill allocations and deallocations, rejects allocation on fit or a second allocation, and checks balance at the published batch’s terminal.",
       "pointers": [
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "fragment": "error(w, 'R6: an allocation for an operation whose block fits s (T10-04)')"
+          "lines": "708-714",
+          "digest": "2ed3afb568e37e8e"
         },
         {
           "kind": "repo",
@@ -1348,13 +1391,13 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "651-665",
-          "digest": "cfbd617138b3c7e9"
+          "lines": "708-721",
+          "digest": "11a1a89f1a8a9b50"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2203-2216",
+          "lines": "2325-2338",
           "digest": "2e78d6c7c8a62c41"
         }
       ]
@@ -1408,7 +1451,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2330-2333",
+          "lines": "2463-2466",
           "digest": "e06d1044458f4826"
         }
       ]
@@ -1459,7 +1502,7 @@
     {
       "id": "PB-0087",
       "status": "retired",
-      "assertion": "The model does not judge an allocation attempt that throws or a second attempt after a throw.",
+      "assertion": "The I1a kind table deferred the model’s allocation attempt count to I1b.",
       "pointers": [
         {
           "kind": "excerpt",
@@ -1669,7 +1712,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2643-2646",
+          "lines": "2785-2788",
           "digest": "77d3a24865df4ed6"
         }
       ]
@@ -1865,7 +1908,7 @@
     {
       "id": "PB-0110",
       "status": "retired",
-      "assertion": "In the post-fix replay, with each of V01 to V05, V10b, V12, V14 and V18 applied, no row fails on 10 of 10 configurations.",
+      "assertion": "In I1a’s post-fix replay, with each of V01 to V05, V10b, V12, V14 and V18 applied, no row fails on 10 of 10 configurations.",
       "pointers": [
         {
           "kind": "repo",
@@ -1906,7 +1949,7 @@
     {
       "id": "PB-0111",
       "status": "active",
-      "assertion": "In the post-fix replay, the designated row D1 fails by assertion under V15 on 10 of 10 configurations.",
+      "assertion": "In I1a’s post-fix replay, the designated row D1 fails by assertion under V15 on 10 of 10 configurations.",
       "pointers": [
         {
           "kind": "repo",
@@ -1939,7 +1982,7 @@
     {
       "id": "PB-0112",
       "status": "active",
-      "assertion": "In the post-fix replay, the designated row D19 fails by assertion under V13 on 10 of 10 configurations.",
+      "assertion": "In I1a’s post-fix replay, the designated row D19 fails by assertion under V13 on 10 of 10 configurations.",
       "pointers": [
         {
           "kind": "repo",
@@ -1968,7 +2011,7 @@
     {
       "id": "PB-0113",
       "status": "retired",
-      "assertion": "In the post-fix replay, the designated rows D1, D4 and D5 fail by assertion under V06 on 10 of 10 configurations.",
+      "assertion": "In I1a’s post-fix replay, the designated rows D1, D4 and D5 fail by assertion under V06 on 10 of 10 configurations.",
       "pointers": [
         {
           "kind": "repo",
@@ -1985,7 +2028,7 @@
     {
       "id": "PB-0114",
       "status": "retired",
-      "assertion": "In the post-fix replay, the designated rows D5 to D8 fail by assertion under V07 on 10 of 10 configurations.",
+      "assertion": "In I1a’s post-fix replay, the designated rows D5 to D8 fail by assertion under V07 on 10 of 10 configurations.",
       "pointers": [
         {
           "kind": "repo",
@@ -2002,7 +2045,7 @@
     {
       "id": "PB-0115",
       "status": "active",
-      "assertion": "In the post-fix replay, the designated row D10 fails by assertion under V08 on 9 of 10 configurations and is skipped under tsan.",
+      "assertion": "In I1a’s post-fix replay, the designated row D10 fails by assertion under V08 on 9 of 10 configurations and is skipped under tsan.",
       "pointers": [
         {
           "kind": "repo",
@@ -2035,7 +2078,7 @@
     {
       "id": "PB-0116",
       "status": "retired",
-      "assertion": "In the post-fix replay, the designated rows D14, D15 and D16 fail by assertion under V11 on 9 of 10 configurations and are skipped under tsan.",
+      "assertion": "In I1a’s post-fix replay, the designated rows D14, D15 and D16 fail by assertion under V11 on 9 of 10 configurations and are skipped under tsan.",
       "pointers": [
         {
           "kind": "repo",
@@ -2056,7 +2099,7 @@
     {
       "id": "PB-0117",
       "status": "active",
-      "assertion": "In the post-fix replay, the designated row D16 fails by assertion under V19 on 9 of 10 configurations and is skipped under tsan.",
+      "assertion": "In I1a’s post-fix replay, the designated row D16 fails by assertion under V19 on 9 of 10 configurations and is skipped under tsan.",
       "pointers": [
         {
           "kind": "repo",
@@ -2089,7 +2132,7 @@
     {
       "id": "PB-0118",
       "status": "retired",
-      "assertion": "In the post-fix replay, the designated rows D12 and D13 give a sanitizer report under V09 on tsan and pass on the other 9 of 10 configurations.",
+      "assertion": "In I1a’s post-fix replay, the designated rows D12 and D13 give a sanitizer report under V09 on tsan and pass on the other 9 of 10 configurations.",
       "pointers": [
         {
           "kind": "repo",
@@ -2110,7 +2153,7 @@
     {
       "id": "PB-0119",
       "status": "active",
-      "assertion": "In the post-fix replay, the designated row D3 fails by assertion under V16 on 9 of 10 configurations and is skipped under tsan.",
+      "assertion": "In I1a’s post-fix replay, the designated row D3 fails by assertion under V16 on 9 of 10 configurations and is skipped under tsan.",
       "pointers": [
         {
           "kind": "repo",
@@ -2143,7 +2186,7 @@
     {
       "id": "PB-0120",
       "status": "active",
-      "assertion": "In the post-fix replay, the designated row D18 times out under V10 on 10 of 10 configurations.",
+      "assertion": "In I1a’s post-fix replay, the designated row D18 times out under V10 on 10 of 10 configurations.",
       "pointers": [
         {
           "kind": "repo",
@@ -2172,7 +2215,7 @@
     {
       "id": "PB-0121",
       "status": "active",
-      "assertion": "In the post-fix replay, designated row D2 `01_ordinary-fit-spill` under V17 fails by assertion on 7 of 10 configurations, gives sanitizer reports under asan and gcc-undefined, named `G-U` in the kind table, and traps under zig.",
+      "assertion": "In I1a’s post-fix replay, designated row D2 `01_ordinary-fit-spill` under V17 fails by assertion on 7 of 10 configurations, gives sanitizer reports under asan and gcc-undefined, named `G-U` in the kind table, and traps under zig.",
       "pointers": [
         {
           "kind": "repo",
@@ -2210,19 +2253,19 @@
         {
           "kind": "repo",
           "path": "test/execution/parallel_backend.cmake",
-          "lines": "58-59",
+          "lines": "74-75",
           "digest": "f8c37a524a4aca71"
         },
         {
           "kind": "repo",
           "path": "test/execution/parallel_backend.cmake",
-          "lines": "125-126",
+          "lines": "141-142",
           "digest": "c1e1c2b4decc6de5"
         },
         {
           "kind": "repo",
           "path": "test/execution/parallel_backend.cmake",
-          "lines": "161-167",
+          "lines": "181-187",
           "digest": "d07ece9e0eaada2b"
         }
       ]
@@ -2236,7 +2279,7 @@
           "kind": "repo",
           "path": "formal/parallel_backend/variants/manifest.json",
           "lines": "5-28",
-          "digest": "15a20170bbd2c6b0"
+          "digest": "4fcc4d90c46042eb"
         }
       ]
     },
@@ -2259,7 +2302,7 @@
     {
       "id": "PB-0125",
       "status": "active",
-      "assertion": "`model.STEPS` carries `deferred to I1b` for the five I1b source steps.",
+      "assertion": "With source locking enabled, `model.STEPS` exposes the five I1b steps through the source references in `PLANNED`.",
       "pointers": [
         {
           "kind": "run",
@@ -2269,7 +2312,14 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "fragment": "return 'deferred to I1b: ' + action"
+          "lines": "105-117",
+          "digest": "c4f6e5801a80bbf8"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/self_tests.py",
+          "lines": "159-163",
+          "digest": "d9118829d45bb61d"
         }
       ]
     },
@@ -2286,14 +2336,15 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/self_tests.py",
-          "fragment": "assert all(' | ' in m.PLANNED[action][0] for action in m.I1B_SOURCE_STEPS)"
+          "lines": "155-158",
+          "digest": "c49eee1c21652b63"
         }
       ]
     },
     {
       "id": "PB-0127",
       "status": "active",
-      "assertion": "`source_pins.COUNTS` holds the count pins that the kind table cites for F1, F2, F4, F5, F7, F14 and F19.",
+      "assertion": "The I1b count pins retain the stop-query and notification checks and revise the retirement and strong exchange patterns in the I1a kind table.",
       "pointers": [
         {
           "kind": "repo",
@@ -2303,7 +2354,8 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/source_pins.py",
-          "fragment": "'compare_exchange_weak': 0, 'compare_exchange_strong': 2, '__phase_.store': 2,"
+          "lines": "10",
+          "digest": "d02cde76cccc36e1"
         },
         {
           "kind": "repo",
@@ -2313,7 +2365,8 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/source_pins.py",
-          "fragment": "'__stopped_': 3, 'if (__retire())': 1, 'memory_order_release': 2, '__allocate_slots(': 2,"
+          "lines": "13",
+          "digest": "d558fad0ddcc74b8"
         },
         {
           "kind": "repo",
@@ -2323,7 +2376,8 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/source_pins.py",
-          "fragment": "'fetch_sub(1, std::memory_order_acq_rel) == 1': 1,"
+          "lines": "16",
+          "digest": "632402a86a314549"
         },
         {
           "kind": "excerpt",
@@ -2374,12 +2428,13 @@
     {
       "id": "PB-0128",
       "status": "active",
-      "assertion": "`source_pins.LINES` holds the line pins that the kind table cites for F5 and F14.",
+      "assertion": "The I1b line pins retain F14’s notification and use the template call `__retire<_Policy>()` for F5.",
       "pointers": [
         {
           "kind": "repo",
           "path": "formal/parallel_backend/source_pins.py",
-          "fragment": "    'if (__retire()) {',"
+          "lines": "30",
+          "digest": "3ef437bbcc3c44a9"
         },
         {
           "kind": "repo",
@@ -2413,7 +2468,8 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/source_pins.py",
-          "fragment": "'.load(': 2, '->load(': 0, 'memory_order_acquire': 3, 'std::atomic<': 4,"
+          "lines": "25",
+          "digest": "2482cc994c009ba6"
         },
         {
           "kind": "excerpt",
@@ -2432,7 +2488,7 @@
     {
       "id": "PB-0130",
       "status": "active",
-      "assertion": "The references of the I1a source steps hold the 55 anchors.",
+      "assertion": "The I1a specification called for 55 source anchors.",
       "pointers": [
         {
           "kind": "run",
@@ -2442,7 +2498,12 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/self_tests.py",
-          "fragment": "assert sum(m.PLANNED[action][0].count(' | ') for action in m.I1A_SOURCE_STEPS) == 55"
+          "lines": "156-163",
+          "digest": "886ba75160f8ee57"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "SPEC-r2:351-353"
         }
       ]
     },
@@ -2465,8 +2526,8 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "26-393",
-          "digest": "13969621ab7ff3d9"
+          "lines": "26-399",
+          "digest": "b32877fdf856faa9"
         }
       ]
     },
@@ -2493,20 +2554,24 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "26-393",
-          "digest": "13969621ab7ff3d9"
+          "lines": "26-399",
+          "digest": "b32877fdf856faa9"
         }
       ]
     },
     {
       "id": "PB-0133",
       "status": "active",
-      "assertion": "The I1a source computes `__k` as the smaller of `__quota` and `__workers`.",
+      "assertion": "The I1a source computed `__k` as the smaller of `__quota` and `__workers`.",
       "pointers": [
         {
           "kind": "repo",
           "path": "src/std/parallel_scheduler/default_pool.cpp",
           "fragment": "const std::size_t __k = __quota < __workers ? __quota : __workers;"
+        },
+        {
+          "kind": "excerpt",
+          "excerpt": "FR-r2:70-72#u"
         }
       ]
     },
@@ -2557,7 +2622,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "229-235",
+          "lines": "233-239",
           "digest": "1d8a3764831ccc1f"
         },
         {
@@ -2614,13 +2679,13 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "263-265",
+          "lines": "267-269",
           "digest": "59fc65daeaade3f8"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1155-1159",
+          "lines": "1217-1221",
           "digest": "2b20867723b21fd1"
         },
         {
@@ -2871,17 +2936,25 @@
     {
       "id": "PB-0159",
       "status": "retired",
-      "assertion": "P3 bounds `k` by 1 for ordinary and zero-count operations and by `min(n - seed, W)` for positive bulk.",
+      "assertion": "P3 bounds `k` by 1 for ordinary and zero-count operations and by `min(n, W)` for positive bulk, independently of the seeded cursor.",
       "pointers": [
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "fragment": "c, k, bound = 0, 1, 1"
+          "lines": "1461-1463",
+          "digest": "f3ec22841dafaff2"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "fragment": "bound = min(rest, w.W)"
+          "lines": "1465-1468",
+          "digest": "8da972483f582619"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "lines": "1477-1480",
+          "digest": "1d2df42720a73576"
         }
       ]
     },
@@ -2929,7 +3002,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1255",
+          "lines": "1322",
           "digest": "da0d09b42fa864cd"
         }
       ]
@@ -3130,7 +3203,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2643-2648",
+          "lines": "2785-2790",
           "digest": "4529d0cc5d73d973"
         }
       ]
@@ -3154,7 +3227,7 @@
     {
       "id": "PB-0176",
       "status": "active",
-      "assertion": "In the post-fix replay, the legal control D9 passes under V07 on 10 of 10 configurations.",
+      "assertion": "In I1a’s post-fix replay, the legal control D9 passes under V07 on 10 of 10 configurations.",
       "pointers": [
         {
           "kind": "repo",
@@ -3183,7 +3256,7 @@
     {
       "id": "PB-0177",
       "status": "active",
-      "assertion": "In the post-fix replay, the legal reuse row D11 passes under V08 on 10 of 10 configurations.",
+      "assertion": "In I1a’s post-fix replay, the legal reuse row D11 passes under V08 on 10 of 10 configurations.",
       "pointers": [
         {
           "kind": "repo",
@@ -3212,7 +3285,7 @@
     {
       "id": "PB-0178",
       "status": "active",
-      "assertion": "In the post-fix replay, the legal control D17 passes under V11 on 9 of 10 configurations and is skipped under tsan.",
+      "assertion": "In I1a’s post-fix replay, the legal control D17 passes under V11 on 9 of 10 configurations and is skipped under tsan.",
       "pointers": [
         {
           "kind": "repo",
@@ -3245,7 +3318,7 @@
     {
       "id": "PB-0179",
       "status": "active",
-      "assertion": "In the post-fix replay, the legal control D17 passes under V19 on 9 of 10 configurations and is skipped under tsan.",
+      "assertion": "In I1a’s post-fix replay, the legal control D17 passes under V19 on 9 of 10 configurations and is skipped under tsan.",
       "pointers": [
         {
           "kind": "repo",
@@ -3278,7 +3351,7 @@
     {
       "id": "PB-0180",
       "status": "active",
-      "assertion": "In the post-fix replay, designated row D3 `01_ordinary-allocations` under V17 is skipped under tsan, gives sanitizer reports under asan and gcc-undefined, traps under zig, and fails by assertion elsewhere.",
+      "assertion": "In I1a’s post-fix replay, designated row D3 `01_ordinary-allocations` under V17 is skipped under tsan, gives sanitizer reports under asan and gcc-undefined, traps under zig, and fails by assertion elsewhere.",
       "pointers": [
         {
           "kind": "repo",
@@ -3307,7 +3380,7 @@
     {
       "id": "PB-0181",
       "status": "active",
-      "assertion": "`variants/OUTCOMES.md` expects the rows of V17, V10 and V13 as corroboration.",
+      "assertion": "The I1a record `variants/OUTCOMES.md` treats the rows of V17, V10 and V13 as corroboration.",
       "pointers": [
         {
           "kind": "repo",
@@ -4067,7 +4140,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2509-2516",
+          "lines": "2651-2658",
           "digest": "7ee3bbbb1a3d97f7"
         },
         {
@@ -4150,7 +4223,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2637-2658",
+          "lines": "2779-2800",
           "digest": "18b0d551f5ac8648"
         }
       ]
@@ -4168,7 +4241,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2642-2646",
+          "lines": "2784-2788",
           "digest": "280d671a755acba3"
         }
       ]
@@ -4186,7 +4259,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2642-2648",
+          "lines": "2784-2790",
           "digest": "aaafe58ad7ab8fca"
         }
       ]
@@ -4208,7 +4281,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2649-2658",
+          "lines": "2791-2800",
           "digest": "2228063dc752366c"
         },
         {
@@ -4235,7 +4308,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2649-2658",
+          "lines": "2791-2800",
           "digest": "2228063dc752366c"
         },
         {
@@ -4267,13 +4340,13 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2500-2506",
+          "lines": "2642-2648",
           "digest": "39250233ac7d837f"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2533-2535",
+          "lines": "2675-2677",
           "digest": "fb3779e53817cb57"
         },
         {
@@ -4301,19 +4374,19 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1507-1510",
+          "lines": "1592-1595",
           "digest": "fe5a8be5c8b9cbf6"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1535-1537",
+          "lines": "1620-1622",
           "digest": "e2f31bfb7f273a6a"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1566-1567",
+          "lines": "1651-1652",
           "digest": "59ce25e367249691"
         },
         {
@@ -4340,19 +4413,19 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1785-1786",
+          "lines": "1883-1884",
           "digest": "a1c9c68064a919f3"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1821",
+          "lines": "1919",
           "digest": "914bae36b3041e88"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1837",
+          "lines": "1935",
           "digest": "914bae36b3041e88"
         }
       ]
@@ -4386,7 +4459,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1782-1786",
+          "lines": "1880-1884",
           "digest": "f79736fe3517156a"
         },
         {
@@ -4406,31 +4479,31 @@
     {
       "id": "PB-0220",
       "status": "active",
-      "assertion": "A submission that fails at sizing or at its spill allocation enters the caller-side error terminal without the `q_unlock`, `notify` and `ret` steps.",
+      "assertion": "In the base model, sizing or spill failure enters the caller-side error terminal without the `q_unlock`, `notify` and `ret` steps.",
       "pointers": [
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1389-1393",
+          "lines": "1456-1460",
           "digest": "7630d7608b9c78cd"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1417",
+          "lines": "1488",
           "digest": "b7460c44bf8cf7dd"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1448-1455",
-          "digest": "5b17442d13fd2a8c"
+          "lines": "1521-1534",
+          "digest": "feffefa3ae4fb540"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2186-2191",
-          "digest": "11fde9f1aef83123"
+          "lines": "2306-2315",
+          "digest": "0bca3356fa63e0bf"
         }
       ]
     },
@@ -4457,7 +4530,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2058-2059",
+          "lines": "2178-2179",
           "digest": "84f9c4a2f5033f36"
         },
         {
@@ -4496,7 +4569,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2551-2554",
+          "lines": "2693-2696",
           "digest": "c71ea5ac9bdbfc8e"
         }
       ]
@@ -4519,7 +4592,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2555-2562",
+          "lines": "2697-2704",
           "digest": "d9ff2e4ace2fcac7"
         }
       ]
@@ -4542,7 +4615,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2541-2544",
+          "lines": "2683-2686",
           "digest": "88dbabbda1ca25af"
         },
         {
@@ -4559,13 +4632,13 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "388-392",
+          "lines": "389-393",
           "digest": "bff4f55c6b93c82c"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2141",
+          "lines": "2261",
           "digest": "35d60ecd7c6d8152"
         },
         {
@@ -4609,13 +4682,13 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2219-2220",
+          "lines": "2343-2344",
           "digest": "4ff731151640a319"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2156-2157",
+          "lines": "2276-2277",
           "digest": "6ba1fb18224be6fe"
         }
       ]
@@ -4623,13 +4696,13 @@
     {
       "id": "PB-0227",
       "status": "active",
-      "assertion": "P3 requires `1 <= k <= bound`, the bound being 1 for ordinary and zero-count operations and `min(n - seed, W)` for positive bulk.",
+      "assertion": "P3 requires `k = 1` for ordinary and zero-count operations and `k = min(ceil(n/c), W)` for positive bulk, within `1 <= k <= min(n, W)`.",
       "pointers": [
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1393-1409",
-          "digest": "7ec24eacb42041f0"
+          "lines": "1461-1480",
+          "digest": "431876048495c3e0"
         },
         {
           "kind": "repo",
@@ -4639,12 +4712,14 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "fragment": "c, k, bound = 0, 1, 1"
+          "lines": "1461-1463",
+          "digest": "f3ec22841dafaff2"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "fragment": "bound = min(rest, w.W)"
+          "lines": "1465-1468",
+          "digest": "8da972483f582619"
         },
         {
           "kind": "run",
@@ -4703,63 +4778,69 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "418-419",
+          "lines": "419-420",
           "digest": "a2ec44796f532853"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "428",
+          "lines": "429",
           "digest": "4a1fe21361468a5e"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "616-617",
+          "lines": "640-641",
           "digest": "2392351272975421"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "624",
+          "lines": "648",
           "digest": "416bb7fbaff2e8a5"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1487",
-          "digest": "492d8276d751a33c"
+          "lines": "1563-1566",
+          "digest": "99386e3ee1fb74ed"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1678",
-          "digest": "9d23cfa592796181"
+          "lines": "1766-1767",
+          "digest": "de522daa0ddad240"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1718",
-          "digest": "492d8276d751a33c"
+          "lines": "1810-1814",
+          "digest": "7f94529998ecc4cf"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2309",
+          "lines": "2442",
           "digest": "ac38edb7b8c56182"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2334",
+          "lines": "2467",
           "digest": "6b8d4b731e70d77b"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "lines": "659-667",
+          "digest": "2225f36b3f04e7f4"
         }
       ]
     },
     {
       "id": "PB-0230",
       "status": "active",
-      "assertion": "In the post-fix replay, with V01 applied, no row fails on 10 of 10 configurations.",
+      "assertion": "In I1a’s post-fix replay, with V01 applied, no row fails on 10 of 10 configurations.",
       "pointers": [
         {
           "kind": "repo",
@@ -4782,7 +4863,7 @@
     {
       "id": "PB-0231",
       "status": "active",
-      "assertion": "In the post-fix replay, with V02 applied, no row fails on 10 of 10 configurations.",
+      "assertion": "In I1a’s post-fix replay, with V02 applied, no row fails on 10 of 10 configurations.",
       "pointers": [
         {
           "kind": "repo",
@@ -4805,7 +4886,7 @@
     {
       "id": "PB-0232",
       "status": "active",
-      "assertion": "In the post-fix replay, with V03 applied, no row fails on 10 of 10 configurations.",
+      "assertion": "In I1a’s post-fix replay, with V03 applied, no row fails on 10 of 10 configurations.",
       "pointers": [
         {
           "kind": "repo",
@@ -4828,7 +4909,7 @@
     {
       "id": "PB-0233",
       "status": "active",
-      "assertion": "In the post-fix replay, with V04 applied, no row fails on 10 of 10 configurations.",
+      "assertion": "In I1a’s post-fix replay, with V04 applied, no row fails on 10 of 10 configurations.",
       "pointers": [
         {
           "kind": "repo",
@@ -4851,7 +4932,7 @@
     {
       "id": "PB-0234",
       "status": "active",
-      "assertion": "In the post-fix replay, with V05 applied, no row fails on 10 of 10 configurations.",
+      "assertion": "In I1a’s post-fix replay, with V05 applied, no row fails on 10 of 10 configurations.",
       "pointers": [
         {
           "kind": "repo",
@@ -4874,7 +4955,7 @@
     {
       "id": "PB-0235",
       "status": "active",
-      "assertion": "In the post-fix replay, with V10b applied, no row fails on 10 of 10 configurations.",
+      "assertion": "In I1a’s post-fix replay, with V10b applied, no row fails on 10 of 10 configurations.",
       "pointers": [
         {
           "kind": "repo",
@@ -4897,7 +4978,7 @@
     {
       "id": "PB-0236",
       "status": "active",
-      "assertion": "In the post-fix replay, with V12 applied, no row fails on 10 of 10 configurations.",
+      "assertion": "In I1a’s post-fix replay, with V12 applied, no row fails on 10 of 10 configurations.",
       "pointers": [
         {
           "kind": "repo",
@@ -4920,7 +5001,7 @@
     {
       "id": "PB-0237",
       "status": "active",
-      "assertion": "In the post-fix replay, with V14 applied, no row fails on 10 of 10 configurations.",
+      "assertion": "In I1a’s post-fix replay, with V14 applied, no row fails on 10 of 10 configurations.",
       "pointers": [
         {
           "kind": "repo",
@@ -4943,7 +5024,7 @@
     {
       "id": "PB-0238",
       "status": "active",
-      "assertion": "In the post-fix replay, with V18 applied, no row fails on 10 of 10 configurations.",
+      "assertion": "In I1a’s post-fix replay, with V18 applied, no row fails on 10 of 10 configurations.",
       "pointers": [
         {
           "kind": "repo",
@@ -4966,7 +5047,7 @@
     {
       "id": "PB-0239",
       "status": "active",
-      "assertion": "In the post-fix replay, the designated row D1 fails by assertion under V06 on 10 of 10 configurations.",
+      "assertion": "In I1a’s post-fix replay, the designated row D1 fails by assertion under V06 on 10 of 10 configurations.",
       "pointers": [
         {
           "kind": "repo",
@@ -4989,7 +5070,7 @@
     {
       "id": "PB-0240",
       "status": "active",
-      "assertion": "In the post-fix replay, the designated row D4 fails by assertion under V06 on 10 of 10 configurations.",
+      "assertion": "In I1a’s post-fix replay, the designated row D4 fails by assertion under V06 on 10 of 10 configurations.",
       "pointers": [
         {
           "kind": "repo",
@@ -5012,7 +5093,7 @@
     {
       "id": "PB-0241",
       "status": "active",
-      "assertion": "In the post-fix replay, the designated row D5 fails by assertion under V06 on 10 of 10 configurations.",
+      "assertion": "In I1a’s post-fix replay, the designated row D5 fails by assertion under V06 on 10 of 10 configurations.",
       "pointers": [
         {
           "kind": "repo",
@@ -5035,7 +5116,7 @@
     {
       "id": "PB-0242",
       "status": "active",
-      "assertion": "In the post-fix replay, the designated row D5 fails by assertion under V07 on 10 of 10 configurations.",
+      "assertion": "In I1a’s post-fix replay, the designated row D5 fails by assertion under V07 on 10 of 10 configurations.",
       "pointers": [
         {
           "kind": "repo",
@@ -5058,7 +5139,7 @@
     {
       "id": "PB-0243",
       "status": "active",
-      "assertion": "In the post-fix replay, the designated row D6 fails by assertion under V07 on 10 of 10 configurations.",
+      "assertion": "In I1a’s post-fix replay, the designated row D6 fails by assertion under V07 on 10 of 10 configurations.",
       "pointers": [
         {
           "kind": "repo",
@@ -5081,7 +5162,7 @@
     {
       "id": "PB-0244",
       "status": "active",
-      "assertion": "In the post-fix replay, the designated row D7 fails by assertion under V07 on 10 of 10 configurations.",
+      "assertion": "In I1a’s post-fix replay, the designated row D7 fails by assertion under V07 on 10 of 10 configurations.",
       "pointers": [
         {
           "kind": "repo",
@@ -5104,7 +5185,7 @@
     {
       "id": "PB-0245",
       "status": "active",
-      "assertion": "In the post-fix replay, the designated row D8 fails by assertion under V07 on 10 of 10 configurations.",
+      "assertion": "In I1a’s post-fix replay, the designated row D8 fails by assertion under V07 on 10 of 10 configurations.",
       "pointers": [
         {
           "kind": "repo",
@@ -5127,7 +5208,7 @@
     {
       "id": "PB-0246",
       "status": "active",
-      "assertion": "In the post-fix replay, the designated row D14 fails by assertion under V11 on 9 of 10 configurations and is skipped under tsan.",
+      "assertion": "In I1a’s post-fix replay, the designated row D14 fails by assertion under V11 on 9 of 10 configurations and is skipped under tsan.",
       "pointers": [
         {
           "kind": "repo",
@@ -5160,7 +5241,7 @@
     {
       "id": "PB-0247",
       "status": "active",
-      "assertion": "In the post-fix replay, the designated row D15 fails by assertion under V11 on 9 of 10 configurations and is skipped under tsan.",
+      "assertion": "In I1a’s post-fix replay, the designated row D15 fails by assertion under V11 on 9 of 10 configurations and is skipped under tsan.",
       "pointers": [
         {
           "kind": "repo",
@@ -5193,7 +5274,7 @@
     {
       "id": "PB-0248",
       "status": "active",
-      "assertion": "In the post-fix replay, the designated row D16 fails by assertion under V11 on 9 of 10 configurations and is skipped under tsan.",
+      "assertion": "In I1a’s post-fix replay, the designated row D16 fails by assertion under V11 on 9 of 10 configurations and is skipped under tsan.",
       "pointers": [
         {
           "kind": "repo",
@@ -5226,7 +5307,7 @@
     {
       "id": "PB-0249",
       "status": "active",
-      "assertion": "In the post-fix replay, the designated row D12 gives a sanitizer report under V09 on tsan and passes on the other 9 of 10 configurations.",
+      "assertion": "In I1a’s post-fix replay, the designated row D12 gives a sanitizer report under V09 on tsan and passes on the other 9 of 10 configurations.",
       "pointers": [
         {
           "kind": "repo",
@@ -5259,7 +5340,7 @@
     {
       "id": "PB-0250",
       "status": "active",
-      "assertion": "In the post-fix replay, the designated row D13 gives a sanitizer report under V09 on tsan and passes on the other 9 of 10 configurations.",
+      "assertion": "In I1a’s post-fix replay, the designated row D13 gives a sanitizer report under V09 on tsan and passes on the other 9 of 10 configurations.",
       "pointers": [
         {
           "kind": "repo",
@@ -5576,7 +5657,7 @@
     {
       "id": "PB-0264",
       "status": "active",
-      "assertion": "In the post-fix replay, V00 skips 13 rows under tsan and none on the other 9 of 10 configurations.",
+      "assertion": "In I1a’s post-fix replay, V00 skips 13 rows under tsan and none on the other 9 of 10 configurations.",
       "pointers": [
         {
           "kind": "repo",
@@ -5608,7 +5689,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/self_tests.py",
-          "lines": "123",
+          "lines": "126",
           "digest": "26a6ee29b1bc020e"
         }
       ]
@@ -5666,31 +5747,31 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "131-133",
-          "digest": "1b8221cea71eab1d"
+          "lines": "119-121",
+          "digest": "d39e654cfb4abea7"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "176-177",
+          "lines": "166-167",
           "digest": "a45ce9591e81963d"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "293-295",
+          "lines": "283-285",
           "digest": "6fbe4ab34a04020d"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "306-308",
+          "lines": "296-298",
           "digest": "47d8cbf260981622"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2228-2242",
+          "lines": "2352-2366",
           "digest": "ec2e16734c090900"
         }
       ]
@@ -6283,13 +6364,13 @@
     {
       "id": "PB-0295",
       "status": "retired",
-      "assertion": "The base passes `m03_translated_un2_w2`, whose contract requires `dereg`, `forwarder.after_removal`, `forwarder.before_registration`, `translated.request_before_registration_reflected`, `forwarder.in_flight_at_terminal_returned_before_outward` and `translated.registered_negative_poll_value_forwarder_overlaps_removal_returns_outward_value`.",
+      "assertion": "The I1a base passed `m03_translated_un2_w2`, whose contract required `dereg`, `forwarder.after_removal`, `forwarder.before_registration`, `translated.request_before_registration_reflected`, `forwarder.in_flight_at_terminal_returned_before_outward` and `translated.registered_negative_poll_value_forwarder_overlaps_removal_returns_outward_value`.",
       "pointers": [
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "135-140",
-          "digest": "c3a39855b4dd8fd2"
+          "lines": "135-141",
+          "digest": "b196bfe6ad37452c"
         },
         {
           "kind": "run",
@@ -6311,7 +6392,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "142-146",
+          "lines": "143-147",
           "digest": "bce51000828294c6"
         },
         {
@@ -6334,7 +6415,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "148-151",
+          "lines": "149-152",
           "digest": "3026e2a506d84423"
         },
         {
@@ -6357,7 +6438,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "152-155",
+          "lines": "153-156",
           "digest": "8936d5fd3b13b9c4"
         },
         {
@@ -6380,7 +6461,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "156-158",
+          "lines": "157-159",
           "digest": "7aa83b394217cfc9"
         },
         {
@@ -6403,7 +6484,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "159-161",
+          "lines": "160-162",
           "digest": "e35835c988f11e54"
         },
         {
@@ -6426,7 +6507,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "163-165",
+          "lines": "167-169",
           "digest": "253922d6ef913eaf"
         },
         {
@@ -6449,7 +6530,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "166-167",
+          "lines": "170-171",
           "digest": "8c02a7069872fe84"
         },
         {
@@ -6472,7 +6553,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "168-169",
+          "lines": "172-173",
           "digest": "344a1169177046a9"
         },
         {
@@ -6495,7 +6576,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "175-179",
+          "lines": "179-183",
           "digest": "d6775dde01e93e8d"
         },
         {
@@ -6518,7 +6599,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "190-194",
+          "lines": "194-198",
           "digest": "20a1317484eac5ea"
         },
         {
@@ -6541,7 +6622,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "196-199",
+          "lines": "200-203",
           "digest": "6fe58621dbff990c"
         },
         {
@@ -6564,7 +6645,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "201-205",
+          "lines": "205-209",
           "digest": "7ad06063a1348e47"
         },
         {
@@ -6587,7 +6668,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "206-210",
+          "lines": "210-214",
           "digest": "2de2e62285ff4cbc"
         },
         {
@@ -6610,7 +6691,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "211-214",
+          "lines": "215-218",
           "digest": "fee9c08842bee601"
         },
         {
@@ -6633,7 +6714,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "216-217",
+          "lines": "220-221",
           "digest": "819d8212bcb69ce8"
         },
         {
@@ -6656,7 +6737,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "219-220",
+          "lines": "223-224",
           "digest": "18d538b108e78724"
         },
         {
@@ -6679,7 +6760,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "221-224",
+          "lines": "225-228",
           "digest": "3a53dd13e9e7c93c"
         },
         {
@@ -6702,7 +6783,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "225-228",
+          "lines": "229-232",
           "digest": "fc6cb3c043d2bef7"
         },
         {
@@ -6725,7 +6806,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "229-235",
+          "lines": "233-239",
           "digest": "1d8a3764831ccc1f"
         },
         {
@@ -6748,7 +6829,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "236-238",
+          "lines": "240-242",
           "digest": "adccaaf8c227fc25"
         },
         {
@@ -6771,7 +6852,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "239-242",
+          "lines": "243-246",
           "digest": "a0d2e35219a2109e"
         },
         {
@@ -6794,7 +6875,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "243-245",
+          "lines": "247-249",
           "digest": "4bb57f9e58ab09e3"
         },
         {
@@ -6817,7 +6898,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "248-252",
+          "lines": "252-256",
           "digest": "47e226a5c68fd4e6"
         },
         {
@@ -6840,7 +6921,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "255-257",
+          "lines": "259-261",
           "digest": "5f2d006c999e0704"
         },
         {
@@ -6863,7 +6944,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "258-260",
+          "lines": "262-264",
           "digest": "c919ef8c7a4a078e"
         },
         {
@@ -6886,7 +6967,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "263-265",
+          "lines": "267-269",
           "digest": "59fc65daeaade3f8"
         },
         {
@@ -6909,7 +6990,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "266-268",
+          "lines": "270-272",
           "digest": "3ea28f93b7b0edf2"
         },
         {
@@ -6932,7 +7013,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "269-271",
+          "lines": "273-275",
           "digest": "1692b432a6e04aef"
         },
         {
@@ -6955,7 +7036,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "272-273",
+          "lines": "276-277",
           "digest": "7f3e5264cad57a52"
         },
         {
@@ -6978,7 +7059,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "274-275",
+          "lines": "278-279",
           "digest": "84e489ec04475667"
         },
         {
@@ -7001,7 +7082,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "278-280",
+          "lines": "282-284",
           "digest": "fd47ce2f3bf9719c"
         },
         {
@@ -7024,7 +7105,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "282-283",
+          "lines": "286-287",
           "digest": "9f7886704c31eec0"
         },
         {
@@ -7047,7 +7128,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "284-285",
+          "lines": "288-289",
           "digest": "ac41d25c33996db4"
         },
         {
@@ -7070,7 +7151,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "286-287",
+          "lines": "290-291",
           "digest": "76801dc0e7561b6e"
         },
         {
@@ -7093,7 +7174,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "292-294",
+          "lines": "296-298",
           "digest": "8c95902307a71c9b"
         },
         {
@@ -7116,7 +7197,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "297-300",
+          "lines": "301-304",
           "digest": "82724786552d867e"
         },
         {
@@ -7139,7 +7220,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "301-304",
+          "lines": "305-308",
           "digest": "8b10adff118c6c1e"
         },
         {
@@ -7162,7 +7243,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "307-312",
+          "lines": "311-316",
           "digest": "ed7f1a58b096d94e"
         },
         {
@@ -7185,7 +7266,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "315-319",
+          "lines": "319-323",
           "digest": "fa1aa1fbb9739a58"
         },
         {
@@ -7208,7 +7289,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "327-335",
+          "lines": "331-339",
           "digest": "f93babcd90723101"
         },
         {
@@ -7231,7 +7312,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "336-337",
+          "lines": "340-341",
           "digest": "b8b41bd1b9baff87"
         },
         {
@@ -7254,7 +7335,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1706-1711",
+          "lines": "1799-1804",
           "digest": "a9d455ec19177b4b"
         }
       ]
@@ -7272,7 +7353,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1520-1521",
+          "lines": "1605-1606",
           "digest": "fab8cd8173ebdff9"
         }
       ]
@@ -7285,13 +7366,13 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1950-1952",
+          "lines": "2059-2061",
           "digest": "73a4bdbc79fd3916"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2259-2262",
+          "lines": "2385-2388",
           "digest": "2c78285d5a363757"
         }
       ]
@@ -7304,13 +7385,13 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1750-1752",
+          "lines": "1848-1850",
           "digest": "9bbf150654898f01"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1757",
+          "lines": "1855",
           "digest": "2597c0b8fc951fb2"
         }
       ]
@@ -7323,8 +7404,8 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1883-1891",
-          "digest": "e5f401814021af45"
+          "lines": "1986-2001",
+          "digest": "1e57d19f50e4d25b"
         }
       ]
     },
@@ -7336,8 +7417,8 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2090-2104",
-          "digest": "682fce45ff95f007"
+          "lines": "2208-2225",
+          "digest": "f5ad761310dadd13"
         }
       ]
     },
@@ -7349,25 +7430,25 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1916-1918",
+          "lines": "2024-2026",
           "digest": "f75195c25741171c"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2004-2005",
+          "lines": "2119-2120",
           "digest": "020327808d7a84b5"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2231-2232",
+          "lines": "2355-2356",
           "digest": "e2cc2f3a0fb71081"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1649-1651",
+          "lines": "1738-1740",
           "digest": "a934981ab28e6df6"
         }
       ]
@@ -7380,25 +7461,25 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2019-2026",
+          "lines": "2136-2143",
           "digest": "be0b2440d8a946a7"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1892-1893",
+          "lines": "2002-2003",
           "digest": "bdf99d3975ec6107"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2233-2234",
+          "lines": "2357-2358",
           "digest": "9ce190151fbde23e"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1649-1651",
+          "lines": "1738-1740",
           "digest": "a934981ab28e6df6"
         }
       ]
@@ -7411,13 +7492,13 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2079-2081",
+          "lines": "2199-2201",
           "digest": "ae103c76eb135dd9"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2235-2236",
+          "lines": "2359-2360",
           "digest": "2fe369aed3188d1d"
         }
       ]
@@ -7430,13 +7511,13 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2082-2087",
+          "lines": "2202-2207",
           "digest": "323d519cd139864a"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1841-1843",
+          "lines": "1939-1941",
           "digest": "59f4f86f3ad369df"
         }
       ]
@@ -7449,19 +7530,19 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1841-1843",
+          "lines": "1939-1941",
           "digest": "59f4f86f3ad369df"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2075-2076",
+          "lines": "2195-2196",
           "digest": "29d53164c5354286"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2237-2238",
+          "lines": "2361-2362",
           "digest": "b408f38f49800b94"
         }
       ]
@@ -7474,25 +7555,25 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1368-1369",
+          "lines": "1435-1436",
           "digest": "1933fe7afee14c7e"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1844-1845",
+          "lines": "1942-1943",
           "digest": "a5eb779da84a1aa3"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2283-2286",
+          "lines": "2416-2419",
           "digest": "18cb2920938da526"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2293-2304",
+          "lines": "2426-2437",
           "digest": "137b49a1d1db8ab5"
         }
       ]
@@ -7505,7 +7586,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1353-1374",
+          "lines": "1420-1441",
           "digest": "515c3be15467b324"
         }
       ]
@@ -7518,7 +7599,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2228-2230",
+          "lines": "2352-2354",
           "digest": "1fa7baebfb665332"
         }
       ]
@@ -7531,31 +7612,31 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1363-1367",
+          "lines": "1430-1434",
           "digest": "822c835878cd4498"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1873-1874",
+          "lines": "1974-1975",
           "digest": "f3bfc4709dd60719"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1857-1858",
+          "lines": "1955-1956",
           "digest": "d6143d050d1077bd"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2283-2286",
+          "lines": "2416-2419",
           "digest": "18cb2920938da526"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2293-2304",
+          "lines": "2426-2437",
           "digest": "137b49a1d1db8ab5"
         }
       ]
@@ -7568,7 +7649,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1922-1925",
+          "lines": "2030-2033",
           "digest": "1490f233a5479ed1"
         }
       ]
@@ -7581,19 +7662,19 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1262-1272",
+          "lines": "1329-1339",
           "digest": "87cc8e681852105c"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "926-935",
+          "lines": "987-996",
           "digest": "3449791dfbafa770"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "947-956",
+          "lines": "1008-1017",
           "digest": "d623de40ad30b24a"
         }
       ]
@@ -7606,7 +7687,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1275-1278",
+          "lines": "1342-1345",
           "digest": "84bea9746f1e9b87"
         }
       ]
@@ -7619,7 +7700,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1061-1069",
+          "lines": "1122-1130",
           "digest": "1085b86dcc900c8e"
         }
       ]
@@ -7632,37 +7713,37 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "995-1005",
+          "lines": "1056-1066",
           "digest": "da273d29fab175b5"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1023",
+          "lines": "1084",
           "digest": "fa23e2fdcd0b31cd"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "976-979",
+          "lines": "1037-1040",
           "digest": "c492f34449e0a217"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1262-1268",
+          "lines": "1329-1335",
           "digest": "5f22dbb151076cad"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "926-935",
+          "lines": "987-996",
           "digest": "3449791dfbafa770"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "947-956",
+          "lines": "1008-1017",
           "digest": "d623de40ad30b24a"
         }
       ]
@@ -7675,31 +7756,31 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1006-1007",
+          "lines": "1067-1068",
           "digest": "54ef31f15a757caa"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1023",
+          "lines": "1084",
           "digest": "fa23e2fdcd0b31cd"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1027-1029",
+          "lines": "1088-1090",
           "digest": "37cb742dcafb47df"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "976-979",
+          "lines": "1037-1040",
           "digest": "c492f34449e0a217"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1024-1026",
+          "lines": "1085-1087",
           "digest": "74eba899d6f726e0"
         }
       ]
@@ -7712,19 +7793,19 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1065-1068",
+          "lines": "1126-1129",
           "digest": "67282cf21c727d8a"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2239-2240",
+          "lines": "2363-2364",
           "digest": "74f4d7a55ca343b8"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "378-381",
+          "lines": "379-382",
           "digest": "8cff58645bbbc18d"
         }
       ]
@@ -7737,13 +7818,13 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1285-1289",
+          "lines": "1352-1356",
           "digest": "6f0a1f5431b65fcb"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1269",
+          "lines": "1336",
           "digest": "6a13c31d2ead6805"
         }
       ]
@@ -7756,7 +7837,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1090-1093",
+          "lines": "1151-1154",
           "digest": "60c8c1f884d85518"
         }
       ]
@@ -7769,7 +7850,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1295-1304",
+          "lines": "1362-1371",
           "digest": "36c5fedd70f31ff1"
         }
       ]
@@ -7782,19 +7863,19 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1091-1094",
+          "lines": "1152-1155",
           "digest": "a5118aa8dc7b858d"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1302-1306",
+          "lines": "1369-1373",
           "digest": "3edf640350caaafc"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1316-1318",
+          "lines": "1383-1385",
           "digest": "4675d2156ba45081"
         }
       ]
@@ -7807,19 +7888,19 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1916-1920",
+          "lines": "2024-2028",
           "digest": "1755d95605f2bd69"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1894-1895",
+          "lines": "2004-2005",
           "digest": "1cbada2c6fc8e68f"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1853-1856",
+          "lines": "1951-1954",
           "digest": "de31b747270b9fc5"
         }
       ]
@@ -7832,7 +7913,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1499-1503",
+          "lines": "1584-1588",
           "digest": "6b84e6678e1ba2a5"
         }
       ]
@@ -7845,13 +7926,13 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1501-1503",
+          "lines": "1586-1588",
           "digest": "64ab45dc265f6395"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2241-2242",
+          "lines": "2365-2366",
           "digest": "7a9bcf879afc07ee"
         }
       ]
@@ -7864,7 +7945,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1327-1336",
+          "lines": "1394-1403",
           "digest": "ce675e6b52e8902c"
         }
       ]
@@ -7877,7 +7958,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1041-1044",
+          "lines": "1102-1105",
           "digest": "877ec655d38ae561"
         }
       ]
@@ -7890,7 +7971,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1045-1055",
+          "lines": "1106-1116",
           "digest": "90bcc6155f7c0cf8"
         }
       ]
@@ -7903,13 +7984,13 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2316-2319",
+          "lines": "2449-2452",
           "digest": "8afeb5d49a784a3b"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2342-2343",
+          "lines": "2475-2476",
           "digest": "8d00bc5fdb81468b"
         }
       ]
@@ -7922,13 +8003,13 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2320-2323",
+          "lines": "2453-2456",
           "digest": "4e43576832d158e0"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2344-2345",
+          "lines": "2477-2478",
           "digest": "7cb6ebeea606adae"
         }
       ]
@@ -7941,19 +8022,19 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2244-2246",
+          "lines": "2368-2370",
           "digest": "6e23c02630292d0e"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2340-2341",
+          "lines": "2473-2474",
           "digest": "33ba7e4eea669660"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2332-2333",
+          "lines": "2465-2466",
           "digest": "8d6a5f97ef71887a"
         }
       ]
@@ -7966,13 +8047,13 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2163-2173",
+          "lines": "2283-2293",
           "digest": "1466fe2606ffe4dd"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2144-2146",
+          "lines": "2264-2266",
           "digest": "4985ec9312d1491d"
         }
       ]
@@ -7985,8 +8066,8 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1436-1445",
-          "digest": "42f779f8f48841b7"
+          "lines": "1505-1518",
+          "digest": "1c12905715aa42ac"
         }
       ]
     },
@@ -7998,7 +8079,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2911-2913",
+          "lines": "3097-3099",
           "digest": "6fa84e3337ce5b22"
         }
       ]
@@ -8011,7 +8092,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "163",
+          "lines": "167",
           "digest": "593769ab774e5ad8"
         }
       ]
@@ -8043,7 +8124,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "327-331",
+          "lines": "331-335",
           "digest": "13c9238e771683b7"
         }
       ]
@@ -8056,26 +8137,32 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "842-844",
+          "lines": "901-903",
           "digest": "4c79161c4711faca"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1896",
+          "lines": "2006",
           "digest": "6f806452a4fe9b99"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1889-1890",
-          "digest": "b0ce4118c4d0e1da"
+          "lines": "1997-2001",
+          "digest": "0909327d86200143"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/mutants.py",
-          "lines": "165-166",
+          "lines": "183-184",
           "digest": "a1316e23df324b08"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "lines": "2006-2013",
+          "digest": "fab8c5c85ac1db6a"
         }
       ]
     },
@@ -8097,7 +8184,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "359-361",
+          "lines": "365-367",
           "digest": "7951342cde7e1004"
         }
       ]
@@ -8110,19 +8197,19 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1902-1905",
-          "digest": "8651d56ae22315d1"
+          "lines": "1992-1996",
+          "digest": "89815a0acd910003"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "358-359",
+          "lines": "364-365",
           "digest": "eb26e024984760b8"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/mutants.py",
-          "lines": "163-164",
+          "lines": "181-182",
           "digest": "50820993598196ca"
         }
       ]
@@ -8135,13 +8222,13 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1240-1246",
+          "lines": "1307-1313",
           "digest": "157e493514b4178f"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/mutants.py",
-          "lines": "179-181",
+          "lines": "197-199",
           "digest": "e349af419a9d3143"
         }
       ]
@@ -8159,7 +8246,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/mutants.py",
-          "lines": "179-181",
+          "lines": "197-199",
           "digest": "e349af419a9d3143"
         }
       ]
@@ -8172,7 +8259,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "278",
+          "lines": "282",
           "digest": "bfdfe322a6b23a65"
         }
       ]
@@ -8185,13 +8272,13 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1694-1699",
+          "lines": "1785-1790",
           "digest": "a5b119e7ff38d64e"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/mutants.py",
-          "lines": "185-187",
+          "lines": "203-205",
           "digest": "4527a1a7a537055d"
         }
       ]
@@ -8214,7 +8301,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "366-369",
+          "lines": "372-375",
           "digest": "32dcb55190381e27"
         }
       ]
@@ -8241,7 +8328,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "366-369",
+          "lines": "372-375",
           "digest": "32dcb55190381e27"
         }
       ]
@@ -8254,7 +8341,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "375-376",
+          "lines": "381-382",
           "digest": "2140ba5d38049096"
         }
       ]
@@ -8277,13 +8364,13 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "375-379",
+          "lines": "381-385",
           "digest": "1288fcb99424536d"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/mutants.py",
-          "lines": "188-190",
+          "lines": "206-208",
           "digest": "5052e0a0dfb820aa"
         }
       ]
@@ -8296,7 +8383,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "382-383",
+          "lines": "388-389",
           "digest": "904c28891addfb6d"
         }
       ]
@@ -8319,13 +8406,13 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "382-385",
+          "lines": "388-391",
           "digest": "843d58fbb3199e9f"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/mutants.py",
-          "lines": "191-192",
+          "lines": "209-210",
           "digest": "82cf234251f67b9a"
         }
       ]
@@ -8338,25 +8425,25 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1791-1800",
+          "lines": "1889-1898",
           "digest": "bb57196c6528029f"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1801-1816",
+          "lines": "1899-1914",
           "digest": "f381b4cebd30f9b9"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1593-1594",
+          "lines": "1678-1679",
           "digest": "8ebe0f1242376578"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "229-235",
+          "lines": "233-239",
           "digest": "1d8a3764831ccc1f"
         }
       ]
@@ -8369,13 +8456,13 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1795-1799",
+          "lines": "1893-1897",
           "digest": "a010c5b5628c64ed"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1813-1814",
+          "lines": "1911-1912",
           "digest": "9a2f8ee424b4bf62"
         }
       ]
@@ -8398,13 +8485,13 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "388-392",
+          "lines": "394-398",
           "digest": "d82adf6da9ee995b"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/mutants.py",
-          "lines": "200-202",
+          "lines": "218-220",
           "digest": "7d699512358cf1b6"
         }
       ]
@@ -8417,7 +8504,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "388-392",
+          "lines": "394-398",
           "digest": "d82adf6da9ee995b"
         }
       ]
@@ -8430,13 +8517,13 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2143-2148",
+          "lines": "2263-2268",
           "digest": "63a929ed9b943cfc"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/mutants.py",
-          "lines": "203-204",
+          "lines": "221-222",
           "digest": "09b41034d98e51a9"
         }
       ]
@@ -8459,7 +8546,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/mutants.py",
-          "lines": "203-204",
+          "lines": "221-222",
           "digest": "09b41034d98e51a9"
         }
       ]
@@ -8492,7 +8579,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/mutants.py",
-          "lines": "205-206",
+          "lines": "223-224",
           "digest": "4532a39358168cb2"
         }
       ]
@@ -8515,7 +8602,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "211-214",
+          "lines": "215-218",
           "digest": "fee9c08842bee601"
         }
       ]
@@ -8542,19 +8629,19 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2330-2339",
+          "lines": "2463-2472",
           "digest": "33443087c08b204c"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2247-2248",
+          "lines": "2371-2372",
           "digest": "6bcb4acbf72951b2"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/mutants.py",
-          "lines": "182-184",
+          "lines": "200-202",
           "digest": "dbfcec6bb9ed98a8"
         }
       ]
@@ -8574,7 +8661,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/mutants.py",
-          "lines": "182-184",
+          "lines": "200-202",
           "digest": "dbfcec6bb9ed98a8"
         }
       ]
@@ -8587,13 +8674,13 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2914-2917",
+          "lines": "3100-3103",
           "digest": "c99cab052150ef23"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2923-2926",
+          "lines": "3109-3112",
           "digest": "c9c9bc684bb87665"
         }
       ]
@@ -8606,7 +8693,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2774-2796",
+          "lines": "2916-2938",
           "digest": "e96e79f9505af209"
         }
       ]
@@ -8619,7 +8706,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2803-2807",
+          "lines": "2945-2949",
           "digest": "54d9291ee3b2f18d"
         }
       ]
@@ -8632,7 +8719,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2939-2943",
+          "lines": "3125-3129",
           "digest": "849d9d3ead413667"
         }
       ]
@@ -8645,13 +8732,13 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2941",
+          "lines": "3127",
           "digest": "bfe6a926e72e379a"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2944",
+          "lines": "3130",
           "digest": "62f57d8a8343a1dc"
         }
       ]
@@ -8664,13 +8751,13 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2927-2933",
+          "lines": "3113-3119",
           "digest": "8e3bdd85eb861ae1"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2883",
+          "lines": "3069",
           "digest": "e8a79c5ef1564e8c"
         }
       ]
@@ -8683,7 +8770,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2815-2822",
+          "lines": "2957-2964",
           "digest": "8735d5decfe274c9"
         }
       ]
@@ -8696,7 +8783,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2829-2841",
+          "lines": "2971-2983",
           "digest": "3f098e43552622b3"
         }
       ]
@@ -8709,13 +8796,13 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2934-2936",
+          "lines": "3120-3122",
           "digest": "ea0d68024f748c8d"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2947-2948",
+          "lines": "3133-3134",
           "digest": "58c75241a09db6bc"
         }
       ]
@@ -8728,13 +8815,13 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2937",
+          "lines": "3123",
           "digest": "0ebd442700d25a7c"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2947-2948",
+          "lines": "3133-3134",
           "digest": "58c75241a09db6bc"
         }
       ]
@@ -8784,7 +8871,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "262-285",
+          "lines": "252-275",
           "digest": "910c49f4f6d580df"
         }
       ]
@@ -8797,19 +8884,19 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "966-969",
+          "lines": "1027-1030",
           "digest": "24db79b1e68cba43"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1559-1565",
+          "lines": "1644-1650",
           "digest": "373b3147720b548f"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2186-2187",
+          "lines": "2306-2307",
           "digest": "b91a5db7e5ff6f9d"
         }
       ]
@@ -8822,19 +8909,19 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1507-1510",
+          "lines": "1592-1595",
           "digest": "fe5a8be5c8b9cbf6"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1535-1538",
+          "lines": "1620-1623",
           "digest": "9691c4448e918331"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1565-1568",
+          "lines": "1650-1653",
           "digest": "81a6eddedb1742bc"
         }
       ]
@@ -8847,19 +8934,19 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1257-1260",
+          "lines": "1324-1327",
           "digest": "433bb423e01f70a3"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1266-1269",
+          "lines": "1333-1336",
           "digest": "f14da7d422b563cd"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1285-1292",
+          "lines": "1352-1359",
           "digest": "e5a0a49e2890e9d2"
         }
       ]
@@ -8872,7 +8959,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2440-2442",
+          "lines": "2582-2584",
           "digest": "e334fbff4d1b33c0"
         }
       ]
@@ -8885,7 +8972,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2449-2451",
+          "lines": "2591-2593",
           "digest": "9b7e2f1dfeeeec90"
         }
       ]
@@ -8898,7 +8985,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2363-2377",
+          "lines": "2496-2510",
           "digest": "03b9f40fdee90b96"
         }
       ]
@@ -8911,13 +8998,13 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1788-1816",
+          "lines": "1886-1914",
           "digest": "0fa13c7f0629ac61"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1817-1840",
+          "lines": "1915-1938",
           "digest": "f9dd03f73e220cba"
         }
       ]
@@ -8930,13 +9017,13 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1822-1828",
+          "lines": "1920-1926",
           "digest": "ee960242e358cb51"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1587-1596",
+          "lines": "1672-1681",
           "digest": "980a304d00bc7902"
         }
       ]
@@ -8949,7 +9036,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1779-1787",
+          "lines": "1877-1885",
           "digest": "23dbf8daffa9608a"
         }
       ]
@@ -8962,19 +9049,19 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1787",
+          "lines": "1885",
           "digest": "577aea92afd241f9"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1833-1839",
+          "lines": "1931-1937",
           "digest": "3f2302a711e5641a"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1801-1806",
+          "lines": "1899-1904",
           "digest": "7a685b21b1957a5a"
         }
       ]
@@ -8987,13 +9074,13 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1829-1832",
+          "lines": "1927-1930",
           "digest": "a72f3d57f9d68835"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1833-1839",
+          "lines": "1931-1937",
           "digest": "3f2302a711e5641a"
         }
       ]
@@ -9006,19 +9093,19 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1813-1816",
+          "lines": "1911-1914",
           "digest": "865caec5fe4e14dc"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1603-1606",
+          "lines": "1688-1691",
           "digest": "2b4fe82d7c658303"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "577-579",
+          "lines": "599-601",
           "digest": "e22d218dfb28b375"
         }
       ]
@@ -9031,8 +9118,8 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/self_tests.py",
-          "lines": "106-112",
-          "digest": "ec7bb302837cf151"
+          "lines": "106-116",
+          "digest": "c821af58b8842cb6"
         },
         {
           "kind": "repo",
@@ -9054,8 +9141,8 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1717-1733",
-          "digest": "83c7a9b8122b1a25"
+          "lines": "1810-1830",
+          "digest": "2a17acea72b10584"
         }
       ]
     },
@@ -9067,13 +9154,13 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2019-2020",
+          "lines": "2136-2137",
           "digest": "111950e6e088c68f"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "566-567",
+          "lines": "588-589",
           "digest": "eb220c5ef34aece2"
         }
       ]
@@ -9086,25 +9173,25 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "370-375",
+          "lines": "371-376",
           "digest": "ec88fe4358c6f04c"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1127-1129",
+          "lines": "1188-1190",
           "digest": "065146c0e6fb6f10"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1155-1158",
+          "lines": "1217-1220",
           "digest": "09eb083fa7b4a1f1"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1186-1192",
+          "lines": "1248-1254",
           "digest": "433d27919d3d0c33"
         }
       ]
@@ -9117,7 +9204,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1220-1246",
+          "lines": "1287-1313",
           "digest": "254c9b1abbdeeb5b"
         }
       ]
@@ -9130,19 +9217,19 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "989-993",
+          "lines": "1050-1054",
           "digest": "afd2ec7e5fedde9d"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1008",
+          "lines": "1069",
           "digest": "e8f07118a290aa9e"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "324-328",
+          "lines": "314-318",
           "digest": "c3c52ddadaf23e98"
         }
       ]
@@ -9155,13 +9242,13 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2481-2483",
+          "lines": "2623-2625",
           "digest": "0a4d72fe1deca06c"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2488-2492",
+          "lines": "2630-2634",
           "digest": "08f60e9af9a82778"
         }
       ]
@@ -9174,13 +9261,13 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2484-2485",
+          "lines": "2626-2627",
           "digest": "e71d8080f4669d92"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2488-2492",
+          "lines": "2630-2634",
           "digest": "08f60e9af9a82778"
         }
       ]
@@ -9193,7 +9280,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2486-2492",
+          "lines": "2628-2634",
           "digest": "85cb96a9b3d50a5f"
         }
       ]
@@ -9206,7 +9293,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2493-2496",
+          "lines": "2635-2638",
           "digest": "4e2feb8e9fad32a1"
         }
       ]
@@ -9219,7 +9306,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2478-2497",
+          "lines": "2620-2639",
           "digest": "1768b333b5f2ace2"
         }
       ]
@@ -9242,7 +9329,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "148-150",
+          "lines": "149-151",
           "digest": "8711b03de17e8451"
         }
       ]
@@ -9265,7 +9352,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "282-283",
+          "lines": "286-287",
           "digest": "9f7886704c31eec0"
         }
       ]
@@ -9332,7 +9419,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2438-2442",
+          "lines": "2580-2584",
           "digest": "933159b81320e882"
         }
       ]
@@ -9345,7 +9432,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2509-2529",
+          "lines": "2651-2671",
           "digest": "4a55632dd668c42b"
         }
       ]
@@ -10457,7 +10544,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "206",
+          "lines": "210",
           "digest": "dfaa77c12fa5a355"
         }
       ]
@@ -10498,7 +10585,7 @@
     {
       "id": "PB-0487",
       "status": "active",
-      "assertion": "In the post-fix replay, row `01_ordinary-allocations` times out under V10 on 9 of 10 configurations and is skipped under tsan.",
+      "assertion": "In I1a’s post-fix replay, row `01_ordinary-allocations` times out under V10 on 9 of 10 configurations and is skipped under tsan.",
       "pointers": [
         {
           "kind": "repo",
@@ -10545,7 +10632,7 @@
         {
           "kind": "repo",
           "path": "test/execution/runtime/test_execution_parallel_backend.cpp",
-          "lines": "795-800",
+          "lines": "796-801",
           "digest": "83d1623e91ff17f5"
         }
       ]
@@ -10577,8 +10664,8 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "26-393",
-          "digest": "13969621ab7ff3d9"
+          "lines": "26-399",
+          "digest": "b32877fdf856faa9"
         }
       ]
     },
@@ -10590,19 +10677,19 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "26-393",
-          "digest": "13969621ab7ff3d9"
+          "lines": "26-399",
+          "digest": "b32877fdf856faa9"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "150",
+          "lines": "140",
           "digest": "8c47dd75d4271c34"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "893",
+          "lines": "952",
           "digest": "004fcc3da3f6883d"
         }
       ]
@@ -10615,8 +10702,8 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "26-393",
-          "digest": "13969621ab7ff3d9"
+          "lines": "26-399",
+          "digest": "b32877fdf856faa9"
         }
       ]
     },
@@ -10628,8 +10715,8 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "26-393",
-          "digest": "13969621ab7ff3d9"
+          "lines": "26-399",
+          "digest": "b32877fdf856faa9"
         }
       ]
     },
@@ -10641,7 +10728,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2517-2520",
+          "lines": "2659-2662",
           "digest": "a74a7ce89dfd8575"
         },
         {
@@ -10664,7 +10751,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2478-2496",
+          "lines": "2620-2638",
           "digest": "dbab01e71b4cfff6"
         },
         {
@@ -10707,7 +10794,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "343-346",
+          "lines": "333-336",
           "digest": "7261860c09f53292"
         }
       ]
@@ -10730,12 +10817,13 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "fragment": "if now == b and C.control not in ('fair_spin_idle_sleeper', 'fair_spin_through_poll'):"
+          "lines": "1992-2001",
+          "digest": "1e8967c8d45d9a17"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1998-1999",
+          "lines": "2110-2111",
           "digest": "3c7a330c414c2c5f"
         }
       ]
@@ -10743,7 +10831,7 @@
     {
       "id": "PB-0497",
       "status": "active",
-      "assertion": "R6 does not count a throwing allocation attempt or judge a second attempt after a throw.",
+      "assertion": "I1a’s R6 left throwing attempts unjudged, while I1b’s R7 rejects a retry after a throw.",
       "pointers": [
         {
           "kind": "excerpt",
@@ -10756,32 +10844,50 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1448-1457",
-          "digest": "467914616fec8b09"
+          "lines": "1521-1537",
+          "digest": "7fb6036065101c6f"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "652-658",
+          "lines": "708-714",
           "digest": "2ed3afb568e37e8e"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "lines": "694-705",
+          "digest": "ba1d5a2456ae2c61"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "lines": "1505-1509",
+          "digest": "4b81c71db0e7ef9d"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "lines": "2306-2309",
+          "digest": "577a041c3b385d21"
         }
       ]
     },
     {
       "id": "PB-0498",
       "status": "active",
-      "assertion": "A spill allocation that throws takes its publishing invocation to a caller-side error terminal with the remaining publication steps dropped, as the base does on `m03_spill_fail_stopped` in `sc` and `sc_hb`.",
+      "assertion": "In the base model a spill allocation that throws takes its publishing invocation to a caller-side error terminal with the remaining publication steps dropped, as on `m03_spill_fail_stopped` in `sc` and `sc_hb`.",
       "pointers": [
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1448-1455",
-          "digest": "5b17442d13fd2a8c"
+          "lines": "1521-1534",
+          "digest": "feffefa3ae4fb540"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "159-161",
+          "lines": "160-162",
           "digest": "e35835c988f11e54"
         },
         {
@@ -10835,7 +10941,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1601-1606",
+          "lines": "1686-1691",
           "digest": "7d3be00b634e0d03"
         },
         {
@@ -10857,13 +10963,13 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2536",
+          "lines": "2678",
           "digest": "d53ff957e38051d3"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2541-2542",
+          "lines": "2683-2684",
           "digest": "ac12f6bed5031f06"
         },
         {
@@ -10885,7 +10991,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2543-2544",
+          "lines": "2685-2686",
           "digest": "711daaf5af5eb5c8"
         }
       ]
@@ -10898,13 +11004,13 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "388-392",
+          "lines": "389-393",
           "digest": "bff4f55c6b93c82c"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2141",
+          "lines": "2261",
           "digest": "35d60ecd7c6d8152"
         },
         {
@@ -10925,14 +11031,14 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2186",
+          "lines": "2306",
           "digest": "b2c0adfb28ca4b12"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2203-2218",
-          "digest": "7d2a5dbe1b7c970a"
+          "lines": "2325-2344",
+          "digest": "1f8e608b19563db2"
         },
         {
           "kind": "run",
@@ -10960,19 +11066,19 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2186",
+          "lines": "2306",
           "digest": "b2c0adfb28ca4b12"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2203-2220",
-          "digest": "6959c97cf30c6823"
+          "lines": "2325-2346",
+          "digest": "33a438025ae8317b"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2156-2157",
+          "lines": "2276-2277",
           "digest": "6ba1fb18224be6fe"
         }
       ]
@@ -11011,13 +11117,13 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1790-1799",
+          "lines": "1888-1897",
           "digest": "89db41f4180ad511"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1813-1814",
+          "lines": "1911-1912",
           "digest": "9a2f8ee424b4bf62"
         }
       ]
@@ -11030,19 +11136,19 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1822-1828",
+          "lines": "1920-1926",
           "digest": "ee960242e358cb51"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1587-1596",
+          "lines": "1672-1681",
           "digest": "980a304d00bc7902"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1791-1794",
+          "lines": "1889-1892",
           "digest": "57879009be62dab7"
         }
       ]
@@ -11055,7 +11161,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1779-1787",
+          "lines": "1877-1885",
           "digest": "23dbf8daffa9608a"
         }
       ]
@@ -11068,19 +11174,19 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "651-665",
-          "digest": "cfbd617138b3c7e9"
+          "lines": "708-721",
+          "digest": "11a1a89f1a8a9b50"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1448-1457",
-          "digest": "467914616fec8b09"
+          "lines": "1521-1537",
+          "digest": "7fb6036065101c6f"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2163-2172",
+          "lines": "2283-2292",
           "digest": "617a2d9e267d3c61"
         }
       ]
@@ -11093,13 +11199,20 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "fragment": "error(w, 'R6: an allocation for an operation whose block fits s (T10-04)')"
+          "lines": "708-714",
+          "digest": "2ed3afb568e37e8e"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "652-655",
+          "lines": "708-711",
           "digest": "4cd28a5a83dee54f"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "lines": "694-699",
+          "digest": "6e6d7c1ad06604b5"
         }
       ]
     },
@@ -11116,13 +11229,13 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "652-658",
+          "lines": "708-714",
           "digest": "2ed3afb568e37e8e"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1456-1461",
+          "lines": "1535-1540",
           "digest": "4dbb533bf597058d"
         },
         {
@@ -11147,7 +11260,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "661-665",
+          "lines": "717-721",
           "digest": "7ed9e8774a258045"
         }
       ]
@@ -11160,13 +11273,13 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2186",
+          "lines": "2306",
           "digest": "b2c0adfb28ca4b12"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2203-2216",
+          "lines": "2325-2338",
           "digest": "2e78d6c7c8a62c41"
         }
       ]
@@ -11184,19 +11297,19 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2555-2558",
+          "lines": "2697-2700",
           "digest": "fbfb16dcf5e7d2db"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "288-290",
+          "lines": "278-280",
           "digest": "fe80bfaea40b039c"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2021",
+          "lines": "2138",
           "digest": "fb60d8fd3ea6f308"
         }
       ]
@@ -11214,7 +11327,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2561-2562",
+          "lines": "2703-2704",
           "digest": "bc1881d94cb5aa9f"
         }
       ]
@@ -11227,56 +11340,62 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "418-419",
+          "lines": "419-420",
           "digest": "a2ec44796f532853"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "428",
+          "lines": "429",
           "digest": "4a1fe21361468a5e"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "616-617",
+          "lines": "640-641",
           "digest": "2392351272975421"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "624",
+          "lines": "648",
           "digest": "416bb7fbaff2e8a5"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1487",
-          "digest": "492d8276d751a33c"
+          "lines": "1563-1566",
+          "digest": "99386e3ee1fb74ed"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1678",
-          "digest": "9d23cfa592796181"
+          "lines": "1766-1767",
+          "digest": "de522daa0ddad240"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1718",
-          "digest": "492d8276d751a33c"
+          "lines": "1810-1814",
+          "digest": "7f94529998ecc4cf"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2309",
+          "lines": "2442",
           "digest": "ac38edb7b8c56182"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2334",
+          "lines": "2467",
           "digest": "6b8d4b731e70d77b"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "lines": "659-667",
+          "digest": "2225f36b3f04e7f4"
         }
       ]
     },
@@ -11288,7 +11407,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1782-1783",
+          "lines": "1880-1881",
           "digest": "4dafe27834a7f06a"
         },
         {
@@ -11308,13 +11427,13 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1785-1786",
+          "lines": "1883-1884",
           "digest": "a1c9c68064a919f3"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "433-437",
+          "lines": "434-438",
           "digest": "9a91a968a24dcc37"
         }
       ]
@@ -11327,7 +11446,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "574-576",
+          "lines": "596-598",
           "digest": "f57a5a9964521118"
         }
       ]
@@ -11847,13 +11966,13 @@
     {
       "id": "PB-0543",
       "status": "active",
-      "assertion": "The base passes `m03_translated_un2_w2`, whose required coverage lists `dereg`, `forwarder.after_removal`, `forwarder.before_registration`, `translated.request_before_registration_reflected`, `forwarder.in_flight_at_terminal_returned_before_outward` and `translated.registered_negative_poll_value_forwarder_overlaps_removal_returns_outward_value`.",
+      "assertion": "The I1a base passed `m03_translated_un2_w2`, whose required coverage listed `dereg`, `forwarder.after_removal`, `forwarder.before_registration`, `translated.request_before_registration_reflected`, `forwarder.in_flight_at_terminal_returned_before_outward` and `translated.registered_negative_poll_value_forwarder_overlaps_removal_returns_outward_value`.",
       "pointers": [
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "135-140",
-          "digest": "c3a39855b4dd8fd2"
+          "lines": "135-141",
+          "digest": "b196bfe6ad37452c"
         },
         {
           "kind": "run",
@@ -11875,7 +11994,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "142-146",
+          "lines": "143-147",
           "digest": "bce51000828294c6"
         },
         {
@@ -11898,7 +12017,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "148-151",
+          "lines": "149-152",
           "digest": "3026e2a506d84423"
         },
         {
@@ -11921,7 +12040,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "152-155",
+          "lines": "153-156",
           "digest": "8936d5fd3b13b9c4"
         },
         {
@@ -11944,7 +12063,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "156-158",
+          "lines": "157-159",
           "digest": "7aa83b394217cfc9"
         },
         {
@@ -11967,7 +12086,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "159-161",
+          "lines": "160-162",
           "digest": "e35835c988f11e54"
         },
         {
@@ -11990,7 +12109,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "163-165",
+          "lines": "167-169",
           "digest": "253922d6ef913eaf"
         },
         {
@@ -12013,7 +12132,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "166-167",
+          "lines": "170-171",
           "digest": "8c02a7069872fe84"
         },
         {
@@ -12036,7 +12155,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "168-169",
+          "lines": "172-173",
           "digest": "344a1169177046a9"
         },
         {
@@ -12059,7 +12178,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "175-179",
+          "lines": "179-183",
           "digest": "d6775dde01e93e8d"
         },
         {
@@ -12082,7 +12201,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "190-194",
+          "lines": "194-198",
           "digest": "20a1317484eac5ea"
         },
         {
@@ -12105,7 +12224,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "196-199",
+          "lines": "200-203",
           "digest": "6fe58621dbff990c"
         },
         {
@@ -12128,7 +12247,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "201-205",
+          "lines": "205-209",
           "digest": "7ad06063a1348e47"
         },
         {
@@ -12151,7 +12270,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "206-210",
+          "lines": "210-214",
           "digest": "2de2e62285ff4cbc"
         },
         {
@@ -12174,7 +12293,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "211-214",
+          "lines": "215-218",
           "digest": "fee9c08842bee601"
         },
         {
@@ -12197,7 +12316,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "216-217",
+          "lines": "220-221",
           "digest": "819d8212bcb69ce8"
         },
         {
@@ -12220,7 +12339,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "219-220",
+          "lines": "223-224",
           "digest": "18d538b108e78724"
         },
         {
@@ -12243,7 +12362,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "221-224",
+          "lines": "225-228",
           "digest": "3a53dd13e9e7c93c"
         },
         {
@@ -12266,7 +12385,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "225-228",
+          "lines": "229-232",
           "digest": "fc6cb3c043d2bef7"
         },
         {
@@ -12289,7 +12408,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "229-235",
+          "lines": "233-239",
           "digest": "1d8a3764831ccc1f"
         },
         {
@@ -12312,7 +12431,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "236-238",
+          "lines": "240-242",
           "digest": "adccaaf8c227fc25"
         },
         {
@@ -12335,7 +12454,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "239-242",
+          "lines": "243-246",
           "digest": "a0d2e35219a2109e"
         },
         {
@@ -12358,7 +12477,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "243-245",
+          "lines": "247-249",
           "digest": "4bb57f9e58ab09e3"
         },
         {
@@ -12381,7 +12500,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "248-252",
+          "lines": "252-256",
           "digest": "47e226a5c68fd4e6"
         },
         {
@@ -12404,7 +12523,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "255-257",
+          "lines": "259-261",
           "digest": "5f2d006c999e0704"
         },
         {
@@ -12427,7 +12546,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "258-260",
+          "lines": "262-264",
           "digest": "c919ef8c7a4a078e"
         },
         {
@@ -12450,7 +12569,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "263-265",
+          "lines": "267-269",
           "digest": "59fc65daeaade3f8"
         },
         {
@@ -12473,7 +12592,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "266-268",
+          "lines": "270-272",
           "digest": "3ea28f93b7b0edf2"
         },
         {
@@ -12496,7 +12615,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "269-271",
+          "lines": "273-275",
           "digest": "1692b432a6e04aef"
         },
         {
@@ -12519,7 +12638,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "272-273",
+          "lines": "276-277",
           "digest": "7f3e5264cad57a52"
         },
         {
@@ -12542,7 +12661,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "274-275",
+          "lines": "278-279",
           "digest": "84e489ec04475667"
         },
         {
@@ -12565,7 +12684,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "278-280",
+          "lines": "282-284",
           "digest": "fd47ce2f3bf9719c"
         },
         {
@@ -12588,7 +12707,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "282-283",
+          "lines": "286-287",
           "digest": "9f7886704c31eec0"
         },
         {
@@ -12611,7 +12730,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "284-285",
+          "lines": "288-289",
           "digest": "ac41d25c33996db4"
         },
         {
@@ -12634,7 +12753,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "286-287",
+          "lines": "290-291",
           "digest": "76801dc0e7561b6e"
         },
         {
@@ -12657,7 +12776,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "292-294",
+          "lines": "296-298",
           "digest": "8c95902307a71c9b"
         },
         {
@@ -12680,7 +12799,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "297-300",
+          "lines": "301-304",
           "digest": "82724786552d867e"
         },
         {
@@ -12703,7 +12822,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "301-304",
+          "lines": "305-308",
           "digest": "8b10adff118c6c1e"
         },
         {
@@ -12726,7 +12845,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "307-312",
+          "lines": "311-316",
           "digest": "ed7f1a58b096d94e"
         },
         {
@@ -12749,7 +12868,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "315-319",
+          "lines": "319-323",
           "digest": "fa1aa1fbb9739a58"
         },
         {
@@ -12772,7 +12891,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "327-335",
+          "lines": "331-339",
           "digest": "f93babcd90723101"
         },
         {
@@ -12795,7 +12914,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "336-337",
+          "lines": "340-341",
           "digest": "b8b41bd1b9baff87"
         },
         {
@@ -12818,7 +12937,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1295-1304",
+          "lines": "1362-1371",
           "digest": "36c5fedd70f31ff1"
         }
       ]
@@ -12831,19 +12950,19 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1353-1374",
+          "lines": "1420-1441",
           "digest": "515c3be15467b324"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2283-2286",
+          "lines": "2416-2419",
           "digest": "18cb2920938da526"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2293-2304",
+          "lines": "2426-2437",
           "digest": "137b49a1d1db8ab5"
         }
       ]
@@ -12856,13 +12975,13 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1327-1336",
+          "lines": "1394-1403",
           "digest": "ce675e6b52e8902c"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "821-822",
+          "lines": "880-881",
           "digest": "7dde86bcf032b204"
         }
       ]
@@ -12885,7 +13004,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "359-361",
+          "lines": "365-367",
           "digest": "7951342cde7e1004"
         }
       ]
@@ -12908,7 +13027,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "366-369",
+          "lines": "372-375",
           "digest": "32dcb55190381e27"
         }
       ]
@@ -12921,7 +13040,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "366-369",
+          "lines": "372-375",
           "digest": "32dcb55190381e27"
         }
       ]
@@ -12944,13 +13063,13 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "375-379",
+          "lines": "381-385",
           "digest": "1288fcb99424536d"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/mutants.py",
-          "lines": "188-190",
+          "lines": "206-208",
           "digest": "5052e0a0dfb820aa"
         }
       ]
@@ -12973,13 +13092,13 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "382-385",
+          "lines": "388-391",
           "digest": "843d58fbb3199e9f"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/mutants.py",
-          "lines": "191-192",
+          "lines": "209-210",
           "digest": "82cf234251f67b9a"
         }
       ]
@@ -13002,13 +13121,13 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "388-392",
+          "lines": "394-398",
           "digest": "d82adf6da9ee995b"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/mutants.py",
-          "lines": "200-202",
+          "lines": "218-220",
           "digest": "7d699512358cf1b6"
         }
       ]
@@ -13021,7 +13140,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "388-392",
+          "lines": "394-398",
           "digest": "d82adf6da9ee995b"
         }
       ]
@@ -13034,25 +13153,25 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "370-375",
+          "lines": "371-376",
           "digest": "ec88fe4358c6f04c"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1127-1129",
+          "lines": "1188-1190",
           "digest": "065146c0e6fb6f10"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1155-1158",
+          "lines": "1217-1220",
           "digest": "09eb083fa7b4a1f1"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1186-1192",
+          "lines": "1248-1254",
           "digest": "433d27919d3d0c33"
         }
       ]
@@ -13065,8 +13184,8 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/self_tests.py",
-          "lines": "106-112",
-          "digest": "ec7bb302837cf151"
+          "lines": "106-116",
+          "digest": "c821af58b8842cb6"
         },
         {
           "kind": "repo",
@@ -13088,13 +13207,13 @@
         {
           "kind": "repo",
           "path": "test/execution/runtime/test_execution_parallel_backend.cpp",
-          "lines": "794",
+          "lines": "795",
           "digest": "45a41cfc71dfd02f"
         },
         {
           "kind": "repo",
           "path": "test/execution/runtime/test_execution_parallel_backend.cpp",
-          "lines": "834",
+          "lines": "835",
           "digest": "a14b789412ced08b"
         },
         {
@@ -13155,7 +13274,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2259-2264",
+          "lines": "2385-2390",
           "digest": "253e17d5841d735f"
         }
       ]
@@ -13168,8 +13287,8 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "26-393",
-          "digest": "13969621ab7ff3d9"
+          "lines": "26-399",
+          "digest": "b32877fdf856faa9"
         },
         {
           "kind": "repo",
@@ -13196,7 +13315,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "863-873",
+          "lines": "922-932",
           "digest": "0989fcc3ac29685a"
         },
         {
@@ -13213,7 +13332,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1056-1072",
+          "lines": "1117-1133",
           "digest": "a0c126a2d1423889"
         }
       ]
@@ -13226,19 +13345,19 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "817-818",
+          "lines": "876-877",
           "digest": "f2f20f30d19b54ee"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1275-1284",
+          "lines": "1342-1351",
           "digest": "fa3452694c9db632"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1085-1089",
+          "lines": "1146-1150",
           "digest": "62e3092688d59327"
         }
       ]
@@ -13251,8 +13370,8 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1700-1705",
-          "digest": "0aef10f9916f59f4"
+          "lines": "1791-1798",
+          "digest": "7572343f2ddcd5ca"
         },
         {
           "kind": "excerpt",
@@ -13268,13 +13387,13 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "815-816",
+          "lines": "874-875",
           "digest": "63174a62e50c1b54"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "799-802",
+          "lines": "858-861",
           "digest": "996f76fe9aa85509"
         }
       ]
@@ -13287,7 +13406,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1706-1716",
+          "lines": "1799-1809",
           "digest": "9a918476644cf401"
         },
         {
@@ -13304,7 +13423,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1327-1336",
+          "lines": "1394-1403",
           "digest": "ce675e6b52e8902c"
         },
         {
@@ -13321,61 +13440,61 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "234-235",
+          "lines": "224-225",
           "digest": "55fbdfe603619887"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "978-979",
+          "lines": "1039-1040",
           "digest": "903107790a32cd4b"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "598-599",
+          "lines": "622-623",
           "digest": "3fe4ae02522dd92d"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1876",
+          "lines": "1977",
           "digest": "1cf225a4087676a1"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1883",
+          "lines": "1986",
           "digest": "3594851ff50e00e8"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1991-1992",
+          "lines": "2103-2104",
           "digest": "1ab209ba1ea02459"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "534-536",
+          "lines": "554-556",
           "digest": "9ec4d44832eff545"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2055-2057",
+          "lines": "2175-2177",
           "digest": "9363ff5353ce058e"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2063",
+          "lines": "2183",
           "digest": "22503107eb8b008f"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1295-1301",
+          "lines": "1362-1368",
           "digest": "57fecb34438aceb7"
         }
       ]
@@ -13388,13 +13507,13 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1587-1596",
+          "lines": "1672-1681",
           "digest": "980a304d00bc7902"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2293-2299",
+          "lines": "2426-2432",
           "digest": "916f7a16a35f324c"
         }
       ]
@@ -13407,7 +13526,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2287-2299",
+          "lines": "2420-2432",
           "digest": "702631b75f772113"
         }
       ]
@@ -13420,13 +13539,13 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2287-2292",
+          "lines": "2420-2425",
           "digest": "26dbb6874588b725"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2312-2315",
+          "lines": "2445-2448",
           "digest": "f8aced079cc037fb"
         }
       ]
@@ -13439,32 +13558,32 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1353-1374",
+          "lines": "1420-1441",
           "digest": "515c3be15467b324"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2283-2286",
+          "lines": "2416-2419",
           "digest": "18cb2920938da526"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "2293-2304",
+          "lines": "2426-2437",
           "digest": "137b49a1d1db8ab5"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "242-244",
+          "lines": "232-234",
           "digest": "020cfb586b804b9e"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1492-1498",
-          "digest": "fed99f98eca83a50"
+          "lines": "1569-1585",
+          "digest": "7ba167ac9d9aebac"
         }
       ]
     },
@@ -13476,7 +13595,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "331-349",
+          "lines": "321-339",
           "digest": "10c0116f1b8ddb02"
         }
       ]
@@ -13489,7 +13608,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "331-351",
+          "lines": "321-341",
           "digest": "ed73bfbc265ccfc0"
         }
       ]
@@ -13502,8 +13621,8 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "331-357",
-          "digest": "ff12a0491197e820"
+          "lines": "321-356",
+          "digest": "4cebfef435dd786c"
         }
       ]
     },
@@ -13515,14 +13634,14 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "331-357",
-          "digest": "ff12a0491197e820"
+          "lines": "321-356",
+          "digest": "4cebfef435dd786c"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1215-1246",
-          "digest": "9a3efaf296bca7d9"
+          "lines": "1246-1289",
+          "digest": "2e09b4bc7077876b"
         }
       ]
     },
@@ -13556,13 +13675,13 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/model.py",
-          "lines": "1146-1167",
-          "digest": "0b2a77048e130e95"
+          "lines": "1204-1231",
+          "digest": "7275c2adffee547c"
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/scenarios.py",
-          "lines": "263-265",
+          "lines": "267-269",
           "digest": "59fc65daeaade3f8"
         }
       ]
@@ -13576,7 +13695,7 @@
           "kind": "repo",
           "path": "formal/parallel_backend/tiers.py",
           "lines": "6-10",
-          "digest": "cb20531abf4faa19"
+          "digest": "d0d97911384c054c"
         },
         {
           "kind": "repo",
@@ -13587,7 +13706,7 @@
         {
           "kind": "repo",
           "path": "formal/parallel_backend/mutants.py",
-          "lines": "138-138",
+          "lines": "154",
           "digest": "834a8b3317bde857"
         }
       ]
