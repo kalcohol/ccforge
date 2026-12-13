@@ -751,6 +751,10 @@ endfunction()
 # ship without policies, and the scheduler macro alone cannot identify an SPI.
 function(_forge_probe_parallel out)
     set(${out} FALSE PARENT_SCOPE)
+    get_property(multi GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+    if(NOT multi AND CMAKE_BUILD_TYPE)
+        set(CMAKE_TRY_COMPILE_CONFIGURATION "${CMAKE_BUILD_TYPE}")
+    endif()
     unset(_forge_native_par CACHE)
     _forge_check_native_declaration([=[
         #include <execution>
@@ -762,7 +766,9 @@ function(_forge_probe_parallel out)
         #include <cstddef>
         #include <exception>
         #include <memory>
+        #include <optional>
         #include <span>
+        #include <stop_token>
         #include <type_traits>
 
         namespace ex = std::execution;
@@ -783,10 +789,16 @@ function(_forge_probe_parallel out)
         static_assert(std::same_as<decltype(&backend::schedule_bulk_chunked), bulk_slot>);
         static_assert(std::same_as<decltype(&backend::schedule_bulk_unchunked), bulk_slot>);
         static_assert(std::derived_from<items, receiver>);
-        static_assert(requires(items& r, std::exception_ptr e) {
+        template<class Proxy>
+        concept completions = requires(Proxy& r, const Proxy& env, std::exception_ptr e) {
             { r.set_value() } noexcept -> std::same_as<void>;
             { r.set_error(e) } noexcept -> std::same_as<void>;
             { r.set_stopped() } noexcept -> std::same_as<void>;
+            { env.template try_query<std::inplace_stop_token>(std::get_stop_token) }
+                noexcept -> std::same_as<std::optional<std::inplace_stop_token>>;
+        };
+        static_assert(completions<receiver> && completions<items>);
+        static_assert(requires(items& r) {
             { r.execute(std::size_t{}, std::size_t{}) } noexcept -> std::same_as<void>;
         });
         struct implementation final : backend {
