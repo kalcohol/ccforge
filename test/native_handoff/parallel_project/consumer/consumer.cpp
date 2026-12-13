@@ -11,6 +11,11 @@
 #error The injected frontend needs its own capability regardless of the provider.
 #endif
 static_assert(std::execution::scheduler<std::execution::parallel_scheduler>);
+#if defined(EXPECT_NO_COROUTINES)
+#if (defined(__cpp_impl_coroutine) && __cpp_impl_coroutine >= 201902L) || defined(FORGE_HAS_STD_TASK)
+#error The no-coroutine control must not provide coroutine task support.
+#endif
+#endif
 #else
 #if defined(FORGE_HAS_STD_PARALLEL_SCHEDULER) || defined(FORGE_EXECUTION_BACKPORT_ACTIVE) || !defined(FORGE_HAS_NATIVE_SENDERS)
 #error Forge must leave this execution surface to the vendor.
