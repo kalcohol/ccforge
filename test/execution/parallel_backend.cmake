@@ -1,4 +1,4 @@
-# Candidate I1a. No installed target and no additional include root on
+# Candidate I1b. No installed target and no additional include root on
 # forge::std. Only the test provider sees the engine's private source directory.
 _forge_test_owner(_i1a_owner OWNER STD)
 set(_i1a_source "${FORGE_EXECUTION_RUNTIME_DIR}/test_execution_parallel_backend")
@@ -6,19 +6,21 @@ set(_i1a_source "${FORGE_EXECUTION_RUNTIME_DIR}/test_execution_parallel_backend"
 # binaries. CTest writes them only after observing the control fire.
 string(RANDOM LENGTH 12 _i1a_run_id)
 set(_i1a_proof_dir "${CMAKE_CURRENT_BINARY_DIR}/i1a-controls/${_i1a_run_id}/$<CONFIG>")
-add_library(test_execution_parallel_backend_provider OBJECT "${_i1a_source}_provider.cpp")
-target_link_libraries(test_execution_parallel_backend_provider PRIVATE ${_i1a_owner})
-target_include_directories(test_execution_parallel_backend_provider PRIVATE
-    "${FORGE_ROOT_DIR}/src/std/parallel_scheduler")
+function(_forge_parallel_provider target)
+    add_library(${target} OBJECT "${_i1a_source}_provider.cpp")
+    target_link_libraries(${target} PRIVATE ${_i1a_owner})
+    target_include_directories(${target} PRIVATE "${FORGE_ROOT_DIR}/src/std/parallel_scheduler")
+endfunction()
+_forge_parallel_provider(test_execution_parallel_backend_provider)
 
 # An object-level UBSan witness distinguishes actual instrumentation from a
 # handler already linked into a different sanitizer's runtime.
-function(_forge_i1a_fixture target)
+function(_forge_i1a_fixture target provider)
     add_library(${target}_objects OBJECT ${ARGN})
     target_link_libraries(${target}_objects PRIVATE ${_i1a_owner})
     target_compile_definitions(${target}_objects PRIVATE "FORGE_I1A_CONTROL_DIR=\"${_i1a_proof_dir}\"")
     add_executable(${target} $<TARGET_OBJECTS:${target}_objects>)
-    target_link_libraries(${target} PRIVATE ${_i1a_owner} test_execution_parallel_backend_provider)
+    target_link_libraries(${target} PRIVATE ${_i1a_owner} ${provider})
     if(FORGE_TEST_TBB_LIBRARY)
         target_link_libraries(${target} PRIVATE ${FORGE_TEST_TBB_LIBRARY})
     endif()
@@ -31,20 +33,34 @@ function(_forge_i1a_fixture target)
         endif()
         add_custom_command(OUTPUT "${witness}"
             COMMAND "${CMAKE_COMMAND}" "-DNM=${nm}" "-DOUTPUT=${witness}"
-                "-DOBJECTS=$<TARGET_OBJECTS:${target}_objects>;$<TARGET_OBJECTS:test_execution_parallel_backend_provider>"
+                "-DOBJECTS=$<TARGET_OBJECTS:${target}_objects>;$<TARGET_OBJECTS:${provider}>"
                 -P "${scanner}"
-            DEPENDS "${scanner}" $<TARGET_OBJECTS:${target}_objects> $<TARGET_OBJECTS:test_execution_parallel_backend_provider>
+            DEPENDS "${scanner}" $<TARGET_OBJECTS:${target}_objects> $<TARGET_OBJECTS:${provider}>
             VERBATIM)
         target_sources(${target} PRIVATE "${witness}")
     endif()
 endfunction()
 
-_forge_i1a_fixture(test_execution_parallel_backend
+set(_parallel_main
     "${_i1a_source}.cpp"
     "${_i1a_source}_allocations.cpp"
     "${_i1a_source}_receiver.cpp"
-    "${_i1a_source}_exit.cpp")
-_forge_i1a_fixture(test_execution_parallel_backend_static "${_i1a_source}_static.cpp")
+    "${_i1a_source}_exit.cpp"
+    "${_i1a_source}_bulk.cpp"
+    "${_i1a_source}_bulk_frontend.cpp")
+_forge_i1a_fixture(test_execution_parallel_backend test_execution_parallel_backend_provider ${_parallel_main})
+_forge_i1a_fixture(test_execution_parallel_backend_static test_execution_parallel_backend_provider "${_i1a_source}_static.cpp")
+if(COMMAND forge_policy_test_target)
+    forge_policy_test_target(test_execution_parallel_backend_objects DEFAULT)
+endif()
+if(FORGE_TEST_EXPERIMENTAL_POLICIES)
+    _forge_parallel_provider(test_execution_parallel_backend_experimental_provider)
+    _forge_i1a_fixture(test_execution_parallel_backend_experimental
+        test_execution_parallel_backend_experimental_provider ${_parallel_main})
+    foreach(suffix IN ITEMS "_provider" "_objects" "")
+        forge_policy_test_target(test_execution_parallel_backend_experimental${suffix} EXPERIMENTAL)
+    endforeach()
+endif()
 
 forge_detect_cxx_source_compiles(FORGE_I1A_TEST_HAS_QUICK_EXIT
     "${FORGE_EXECUTION_TEST_ROOT}/compile/test_execution_parallel_backend_quick_exit.cpp" OWNER STD)
@@ -145,7 +161,7 @@ if(_i1a_controls)
         endif()
         add_test(NAME ${name} COMMAND "${CMAKE_COMMAND}"
             "-DTEST_BINARY=$<TARGET_FILE:test_execution_parallel_backend_sanitizer_control>"
-            "-DTEST_ROW=${row}" "${expect}"
+            "-DTEST_ROW=${row}" ${expect}
             "-DCONTROL_PROOF=${_i1a_proof_dir}/${row}"
             "-DCHILD_TIMEOUT=${_i1a_timeout}" -P "${_i1a_child}" ${config_filter})
         set_tests_properties(${name} PROPERTIES TIMEOUT "${_i1a_outer_timeout}" FIXTURES_SETUP "i1a_${control}")
@@ -154,7 +170,11 @@ if(_i1a_controls)
 endif()
 
 function(_forge_i1a_row group row)
-    set(name "execution_i1a_${group}_${row}")
+    if(row MATCHES "^bulk-|^protocol-")
+        set(name "execution_i1b_${group}_${row}")
+    else()
+        set(name "execution_i1a_${group}_${row}")
+    endif()
     if(ARGN OR _i1a_allocation)
         add_test(NAME "${name}" COMMAND "${CMAKE_COMMAND}"
             "-DTEST_BINARY=$<TARGET_FILE:test_execution_parallel_backend>"
@@ -247,4 +267,38 @@ _forge_i1a_row(06 exit-immediate "queued at _Exit initiation")
 _forge_i1a_row(06 exit-native-hc "I1a-06 hardware_concurrency=")
 if(WIN32)
     _forge_i1a_row(06 exit-affinity-hc "I1a-06 hardware_concurrency=")
+endif()
+
+
+# Bulk rows use the ordinary image's sanitizer setup and proof directory.
+_forge_i1a_row(01 bulk-coverage)
+_forge_i1a_row(01 bulk-two-agents)
+_forge_i1a_row(02 bulk-stop)
+_forge_i1a_row(02 bulk-launch)
+_forge_i1a_row(02 bulk-translated)
+_forge_i1a_row(04 bulk-nested-one)
+_forge_i1a_row(04 bulk-nested-two)
+foreach(row IN ITEMS bulk-allocations bulk-allocation-control)
+    set(expect)
+    if(row STREQUAL "bulk-allocation-control")
+        set(expect "-DEXPECT_FAILURE=bulk allocation count changed with work size")
+    endif()
+    add_test(NAME execution_i1b_02_${row} COMMAND "${CMAKE_COMMAND}"
+        "-DTEST_BINARY=$<TARGET_FILE:test_execution_parallel_backend>"
+        "-DTEST_ROW=${row}" ${expect} "-DALLOW_ALLOCATION_SKIP=ON"
+        "-DCHILD_TIMEOUT=${_i1a_timeout}" -P "${_i1a_child}")
+    set_tests_properties(execution_i1b_02_${row} PROPERTIES TIMEOUT "${_i1a_outer_timeout}"
+        SKIP_REGULAR_EXPRESSION "I1a CTest skip: allocation replacements unavailable"
+        FAIL_REGULAR_EXPRESSION "${_i1a_diagnostic}" FIXTURES_REQUIRED "${_i1a_required}")
+endforeach()
+if(FORGE_TEST_DEFAULT_POLICY_OBJECTS)
+    _forge_i1a_row(03 bulk-public)
+else()
+    message(STATUS "I1b public policy row unavailable in the default mode; SPI rows enabled")
+endif()
+if(FORGE_TEST_EXPERIMENTAL_POLICIES)
+    add_test(NAME execution_i1b_03_bulk-public-experimental
+        COMMAND test_execution_parallel_backend_experimental bulk-public)
+    set_tests_properties(execution_i1b_03_bulk-public-experimental PROPERTIES TIMEOUT "${_i1a_timeout}"
+        FAIL_REGULAR_EXPRESSION "${_i1a_diagnostic}" FIXTURES_REQUIRED "${_i1a_required}")
 endif()

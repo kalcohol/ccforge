@@ -16,6 +16,8 @@
 
 namespace parallel_backend_test {
 
+int bulk_case(std::string_view);
+
 template<class Predicate>
 void await(Predicate ready) noexcept {
     while (!ready()) {

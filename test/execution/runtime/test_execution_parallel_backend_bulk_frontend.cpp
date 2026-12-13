@@ -1,5 +1,7 @@
 #include "test_execution_parallel_backend_bulk.hpp"
+#if defined(FORGE_TEST_EXPECT_POLICY_OBJECTS)
 #include "native_policy_config.hpp"
+#endif
 
 #include <limits>
 #include <stdexcept>

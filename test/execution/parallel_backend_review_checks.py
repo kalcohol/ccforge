@@ -196,7 +196,7 @@ def self_test(root):
                                   ("                 U __asan_report_load8", "false")):
             subprocess.run(["cmake", f"-DNM={stub}", f"-DOUTPUT={output}", "-P", str(scanner)], check=True,
                            env=dict(os.environ, listing=listing))
-            require(f"= {expected};" in read(output), f"I1a UBSan reference control failed for {listing!r}")
+            require(f"has_ubsan = {expected};" in read(output), f"I1a UBSan reference control failed for {listing!r}")
     print("I1a lexical guards, symbol witness and sanitizer helper controls passed")
 
 

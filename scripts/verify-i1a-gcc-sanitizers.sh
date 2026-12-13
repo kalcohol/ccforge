@@ -9,5 +9,5 @@ for sanitizer in address undefined; do
         "-DCMAKE_CXX_FLAGS=-O2 -g -fno-omit-frame-pointer -fsanitize=${sanitizer}"
     cmake --build "$build" --target test_execution_parallel_backend \
         test_execution_parallel_backend_static test_execution_parallel_backend_sanitizer_control
-    ctest --test-dir "$build" -R '^execution_i1a_' --no-tests=error --output-on-failure
+    ctest --test-dir "$build" -R '^execution_i1[ab]_' --no-tests=error --output-on-failure
 done
