@@ -830,14 +830,14 @@ by the trap signal, and a trap in a clean row fails by process status.
 Both modes write the same overflow proof for the selected build and
 configuration. Fixture binaries check sanitizer feature macros, including
 UBSan in trap mode. On ELF and Mach-O they also have a fallback witness
-based on UBSan handler references in the linked objects. Unregistered
-instrumentation fails rather than counting as a clean plain build.
+based on ASan, TSan and UBSan references in the fixture or provider
+objects. Unregistered instrumentation fails the control check.
 Run `python3 -B test/execution/parallel_backend_review_checks.py --registration`
 to check which Debug and Release rows CTest selects, or `--self-test` to
 exercise the matcher and trap child status checks. With a C++23 ELF or
 Mach-O toolchain that supports `-fsanitize-trap=undefined`, use
-`--instrumentation` to check unregistered report and trap builds alongside
-an ordinary Release build.
+`--instrumentation` to check unregistered UBSan report and trap builds and
+an ASan-instrumented provider alongside an ordinary Release build.
 Do not add suppressions. The quick-exit and immediate-exit rows do not
 qualify sanitizer finalizers that the exit API bypasses. The synchronized
 teardown fixtures check that the handler acquired the completion signal
@@ -909,9 +909,9 @@ quick-exit predicate.
 Run `scripts/verify-standard-only.sh llvm`, both audits and
 `python3 -B scripts/check-layering.py --self-test` for the component
 directory gate. The [parallel backend model](../formal/parallel_backend/README.md)
-documents the applicable I1a step set and the provisional versus final
-qualification. The source lock covers every byte of the ordinary engine
-but checks no I1b bulk fragment at this boundary.
+documents the applicable step set. The provisional I1a lock covered the
+ordinary engine. The bulk actions had no C++ fragments at that boundary.
+See [I1b](#i1b-bulk-join-candidate) for the expanded checks.
 
 At the I1a-08 boundary, the source lock check, the non-updating full model
 comparison, and the docs audit must all pass. The latest full qualification
@@ -965,6 +965,85 @@ for tool in evidence-generate evidence-quotes evidence-registry evidence-budget;
     python3 -I -B "scripts/${tool}.py" check --root . --strict
 done
 ```
+
+## I1b bulk join candidate
+
+I1b is a local, private candidate. The injected execution suite supplies its
+own query and exercises the pool through the standard SPI. The public
+[I2a provider contract](roadmap/execution-conformance-ledger.md#i2a-parallel-frontend-with-a-supplied-backend)
+is unchanged. On the existing C++23 and C++26 lanes, select both test sets with
+`ctest --test-dir build/local -R '^execution_i1[ab]_' --no-tests=error --output-on-failure`.
+Use the matching `-C` configuration for a multi-config build.
+
+| Fixture | What to check |
+|---|---|
+| I1b-01 | Both bulk virtuals at 0, 1, 2, 5, worker count ± 1 and 65,537. Check record count, worker identity, interval bounds and one visit per index. Hold two workers inside one batch and release them in both orders. |
+| I1b-02 | Compare partial and complete coverage on stop, caller and worker failures, receiver destruction, and translated stop during callback removal. The allocation control adds a worker allocation per item and must fail the constant-count check. The protocol rows hold a poll, pause the publisher after unlock and delay the report of a non-final decrement until after terminal entry. |
+| I1b-03 | Observe the SPI and downstream terminals separately. Check shapes 0, 1 and 5 with `par`, `par_unseq`, `seq` and, when available, `unseq`. Call `bulk_chunked` and `bulk_unchunked` directly and also through a pipe when the policy is copyable. Include child bypass, capture errors, callable exceptions and the empty one-item chunk. |
+| I1b-04 | An external waiter observes a nested batch drain after all workers were busy. Exercise one retained worker and two workers, including last-handle release on a worker. |
+| I1b-05 | Check sizing overflow before publication, race two claimers for the interval ending at `SIZE_MAX`, then check both exhausted reads. Record and replay both orders of final claim and cancellation. |
+
+The SPI rows run even without native policies. CMake registers
+`execution_i1b_03_bulk-public` only when the default mode has native policy
+objects. With experimental libc++ policies it builds a separate provider and
+`test_execution_parallel_backend_experimental` with `-fexperimental-library`
+for `execution_i1b_03_bulk-public-experimental`. Only those public rows count
+as native policy evidence. The [I1a sanitizer controls](#i1a-default-pool-core)
+also apply to I1b. Clang TSan skips `bulk-allocations` and
+`bulk-allocation-control` because its runtime owns the allocation functions.
+The independent fit, sizing, retirement and wake checks stay enabled.
+
+### Comparing the controlled traces
+
+For I1b-06, set `build` to the configured build directory and `log` to a
+fresh diagnostic log. From the repository root, save the verbose output of
+one successful `protocol-orders` run and compare it separately.
+
+```sh
+ctest --test-dir "$build" -R '^execution_i1b_05_protocol-orders$' --no-tests=error -V \
+    >"$log" 2>&1 &&
+    python3 -B test/execution/parallel_backend_trace.py "$log"
+```
+
+Each seed from 40 to 43 has one recording and one replay. The controller
+acknowledges each contested transition before granting the next. The
+[comparator](../test/execution/parallel_backend_trace.py) checks the bootstrap
+election separately, then searches `m03_stop_un2_w2.sc_hb` for a history
+consistent with queue order, cursor and credit results, poll answers, local
+order and non-overlapping clock intervals. It compares the grants and each
+actor's results across the pair. Log line order carries no scheduling
+information. Use `--self-test` alone for the comparator controls.
+
+### Requalification and source controls
+
+For S8, revisit all five I1a [FORM records](../formal/parallel_backend/FORM-RECORDS.md)
+when a batch can have two or more records. F5 becomes observable. Preserve
+the earlier designated rows, controls and skip rules. Replay the rebased
+variants against V00 with the replay tool's combined `^execution_i1[ab]_`
+selection. Include the experimental target where registered. Check the
+following named failures on top of the I1a requirements.
+
+| Variant | CTest row | Required diagnostic |
+|---|---|---|
+| V04, unconditional cleanup | `execution_i1b_05_protocol-orders` | `non-final credit attempted cleanup` |
+| V14, single wake | `execution_i1b_02_protocol-wake` | `multi-record publication must wake all waiters` |
+| V17, omitted alignment adjustment | `execution_i1b_05_protocol-fit` | `adjusted fit did not return aligned address` |
+
+The T10-07 fit check compares the adjusted address before constructing a
+header or record. It can diagnose V17 even in a trapping configuration.
+It also checks the last representable block size and the first overflow.
+The earlier P8 observations remain corroboration. A trap, crash or timeout
+cannot discharge a named assertion.
+
+The plain object gate above also compiles `default_pool.cpp` on its own
+and checks the private factory, vtable and all three overrides with omission
+controls. I1b-07 requires full model requalification and a written fidelity
+assessment before refreshing the expanded source lock. Keep the
+non-updating full comparison, mutant and witness checks and documentation
+audit. For the default full-tier output, run
+`python3 -B formal/parallel_backend/drain_inventory.py build/formal/parallel_backend/full/results.jsonl`.
+The inventory checks the complete journal against the selected drain
+analysis and rejects passing cyclic graphs without whole-graph analysis.
 
 ## Protocol model check（协议模型检验）
 

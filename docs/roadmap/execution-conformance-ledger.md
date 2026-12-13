@@ -283,9 +283,9 @@ phases. The existing D2 transform pipeline and native-policy gates are unchanged
 
 ### I1a default-pool core
 
-I1a implements start, the FIFO queue and the ordinary backend operation.
-Only a private test provider uses it at this boundary. Bulk join, the
-production class/factory and the public default provider are later landings.
+I1a introduced start, the FIFO queue and the ordinary backend operation.
+At that boundary only a private test provider used the core. Bulk join,
+the production class and factory, and the public default provider were deferred.
 
 - **Exit-time synchronization (T9-41).** The pool never destroys its
   identity, core or slot block, and registers no destructor or exit hook.
@@ -335,6 +335,41 @@ A platform without the required progress evidence is not qualified. The
 [test instructions](../testing.md#i1a-default-pool-core) list the runner
 commands and the [model](../../formal/parallel_backend/README.md) states the
 boundary of the source lock.
+
+### I1b bulk join candidate
+
+The local [pool candidate](../../src/std/parallel_scheduler/default_pool.cpp)
+adds both bulk virtuals and a private factory for the three-operation
+backend. The public I2a contract remains in force. The program supplies
+`parallel_scheduler_replacement::query_parallel_scheduler_backend()`.
+I1b adds no public default query, installed target or capability macro.
+
+- **Publication (T10-02–11).** With `W` workers and positive count `n`, the
+  chunk length `c` is `max(1, (n / W) / 4)` for chunked work and one for
+  unchunked work. The pool links `min(W, ceil(n / c))` records in one
+  FIFO batch under the queue mutex with one credit per record. It wakes
+  all waiters after unlocking. The header and record array share the
+  adjusted scratch span or one aligned allocation. If startup, sizing or
+  allocation fails, the submitting thread reports the original exception
+  before publication, even with stop pending.
+- **Stop and coverage (T10-15–28).** Zero work uses one record, one poll
+  and no item calls. Otherwise workers poll before each claim. Successful
+  claims partition a prefix into nonempty intervals. Cancellation can
+  stop only unclaimed work. Once the final claim succeeds, the backend
+  delivers value even if a later poll sees stop.
+- **Retirement (T10-29–35).** Each activation finishes its polls and
+  item calls before releasing its credit with an acquire-release decrement.
+  Only the worker that observes the old count of one destroys the block,
+  releases any spill and enters the terminal. The receiver can destroy the
+  operation there. The I2a rules for translated stop and callable exceptions
+  determine the downstream channel. The I1a progress and exit-time
+  assumptions still apply.
+
+The [I1b tests](../testing.md#i1b-bulk-join-candidate) distinguish backend
+and downstream channels and check the T10-07 byte layout separately from
+the model.
+The two-record case requires a new check of every earlier FORM decision
+under S8, including a direct observation of non-final retirement for F5.
 
 ### Búzios 决议与批次 D3a
 
