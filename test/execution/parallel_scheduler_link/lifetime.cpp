@@ -19,6 +19,12 @@ struct observer {
 const observer at_exit;
 } // namespace
 
-int main(int argc, char**) {
-    if (argc > 1) check(); // Otherwise first use is in the destructor.
+void check_public_query(bool warm);
+
+int main(int argc, char** argv) {
+    if (argc == 1) return 0; // First use is in the destructor.
+    if (std::strcmp(argv[1], "default") == 0) check();
+    else if (std::strcmp(argv[1], "cold") == 0) check_public_query(false);
+    else if (std::strcmp(argv[1], "warm") == 0) check_public_query(true);
+    else return 1;
 }
