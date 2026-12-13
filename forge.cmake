@@ -71,6 +71,12 @@ if(_forge_already_configured)
     return()
 endif()
 
+foreach(_forge_target IN ITEMS forge_std_parallel_scheduler forge::std_parallel_scheduler)
+    if(TARGET ${_forge_target})
+        message(FATAL_ERROR "CC Forge cannot create ${_forge_target} because that target already exists")
+    endif()
+endforeach()
+
 if(FORGE_ENABLE_EXTENSIONS AND NOT IS_DIRECTORY "${FORGE_INCLUDE_DIR}/forge")
     message(FATAL_ERROR
         "FORGE_ENABLE_EXTENSIONS=ON requires the CC Forge extension headers at ${FORGE_INCLUDE_DIR}/forge. Use a full source tree or installation, or set FORGE_ENABLE_EXTENSIONS=OFF.")
@@ -171,11 +177,6 @@ endif()
 
 # The final image opts in by linking this target directly. OBJECT keeps
 # provider selection independent of archive extraction and link order.
-foreach(_forge_target IN ITEMS forge_std_parallel_scheduler forge::std_parallel_scheduler)
-    if(TARGET ${_forge_target})
-        message(FATAL_ERROR "CC Forge cannot create ${_forge_target} because that target already exists")
-    endif()
-endforeach()
 if(_forge_parallel_available)
     add_library(forge_std_parallel_scheduler OBJECT EXCLUDE_FROM_ALL
         "${_FORGE_PROVIDER_SOURCE_DIR}/std/parallel_scheduler/parallel_scheduler_default.cpp")
