@@ -130,6 +130,8 @@ target_link_libraries(lifetime PRIVATE ${component})
 add_test(NAME cold_exit COMMAND lifetime)
 add_test(NAME query_cold COMMAND lifetime cold)
 add_test(NAME query_warm COMMAND lifetime warm)
+set_tests_properties(lifetime cold_exit query_cold query_warm PROPERTIES TIMEOUT 45
+    FAIL_REGULAR_EXPRESSION "ERROR: AddressSanitizer;WARNING: ThreadSanitizer;LeakSanitizer;runtime error:;Sanitizer: CHECK failed")
 image(no_provider unused $<TARGET_OBJECTS:task_only>)
 image(unused_default unused $<TARGET_OBJECTS:task_only>)
 target_link_libraries(unused_default PRIVATE ${component})

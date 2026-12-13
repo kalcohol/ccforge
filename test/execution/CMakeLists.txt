@@ -1019,3 +1019,4 @@ forge_add_execution_runtime_test(test_execution_connect_cc2
     test_execution_connect_cc2.cpp execution_connect_cc2 OWNER STD)
 
 include(parallel_backend.cmake)
+add_subdirectory(parallel_scheduler_smoke)
