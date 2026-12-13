@@ -11,7 +11,8 @@
 namespace std::execution {
 struct connect_t {};
 }
-#elif defined(FIXTURE_SPI_NAME)
+#endif
+#if defined(FIXTURE_SPI_NAME)
 namespace std::execution::parallel_scheduler_replacement {
 struct receiver_proxy;
 }
@@ -35,7 +36,12 @@ struct bulk_item_receiver_proxy : receiver_proxy {
 
 struct parallel_scheduler_backend {
     virtual ~parallel_scheduler_backend() = default;
+#if defined(FIXTURE_THROWING_SPI)
+    // A noexcept override alone would accept this weaker contract.
+    virtual void schedule(receiver_proxy&, span<byte>) = 0;
+#else
     virtual void schedule(receiver_proxy&, span<byte>) noexcept = 0;
+#endif
     virtual void schedule_bulk_chunked(size_t, bulk_item_receiver_proxy&, span<byte>) noexcept = 0;
 #if defined(FIXTURE_OLD_SPI)
     virtual void schedule_bulk_unchunked(size_t, bulk_item_receiver_proxy&, span<const byte>) noexcept = 0;

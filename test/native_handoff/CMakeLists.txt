@@ -292,7 +292,7 @@ foreach(_standard IN LISTS _parallel_standards)
         add_test(NAME ${_name}
             COMMAND ${CMAKE_COMMAND}
                 -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/parallel_project
-                -DBINARY_DIR=${CMAKE_CURRENT_BINARY_DIR}/${_name}
+                -DBINARY_DIR=${CMAKE_CURRENT_BINARY_DIR}/parallel_${_suite}_${_standard}
                 -DFORGE_ROOT_DIR=${CMAKE_SOURCE_DIR}
                 -DSUITE=${_suite}
                 -DCXX_STANDARD=${_standard}
