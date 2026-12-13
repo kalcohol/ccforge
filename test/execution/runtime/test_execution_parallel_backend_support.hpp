@@ -33,6 +33,7 @@ struct policy {
     void (*launch)(std::size_t slot, std::size_t call) = nullptr;
     void (*detach)(std::size_t call) = nullptr;
     void (*before_wait)() noexcept = nullptr;
+    backend* frontend = nullptr;
 };
 
 struct counters {
@@ -57,6 +58,7 @@ bool on_worker() noexcept;
 bool idle_and_parked(std::size_t) noexcept;
 std::size_t queued_records() noexcept;
 std::size_t block_size() noexcept;
+std::size_t bulk_block_size(std::size_t) noexcept;
 std::size_t block_alignment() noexcept;
 const void* slot_zero_address(std::size_t attempt) noexcept;
 const void* retained_slot_block() noexcept;

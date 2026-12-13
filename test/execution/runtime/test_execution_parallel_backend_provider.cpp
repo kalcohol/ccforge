@@ -100,21 +100,7 @@ struct test_policy : __thread_policy<test_policy> {
     }
 };
 
-struct fixture_backend final : backend {
-    __engine<test_policy> engine;
-
-    void schedule(proxy& receiver, std::span<std::byte> scratch) noexcept override {
-        engine.__submit(receiver, scratch);
-    }
-
-    void schedule_bulk_chunked(std::size_t, spi::bulk_item_receiver_proxy&, std::span<std::byte>) noexcept override {
-        std::terminate();
-    }
-
-    void schedule_bulk_unchunked(std::size_t, spi::bulk_item_receiver_proxy&, std::span<std::byte>) noexcept override {
-        std::terminate();
-    }
-};
+using fixture_backend = __backend<test_policy>;
 
 constinit std::atomic<fixture_backend*> observed_identity{nullptr};
 
@@ -137,6 +123,13 @@ void configure(policy value) noexcept {
 
 std::shared_ptr<backend> query() noexcept {
     return {std::shared_ptr<void>{}, instance()};
+}
+
+std::shared_ptr<backend> frontend_query() noexcept {
+    if (controls.frontend) {
+        return {std::shared_ptr<void>{}, controls.frontend};
+    }
+    return query();
 }
 
 counters inspect() noexcept {
@@ -198,6 +191,8 @@ std::size_t queued_records() noexcept {
 
 std::size_t block_size() noexcept { return sizeof(__op_block); }
 
+std::size_t bulk_block_size(std::size_t records) noexcept { return __block_size(records); }
+
 std::size_t block_alignment() noexcept { return alignof(__op_block); }
 
 const void* slot_zero_address(std::size_t attempt) noexcept { return slot_zero[attempt].load(relaxed); }
@@ -225,5 +220,5 @@ void discard_slots_for_retry_control() noexcept {
 // fixtures. It is not the shipped Q member or a production factory.
 std::shared_ptr<parallel_backend_test::backend>
 std::execution::parallel_scheduler_replacement::query_parallel_scheduler_backend() {
-    return parallel_backend_test::query();
+    return parallel_backend_test::frontend_query();
 }
