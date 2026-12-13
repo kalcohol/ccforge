@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""I1a-07. Inspect a plain, separately emitted production-policy object."""
+"""Inspect the standalone parallel backend and isolated production paths."""
 
 import argparse
 import os
@@ -10,6 +10,11 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "test/execution/runtime"
+POOL = ROOT / "src/std/parallel_scheduler/default_pool.cpp"
+VIRTUALS = ("schedule", "schedule_bulk_chunked", "schedule_bulk_unchunked")
+PRODUCTION = {"factory", "vtable", *VIRTUALS}
+ITANIUM_SCOPE = "NSt9execution24__forge_parallel_default"
+ITANIUM_FACTORY = "_Z" + ITANIUM_SCOPE + "10__instanceEv"
 PREFIX = "test_execution_parallel_backend_"
 ENTRIES = ("start", "publish", "dequeue", "ordinary")
 # Isolate one external entry in the probe TU. These references can only be
@@ -30,7 +35,9 @@ INITIALIZER = re.compile(r"_GLOBAL__sub_I|\.(?:init_array|ctors)\b|__mod_init_fu
 
 
 class MissingWitness(ValueError):
-    pass
+    def __init__(self, obj, missing):
+        self.missing = missing
+        super().__init__(f"{obj.name}: missing engine witnesses: {sorted(missing)}")
 
 
 def call(*cmd):
@@ -46,6 +53,33 @@ def paths(symbols, pe=False):
             if re.search(prefix + r"_?i1a_emit_" + entry + r"[ \t]*$", symbols, re.MULTILINE)}
 
 
+def production_paths(symbols, pe=False):
+    # Require actual definitions for this specialization. In particular, a
+    # relocation, a cold clone or an inherited method cannot witness a slot.
+    if pe:
+        defined = r"^[^\n]*\bSECT\w+\b[^\n]*?\bnotype[ \t]+"
+        function = defined + r"\(\s*\)[ \t]+"
+        local = r"(?:Static|External)[ \t]+\|[ \t]+"
+        backend = r"\?\$__backend@U__production_policy@\?A\w+@__forge_parallel_default@execution@std@@"
+        patterns = {
+            "factory": function + r"External[ \t]+\|[ \t]+\?__instance@__forge_parallel_default@execution@std@@",
+            "vtable": defined + local + r"\?\?_7" + backend,
+            **{name: function + local + r"\?" + name + "@" + backend for name in VIRTUALS},
+        }
+    else:
+        # ELF and Mach-O use the Itanium ABI. Match the anonymous namespace,
+        # the production policy and the length-delimited member name.
+        defined = r"^[ \t]*(?:(?:[\da-fA-F]+|-+)[ \t]+)?"
+        backend = ITANIUM_SCOPE + "12_GLOBAL__N_19__backendINS1_19__production_policyEE"
+        patterns = {
+            "factory": defined + r"T[ \t]+_?" + ITANIUM_FACTORY + r"[ \t]*$",
+            "vtable": defined + r"[drs][ \t]+_?_ZTV" + backend + r"E[ \t]*$",
+            **{name: defined + r"t[ \t]+_?_Z" + backend + str(len(name)) + name + r"E\w+[ \t]*$"
+               for name in VIRTUALS},
+        }
+    return {key for key, pattern in patterns.items() if re.search(pattern, symbols, re.MULTILINE)}
+
+
 def parser_self_test():
     for label, address in (("GNU nm + LLVM plugin", "00000000"), ("llvm-nm", "----------------"),
                            ("address omitted", "")):
@@ -58,11 +92,62 @@ def parser_self_test():
                 if paths("".join(missing)) != set(ENTRIES) - {entry}:
                     raise ValueError(f"{label}: missing-entry parser control failed for {entry}")
 
-
     for entry in ENTRIES:
         coff = f"00B 00000000 SECT3  notype ()    External     | i1a_emit_{entry}\n"
         if paths(coff, pe=True) != {entry} or paths(coff.replace("()", "  "), pe=True):
             raise ValueError(f"COFF function/data parser control failed for {entry}")
+
+    scope = "NSt9execution24__forge_parallel_default"
+    backend = scope + "12_GLOBAL__N_19__backendINS1_19__production_policyEE"
+    coff = "?$__backend@U__production_policy@?A0x123@__forge_parallel_default@execution@std@@"
+    for key, code, abi, decorated in (
+            ("factory", "T", "_Z" + scope + "10__instanceEv", "?__instance@__forge_parallel_default@execution@std@@"),
+            ("vtable", "d", "_ZTV" + backend + "E", "??_7" + coff),
+            *((name, "t", f"_Z{backend}{len(name)}{name}Em", f"?{name}@{coff}") for name in VIRTUALS)):
+        line = f"00000000 {code} {abi}\n"
+        kind, wrong = ("", "()") if key == "vtable" else ("()", "")
+        entry = f"00B 00000000 SECT3  notype {kind} External | {decorated}\n"
+        if (production_paths(line) != {key} or production_paths(line.replace(f" {code} ", " U "))
+                or production_paths(entry, True) != {key} or production_paths(entry.replace("SECT3", "UNDEF"), True)
+                or production_paths(entry.replace(f" {kind} External", f" {wrong} External"), True)):
+            raise ValueError(f"backend symbol parser control failed for {key}")
+
+
+def pool_probes(out):
+    # The external factory would keep every path live in the I1a emission
+    # TU. Only its private include copy loses the factory. The primary I1b
+    # object always comes straight from POOL, without any test includes.
+    text = POOL.read_text(encoding="utf-8")
+    factory = re.compile(r"^std::shared_ptr<parallel_scheduler_replacement::parallel_scheduler_backend>"
+                         r"\s+__instance\(\) noexcept \{.*?^\}", re.MULTILINE | re.DOTALL)
+    engine, count = factory.subn("", text)
+    if count != 1:
+        raise ValueError("expected exactly one production factory definition")
+    directory = out / "engine-only"
+    directory.mkdir(exist_ok=True)
+    (directory / POOL.name).write_text(engine, encoding="utf-8")
+
+    # Leave the factory, vtable and all overrides intact when isolating
+    # one submission. The shared negative drops that last call as well.
+    method = re.compile(r"(void (schedule\w*)\([^{}]*?\) noexcept override \{)[^{}]*\}")
+    if sorted(m[2] for m in method.finditer(text)) != sorted(VIRTUALS):
+        raise ValueError("expected all three backend overrides")
+    probes = {"factory-omission": text.replace("__instance()", "__omitted_instance()")}
+    for keep in (*VIRTUALS, "calls-omission"):
+        probes[keep] = method.sub(lambda m: m[0] if m[2] == keep else m[1] + "}", text)
+    # Remove just one production override, keeping P concrete via an
+    # inherited no-op. The other two paths still pull in the full engine.
+    base = "parallel_scheduler_replacement::parallel_scheduler_backend"
+    declaration = f"template <class _Policy>\nstruct __backend final : {base}"
+    if text.count(declaration) != 1:
+        raise ValueError("expected the production backend class template")
+    for match in method.finditer(text):
+        inherited = f"struct __omitted : {base} {{ " + match[1] + "} };\n"
+        without = text[:match.start()] + text[match.end():]
+        replacement = inherited + declaration.replace(base, "__omitted")
+        probes[match[2] + "-omission"] = without.replace(declaration, replacement)
+    for name, source in probes.items():
+        (out / (name + ".cpp")).write_text(source, encoding="utf-8")
 
 
 def symbol_set(text):
@@ -105,9 +190,11 @@ def check():
             msvc_shadow.append(f'/DFORGE_MSVC_{header.upper()}_HEADER="{native.as_posix()}"')
 
     def compile_object(part, name, mode, *defines):
-        source = SRC / (PREFIX + part + ".cpp")
+        source = part if isinstance(part, Path) else SRC / (PREFIX + part + ".cpp")
         output = args.out / (name + (".obj" if pe else ".o"))
-        includes = (ROOT / "backport", ROOT / "src/std/parallel_scheduler")
+        includes = [ROOT / "backport"]
+        if part == "emit":
+            includes.append(args.out / "engine-only")
         if pe:
             flags = ["/nologo", "/c", "/EHsc", "/std:c++latest", "/Zc:__cplusplus",
                      "/Od" if mode == "O0" else "/O2", f"/Fo{output}",
@@ -168,35 +255,49 @@ def check():
         if mode == "LTO":
             raw = call(args.nm, "-a", obj)
             obj.with_suffix(".symbols.txt").write_text(raw, encoding="utf-8")
-            if paths(raw) != entries:
+            # GCC's plugin only exposes external names. Check internal
+            # definitions in materialized native code on both toolchains.
+            external = {*ENTRIES, "factory"}
+            if (paths(raw) | production_paths(raw)) & external != entries & external:
                 raise ValueError(f"{obj.name}: incorrect bitcode entries")
         native = materialize(obj, mode)
         symbols, sections = listings(native)
-        if paths(symbols, pe) != entries:
-            raise ValueError(f"{obj.name}: incorrect native entries")
-        for entry in sorted(entries):
-            if not re.search(WITNESS[entry], symbols + sections):
-                raise MissingWitness(f"{obj.name}: {entry}: missing engine witness")
-        return native, symbols + sections
+        found = paths(symbols, pe) | production_paths(symbols, pe)
+        if found != entries:
+            raise ValueError(f"{obj.name}: incorrect native entries: {sorted(found ^ entries)}")
+        listing = symbols + sections
+        expected = ENTRIES if entries & PRODUCTION else entries
+        missing = {entry for entry in expected if not re.search(WITNESS[entry], listing)}
+        if missing:
+            raise MissingWitness(obj, missing)
+        return native, listing
 
     def require_clean(obj, native, listing, mode):
         if forbidden := HANDLER.search(listing) or INITIALIZER.search(listing):
             raise ValueError(f"{obj.name}: unrequested lifetime dependency {forbidden[0]}")
+        if re.search(r"12basic_stringI|\?\$basic_string@|query_parallel_scheduler_backend", listing):
+            raise ValueError(f"{obj.name}: string or public query dependency in pool")
         if not elf:
             return
         definitions = symbol_set(call(args.nm, "-g", "--defined-only", obj))
         if mode == "LTO":
             definitions |= symbol_set(call(args.nm, "-g", "--defined-only", native))
+        # The factory is the only cross-object definition authored in P.
+        helpers = {s for s in definitions if "__forge_parallel_default" in s and s != ITANIUM_FACTORY}
+        if helpers:
+            raise ValueError(f"{obj.name}: externally visible private helpers: {sorted(helpers)}")
         overlap = sorted(definitions & runtime)
         if mode != "O0" and overlap:
             raise ValueError(f"{obj.name}: runtime exports shared by engine: {', '.join(overlap)}")
         if mode == "O0" and overlap:
             print(f"{obj.name}: recorded runtime overlap ({len(overlap)}): {', '.join(overlap)}")
 
-    def require_omission(obj, mode, entries):
+    def require_omission(obj, mode, entries, omitted):
         try:
             require_paths(obj, mode, entries)
-        except MissingWitness:
+        except MissingWitness as exc:
+            if exc.missing != omitted:
+                raise
             return
         raise ValueError(f"{obj.name}: call omission still reaches the engine")
 
@@ -209,8 +310,22 @@ def check():
         if not runtime:
             raise ValueError("runtime export list was empty")
 
+    pool_probes(args.out)
     quick_available = sdk_links_quick()
     for mode in args.mode or (("O0", "O2", "LTO") if elf else ("O0", "O2")):
+        pool = compile_object(POOL, mode + "-pool", mode)
+        require_clean(pool, *require_paths(pool, mode, PRODUCTION), mode)
+        for name in VIRTUALS:
+            isolated = compile_object(args.out / (name + ".cpp"), mode + "-" + name, mode)
+            require_clean(isolated, *require_paths(isolated, mode, PRODUCTION), mode)
+        omitted = compile_object(args.out / "calls-omission.cpp", mode + "-calls-omission", mode)
+        require_omission(omitted, mode, PRODUCTION, set(ENTRIES))
+        for name in ("factory", *VIRTUALS):
+            variant = name + "-omission"
+            missing = compile_object(args.out / (variant + ".cpp"), mode + "-" + variant, mode)
+            require_paths(missing, mode, PRODUCTION - {name})
+        print(f"{mode}: standalone factory, vtable and three overrides witnessed; individual omissions detected")
+
         good = compile_object("emit", mode + "-engine", mode)
         require_clean(good, *require_paths(good, mode, set(ENTRIES)), mode)
         for index, entry in enumerate(ENTRIES, 1):
@@ -220,9 +335,9 @@ def check():
             # vouching for another. Scan these same witnessed objects.
             require_clean(isolated, *require_paths(isolated, mode, {entry}), mode)
             omitted = compile_object("emit", f"{mode}-{entry}-omission", mode, only, "FORGE_I1A_OMIT_CALL")
-            require_omission(omitted, mode, {entry})
+            require_omission(omitted, mode, {entry}, {entry})
         combined = compile_object("emit", f"{mode}-combined-omission", mode, "FORGE_I1A_OMIT_ORDINARY")
-        require_omission(combined, mode, set(ENTRIES))
+        require_omission(combined, mode, set(ENTRIES), {"ordinary"})
         print(f"{mode}: four witnessed clean objects; isolated and combined call omissions rejected")
 
         lifetime = compile_object("object_control", mode + "-lifetime", mode)
