@@ -65,8 +65,8 @@ struct source {
     path which;
     auto get_env() const noexcept { return ex::get_env(ex::schedule(scheduler)); }
 
-    template<class Self, class Env>
-    static auto get_completion_signatures() noexcept -> ex::completion_signatures<
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept -> ex::completion_signatures<
         ex::set_value_t(datum&), ex::set_error_t(std::exception_ptr), ex::set_stopped_t()> { return {}; }
 
     template<class R>
