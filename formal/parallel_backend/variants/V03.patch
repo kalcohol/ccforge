@@ -1,14 +1,10 @@
 --- a/src/std/parallel_scheduler/default_pool.cpp
 +++ b/src/std/parallel_scheduler/default_pool.cpp
-@@ -75,7 +75,10 @@
-         }
-     }
- 
--    bool __retire() noexcept { return __credits_.fetch_sub(1, std::memory_order_acq_rel) == 1; }
-+    bool __retire() noexcept {
+@@ -137,6 +137,7 @@
+     template <class _Policy>
+     bool __retire() noexcept {
+         _Policy::__observe(__point::__release_credit);
 +        (void)__credits_.fetch_sub(0, std::memory_order_acq_rel);
-+        return __credits_.fetch_sub(1, std::memory_order_acq_rel) == 1;
-+    }
- 
-     void __finish() noexcept;
- 
+         const auto __old = __credits_.fetch_sub(1, std::memory_order_acq_rel);
+         // A peer can already have freed the block. Only use the saved value.
+         _Policy::__observe(__point::__released, __old);

@@ -1,15 +1,11 @@
 --- a/src/std/parallel_scheduler/default_pool.cpp
 +++ b/src/std/parallel_scheduler/default_pool.cpp
-@@ -70,8 +70,11 @@
- 
-     // T10-16: the ordinary operation has one dequeue decision and no claims.
-     void __run_claim_free() noexcept {
--        if (__poll()) {
-+        const bool __s = __poll();
-+        if (__s) {
+@@ -89,6 +89,8 @@
+             _Policy::__observe(__point::__mark);
              __set_stopped();
+             _Policy::__observe(__point::__marked);
 +        } else {
-+            __stopped_ = __s;
++            __stopped_ = __stop;
          }
      }
  

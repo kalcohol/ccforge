@@ -1,24 +1,28 @@
 --- a/src/std/parallel_scheduler/default_pool.cpp
 +++ b/src/std/parallel_scheduler/default_pool.cpp
-@@ -3,8 +3,10 @@
+@@ -3,10 +3,12 @@
  #if defined(FORGE_EXECUTION_BACKPORT_ACTIVE)
  
  #include <atomic>
 +#include <chrono>
+ #include <algorithm>
+ #include <limits>
  #include <condition_variable>
  #include <cstddef>
 +#include <cstdint>
  #include <exception>
  #include <functional>
  #include <memory>
-@@ -310,10 +312,31 @@
+@@ -404,12 +406,33 @@
  
      void __publish(__pool_type& __core, __record* __first, __record* __last) noexcept {
          std::unique_lock __lk{__core.__mtx_};
 +        const auto __published = reinterpret_cast<std::uintptr_t>(__last);
          __core.__queue_.__append(__first, __last);
          __policy_.__on_publish();
+         _Policy::__observe(__point::__published);
          __lk.unlock();
+         _Policy::__observe(__point::__unlocked);
          __core.__cv_.notify_all();
 +        using __clock = std::chrono::steady_clock;
 +        const auto __deadline = __clock::now() + std::chrono::milliseconds{5};
