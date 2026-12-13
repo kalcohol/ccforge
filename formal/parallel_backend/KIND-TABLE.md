@@ -3,7 +3,8 @@
 ## I1b evidence kinds
 
 This section supersedes the singleton decisions below. [R1–R5](FORM-RECORDS.md#i1b-form-reassessment)
-reassess the paired edits at k ≥ 2. F1, F2, F4 and F18 await the ten-configuration replay.
+reassess the paired edits at k ≥ 2. F1, F2, F4 and F18 retain FORM
+on the [revised replay](variants/OUTCOMES.md#i1b-bulk-replay).
 For the following OBS rows the [protocol fixture](../../test/execution/runtime/test_execution_parallel_backend_protocol.hpp)
 must pass on V00 and report the named assertion on the paired edit wherever the row runs.
 Check that both runs reach the distinguishing branch. A pin failure, timeout or crash cannot

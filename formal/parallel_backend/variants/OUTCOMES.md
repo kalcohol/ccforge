@@ -282,3 +282,66 @@ Measured against the frozen candidate-3 fixtures before step 2. V16 and V17 come
 | V17 | - | P2 | - | - | S2 | - | S2 | - | - | - |
 | V15 | A40 | A40 | A40 | A31 | A40 | A40 | A40 | A40 | A39 | A39 |
 | V99 | C46 | C46 | C46 | C37 | C46 | C46 | C46 | C46 | C45 | C45 |
+
+## I1b bulk replay
+
+The first replay of the revised recorder used candidate `aef98f1f` and V00
+`737ba0d6e508a209f662a502a0fc4bd7131fd51cf492f0d06cad39a98ca6154a`.
+The preceding tables are historical. The [current procedure](README.md#i1b-designated-additions)
+adds the bulk checks to the original selection. These are counts of non-passing
+rows on deliberately modified sources. They include incidental failures.
+Only the designated checks below support the C++ verdicts.
+
+| variant | llvm | zig | gcc-exec | tsan | asan | gcc-address | gcc-undefined | msvc | macos-cxx23 | macos-cxx26 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| V00 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| V01 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| V02 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| V03 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| V04 | 7 | 6 | 9 | 10 | 12 | 12 | 8 | 7 | 7 | 7 |
+| V05 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| V06 | 69 | 68 | 69 | 55 | 69 | 69 | 69 | 69 | 68 | 68 |
+| V07 | 34 | 33 | 34 | 29 | 34 | 34 | 34 | 33 | 33 | 33 |
+| V08 | 1 | 1 | 1 | 0 | 1 | 1 | 1 | 1 | 1 | 1 |
+| V09 | 0 | 0 | 0 | 2 | 0 | 0 | 0 | 0 | 0 | 0 |
+| V10 | 13 | 12 | 13 | 11 | 12 | 12 | 12 | 12 | 12 | 12 |
+| V10b | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| V11 | 4 | 4 | 4 | 0 | 4 | 4 | 4 | 4 | 4 | 4 |
+| V12 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| V13 | 2 | 2 | 2 | 1 | 2 | 2 | 2 | 2 | 2 | 2 |
+| V14 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 | 3 |
+| V15 | 48 | 48 | 48 | 36 | 48 | 48 | 48 | 48 | 47 | 47 |
+| V16 | 4 | 4 | 4 | 1 | 4 | 4 | 4 | 4 | 4 | 4 |
+| V17 | 4 | 4 | 4 | 2 | 4 | 4 | 4 | 4 | 4 | 4 |
+| V18 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| V19 | 1 | 1 | 1 | 0 | 1 | 1 | 1 | 1 | 1 | 1 |
+| V99 | 62 | 61 | 62 | 50 | 62 | 62 | 62 | 62 | 61 | 61 |
+
+All 220 builds succeeded. The row counts per variant in column order are
+75, 76, 75, 78, 79, 78, 77, 74, 73 and 73. The 16,676 results include
+15 allocation skips per variant on TSan, including both bulk allocation rows.
+V00 passed every applicable row. V01, V02, V03 and V12 survived on the same
+inputs, as required by the [FORM records](../FORM-RECORDS.md#i1b-form-reassessment).
+
+Of the original designated comparisons, 231 matched and nine retained their TSan skips.
+The new pairs produced 30 named assertions, one per row and configuration.
+
+| Variant | Row suffix | Named assertion on the variant | V00 |
+|---|---|---|---|
+| V04 | `05_protocol-orders` | `non-final credit attempted cleanup` | Passed |
+| V14 | `02_protocol-wake` | `multi-record publication must wake all waiters` | Passed |
+| V17 | `05_protocol-fit` | `adjusted fit did not return aligned address` | Passed |
+
+P8 on V17 retains the ordinary-fit checks. The first placement is now the
+header in the operation block. Its alignment report on the two reporting
+UBSan configurations and the trap on Zig remain separate from the new
+pre-construction assertion. No trap, timeout or crash was counted as a named
+assertion. CTest logs, row classifications and exit status were checked
+against the designated outcomes. The other new observations involved V04,
+V06, V07, V10, V11, V14, V15, V16, V17 and V99. Their incidental counts may
+vary with scheduling.
+
+Each V00 log supplied four paired runs to the [trace comparison](../../../test/execution/parallel_backend_trace.py).
+Two claim-first and two cancel-first recordings per configuration matched
+the bounded model, as did their replays. The comparison covers these controlled
+schedules. It does not establish exhaustive runtime schedule coverage.

@@ -4,9 +4,9 @@
 
 S8 reopens R1–R5 at k ≥ 2. The line numbers here refer to the [I1b variant input](variants/input/default_pool.orig.cpp).
 V00 passes [the source pins](source_pins.py). The paired patches reproduce the pin changes below
-[claim:PB-0127] [claim:PB-0128] [claim:PB-0129]. F1, F2, F4 and F18 remain **candidates** pending the
-[ten-configuration replay](REQUALIFICATION.md#4-rebase-and-replay-the-variants). Loss of survival on a lane
-requires OBS. F5 already moves to OBS.
+[claim:PB-0127] [claim:PB-0128] [claim:PB-0129]. F1, F2, F4 and F18 retain FORM on the
+[revised replay](variants/OUTCOMES.md#i1b-bulk-replay). Loss of survival on a lane
+requires OBS. F5 moves to OBS.
 
 ### R1 · F1 · V01 [claim:PB-0194]
 
