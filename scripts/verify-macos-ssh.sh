@@ -199,7 +199,7 @@ else
 fi
 status=0
 for std in 23 26; do
-    if [[ "$4" != off ]]; then
+    if [[ "${4:-off}" != off ]]; then
         out="${root}/link-${std}"
         CXX="$(xcrun --find clang++)" cmake "-DOUT=${out}" "-DSTD=${std}" "-DCANDIDATE=$4" \
             -P "${root}/src/test/execution/parallel_scheduler_link/run.cmake"
