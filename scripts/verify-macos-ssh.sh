@@ -197,7 +197,7 @@ for std in 23 26; do
         out="${root}/link-${std}"
         CXX="$(xcrun --find clang++)" cmake "-DOUT=${out}" "-DSTD=${std}" "-DCANDIDATE=$4" \
             -P "${root}/src/test/execution/parallel_scheduler_link/run.cmake"
-        cat "${out}/manifest.tsv"
+        cat "${out}/manifest.tsv" "${out}/exports.tsv" "${out}/logs/installed-Debug-missing.log"
     fi
     mode_status=0
     build="${root}/build-cxx${std}"
