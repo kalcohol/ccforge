@@ -31,7 +31,7 @@ endif()
 # The thread link control is a usage requirement of Threads::Threads.
 # Changing it in place leaves the fingerprint inputs alone. Keep this
 # include ahead of the toolchain's own system headers, including on Zig.
-if(FIXTURE MATCHES "^broken_threads")
+if(FIXTURE MATCHES "^broken_threads" OR FIXTURE STREQUAL "macro")
     if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.25)
         set_property(TARGET Threads::Threads PROPERTY SYSTEM FALSE)
     else()
@@ -52,6 +52,10 @@ else()
     if(FIXTURE STREQUAL "partial_core")
         string(APPEND options "#define FIXTURE_CORE_NAME\n")
     elseif(FIXTURE STREQUAL "macro")
+        # This stand-aside case also has the injected control's broken thread
+        # facility. Start with no cached result, even if probes are quiet.
+        unset(_forge_parallel_threads CACHE)
+        set(CMAKE_REQUIRED_QUIET ON)
         set(macro 1)
     elseif(FIXTURE STREQUAL "spi")
         # There is no macro at all, but another feature needs the shadow root.
@@ -103,6 +107,9 @@ if(parallel)
 endif()
 
 add_subdirectory("${FORGE_ROOT_DIR}" forge-source)
+if(FIXTURE STREQUAL "macro" AND DEFINED CACHE{_forge_parallel_threads})
+    message(FATAL_ERROR "Macro-only stand-aside probed the thread facility")
+endif()
 if(FIXTURE STREQUAL "missing_threads")
     return()
 endif()

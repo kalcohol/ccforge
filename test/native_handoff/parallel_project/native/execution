@@ -20,17 +20,38 @@ struct receiver_proxy;
 
 #if defined(FIXTURE_PARALLEL)
 #include <memory>
+#include <optional>
 #include <span>
+#include <stop_token>
+
+namespace std {
+#if !defined(FIXTURE_TASK)
+struct get_stop_token_t {};
+#endif
+inline constexpr get_stop_token_t get_stop_token{};
+} // namespace std
 
 namespace std::execution::parallel_scheduler_replacement {
 
 struct receiver_proxy {
+#if !defined(FIXTURE_NO_RECEIVER)
     virtual void set_value() noexcept = 0;
     virtual void set_error(exception_ptr) noexcept = 0;
     virtual void set_stopped() noexcept = 0;
+#endif
+#if !defined(FIXTURE_NO_TRY_QUERY)
+    template<class P>
+    optional<P> try_query(get_stop_token_t) const noexcept;
+#endif
 };
 
 struct bulk_item_receiver_proxy : receiver_proxy {
+#if defined(FIXTURE_NO_RECEIVER)
+    // Bulk still has its completions even though ordinary schedule does not.
+    virtual void set_value() noexcept = 0;
+    virtual void set_error(exception_ptr) noexcept = 0;
+    virtual void set_stopped() noexcept = 0;
+#endif
     virtual void execute(size_t, size_t) noexcept = 0;
 };
 
