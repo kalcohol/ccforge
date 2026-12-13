@@ -698,6 +698,8 @@ main.cpp.obj : error LNK2019
 ?query_parallel_scheduler_backend@parallel_scheduler_replacement@execution@std@@YA?AV?$shared_ptr@Uparallel_scheduler_backend@parallel_scheduler_replacement@execution@std@@@3@XZ
 ```
 
+`std::execution::__forge_parallel_default` 下的工厂名由实现保留。程序不可定义该名字，也不能依赖它从共享库导出。
+
 **手动编译**时，在确定需要回移的工具链上，使用相同的方言、标准库、线程和运行时选项一次编译程序和安装的入口文件。
 以下命令采用默认安装布局，`prefix` 是安装前缀。源码树对应的两个目录为 `backport` 和 `src`。
 
@@ -715,7 +717,9 @@ macOS 使用 `xcrun clang++` 和所选 SDK。MSVC 在开发者命令行使用 `c
 
 **配置与生命周期**。CMake 在首次引入 Forge 的目录中创建 `forge_std_parallel_scheduler`。
 在此之前设置工具链、目录选项、`CMAKE_MSVC_RUNTIME_LIBRARY` 和 LTO，或在该目标上显式设置。
-最终程序的私有编译选项不会反向作用于它。需要不同运行时或不同插桩的两个使用者应放在独立的构建目录中。
+最终程序的私有编译选项不会反向作用于它。
+请为默认对象和调用方使用匹配的配置。MSVC 的 `/MD` 与 `/MDd` 不能混用，Zig 的 Debug 对象也不能混入 Release 程序。
+需要不同运行时或不同插桩的两个使用者应放在独立的构建目录中。
 
 默认后端的首次查询不启动线程。首次提交时尝试启动
 `max(2u, std::thread::hardware_concurrency())` 个线程。部分启动成功时沿用现有线程，全部失败时后续提交可重试。
@@ -723,7 +727,13 @@ Forge 不读取 CPU 配额。测试过的 glibc 环境在限制 CPU 亲和性和
 环境随亲和性报告 1 或 2。实际数量取决于工具链。需要固定线程数或感知 CPU 配额时，可提供自己的后端。任务需在有限时间内返回，所有工作线程都阻塞等待同一池中的子任务会阻止进展。
 
 默认后端存在到进程结束。最后一次释放不会等待线程，退出时也不会排空队列。程序须在销毁任务依赖的状态前等待完成。
-共享库要保持加载，在 Windows 上避开 `DllMain` 和加载器锁期间的调用。子进程在 `fork()` 后使用该后端不受支持。
+在退出处理函数或静态析构中提交任务时，接收者应在最后一次访问应用状态时发出完成信号，处理函数取得该信号后才能返回。
+这只保证应用状态的访问顺序。处理函数返回后，分离的工作线程仍可能进入等待，提交方也可能继续通知线程。
+这依赖平台在进程终止前保持同步原语可用。若要求仅凭 ISO C++ 保证退出顺序，请提供自己的后端。
+
+含有默认对象的共享库即使从未启动线程，也要保持加载到进程结束。不要调用 `dlclose` 或 `FreeLibrary` 卸载它。
+ELF 使用者可在链接共享库时加 `-Wl,-z,nodelete`，Forge 不自动添加。Windows DLL 的静态初始化、析构、
+`DllMain` 和其他持有加载器锁的阶段都不支持使用该后端。子进程在 `fork()` 后使用该后端也不受支持。
 
 ### 分配与可移植性边界
 

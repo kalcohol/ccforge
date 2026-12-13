@@ -74,8 +74,6 @@
 //     scheduler domains can dispatch bulk through their backend slots.
 //   - get_parallel_scheduler requires one provider per final image. Link
 //     forge::std_parallel_scheduler directly or supply the query yourself.
-//     The default is a strong definition. Combining both providers can
-//     cause a duplicate definition or hide a replacement in an archive.
 //   - Signature queries take zero or one environment type. Only a contextual
 //     query transforms the sender. Static member lookup uses the exact
 //     environment, then Self alone, before awaitable synthesis.
@@ -87,6 +85,9 @@
 //
 // DEVIATIONS from current working draft [exec]:
 // Entries below refer to docs/roadmap/execution-conformance-ledger.md.
+//   - The parallel scheduler default uses a strong definition. Combining
+//     it with a program definition can cause a duplicate definition or
+//     hide a replacement in an archive. Choose one at the final link.
 //   - Domain customization has limited sender decomposition. See "sender_tag,
 //     receiver_tag, operation_state_tag, scheduler_tag, tag_of_t".
 //   - A terminal transform returning an xvalue materializes it before local
