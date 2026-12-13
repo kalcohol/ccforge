@@ -99,11 +99,23 @@ if(parallel)
     try_compile(built "${CMAKE_CURRENT_BINARY_DIR}/provider"
         "${CMAKE_CURRENT_SOURCE_DIR}/provider.cpp"
         CMAKE_FLAGS "-DINCLUDE_DIRECTORIES:STRING=${CMAKE_REQUIRED_INCLUDES}"
+            "-DCMAKE_BUILD_TYPE:STRING=${CMAKE_BUILD_TYPE}"
         COPY_FILE "${provider}" OUTPUT_VARIABLE output)
     if(NOT built)
         message(FATAL_ERROR "Could not build simulated native library: ${output}")
     endif()
-    set(CMAKE_REQUIRED_LIBRARIES "${provider}")
+    if(FIXTURE STREQUAL "release_only")
+        # The consumer and Forge have the same usage requirement. Core and
+        # markers exist in all configurations, the runtime only in Release.
+        if(DEFINED CMAKE_TRY_COMPILE_CONFIGURATION OR NOT CMAKE_BUILD_TYPE STREQUAL "Release")
+            message(FATAL_ERROR "Expected Release with no explicit try-compile configuration")
+        endif()
+        add_library(vendor_usage INTERFACE IMPORTED)
+        target_link_libraries(vendor_usage INTERFACE "$<$<CONFIG:Release>:${provider}>")
+        set(CMAKE_REQUIRED_LIBRARIES vendor_usage)
+    else()
+        set(CMAKE_REQUIRED_LIBRARIES "${provider}")
+    endif()
 endif()
 
 add_subdirectory("${FORGE_ROOT_DIR}" forge-source)
