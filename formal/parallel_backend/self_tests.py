@@ -106,6 +106,9 @@ def run():
     for node in ast.walk(tree):
         if isinstance(node, ast.FunctionDef) and node.name not in m.ORACLE_HELPERS + ('initial',):
             for x in ast.walk(node):
+                if (isinstance(x, ast.Call) and isinstance(x.func, ast.Attribute) and x.func.attr == 'access'
+                        and len(x.args) > 2 and isinstance(x.args[2], ast.Constant) and x.args[2].value == 'queue'):
+                    assert node.name == 'queue_access', (node.name, x.lineno)
                 if isinstance(x, ast.Call) and isinstance(x.func, ast.Name) and x.func.id == 'change' \
                         and len(x.args) > 1 and isinstance(x.args[1], ast.Constant):
                     # cred is sized once, at sizing, to "k unlinked records"
@@ -126,8 +129,8 @@ def run():
     from .scenarios import SCENARIOS, CONTROL_SCENARIOS
     tasks = tiers.full()
     base_sc = [t for t in tasks if not t['mut'] and not t['control'] and t['model'] == 'sc']
-    assert len(base_sc) == 79
-    assert sum(tiers.configuration(t).fair for t in base_sc) == 54
+    assert len(base_sc) == 80
+    assert sum(tiers.configuration(t).fair for t in base_sc) == 55
     assert sum(s.get('drain') is False for s in SCENARIOS.values()) == 25
     names = {t['name'] for t in tasks}
     assert len(names) == len(tasks)
@@ -312,6 +315,11 @@ def round2():
         return sorted({e.split(':')[0] for e in w.errors}), len(w.errors)
     good = ('T', 'block', '+block', 'core', '+core', 'launch.0', '=0', 'detach.0', 'launch.1')
     assert calls(good) == ([], 0)
+    assert calls(good[:5] + ('detach.0',))[0] == ['S10']
+    assert calls(good[:6] + ('!launch.0', 'detach.0'))[0] == ['S10']
+    assert calls(good[:7] + ('detach.1',))[0] == ['S10']
+    assert calls(good[:7] + ('launch.1',))[0] == ['S10']
+    assert calls(good[:8] + ('detach.0',))[0] == ['S10', 'S7']
     assert calls(good, mark=False)[0] == ['S7']                                     # no attempting mark
     assert calls(('T',), mark=False) == (['S7'], 1)                                 # the hc sample is a step of the attempt
     assert calls(('block',)) == (['S7'], 1) and calls(('T', 'T')) == (['S7'], 2)    # before T; T again
@@ -343,6 +351,43 @@ def round2():
     m.fifo_take(w, 0, 0)
     m.fifo_take(w, 1, 0)
     assert cats(w) == [] and w.fifo == ()
+    # The order within the batch is the actual appended order. Neither the existing
+    # prefix nor the membership of the new batch may change.
+    w = m.initial()
+    w.queue = ((0, 0),)
+    m.fifo_link(w, 0, 0, 1)
+    w.queue += ((1, 1), (1, 0))
+    m.fifo_link(w, 1, 0, 2)
+    assert not w.errors and w.fifo == w.queue
+    m.fifo_take(w, 0, 0)
+    m.fifo_take(w, 1, 1)
+    m.fifo_take(w, 1, 0)
+    assert not w.errors and not w.fifo
+    for batch in (((0, 0),), ((0, 0), (0, 0)), ((1, 0), (0, 0))):
+        w = m.initial()
+        w.queue = batch
+        m.fifo_link(w, 0, 0, 2)
+        assert cats(w) == ['Q2']
+    w = m.initial()
+    m.spill_enter(w, 1)
+    m.spill_return(w, 1, True)
+    assert not w.errors and w.allocation[1] == 'threw' and w.spl[1] == (0, 0)
+    m.spill_enter(w, 1)
+    assert cats(w) == ['R7']
+    w = m.initial()
+    m.spill_return(w, 1, False)
+    assert cats(w) == ['R7']
+    w = m.initial()
+    m.queue_test(w, 1)
+    assert cats(w) == ['L4']
+    w = m.initial()
+    m.lock(w, 1)
+    m.queue_test(w, 1)
+    assert not w.errors and w.predicate
+    m.unlock(w, 1)
+    m.lock(w, 1)
+    m.execute(w, 1, ('wait',))
+    assert cats(w) == ['L4']
     w = m.initial()
     m.spill_alloc(w, 0)                              # an allocation on a fit
     assert cats(w) == ['R6']

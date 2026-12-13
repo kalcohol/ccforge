@@ -116,15 +116,17 @@ def step_lines(action, ref):
 
 STEPS = {a: SimpleNamespace(lines=step_lines(a, ref), desc=desc) for a, (ref, desc) in PLANNED.items()}
 
-FIELDS = ('threads errors gone att pol tsamp fifo spl rclk pq relv cwin samp boot attempts attempting wpriv W slots joinable entered owner mutex_pub queue '
+FIELDS = ('threads errors gone att pol tsamp fifo spl allocation predicate rclk pq relv cwin samp boot attempts attempting wpriv W slots joinable entered owner mutex_pub queue '
           'parked notified owe spur pwait pnote powe ops pubacc claims cred fin cl subm polling curobs terminals '
           'inside facts wit signals spawn fwd fsync dereg destroyed vc views hist accesses obligations inv').split()
 # Oracle state; see the module docstring and self_tests.py.
-PROTECTED = {'obligations', 'facts', 'wit', 'claims', 'cred', 'fin', 'cl', 'att', 'rclk', 'owe', 'powe', 'pq', 'relv', 'cwin', 'samp', 'pol', 'tsamp', 'fifo', 'spl', 'inv'}
+PROTECTED = {'obligations', 'facts', 'wit', 'claims', 'cred', 'fin', 'cl', 'att', 'rclk', 'owe', 'powe', 'pq',
+             'relv', 'cwin', 'samp', 'pol', 'tsamp', 'fifo', 'spl', 'inv', 'allocation', 'predicate'}
 ORACLE_HELPERS = ('fact', 'witness', 'witness_move', 'claim_put', 'cred_put', 'fin_put', 'cl_step', 'att_new', 'att_stage',
                   'att_fault', 'att_report', 'rclk_put', 'pq_open', 'query_enter', 'query_done', 'query_act',
                   'release_form', 'cancel_winner', 'sampled', 'policy_call',
-                  'fifo_link', 'fifo_take', 'spill_alloc', 'spill_free',
+                  'fifo_link', 'fifo_take', 'spill_alloc', 'spill_free', 'spill_enter', 'spill_return',
+                  'queue_test', 'end_test',
                   'inv_open', 'inv_close', 'inv_call', 'inv_back', 'inv_notified')
 
 
@@ -342,6 +344,15 @@ def policy_call(w, t, name):
             error(w, 'S7: the launcher called after a policy call of this attempt threw: launching stops (T8-13, T8-14)')
         if slot != len(w.slots) or 'core' not in w.boot:
             error(w, 'S7: the launcher called out of the order core, slot 0, 1, ... (T8-11)')
+        elif slot and w.pol[-1:] != ('detach.%d' % (slot - 1),):
+            error(w, 'S10: next launch before the previous slot had its detach attempt (T8-17)')
+    if name.startswith('detach.'):
+        slot = int(name.split('.')[1])
+        # A successful launcher constructs one joinable handle. Exactly its first detach
+        # attempt consumes that eligibility, even if the handle then stays joinable.
+        if (w.att[i][4] or w.slots[-1:] != (slot,) or w.pol[-1:] != ('launch.%d' % slot,)
+                or slot in w.joinable or name in w.pol):
+            error(w, 'S10: detach without a freshly constructed joinable slot of this attempt (T8-17/45/49)')
     w.pol += (name,)
 
 
@@ -352,6 +363,8 @@ def att_stage(w, t, need, then, what, kind=''):
         error(w, 'N1: %s outside the owner order store, notify, compare-and-clear of its own attempt (T8-13, T8-41)' % what)
         return
     rec = w.att[i]
+    if need == 0 and tuple(p for p in w.pol if p.startswith('detach.')) != tuple('detach.%d' % s for s in w.slots):
+        error(w, 'S10: phase store without one detach attempt per constructed slot (T8-17/45/49)')
     change(w, 'att', i, (rec[0], rec[1], then, kind or rec[3], rec[4]))
 
 
@@ -619,12 +632,30 @@ def phase_read(w, t, alt, order='acquire'):
     return mem.load(w, t, PHASE, last(w, PHASE) if alt is None else alt, order)
 
 
-# ---- the queue is first in, first out (T10-09, T10-14) ----
+# ---- the queue is first in, first out (T10-09, T10-12, T10-14) ----
+def queue_access(w, t, write=False):
+    if w.owner != t:
+        error(w, 'L4: queue access without ownership of the queue mutex (T10-09/12/14)')
+    mem.access(w, t, 'queue', write)
+
+
+def queue_test(w, t):
+    queue_access(w, t)
+    w.predicate = not w.queue
+
+
+def end_test(w):
+    # A new lock hold, including re-acquisition on wake, cannot use a previous test.
+    w.predicate = None
+
+
 def fifo_link(w, o, lo, hi):
-    """T10-09: the batch is appended.  fifo is the oracle's own order of the linked records."""
-    w.fifo += tuple((o, j) for j in range(lo, hi))
-    if w.queue != w.fifo:
-        error(w, 'Q2: a batch was not appended at the tail of the queue (T10-09)')
+    """Keep the previous prefix. The fresh batch may use any permutation of its records."""
+    cut = len(w.fifo)
+    batch = w.queue[cut:]
+    if w.queue[:cut] != w.fifo or sorted(batch) != [(o, j) for j in range(lo, hi)]:
+        error(w, 'Q2: a batch was not appended intact at the tail of the queue (T10-09)')
+    w.fifo += batch
 
 
 def fifo_take(w, o, j):
@@ -636,7 +667,21 @@ def fifo_take(w, o, j):
         w.fifo = w.fifo[:i] + w.fifo[i + 1:]
 
 
-# ---- spill accounting (T10-04, T10-05, T10-31): allocations and deallocations are counted ----
+# ---- spill accounting (T10-04/05/06/31): call entry, outcome, block and free ----
+def spill_enter(w, o):
+    if w.allocation[o]:
+        error(w, 'R7: a second spill attempt, including retry after a throw (T10-05/06)')
+    if C.ops[o].get('span', 'fit') == 'fit':
+        error(w, 'R6: an allocation for an operation whose block fits s (T10-04)')
+    change(w, 'allocation', o, 'entered')
+
+
+def spill_return(w, o, threw):
+    if w.allocation[o] != 'entered':
+        error(w, 'R7: spill returned or threw without an open allocation call (T10-05/06)')
+    change(w, 'allocation', o, 'threw' if threw else 'returned')
+
+
 def spill_alloc(w, o):
     a, f = w.spl[o]
     if C.ops[o].get('span', 'fit') == 'fit':
@@ -670,6 +715,7 @@ def lock(w, t):
 
 def unlock(w, t):
     assert w.owner == t
+    end_test(w)
     w.mutex_pub = synchronization(w, t)
     w.owner = -1
 
@@ -739,6 +785,8 @@ def initial():
     w.tsamp = 0
     w.fifo = ()
     w.spl = ((0, 0),) * nops
+    w.allocation = ('',) * nops
+    w.predicate = None
     w.cwin = (-1,) * nops
 
     w.fin = (NOBODY,) * nops
@@ -902,6 +950,8 @@ def drop_rest(w, t, o, names):
 
 
 def attempt_plan(o):
+    if C.mut == 'detach_before_launch':
+        return (('mark_set', o), ('sample_T', o), ('alloc_block', o), ('make_core', o), ('detach', o, 0), ('launch', o, 0))
     if C.mut == 'attempting_mark_after_hc_sample':
         # __owner_.store(__self) moves after the hc sample.
         return (('sample_T', o), ('mark_set', o), ('alloc_block', o), ('make_core', o), ('launch', o, 0))
@@ -1119,7 +1169,7 @@ def step_start(w, t, op, alt):
                 # __slots_ is set before the allocation that throws: the pointer survives the failure.
                 boot(w, t, 'block', True)
                 retain(w, 'block')
-            drop_rest(w, t, o, ('make_core', 'launch'))
+            drop_rest(w, t, o, ('make_core', 'detach', 'launch'))
             finish_attempt(w, t, o, 'block')
             return True
         if 'block' in w.boot:
@@ -1152,7 +1202,7 @@ def step_start(w, t, op, alt):
                 # the unwound object survives the throw and is retained like a constructed core.
                 boot(w, t, 'core', True)
                 retain(w, 'core')
-            drop_rest(w, t, o, ('launch',))
+            drop_rest(w, t, o, ('detach', 'launch'))
             finish_attempt(w, t, o, 'core')
             return True
         if 'core' in w.boot:
@@ -1182,6 +1232,8 @@ def step_start(w, t, op, alt):
             if C.control == 'destroy_slots_on_partial_failure' and w.slots:
                 w.destroyed += tuple('slot.%d' % x for x in w.slots)
             finish_attempt(w, t, o, 'launch')
+            if C.mut == 'detach_failed_slot':
+                prepend(w, t, ('detach', o, i))
             return True
         w.slots += (i,)
         w.wpriv += 1
@@ -1204,7 +1256,10 @@ def step_start(w, t, op, alt):
             # __attempt stores W and READY only; the notify_all and the compare-and-clear run in __submit
             # after the owner's own sizing, link and queue notify.
             nxt = (('w_write', o), ('pub_ready', o), ('size', o), ('ph_notify', o), ('mark_clear', o))
-        prepend(w, t, ('detach', o, i), *nxt)
+        if C.mut == 'detach_before_launch' and i == 0:
+            prepend(w, t, *nxt)
+        else:
+            prepend(w, t, ('detach', o, i), *nxt)
     elif a == 'detach':
         o, i = op[1], op[2]
         policy_call(w, t, 'detach.%d' % i)
@@ -1422,6 +1477,8 @@ def step_publish(w, t, op, alt):
     elif a == 'spill':
         o = op[1]
         gate = C.ops[o].get('spill_gate')
+        if not (w.inv[t] and w.inv[t][-1][:2] == (o, 'spill')):
+            spill_enter(w, o)
         if gate and 'spillcall.%d' % o not in w.signals:
             # Scenario input: the replaceable allocator is entered, asks an independent thread (signal
             # spillcall.<o>) and waits for its answer before it returns or throws (A-3).
@@ -1433,7 +1490,13 @@ def step_publish(w, t, op, alt):
             return True
         inv_back(w, t)
         no_mutex(w, t, 'spill allocation')
-        if C.ops[o].get('span') == 'fail':
+        span = C.ops[o].get('span')
+        threw = span == 'fail' or (span == 'fail_once' and op[2:] != ('again',))
+        spill_return(w, o, threw)
+        if threw:
+            if C.mut == 'h9_spill_retry_once' and op[2:] != ('again',):
+                prepend(w, t, op + ('again',))
+                return True
             fact(w, 'cause.%d' % o)
             COV.add('spill.failed')
             if w.owner == t:
@@ -1472,17 +1535,23 @@ def step_publish(w, t, op, alt):
     elif a == 'link':
         o, lo, hi = op[1], op[2], op[3]
         touch_block(w, t, o, PUB, True)
-        mem.access(w, t, 'queue', True)
+        queue_access(w, t, True)
         if C.mut == 'non_atomic_publication' and w.ops[o][K_] > 1:
             mem.publish(w, t, o_credit(o), latest(w, o_credit(o)) + (hi - lo), 'acq_rel', rmw=True)
         for j in range(lo, hi):
             cred_put(w, o, j, QUEUED)
         batch = tuple((o, j) for j in range(lo, hi))
+        if C.control == 'reverse_fresh_batch':
+            batch = batch[::-1]
+        if C.mut == 'duplicate_batch_record' and len(batch) > 1:
+            batch = (batch[0],) + batch[:-1]
         if C.mut == 'batch_linked_at_head':
             w.queue = batch + w.queue
         else:
             w.queue += batch
         fifo_link(w, o, lo, hi)
+        if len(batch) > 1 and batch[0] == (o, hi - 1):
+            COV.add('queue.reverse_batch')
         opset(w, o, LK_, hi)
         if published(w, o):
             signal(w, 'pub.%d' % o)
@@ -1663,7 +1732,9 @@ def step_worker(w, t, op, alt):
         else:
             prepend(w, t, ('pred',) + op[1:])
     elif a == 'pred':
-        mem.access(w, t, 'queue')
+        queue_test(w, t)
+        if op[1:] == ('peek',):
+            return True
         if alt == 1 and C.control == 'predicate_respin_holding_mutex':
             # Classifier control (round 2, finding C): a worker that has parked before tests the empty
             # predicate again while it holds the mutex and a publisher waits at its acquisition.
@@ -1686,6 +1757,8 @@ def step_worker(w, t, op, alt):
         else:
             prepend(w, t, ('wait',))
     elif a == 'wait':
+        if w.owner != t or w.predicate is not True or w.queue:
+            error(w, 'L4: wait without an empty predicate tested in this lock hold (T10-12)')
         w.parked = tuple(sorted(w.parked + (t,)))
         w.notified = tuple(x for x in w.notified if x != t)
         unlock(w, t)
@@ -1703,7 +1776,10 @@ def step_worker(w, t, op, alt):
         w.notified = tuple(x for x in w.notified if x != t)
         prepend(w, t, ('take',) if C.mut == 'wait_without_recheck' else ('pred',))
     elif a == 'take':
-        mem.access(w, t, 'queue', True)
+        queue_access(w, t, True)
+        if w.predicate is not False:
+            error(w, 'L4: take without a nonempty predicate tested in this lock hold (T10-12/14)')
+        end_test(w)
         if not w.queue:
             error(w, 'Q1: dequeue from an empty queue')
             if w.owner == t:
@@ -1722,6 +1798,8 @@ def step_worker(w, t, op, alt):
         touch_block(w, t, o, j)
         if C.mut == 'activate_under_lock':
             prepend(w, t, ('act', o, j), ('w_unlock',), ('pop',))
+        elif C.mut == 'h6_peek_after_unlock':
+            prepend(w, t, ('w_unlock',), ('pred', 'peek'), ('act', o, j), ('pop',))
         elif op[1:] == ('unlocked',):
             # pop_outside_lock: the mutex was released before the unlink
             prepend(w, t, ('act', o, j), ('pop',))
@@ -2173,6 +2251,8 @@ def step_worker(w, t, op, alt):
             error(w, 'T7: terminal entered while a poll of the operation is open (T10-64 b)')
         if ctx != 'act':
             inv_close(w, t, o)
+            if w.allocation[o] != ('threw' if why == 'spill' else '') or w.spl[o] != (0, 0):
+                error(w, 'R7: caller error disagrees with the spill call and its outcome (T10-05/06/36)')
             if w.ops[o][LK_]:
                 error(w, 'T3: caller-side terminal after publication')
             if channel != 'error':
@@ -2202,6 +2282,8 @@ def step_worker(w, t, op, alt):
             if w.spl[o] != ((1, 1) if cfg.get('span', 'fit') != 'fit' else (0, 0)):
                 error(w, 'R6: allocations and deallocations %r at the terminal: exactly one each for a spill, none for '
                          'a fit (T10-04, T10-05, T10-31)' % (w.spl[o],))
+            if w.allocation[o] != ('returned' if cfg.get('span', 'fit') != 'fit' else ''):
+                error(w, 'R7: published batch without the required spill outcome (T10-04/05/06)')
             # Copy, destroy, the free if and only if there is a spill, terminal.
             cl_step(w, o, 3 if w.ops[o][SP_] else 2, 4, 'terminal')
             if w.ops[o][B_] != 2:

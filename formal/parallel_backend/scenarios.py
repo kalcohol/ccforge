@@ -2,7 +2,7 @@
 
 Scripted threads come first; worker threads follow, one per slot.  An operation
 is a dict: kind ('ordinary', 'chunked', 'unchunked'), n, optional c (fixed chunk
-length), token ('none', 'live', 'translated'), span ('fit', 'short', 'fail'),
+length), token ('none', 'live', 'translated'), span ('fit', 'short', 'fail', 'fail_once'),
 seed (cursor seed), overflow, hold ((b, signal),) (execute(b, .) is held, then runs its
 on_execute submissions), poll_hold ((record, signal),) (the first poll of that record's
 activation is held open), claim_hold ((record, signal),) (T10-60: that record's activation is held
@@ -159,6 +159,9 @@ SCENARIOS = {
     'm03_spill_fail_stopped': dict(workers=1, ops=(dict(ORD, token='live', span='fail'),), expect=((0, E),),
                                    threads=(seq(('await', 'stopped.0'), ('submit', 0)), seq(('stop', 0))),
                                    required_coverage=('terminal.error.spill', 'stop.before_publication.error')),
+    'm03_bulk_spill_once': dict(workers=2, ops=(bulk(2, span='fail_once'),), expect=((0, E),),
+                                threads=(sub(0),), required_coverage=('spill.failed', 'terminal.error.spill'),
+                                forbidden_coverage=('link', 'poll', 'exec', 'spill.allocated')),
     # ---- M-05: saturating cursor (SIZE_MAX scaled to 7)
     'm05_saturate_w2': dict(workers=2, size_max=7, ops=(bulk(7, 'chunked', c=2, seed=4),), threads=(sub(0),), expect=((0, V),),
                             required_coverage=('cursor.exhausted_read', 'claim.lost',
@@ -348,6 +351,8 @@ for _name in ('m06_nested_saturated_w2', 'm02_ch2_w2', 'm02_ch3_w2', 'm03_never_
     SCENARIOS[_name]['drain'] = False
 
 CONTROL_SCENARIOS = {
+    'x_reverse_batch': dict(SCENARIOS['m02_one_worker_two_records'],
+                            required_coverage=('queue.reverse_batch', 'one_worker_two_records', 'retire.nonfinal')),
     # Deliberately wrong contracts: the delivery is the base model's, the declared expectation is narrower.
     'x_stop_un2_w1_value_only': dict(SCENARIOS['m03_stop_un2_w1'], expect=((0, V),), required_coverage=()),
     'x_stop_un2_w1_stopped_only': dict(SCENARIOS['m03_stop_un2_w1'], expect=((0, S),), required_coverage=()),

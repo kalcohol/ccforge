@@ -7,7 +7,7 @@ QUICK_BASE = ('m01_ord_w1', 'm01_parked_w2', 'm02_un2_w2', 'm02_ch3_w2', 'm03_or
               'm03_held_poll_un2_w2', 'm03_translated_ord_w1', 'm05_saturate_w2', 'm06_nested_exec_w1',
               'm06_nested_saturated_w2', 'm06_repeated_wake_w2', 'm04_first_t2', 'm04_slot0_transient_other',
               'm04_two_waiters_retry_t1', 'm04_weak_retry_t1', 'm04_middle_t3', 'm04_reenter_block',
-              'm04_handoff_reenter')
+              'm04_handoff_reenter', 'm03_bulk_spill_once')
 
 
 FLAGS = ('stale', 'hb', 'heavy', 'stale_hb', 'only_stale', 'required_coverage_hb', 'drain')

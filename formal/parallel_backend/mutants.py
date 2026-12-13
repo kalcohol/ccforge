@@ -134,12 +134,20 @@ ENTRIES = {
     'nested_wait_child_terminal_queued': ('v5b: a publisher on a worker with a parked peer waits for the child terminal if still queued', 'm06_nested_term_w2'),
     'nested_wait_child_terminal_ret_kept': ('v5c: the nested publisher waits for the child terminal before its existing return', 'm06_nested_term_w2'),
     'idle_store_relaxed': ('H11/V09: the failed attempt stores IDLE with memory_order_relaxed', 'm04_weak_retry_t1'),
+    # ---- I1b: construction, queue ownership, publication and allocation
+    'detach_before_launch': ('Invoke the detacher before slot zero has been constructed', 'm04_detach_fails'),
+    'detach_failed_slot': ('Detach the very slot whose launcher just threw', 'm04_slot1_throw_single_t2'),
+    'h6_peek_after_unlock': ('Read the queue predicate again after unlocking, before activation', 'm01_ord_w1'),
+    'duplicate_batch_record': ('Link one record twice and omit the last record of the batch', 'm02_one_worker_two_records'),
+    'h9_spill_retry_once': ('Retry a failed spill allocation once before delivering an error', 'm03_bulk_spill_once'),
 }
 CATALOG = {k: dict(description=v[0], killer=v[1], outcome='killed') for k, v in ENTRIES.items()}
 
 # Negative controls.  Each names its input scenario; none overrides the scenario's contract
 # (expect, ops, threads): a wrong contract is a scenario of its own in CONTROL_SCENARIOS.
 CONTROLS = {
+    'reverse_fresh_batch': dict(scen='x_reverse_batch', fail=False,
+                                reason='The complete new batch is appended in descending storage order, then dequeued FIFO'),
     'no_first_step': dict(scen='m01_ord_w1', fail=True,
                           reason='A-1 withheld: the launched worker never takes its first step'),
     'no_construction_handoff': dict(scen='m04_first_t2', fail=True,
