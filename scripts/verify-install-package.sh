@@ -321,6 +321,11 @@ if find "${PREFIX}" \( -iname '*gtest*' -o -iname '*googletest*' \) \
     exit 1
 fi
 
+log "relocating the full prefix before configuring external consumers"
+mv "${PREFIX}" "${BUILD_ROOT}/relocated-full-prefix"
+PREFIX="${BUILD_ROOT}/relocated-full-prefix"
+check_provider_collisions relocated-full install_consumer -DCMAKE_PREFIX_PATH="${PREFIX}"
+
 log "configuring optional consumer without Threads"
 configure_project "${REPO_ROOT}/test/install_optional_consumer" \
     "${OPTIONAL_CONSUMER_BUILD}" \
@@ -330,6 +335,11 @@ log "configuring external consumer with find_package(CCForge CONFIG)"
 configure_project "${REPO_ROOT}/test/install_consumer" "${CONSUMER_BUILD}" \
     -DCMAKE_CXX_STANDARD="${STD}" \
     -DCMAKE_PREFIX_PATH="${PREFIX}"
+
+if ! grep -Fq "CCForge_DIR:PATH=${PREFIX}/lib/cmake/CCForge" "${CONSUMER_BUILD}/CMakeCache.txt"; then
+    log "ERROR: the external consumer did not use the relocated full prefix"
+    exit 1
+fi
 
 log "building external consumer"
 build_project "${CONSUMER_BUILD}"
