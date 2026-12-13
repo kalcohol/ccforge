@@ -9,7 +9,7 @@ namespace {
 namespace spi = fixture::spi;
 namespace ex = fixture::ex;
 using handle = std::shared_ptr<spi::parallel_scheduler_backend>;
-handle next;
+handle next_provider;
 
 struct queue {
     spi::receiver_proxy* pending{};
@@ -47,13 +47,13 @@ struct receiver {
 };
 
 ex::parallel_scheduler select_backend(handle value) {
-    next = std::move(value);
+    next_provider = std::move(value);
     return ex::get_parallel_scheduler();
 }
 } // namespace
 
 handle std::execution::parallel_scheduler_replacement::query_parallel_scheduler_backend() {
-    return std::exchange(next, {});
+    return std::exchange(next_provider, handle{});
 }
 
 int main(int argc, char**) {
