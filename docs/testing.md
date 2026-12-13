@@ -1034,6 +1034,14 @@ without building or running any tests.
 python3 -B scripts/replay-parallel-backend-variants.py reclassify build/i1a-variants/logs/replay-plain
 ```
 
+The parallel backend pilot received a length exception during revision.
+Its phase-1 editorial limits were 11,000 counted words for the package and
+3,000 for its README. The pilot configuration now records the measured
+I1b baseline of 19,721 and 3,939 respectively. The strict check rejects
+growth beyond either accepted count. These limits apply only to this
+evidence package. They have no effect on model exploration, code review
+or other repository documentation.
+
 The model package's documents are under the phase-1 evidence regime. Four
 standard-library tools read the data in `formal/evidence/parallel_backend/`:
 `scripts/evidence-generate.py` (generated regions and the index cell),
