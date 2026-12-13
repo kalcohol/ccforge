@@ -777,6 +777,11 @@ function(_forge_probe_parallel out)
         static_assert(std::is_convertible_v<decltype(&spi::query_parallel_scheduler_backend), query>);
         static_assert(ex::scheduler<ex::parallel_scheduler>);
         static_assert(std::has_virtual_destructor_v<backend>);
+        using schedule_slot = void (backend::*)(receiver&, storage) noexcept;
+        using bulk_slot = void (backend::*)(std::size_t, items&, storage) noexcept;
+        static_assert(std::same_as<decltype(&backend::schedule), schedule_slot>);
+        static_assert(std::same_as<decltype(&backend::schedule_bulk_chunked), bulk_slot>);
+        static_assert(std::same_as<decltype(&backend::schedule_bulk_unchunked), bulk_slot>);
         static_assert(std::derived_from<items, receiver>);
         static_assert(requires(items& r, std::exception_ptr e) {
             { r.set_value() } noexcept -> std::same_as<void>;
@@ -813,8 +818,8 @@ function(_forge_probe_parallel out)
         int main() {
             getter volatile get = &ex::get_parallel_scheduler;
             query volatile ask = &spi::query_parallel_scheduler_backend;
-            auto scheduler = get();
-            return ask() && scheduler == scheduler ? 0 : 1;
+            (void)get();
+            return ask() ? 0 : 1;
         }
     ]=])
     _forge_check_native_program("${surface}" _forge_parallel_link)
