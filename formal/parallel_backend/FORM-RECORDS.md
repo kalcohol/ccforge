@@ -1,6 +1,76 @@
-# I1a-L FORM review records
+# FORM review records
 
-Read the line references against [the frozen candidate](variants/input/default_pool.orig.cpp).
+## I1b FORM reassessment
+
+S8 reopens R1–R5 at k ≥ 2. The line numbers here refer to the [I1b variant input](variants/input/default_pool.orig.cpp).
+V00 passes [the source pins](source_pins.py). The paired patches reproduce the pin changes below
+[claim:PB-0127] [claim:PB-0128] [claim:PB-0129]. F1, F2, F4 and F18 remain **candidates** pending the
+[ten-configuration replay](REQUALIFICATION.md#4-rebase-and-replay-the-variants). Loss of survival on a lane
+requires OBS. F5 already moves to OBS.
+
+### R1 · F1 · V01 [claim:PB-0194]
+
+T10-16/17 and J-T10-2 forbid writing the mark on a negative dequeue poll. The only callers of
+`__set_stopped` (80) are `__run_claim_free` (84–93) on stop and `__cancel` (103–107) on winning
+cancellation. V01 adds a false store after a negative claim-free poll.
+Dispatch in `__activate` (151–156, inputs at 416–422) restricts that path to ordinary and
+zero-count operations with one record (379–381). Initialization to
+false (65, 184) precedes publication. E-1 orders initialization before the worker’s reads.
+The sole activation stores false and later reads it in `__finish` (192)
+on the same thread.
+A false store in the bulk loop could race the canceller.
+Recheck mark accesses, dispatch, quota and completion paths.
+Pin `__stopped_` 3→4.
+
+### R2 · F2 · V02 [claim:PB-0195]
+
+T10-15 requires one sample of an engaged token. Both callers (86, 116) use `__poll` (75–78).
+V02 adds a discarded `stop_requested()` before the conditional return. The proxy sees the same
+poll boundaries and a single query. Even with concurrent stop or retirement, the retained sample
+falls inside that poll and alone determines the result. Conversely, the discarded sample can
+immediately precede the original. It registers no callback and its result has no consumer.
+Recheck callers, sample visibility and token type or lifetime. The `try_query` count stays at 1.
+The other affected pins are `stop_requested` 1→2 and `(void)` 0→1.
+
+### R3 · F4 · V03 [claim:PB-0196]
+
+T10-29 requires a single count update per activation. After initialization (397),
+`__activate` (157) calls `__retire` (139–145) for one `fetch_sub(1, acq_rel)`.
+V03 adds a discarded acq_rel `fetch_sub(0)`. A peer can decrement in between but cannot finish while
+this credit remains. Erasing the zero updates preserves the real modification order, reported values,
+final holder and E-2/E-3 handoff through the real decrements. Inserting them immediately before their
+respective decrements reproduces the original observations. The test policy reports only the
+real decrement's old value. The assignment to `__old` and comparison with 1 remain pinned.
+Recheck count accesses, ordering, reports and any dependency on the extra synchronization.
+Pins `fetch_sub` 1→2, `__credits_` 3→4, `(void)` 0→1.
+
+### R4 · F5 · V04 [claim:PB-0197]
+
+T10-29 gives cleanup exclusively to the activation whose own decrement returned 1. The worker
+(233) calls `__activate` (157–160), which branches on the result of `__retire` (139–145).
+V04 discards the result and always enters cleanup. At k = 2 even one worker serving both records first gets 2.
+The [OBS row](KIND-TABLE.md#i1b-evidence-kinds) checks this branch. Recheck credit accounting,
+saved results and cleanup entry. The token and line
+pins for `if (__retire<_Policy>())` fall from 1 to 0 and `(void)` rises from 0 to 1.
+
+### R5 · F18 · V12 [claim:PB-0198]
+
+T8-59 and T8-39 exclude worker-entry and queue-loop reads of phase, worker counts and unpublished
+core pointer. `__attempt` (330) passes `__worker_main` to the launcher (261–264). Entry (294) passes
+core and slot to `__run`. The core (217–236) holds only mutex, condition and queue. Production
+observers are empty. Nested submissions are separate invocations.
+V12 introduces the missing path by adding a core member, setting its phase pointer after core
+creation (327) and discarding an acquire-load before entering the loop.
+S-3 publishes the pointer, preceded by S-2 on retained-core retry. Inserting or erasing the
+read changes neither queue nor activation decisions at any batch size.
+Recheck core members, entry, launch, observer access, publication and engine lifetime. Group E detects
+`->load(` 0→1, `memory_order_acquire` 7→8, `std::atomic<` 4→5, `static_cast<void>` 0→1,
+`__phase_` 19→21 and loss of the one-line entry. The core member lines and thread construction
+remain pinned. Added members still need inspection. S9 covers modeled worker steps only.
+
+## I1a-L FORM review records
+
+The remaining records are historical. Their lines refer to `variants/input/default_pool.orig.cpp` at `c1e1073b`.
 “A record does not claim the form is unobservable in general. It claims that on the I1a slice's inputs the paired patch changes no behaviour, names the rule the patch breaks, and names the pin that fails on it.” [signed:FR-r2:8-9#u]
 
 For the [replay outcomes](variants/OUTCOMES.md), follow V01 and V02 for R1 and R2 [claim:PB-0230] [claim:PB-0231],

@@ -1,4 +1,84 @@
-# I1a-L kind table
+# Parallel backend kind table
+
+## I1b evidence kinds
+
+This section supersedes the singleton decisions below. [R1–R5](FORM-RECORDS.md#i1b-form-reassessment)
+reassess the paired edits at k ≥ 2. F1, F2, F4 and F18 await the ten-configuration replay.
+For the following OBS rows the [protocol fixture](../../test/execution/runtime/test_execution_parallel_backend_protocol.hpp)
+must pass on V00 and report the named assertion on the paired edit wherever the row runs.
+Check that both runs reach the distinguishing branch. A pin failure, timeout or crash cannot
+discharge either row. Line numbers refer to the [I1b variant input](variants/input/default_pool.orig.cpp).
+
+| Finding | Discriminator | Required failure |
+|---|---|---|
+| F5 · T10-29 · **OBS** | `protocol-orders` holds the second retirement until the worker that released the first credit (old = 2) parks without completion. Only the final activation (old = 1) may finish. At `__final` the fixture checks that agent's own `__released` value before cleanup, independent of report order. | V04 · `non-final credit attempted cleanup`. The matching model edit is `discard_retire_result` on `m02_one_worker_two_records` (H1, OD4). `final_by_last_claim` changes another decision. |
+| F14 · T10-11 · **OBS** | `protocol-wake` observes two parked workers under the mutex before publishing the batch. It holds the first poll until both takes and checks `notify_all`. The condition wrapper identifies the called primitive even with spurious wakes. | V14 · `multi-record publication must wake all waiters`. V14 unconditionally replaces `notify_all` with `notify_one` at 413. The exact-line pin changes from 1 to 0 [claim:PB-0128]. Guarded E6 cannot justify V14. Model counterpart `single_wake` uses N6 and W1 [claim:PB-0074] [claim:PB-0043]. |
+
+## I1b model obligations
+
+The S8 obligations below use [model.py](model.py), with
+[scenario contracts](scenarios.py), [mutants and controls](mutants.py) and [direct tests](self_tests.py).
+
+| Duty | Check and distinguishing input |
+|---|---|
+| T10-02/03/07/17 | P3 checks the quota independently as `min(1 + (n - 1) // c, W)` for positive n, even with a seeded cursor. Ordinary and zero-count operations use k = 1 [claim:PB-0227]. `truncate_record_count` loses the partial chunk. Fixed synthetic chunks leave production arithmetic, overflow and alignment to `protocol-range`, `protocol-sizing` and `protocol-fit`. |
+| O-M2-BULK-EXIT | PQ7 derives the next action from the observation for this activation. Exhaustion at `rdcur`, `cancel` or a failed `cancel_cas` requires retirement. A failed cancellation observing less than n retries the exchange. Success requires the mark then retirement. A lost claim polls anew. A won claim executes and returns before polling. A peer cannot supply these events. See `repoll_exhausted`, `repoll_won_cancel`, `repoll_lost_cancel` and `repoll_failed_cancel_cas`. |
+| T10-18–21, T10-29 | C6 checks the current cursor and exact interval on success, catching `short_chunk` even with complete coverage. OD3 checks the decrement delta at the modification. |
+| O-M2-BATCH-ORDER | Q2 keeps the old prefix and actual new permutation through FIFO removal [claim:PB-0078]. The control `reverse_fresh_batch` permits descending storage order with one worker serving both records. `duplicate_batch_record` violates membership. P1 excludes partial publication. |
+| O-M2-FRONTEND-TIMING | Model F2 requires removal after proxy terminal entry and before any wait or outward delivery, on the same agent and once per operation. Compare `dereg_at_poll_return` and `dereg_after_wait`. F1 excludes a running forwarder at delivery. HB distinguishes `dereg_wait_relaxed`. Ungated `m03_translated_un2_w2` requires removal overlap and return before delivery for both value and stopped. |
+| H4a | S10 requires one detach attempt immediately after successful launch, tracking retained handles across faults. The next launch and phase store check for omissions. Reject `detach_before_launch` and `detach_failed_slot` while permitting a throwing detach. |
+| High 6 · F12 | L4 checks ownership for predicate, link and unlink. Wait requires an empty test and take a nonempty test during this lock hold, including after wake. `h6_peek_after_unlock` needs no conflicting access. |
+| High 9 · F17 | R7 records entry before a foreign gate and checks the outcome at terminal. Resumption stays within that attempt. R6 counts obtained blocks [claim:PB-0497]. Reject `h9_spill_retry_once` on second entry under persistent failure and on `m03_bulk_spill_once`. The latter forbids successful allocation, publication, poll and execution. |
+| High 12 · F3 | PQ6 requires no sample and false on nullopt, otherwise one sample and its result [claim:PB-0058]. `nullopt_reads_stop` isolates this on `m04_last_t2_waiter`. |
+| O-M-D | `replay_saved` requires integer ordinals in range, exact positions and a nonempty closed walk [claim:PB-0411]. `round2` checks negatives, Booleans and displacement. |
+| O-M-E | In `indivisible_first_registration_stale` the registering thread must sample the stop value it just published for a pending request. The control requires that history and forbids the stopped overlap possible with a split registration and sample. |
+
+**O-M2-PATCHES.** These executable ports replace context-dependent patches. Probe 19 moves allocation before sampling T and abandons
+the pending sample on throw (`slot_block_allocated_before_T`, S7 on `m04_block_transient`). Probe 24
+defers the stopped mark until after retirement (`cf_mark_after_own_retire`, PQ4 on `m03_ord_stop_w1`).
+Reproduce the plan, throw continuation and retirement checks at repository root.
+
+```sh
+PYTHONPATH=formal python3 -B -c 'from parallel_backend.self_tests import historical_patches; historical_patches()'
+```
+
+**O-M2-DRAIN-INVENTORY · High 14 · F20.** S4 still limits progress evidence [claim:PB-0172].
+[Tier selection](tiers.py) uses whole-graph SCC analysis on eligible SC graphs. See
+`fair_analysis` and `path_to` for the SCC and prefix bounds and the
+[comparison checklist](REQUALIFICATION.md#5-compare-the-model-and-replay-its-witnesses)
+for the exploration and wall-time limits.
+
+Outside that selection, `check_stutter` collects exact self-edges at each reached state, excluding
+edges that execute foreign calls. It judges them together under the same fairness premises.
+For a fair violation it judges a covering walk again, reconstructs the prefix and replays both.
+`drain_checks` requires both callers in the `weak_election_stutter` walk on `m04_weak_two_t2`.
+Absence of self-edges cannot exclude longer cycles.
+
+Compare the static selection with the issuing journal. Set `JOURNAL` to the complete full-tier
+results file. From the repository root, run these checks alongside [witness replay](README.md#witness-replay).
+
+```sh
+PYTHONPATH=formal python3 -B - <<'PYTHON'
+from collections import Counter
+from parallel_backend import tiers
+
+def selection(task):
+    kind = 'mutant' if task['mut'] else 'control' if task['control'] else 'base'
+    return kind, task['model'], tiers.configuration(task).fair
+
+for key, count in sorted(Counter(map(selection, tiers.full())).items()):
+    print(*key, count)
+PYTHON
+python3 -B formal/parallel_backend/drain_inventory.py "$JOURNAL"
+```
+
+The inventory checks membership, uniqueness, completeness, selection and FAIR witness presence
+for L1. Passing records need an acyclicity result. A cyclic pass outside whole-graph analysis
+blocks acceptance.
+
+## I1a-L kind table
+
+The following decisions and replay history concern I1a-L. Generated counts follow the issuing lock.
 
 Use section 2 to trace a finding to its duty, section 3 for the parent row and section 4 for the premises.
 For the C++ evidence, follow the P identifier to the fixture design in section 5 and the D identifier to the
@@ -67,7 +147,7 @@ in the appendix. For OBS, separate the discharging check from the replay of the 
 | F13 | T10-14 (H6, second half) | not a finding | — | section 3, T10-14 | none | — | none | — |
 | F14 | “T10-11: the wake is `notify_all` (H7)” [signed:KT-r2:76#c1] | OBS | “V14 changes every publication and corresponds to `single_wake`; two parked workers are possible at k = 1, so no equivalence argument exists for V14” [signed:KT-r2:76#c3] | Unconditional V14, N6 and W1 [claim:PB-0074] [claim:PB-0043] [claim:PB-0191]. Guarded H7, E6 with W1 and `nested_notify_one` [claim:PB-0088] [claim:PB-0170] [signed:KT-r2:281-283#u]. | [claim:PB-0237] | “Pins `notify_one` 0, `notify_all` 3, line `__core.__cv_.notify_all();`; the `notify` anchor” [signed:KT-r2:76#c6] | “none in I1a. I1b: the wake row with V14 as positive control” [signed:KT-r2:76#c7] | CL-12 |
 | F15 | “J-T8-2, T8-45: only fully constructed resources are retained (H8)” [signed:KT-r2:77#c1] | OBS | P3, retained pointer at the retry seam [claim:PB-0202] | D3 on reuse [claim:PB-0073], slot [claim:PB-0257] and core [claim:PB-0617]. “**F15 (H8)** is OBS; the no-reuse trace is a boundary of D3, not an equivalence.” [signed:FR-r2:115#u] P3 checks the slot pointer against an array allocation on the submitting thread [claim:PB-0202]. Recheck the unrelated-array control [claim:PB-0203]. | V08 on D10 [claim:PB-0115], D11 [claim:PB-0177]. D10 control [signed:KT-r2:197#c2]. | — | “D10; controls D10 (V00), D11, D12” [signed:KT-r2:77#c7] | CL-08 |
-| F16 | “T10-06, T10-36: a throwing spill allocation gives `set_error(E)` once, synchronously, nothing published, no retry (H9)” [signed:KT-r2:78#c1] | “OBS; "error channel preserved" is never a prose limit” [signed:KT-r2:78#c2] | P4, caught exception [signed:KT-r2:170#c2]. Inspect [the handler](../../src/std/parallel_scheduler/default_pool.cpp#L329) [claim:PB-0200]. | D14 and D15 retain the V11 assertions [claim:PB-0246] [claim:PB-0247]. P4 installs and checks restoration of a returning handler [claim:PB-0597] [claim:PB-0598]. D16 checks attempts, handler calls, caller, fault payload and absence of publication [claim:PB-0204] [claim:PB-0205]. D17 checks the successful spill [claim:PB-0206]. | D16 under V11 and V19 [claim:PB-0248] [claim:PB-0117]. D17 passes [claim:PB-0178] [claim:PB-0179]. | Throw path [claim:PB-0498]. R6 attempt limit [claim:PB-0497]. | D14, D15; D16, D17 | CL-10 |
+| F16 | “T10-06, T10-36: a throwing spill allocation gives `set_error(E)` once, synchronously, nothing published, no retry (H9)” [signed:KT-r2:78#c1] | “OBS; "error channel preserved" is never a prose limit” [signed:KT-r2:78#c2] | P4, caught exception [signed:KT-r2:170#c2]. Inspect [the handler](../../src/std/parallel_scheduler/default_pool.cpp#L435) [claim:PB-0200]. | D14 and D15 retain the V11 assertions [claim:PB-0246] [claim:PB-0247]. P4 installs and checks restoration of a returning handler [claim:PB-0597] [claim:PB-0598]. D16 checks attempts, handler calls, caller, fault payload and absence of publication [claim:PB-0204] [claim:PB-0205]. D17 checks the successful spill [claim:PB-0206]. | D16 under V11 and V19 [claim:PB-0248] [claim:PB-0117]. D17 passes [claim:PB-0178] [claim:PB-0179]. | Throw path [claim:PB-0498]. R6 attempt limit [claim:PB-0497]. | D14, D15; D16, D17 | CL-10 |
 | F17 | “T10-05: at most one allocation per operation, attempts included (H9; the model's attempt count is an I1b obligation)” [signed:KT-r2:79#c1] | OBS | Same edits as F16 | [plan] P4 at signing. For the later checks of attempts and handler calls see D16 and D17 [claim:PB-0597] [claim:PB-0598] [claim:PB-0204]. [M2] R6, successful allocations and balance [claim:PB-0510] [claim:PB-0514]. Throwing attempts remain a limit [claim:PB-0497]. | D16 [claim:PB-0248] [claim:PB-0117], D17 [claim:PB-0178] [claim:PB-0179] | Pin [signed:SPEC-r2:379#c3] | D16, D17 | CL-10 |
 | F18 | “T8-59, and T8-39's worker clause: worker entry and the queue loop never read the phase, `W`, `w` or the unpublished core pointer (H10). The prohibition is on the C++ worker entry and queue loop as such. Remainder: section 3, T8-59 handoff and T8-39 exclusivity” [signed:KT-r2:80#c1] | **FORM** | “V12 (restructured; shape in R5) survives all ten; argument E5” [signed:KT-r2:80#c3] | “Pin group E of spec section 8; record R5” [signed:KT-r2:80#c4] [claim:PB-0129] [claim:PB-0198] | [claim:PB-0236] | `[M2]` S9. [claim:PB-0081] | none | CL-11 |
 | F19 | “T8-13, edge S-2: the failed attempt publishes IDLE with a release store (H11)” [signed:KT-r2:81#c1] | OBS | “V09 does not survive (S on tsan)” [signed:KT-r2:81#c3] | HB on `idle_store_relaxed` [claim:PB-0192] [claim:PB-0442]. Pair the release with the winning election’s acquire [claim:PB-0071] [signed:KT-r2:108#c0]. | V09 on D12 [claim:PB-0249], D13 [claim:PB-0250] | “`[C++]` P7; pins `memory_order_release` 2, `memory_order_relaxed` 4” [signed:KT-r2:81#c6] | “D12, D13 (corroboration; reports required under tsan)” [signed:KT-r2:81#c7] | CL-09 |
@@ -157,7 +237,7 @@ For the original evidence tags see section 7. “All OBS unless a line says othe
 | P1 | “Detach eligibility assertion: `detach on a slot that was not launched or was already detached`” [signed:KT-r2:167#c1] | “The provider records **that exact slot** as eligible only after `base::__launch` returns. At the **first instruction** of the test detacher, before `controls.detach`, `base::__detach` or any handle access, it requires the slot to be eligible and consumes the eligibility. `launches` and `started` are not used: `launches` increments before an injected throw and `started` is an aggregate” [signed:KT-r2:167#c2] | “V06 (first detach precedes the launch of slot 0) on its rows; V07 (detach in the launcher's handler, on the saved slot reference) on the launcher-fault rows” [signed:KT-r2:167#c3] | Detach coverage “P3, P4 and V16 take the nine-configuration scope; P1 is required on all ten.” [signed:KT-r2:237#a] | “Legal control for V07: `04_detach-retained` (the **detacher** throws after a successful launch; eligible, consumed, passes). Seam evidence: the eligibility record of the slot” [signed:KT-r2:167#c5] [claim:PB-0176] |
 | P2 | “Postcondition `detach_attempts == started` (`detach attempts differ from started workers`)” [signed:KT-r2:168#c1] | “End-of-row inspection on rows that end normally. It is a postcondition on passing runs. **No claim that it fires in a run P1 has already ended, and no independent kill is claimed**” [signed:KT-r2:168#c2] | — | wherever those rows run | `04_detach-retained` [signed:KT-r2:196#c2] [claim:PB-0176] |
 | P3 | “H8 assertion: `retry did not allocate the slot block after its allocation failed`” [signed:KT-r2:169#c1] | In D10 check the exact retained slot pointer against the array allocation observed on the submitting thread at the retry’s `make_core` seam, before a slot reference can be formed [claim:PB-0202]. | V08 | Allocation rows [claim:PB-0260] [signed:KT-r2:237#u] | V08 on D10 [claim:PB-0115]. V00 [signed:KT-r2:197#c2], D11 legal reuse [claim:PB-0177], D12 negative control [signed:KT-r2:199#c2]. Also check the unrelated-array control [claim:PB-0203]. |
-| P4 | Spill one-shot pair `05_spill-one-shot` and `05_spill-one-shot-control` (D16, D17) | “Failure row: count the second aligned attempt **before** an error-channel assertion can end the row (`spill allocation attempted more than once`); the original exception once, on the submitting thread; zero new publications. Control row: a spill that succeeds: one allocation, one publication, the free before terminal entry” [signed:KT-r2:170#c2]. Inspect [the forwarding expression](../../src/std/parallel_scheduler/default_pool.cpp#L329) [claim:PB-0200]. | V11 and V19 | Allocation replacements [claim:PB-0261] [signed:KT-r2:237#u] | D16 [claim:PB-0248] [claim:PB-0117]. Returning handler and restoration [claim:PB-0597] [claim:PB-0598]. Check attempts and handler calls [claim:PB-0204], the caller-side payload and publication [claim:PB-0205], then release on success [claim:PB-0206]. D17 passes [claim:PB-0178] [claim:PB-0179]. |
+| P4 | Spill one-shot pair `05_spill-one-shot` and `05_spill-one-shot-control` (D16, D17) | “Failure row: count the second aligned attempt **before** an error-channel assertion can end the row (`spill allocation attempted more than once`); the original exception once, on the submitting thread; zero new publications. Control row: a spill that succeeds: one allocation, one publication, the free before terminal entry” [signed:KT-r2:170#c2]. Inspect [the forwarding expression](../../src/std/parallel_scheduler/default_pool.cpp#L435) [claim:PB-0200]. | V11 and V19 | Allocation replacements [claim:PB-0261] [signed:KT-r2:237#u] | D16 [claim:PB-0248] [claim:PB-0117]. Returning handler and restoration [claim:PB-0597] [claim:PB-0598]. Check attempts and handler calls [claim:PB-0204], the caller-side payload and publication [claim:PB-0205], then release on success [claim:PB-0206]. D17 passes [claim:PB-0178] [claim:PB-0179]. |
 | P5 | “W = 1 nested row, existing `05_destroy-nested`” [signed:KT-r2:171#c1] | unchanged | “corroborates F10 for an unbounded wait (V10 times out; V10b passes)” [signed:KT-r2:171#c3] | D18 registration [signed:KT-r2:330#u] [signed:KT-r2:54-57] | Corroboration [claim:PB-0120] [claim:PB-0181] |
 | P6 | “`start-core` watchdog: a named deadline assertion in `04_start-core` in place of the CTest limit” [signed:KT-r2:172#c1] | — | V13 on D19, `start retry did not finish before the row deadline` [claim:PB-0112] | D19 registration [signed:KT-r2:330#u] [signed:KT-r2:54-57] | Corroboration [claim:PB-0181]. “a progress row is discharged by L1” [signed:KT-r2:172#c5] |
 | P7 | “TSan retry rows, existing `04_start-retry-ungated` and `04_start-retry-block-control`” [signed:KT-r2:173#c1] | “unchanged; both rows run on all ten” [signed:KT-r2:173#c2] | corroborate F19 (V09) | “the data-race reports are required under tsan” [signed:KT-r2:173#c4] | D12 [claim:PB-0249], D13 [claim:PB-0250] |
