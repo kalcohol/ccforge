@@ -4,7 +4,7 @@ English | [简体中文](README.zh-CN.md) | [日本語](README.ja.md)
 
 CC Forge provides C++26 standard library backports and structured asynchronous
 utilities for C++23. The `forge::std` and `forge::forge` targets are header-only.
-For the optional default backend of `std::execution::get_parallel_scheduler()`,
+For the [optional default backend](docs/backports/execution.md#选择并行调度后端) of `std::execution::get_parallel_scheduler()`,
 link `forge::std_parallel_scheduler` directly to the final executable or shared
 library. It builds one source file in your project. Programs supplying their
 own backend keep linking `forge::std`.

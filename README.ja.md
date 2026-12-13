@@ -4,7 +4,7 @@
 
 CC Forge は C++23 向けに、C++26 標準ライブラリのバックポートと構造化された非同期処理のための機能を提供します。
 `forge::std` と `forge::forge` はヘッダーオンリーです。
-`std::execution::get_parallel_scheduler()` の既定のバックエンドを使う場合は、
+`std::execution::get_parallel_scheduler()` の[既定のバックエンド](docs/backports/execution.md#选择并行调度后端)を使う場合は、
 実行ファイルまたは共有ライブラリに `forge::std_parallel_scheduler` を直接リンクします。
 利用側でソースファイルが一つコンパイルされます。独自のバックエンドを提供する場合は、
 引き続き `forge::std` をリンクしてください。
