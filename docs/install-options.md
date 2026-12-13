@@ -8,7 +8,7 @@ cmake --install build/package --prefix /tmp/ccforge-install
 ```
 
 只发布标准接口时，配置加上 `-DFORGE_ENABLE_EXTENSIONS=OFF`，并使用新的安装前缀。
-该安装不复制扩展头文件。消费者默认只得到 `forge::std`，显式要求
+该安装不复制扩展头文件。消费者仍能使用 `forge::std` 和[可选的并行调度后端](backports/execution.md#选择并行调度后端)，显式要求
 `FORGE_ENABLE_EXTENSIONS=ON` 会报告扩展头文件缺失。
 
 从仍提供旧版 `unique_resource` 包装头的 Forge 版本升级时，请先清理现有安装前缀，

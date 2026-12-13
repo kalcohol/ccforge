@@ -2,9 +2,12 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md) | 日本語
 
-CC Forge は C++23 のヘッダーオンリーライブラリです。C++26 に向けた標準ライブラリ機能の
-backport と、構造化された非同期システムを作るための小さな `forge::` runtime utilities
-を提供します。
+CC Forge は C++23 向けに、C++26 標準ライブラリのバックポートと構造化された非同期処理のための機能を提供します。
+`forge::std` と `forge::forge` はヘッダーオンリーです。
+`std::execution::get_parallel_scheduler()` の既定のバックエンドを使う場合は、
+実行ファイルまたは共有ライブラリに `forge::std_parallel_scheduler` を直接リンクします。
+利用側でソースファイルが一つコンパイルされます。独自のバックエンドを提供する場合は、
+引き続き `forge::std` をリンクしてください。
 
 このプロジェクトは二つの層に分かれています。
 
@@ -187,7 +190,7 @@ MIT License。[LICENSE](LICENSE) を参照してください。
 
 [インストールとオプション](docs/install-options.md)
 
-`FORGE_ENABLE_EXTENSIONS=OFF` では標準ヘッダー用の `forge::std` のみを構成し、
-インストールします。拡張ヘッダーがある場合、このオプションの既定値は ON です。
+`FORGE_ENABLE_EXTENSIONS=OFF` でも `forge::std` とオプションの並列スケジューラのバックエンドを利用できます。
+拡張ヘッダーがある場合、このオプションの既定値は ON です。
 
 FORGE_ENABLE_FORGE_RUNTIME は runtime サンプルのみを制御します。Forge の検出前に CMAKE_CXX_STANDARD を設定してください。後から target に cxx_std_26 を指定すると検出時の言語モードと異なる場合があります。

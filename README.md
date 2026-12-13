@@ -2,9 +2,12 @@
 
 English | [简体中文](README.zh-CN.md) | [日本語](README.ja.md)
 
-CC Forge is a C++23 header-only library that provides C++26-oriented standard
-backports and a small set of `forge::` runtime utilities for structured async
-systems.
+CC Forge provides C++26 standard library backports and structured asynchronous
+utilities for C++23. The `forge::std` and `forge::forge` targets are header-only.
+For the optional default backend of `std::execution::get_parallel_scheduler()`,
+link `forge::std_parallel_scheduler` directly to the final executable or shared
+library. It builds one source file in your project. Programs supplying their
+own backend keep linking `forge::std`.
 
 The project has two layers:
 
@@ -189,7 +192,7 @@ MIT License. See [LICENSE](LICENSE).
 
 [Installation and options](docs/install-options.md)
 
-`FORGE_ENABLE_EXTENSIONS=OFF` configures and installs only the standard-header target,
-`forge::std`. The option defaults to ON when the extension headers are present.
+`FORGE_ENABLE_EXTENSIONS=OFF` keeps `forge::std` and the optional scheduler
+provider. Extensions default to ON when their headers are present.
 
 FORGE_ENABLE_FORGE_RUNTIME controls runtime examples only. Set CMAKE_CXX_STANDARD before Forge probes; a later target cxx_std_26 can otherwise disagree with the probe language mode.

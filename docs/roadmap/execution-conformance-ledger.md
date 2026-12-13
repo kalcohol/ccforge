@@ -54,7 +54,7 @@ Execution backport 当前包含：
 single-shape `sync_wait`、non-stop-aware `counting_scope`、以及不完整的 `when_all`
 cartesian value signatures 都已经关闭。
 
-标为 "Implemented subset" 的行不是自动 backlog。它们记录这个 header-only backport
+标为 "Implemented subset" 的行不是自动 backlog。它们记录这个 backport
 有意采用的实用内部模型与当前 WD 措辞的差异，例如实际 query 分类。这些 residuals 已接受，
 除非出现具体下游需求、native-handoff blocker 或
 correctness issue，否则不作为下一轮默认目标。符合标准的原生实现可用时，backport 会整体
@@ -268,7 +268,7 @@ Batch F implements the frame-ownership and terminal-delivery core of `std::execu
 | --- | --- | --- |
 | `task`, `with_error` | Stage 1: frame core (F), frame allocation (G1), environment (G2) and public integration (H1) | [`[exec.task]`](https://eel.is/c++draft/exec.task) TM-01, TM-02, TM-06, TM-07, ST-S, ST-03, ST-05, PR-S, PR-01–05, PR-07–11 and subrows. A coroutine call returns the single owner of an initially suspended frame. Move exchanges the handle, and connecting an rvalue moves it into an immovable operation whose base adopts it before the receiver or either environment is constructed, so a throwing connect releases the frame once. `start` associates the operation, the receiver and the start scheduler, then resumes directly. Every terminal exchanges the handle out, destroys the frame and only then enters the receiver, which may destroy the operation inside the call. Results, the stored exception and reference referents live outside the frame. Frames are allocated as `[task.promise]` /13–19 specify (PR-13–19). See [F notes](#f-task-frame-and-terminal-notes) for the recorded Forge choices, frame allocation, the environment, the class surface and the qualified await operands. The [frame model](../../formal/task_frame/README.md) locks the terminal header. No `__cpp_lib_task` macro is published. `forge::task` and `forge::io::io_task` remain separate extensions. |
 | `task_scheduler` bulk customization | E2.1 backend slots, E2.2 public routing | TS-09 uses a just-like sender with empty value completion inline and forwards the wrapped scheduler's contextual value-scheduler query. That resolved scheduler determines the domain when available. An explicit value domain on a scheduler that only schedules as an lvalue and has no contextual scheduler answer stays a private request-routing fallback. TS-11/12 dispatch both SPI slots through public `bulk` with native `par`, including at zero count. The wrapped domain can intercept plain `bulk` or its default lowering, with no eraser re-entry for the distinct wrapped domain. Without native policies the slots run serially without consulting the wrapped bulk customization. Both modes require on-resource entry (T3 Q1); direct off-resource entry runs on the caller, with no hop. The wrapped receiver exposes only an in-place stop token. An incompatible wrapped error is ill-formed. An aligned span that fits the connected operation alone needs no allocation. Otherwise the operation and spill owner use the retained allocator. The operation and any spill are released before terminal entry. Formation failures deliver the original exception through the bulk error channel (T6 J-T6-5); ordinary `schedule` is unchanged. E2.1-01–03 cover direct SPI. E2.2-01–03 cover the public route described below. E1-06 still checks the ordered result when the wrapped scheduler uses the serial default. |
-| `parallel_scheduler`, `get_parallel_scheduler`, `parallel_scheduler_replacement::query_parallel_scheduler_backend` | I2a, program-supplied backend | One ordinary provider definition in the final image. Equality compares stored backend pointers, not shared ownership. Progress is `parallel`. Ordinary schedule advertises exactly W4's three channels. Bulk delegates to the contextual value scheduler's backend. There is no default backend, replacement mechanism or feature macro. The default backend is deferred (2026-12-08); see the [I2a section](#i2a-parallel-frontend-with-a-supplied-backend). |
+| `parallel_scheduler`, `get_parallel_scheduler`, `parallel_scheduler_replacement::query_parallel_scheduler_backend` | I2a, program-supplied backend | One ordinary provider definition in the final image. Equality compares stored backend pointers, not shared ownership. Progress is `parallel`. Ordinary schedule advertises exactly W4's three channels. Bulk delegates to the contextual value scheduler's backend. [Source provider](#optional-parallel-provider) available separately. No standard scheduler feature macro. |
 | `dependent_sender_error`, `dependent_sender` | Compiler-dependent subset | 已提供异常类型和概念。缺少常量求值异常能力时的分类边界见 [CC.1](#cc1-residuals)。 |
 | `indeterminate_domain` | Implemented | 提供候选 transform 返回类型 Mandate、默认 transform、按首次出现顺序去重的 common_type 合并；交换 operands 保持候选集合与 transform 行为，不保证精确类型对称。COMMON-DOMAIN 仅在 common type 的完整默认构造表达式有效时选中该类型。 |
 | `inlinable_receiver` | Implemented concept | 检查 receiver 与 noexcept make_receiver_for，允许 incomplete ChildOp；不改变 operation-state 存储。 |
@@ -327,6 +327,24 @@ continuation qualified the private pool and bulk backend through I1b.
 G2 selects source delivery for the optional provider. The scheduling
 protocol and the program-supplied interface remain independent of packaging.
 
+### Optional parallel provider
+
+For [exec.parschedrepl.general]/1 and [exec.parschedrepl.query]/1–3, a program
+chooses the [default query](../../src/std/parallel_scheduler/default_query.cpp)
+or its own definition in each final image. The default forwards the private
+factory result. Forge uses one ordinary strong definition. Combining it with
+a program definition can produce a duplicate or silently leave a replacement
+archive unused. This limitation differs from [dcl.fct.def.replace]/1.
+[Selection and supported placements](../backports/execution.md#选择并行调度后端)
+describe the source distribution, build flags and lifetime assumptions.
+The [public consumer](../../test/execution/parallel_scheduler_smoke/main.cpp)
+checks scheduling through both choices and both policy bulk routes when available.
+The [link fixtures](../../test/execution/parallel_scheduler_link/run.cmake)
+exercise multiple translation units and the installed source.
+Native ownership stays with the vendor on any cohort marker.
+The Forge frontend signal and the optional target property describe different
+capabilities. Neither asserts that a program actually linked a definition.
+
 ### I1a default-pool core
 
 I1a introduced start, the FIFO queue and the ordinary backend operation.
@@ -384,11 +402,9 @@ boundary of the source lock.
 
 ### I1b bulk join candidate
 
-The local [pool candidate](../../src/std/parallel_scheduler/default_pool.cpp)
+The [pool implementation](../../src/std/parallel_scheduler/default_pool.cpp)
 adds both bulk virtuals and a private factory for the three-operation
-backend. The public I2a contract remains in force. The program supplies
-`parallel_scheduler_replacement::query_parallel_scheduler_backend()`.
-I1b adds no public default query, installed target or capability macro.
+backend. I1b tested the I2a interface with a program-defined query before connecting the public default.
 
 - **Publication (T10-02–11).** With `W` workers and positive count `n`, the
   chunk length `c` is `max(1, (n / W) / 4)` for chunked work and one for

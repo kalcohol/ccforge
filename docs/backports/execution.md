@@ -68,7 +68,7 @@ closure 的隐式转换参与 pipe。按 [`[exec.adapt.obj]/2`](https://eel.is/c
 包含 `<execution>` 后 backport 不定义 `__cpp_lib_senders`，不能据此宣称完整标准实现。
 `__cpp_lib_task` 与 `__cpp_lib_parallel_scheduler` 同样不由 Forge 定义。特性宏须保持单调：
 `task` 的一切用法都要组合 sender，所以 `__cpp_lib_task` 将来只会与 `__cpp_lib_senders` 一同发布，
-不会单独发布；`__cpp_lib_parallel_scheduler` 要等有了默认后端再议。工具链自己定义的这些宏
+不会单独发布；并行调度前端使用独立的 Forge 能力宏。工具链自己定义的这些宏
 保持原值，Forge 不改写也不取消定义。
 
 只有 Forge 注入 task backport 且 `__cpp_impl_coroutine >= 201902L` 时，包含 `<execution>` 才会
@@ -632,10 +632,7 @@ holder 删除拷贝与移动赋值，即使 tag 自身支持 const 赋值也保�
   保证；它表明未优化的 GCC 构建里，同步完成的 await 序列可能按长度消耗栈。
 - 第一阶段的 `task_scheduler` 只实现普通调度。`bulk` 路由在第二阶段加入，见
   [一致性台账](../roadmap/execution-conformance-ledger.md)中 `task_scheduler` bulk customization 一行。
-- 第一阶段不提供 `parallel_scheduler` 和 `get_parallel_scheduler`，第二阶段提供了二者，后端由程序
-  提供：使用 `get_parallel_scheduler` 的程序须定义
-  `parallel_scheduler_replacement::query_parallel_scheduler_backend()`，没有定义时链接失败，
-  返回空指针时调用 `std::terminate`。默认后端已于 2026-12-08 延后，Forge 目前不提供。
+- `get_parallel_scheduler()` 所需的查询函数由最终程序选定，见[选择并行调度后端](#选择并行调度后端)。
 
 **默认 task 的 start scheduler**：默认 `task<T>` 的 `start_scheduler_type` 是 `task_scheduler`，
 它要求被擦除的 scheduler 在 `env<>` 下只以 value 完成。`forge::static_thread_pool` 和
@@ -650,6 +647,72 @@ token 失败或取消。`schedule(task_scheduler)` 则是另一组：不可 stop
 infallible 要求，不能被默认 task 擦除，即使某个 replacement 实际上从不失败。这是对签名的推断
 （依据 [P3941R4](https://wg21.link/p3941r4) §3.3：replaceable `parallel_scheduler` 接口允许
 exception_ptr 与 stopped 两种完成，因此两种环境都声明它们），不是措辞偏差。
+
+### 选择并行调度后端
+
+使用 Forge 回移的 `std::execution::get_parallel_scheduler()` 时，每个最终链接的可执行文件或共享库选一个后端。只使用其他 sender 或 task 时，继续链接纯头文件目标 `forge::std` 即可。
+
+```cmake
+set(CMAKE_CXX_STANDARD 23)
+find_package(CCForge CONFIG REQUIRED)
+get_target_property(has_default forge::std_parallel_scheduler
+    FORGE_HAS_STD_PARALLEL_SCHEDULER_DEFAULT)
+if(has_default)
+    add_executable(worker main.cpp)
+    target_link_libraries(worker PRIVATE forge::std_parallel_scheduler)
+endif()
+```
+
+这个属性表示当前配置可以构建 Forge 的默认后端。只要注入了并行调度前端，`<execution>` 就会定义
+`FORGE_HAS_STD_PARALLEL_SCHEDULER=1`。使用原生实现时按[原生探测结果](../native-handoff.md)选择工具链的入口和链接参数。
+默认目标此时只传递 `forge::std` 的使用要求。
+
+**选用默认后端**时，直接把 `forge::std_parallel_scheduler` 链接到最终目标。它编译一个独立的、支持位置无关代码的对象。
+即使开启 unity build，这个对象也单独编译。安装包只分发源码。静态中间库只链接 `forge::std`，
+由它的最终使用者选后端。若把默认目标暴露在导出接口里，CMake 会报告
+`forge_std_parallel_scheduler` 缺少 export set。
+
+**程序提供后端**时，链接 `forge::std`，并定义一次
+`std::execution::parallel_scheduler_replacement::query_parallel_scheduler_backend()`。
+该函数返回 `std::shared_ptr<parallel_scheduler_backend>`，getter 每次调用它一次，收到空指针会调用
+`std::terminate`。支持的链接顺序如下，调用方可包含静态初始化代码。
+
+| 选择 | 最终链接输入 |
+|---|---|
+| 默认 | 调用方和一个 `parallel_scheduler_default.cpp` 对象 |
+| 程序对象 | `caller.o provider.o` 或 `provider.o caller.o` |
+| 程序静态库 | `caller.o libuser.a libprovider.a`，所有引用查询函数的输入都放在提供者之前 |
+
+最终程序若调用 getter 却没有提供者，会在链接时缺少 `query_parallel_scheduler_backend`。
+Forge 默认提供者是一个普通的强定义。这是与标准可替换定义机制的差异。把两种提供者放进同一程序可能造成重复定义，
+也可能使静态库中的自定义提供者未被选中。链接顺序无法可靠地切换二者。不要在多个动态库或主程序之间依赖后端共享、相等性或替换关系。
+
+**手动编译**时，在确定需要回移的工具链上，使用相同的方言、标准库、线程和运行时选项一次编译程序和安装的入口文件。
+以下命令采用默认安装布局，`prefix` 是安装前缀。源码树对应的两个目录为 `backport` 和 `src`。
+
+```sh
+base="$prefix/share/ccforge"
+c++ -std=c++23 -pthread -I"$base/backport" main.cpp \
+    "$base/src/std/parallel_scheduler/parallel_scheduler_default.cpp" -o worker
+```
+
+macOS 使用 `xcrun clang++` 和所选 SDK。MSVC 在开发者命令行使用 `cl /std:c++latest /EHsc /MD /Zc:__cplusplus`，
+用 `/I` 指向回移目录，并为每个被遮蔽的原生头提供带引号的真实路径。可参照
+[直接编译测试](../../test/execution/parallel_scheduler_link/CMakeLists.txt)中的 `FORGE_MSVC_*_HEADER` 列表。
+两个同目录的 `default_*.cpp` 是入口文件的组成部分，不能再单独编译。若工具链已有部分或完整原生实现，
+手动编译也须沿用 `forge::std` 的让位定义。只加搜索路径不足以复现探测决策。
+
+**配置与生命周期**。CMake 在首次引入 Forge 的目录中创建 `forge_std_parallel_scheduler`。
+在此之前设置工具链、目录选项、`CMAKE_MSVC_RUNTIME_LIBRARY` 和 LTO，或在该目标上显式设置。
+最终程序的私有编译选项不会反向作用于它。需要不同运行时或不同插桩的两个使用者应放在独立的构建目录中。
+
+默认后端的首次查询不启动线程。首次提交时尝试启动
+`max(2u, std::thread::hardware_concurrency())` 个线程。部分启动成功时沿用现有线程，全部失败时后续提交可重试。
+Forge 不读取 CPU 配额。测试过的 glibc 环境在限制 CPU 亲和性和配额后仍报告 32 个在线 CPU，测试过的 musl
+环境随亲和性报告 1 或 2。实际数量取决于工具链。任务需在有限时间内返回，所有工作线程都阻塞等待同一池中的子任务会阻止进展。
+
+默认后端存在到进程结束。最后一次释放不会等待线程，退出时也不会排空队列。程序须在销毁任务依赖的状态前等待完成。
+共享库要保持加载，在 Windows 上避开 `DllMain` 和加载器锁期间的调用。子进程在 `fork()` 后使用该后端不受支持。
 
 ### 分配与可移植性边界
 
