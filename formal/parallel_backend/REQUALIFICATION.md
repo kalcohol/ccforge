@@ -122,12 +122,12 @@ runpy.run_path(sys.argv[0], run_name="__main__")
 [Journal inventory](drain_inventory.py)
 
 <!-- gen:begin cyclic-unanalysed -->
-The full comparison has 54 passing cyclic records outside drain analysis.
+The full comparison has 0 passing cyclic records outside drain analysis.
 
 | Mutant | `sc` | `sc_hb` | `sc_stale` | `sc_stale_hb` | Total |
 |---|---|---|---|---|---|
-| `retained_target_recheck` | 4 | 9 | 1 | 4 | 18 |
-| `retained_block_recheck` | 4 | 8 | 1 | 4 | 17 |
-| `retained_core_recheck` | 4 | 7 | 1 | 4 | 16 |
-| `weak_election_stutter` | 1 | 1 | 0 | 1 | 3 |
+|  | 0 | 0 | 0 | 0 | 0 |
+|  | 0 | 0 | 0 | 0 | 0 |
+|  | 0 | 0 | 0 | 0 | 0 |
+|  | 0 | 0 | 0 | 0 | 0 |
 <!-- gen:end cyclic-unanalysed -->

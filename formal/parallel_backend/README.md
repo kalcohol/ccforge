@@ -22,7 +22,7 @@ python3 -B check.py --tier full --jobs 12
 “The pin check runs on every invocation of `check.py`, `--steps` included.” [signed:SPECE-r1:29]
 Use [`source_pins.py`](source_pins.py) for the regression checks and the
 [shared guide](../README.md) for the lock commands. For `--check-source`, trace
-<!--g:anchors-->55<!--/g--> anchors through <!--g:steps-i1a-->42<!--/g--> shared actions [claim:PB-0004].
+<!--g:anchors-->58<!--/g--> anchors through <!--g:steps-i1a-->42<!--/g--> shared actions [claim:PB-0004].
 The bulk references below extend that set. The shared-action count excludes the bulk references [claim:PB-0130].
 Check the intervening statements against the [source assessment](FIDELITY-I1A-L.md)
 [claim:PB-0003] [claim:PB-0200]. For the source digest, use the line-ending convention in the lock [claim:PB-0007].
@@ -55,15 +55,15 @@ runpy.run_path(sys.argv[0], run_name="__main__")
 ## Qualification scope
 
 <!-- gen:begin qualification -->
-The full comparison includes 17,751 records for 80 base scenarios, 114 catalogue mutants and 26 controls.
+The full comparison includes 20,166 records for 81 base scenarios, 128 catalogue mutants and 27 controls.
 
 | Population | Records | Passing | Failing | Coverage asserted |
 |---|---|---|---|---|
-| Base | 169 | 169 | 0 | 169 |
-| Mutant | 17,556 | 11,748 | 5,808 | 0 |
-| Control | 26 | 8 | 18 | 8 |
+| Base | 171 | 171 | 0 | 171 |
+| Mutant | 19,968 | 13,455 | 6,513 | 0 |
+| Control | 27 | 9 | 18 | 9 |
 
-Coverage was asserted on 8 of 8 passing controls and 0 of 18 failing controls. The declared failure count is 18.
+Coverage was asserted on 9 of 9 passing controls and 0 of 18 failing controls. The declared failure count is 18.
 <!-- gen:end qualification -->
 
 For a base run or passing control, a required tag needs a history that earns it.
@@ -77,12 +77,12 @@ Check control outcomes against the declarations in [`CONTROLS`](mutants.py).
 <!-- gen:begin mutant-scope -->
 | Mode | Base scenarios | Scenarios with mutants | Mutant records |
 |---|---|---|---|
-| `sc` | 79 | 79 | 9,006 |
-| `sc_hb` | 68 | 65 | 7,410 |
-| `sc_stale` | 12 | 1 | 114 |
-| `sc_stale_hb` | 10 | 9 | 1,026 |
+| `sc` | 80 | 80 | 10,240 |
+| `sc_hb` | 69 | 66 | 8,448 |
+| `sc_stale` | 12 | 1 | 128 |
+| `sc_stale_hb` | 10 | 9 | 1,152 |
 
-For `m08_identity_reuse_t1` (M-08), the base has 1 record in `sc_stale` and 1 in `sc_stale_hb`. Of 114 mutant records for this case, 114 use `sc_stale`.
+For `m08_identity_reuse_t1` (M-08), the base has 1 record in `sc_stale` and 1 in `sc_stale_hb`. Of 128 mutant records for this case, 128 use `sc_stale`.
 <!-- gen:end mutant-scope -->
 
 For the recycled caller’s wait in the base see M-08 [claim:PB-0134].
@@ -295,15 +295,15 @@ outward and committed channels [claim:PB-0084] [claim:PB-0013].
 “The claim "every submission reaches its terminal and the queue drains" is made only for executions with finitely many submissions in total (descendants submitted from callbacks included), finitely many foreign calls each of which returns (A-3), and no circular wait among user code (T8-56 and the paragraph below).” [signed:T10-r3:83#a] “No claim is made under unbounded arrivals: a particular acquirer may then starve.” [signed:T10-r3:83#c]
 
 <!-- gen:begin drain-scope -->
-Drain analysis selected 6,217 records in `sc` and 0 in other modes.
+Drain analysis selected 7,102 records in `sc` and 0 in other modes.
 
 | Population | Analysed | In `sc` | Across modes |
 |---|---|---|---|
-| Base | 54 | 79 | 169 |
-| Mutant | 6,156 | 9,006 | 17,556 |
-| Control | 7 | 8 | 26 |
+| Base | 55 | 80 | 171 |
+| Mutant | 7,040 | 10,240 | 19,968 |
+| Control | 7 | 8 | 27 |
 
-Of 11,925 passing records, 11,784 are acyclic and 141 cyclic. The acyclicity field is unset on 5,826 of 5,826 failures. The separate completion-reachability check ran on 141 of 17,751 records.
+Of 13,635 passing records, 13,536 are acyclic and 99 cyclic. The acyclicity field is unset on 6,531 of 6,531 failures. The separate completion-reachability check ran on 99 of 20,166 records.
 <!-- gen:end drain-scope -->
 
 **A-2 is a result to check.** “A queued record is eventually dequeued.” [signed:T10-r3:154#a]
@@ -367,7 +367,7 @@ L1 rejects the states in a FAIR set [claim:PB-0103].
    graphs and the rejection of altered replay choices [claim:PB-0109] [claim:PB-0108].
 
 <!-- gen:begin witness-scope -->
-In the full comparison, 132 records carry these witness tags. By verdict, 19 carry FAIR, 114 contention and 1 admission. The populations overlap on 2 records.
+In the full comparison, 199 records carry these witness tags. By verdict, 73 carry FAIR, 127 contention and 1 admission. The populations overlap on 2 records.
 <!-- gen:end witness-scope -->
 
 The historical step-5 replay log reports the successful total [claim:PB-0107]. Follow the prefix and walk lengths

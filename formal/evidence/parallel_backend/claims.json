@@ -61,12 +61,12 @@
     {
       "id": "PB-0003",
       "status": "active",
-      "assertion": "The I1a source check used 55 anchors, 61 count pins and 13 line pins as fail-closed locators and regression checks on named source forms.",
+      "assertion": "The I1b source check uses 61 count pins and 20 line pins as fail-closed regression checks on named source forms.",
       "pointers": [
         {
           "kind": "run",
           "selector": "const:anchors",
-          "expect": 55
+          "expect": 58
         },
         {
           "kind": "run",
@@ -76,7 +76,7 @@
         {
           "kind": "run",
           "selector": "const:pins_line",
-          "expect": 13
+          "expect": 20
         },
         {
           "kind": "repo",
@@ -503,24 +503,24 @@
     {
       "id": "PB-0023",
       "status": "active",
-      "assertion": "The 5,826 names in `sensitivity.txt` are the 5,826 failing records of the lock-issuing run.",
+      "assertion": "The 6,531 names in `sensitivity.txt` are the 6,531 failing records of the lock-issuing run.",
       "pointers": [
         {
           "kind": "repo",
           "path": "formal/parallel_backend/sensitivity.txt",
-          "lines": "1-5830",
-          "digest": "d56cd3e51d7178ad"
+          "lines": "1-6533",
+          "digest": "5b0946937eb5447d"
         },
         {
           "kind": "run",
           "selector": "count(outcome=fail)",
-          "expect": 5826
+          "expect": 6531
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/expected/results.tsv",
-          "lines": "1-17752",
-          "digest": "3645140eb6bf1aee"
+          "lines": "1-20167",
+          "digest": "44ab94a49c7565b9"
         }
       ]
     },
@@ -1638,12 +1638,22 @@
     {
       "id": "PB-0093",
       "status": "active",
-      "assertion": "The run extract holds 0 records of `h6_peek_after_unlock`.",
+      "assertion": "The run includes 156 configurations of `h6_peek_after_unlock`, with L4 as first report in 142 of them.",
       "pointers": [
         {
           "kind": "run",
           "selector": "count(who=h6_peek_after_unlock)",
-          "expect": 0
+          "expect": 156
+        },
+        {
+          "kind": "run",
+          "selector": "count(who=h6_peek_after_unlock,first=L4)",
+          "expect": 142
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "error(w, 'L4: queue access without ownership of the queue mutex (T10-09/12/14)')"
         }
       ]
     },
@@ -2503,12 +2513,12 @@
     {
       "id": "PB-0130",
       "status": "active",
-      "assertion": "The I1a specification called for 55 source anchors.",
+      "assertion": "In I1b, the source references for the actions shared with I1a contain 58 anchors.",
       "pointers": [
         {
           "kind": "run",
           "selector": "const:anchors",
-          "expect": 55
+          "expect": 58
         },
         {
           "kind": "repo",
@@ -2519,6 +2529,11 @@
         {
           "kind": "excerpt",
           "excerpt": "SPEC-r2:351-353"
+        },
+        {
+          "kind": "repo",
+          "path": "scripts/evidence-generate.py",
+          "fragment": "sum(model.PLANNED[a][0].count(\" | \") for a in model.I1A_SOURCE_STEPS)"
         }
       ]
     },
@@ -2713,17 +2728,17 @@
     {
       "id": "PB-0140",
       "status": "active",
-      "assertion": "114 of the 114 catalogue mutants fail on at least one configuration of the lock-issuing run.",
+      "assertion": "128 of the 128 catalogue mutants fail on at least one configuration of the lock-issuing run.",
       "pointers": [
         {
           "kind": "run",
           "selector": "distinct(who,kind=mutant,outcome=fail)",
-          "expect": 114
+          "expect": 128
         },
         {
           "kind": "run",
           "selector": "const:mutants",
-          "expect": 114
+          "expect": 128
         }
       ]
     },
@@ -3117,7 +3132,7 @@
     {
       "id": "PB-0170",
       "status": "active",
-      "assertion": "The combined control `nested_notify_one` fails with N6 on 1 of 154 configurations, `nested_notify_one.m06_nested_term_w3.sc`.",
+      "assertion": "The combined control `nested_notify_one` fails with N6 on 1 of 156 configurations, `nested_notify_one.m06_nested_term_w3.sc`.",
       "pointers": [
         {
           "kind": "run",
@@ -3127,7 +3142,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "run",
@@ -3150,17 +3165,17 @@
     {
       "id": "PB-0171",
       "status": "active",
-      "assertion": "The run holds three cyclic passing `weak_election_stutter` records outside the analysed configurations.",
+      "assertion": "Outside whole-graph drain analysis, `weak_election_stutter` has 0 cyclic passing records, and 3 records have a FAIR witness and first report L1.",
       "pointers": [
         {
           "kind": "run",
           "selector": "count(who=weak_election_stutter,acyclic=false,drain=false)",
-          "expect": 3
+          "expect": 0
         },
         {
           "kind": "run",
           "selector": "count(who=weak_election_stutter,acyclic=false,drain=false,outcome=pass)",
-          "expect": 3
+          "expect": 0
         },
         {
           "kind": "excerpt",
@@ -3169,6 +3184,16 @@
         {
           "kind": "excerpt",
           "excerpt": "KT-r2:82#c6"
+        },
+        {
+          "kind": "run",
+          "selector": "count(who=weak_election_stutter,drain=false,first=L1,witnesses=FAIR)",
+          "expect": 3
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "def check_stutter(w, k, loops):"
         }
       ]
     },
@@ -3420,7 +3445,7 @@
     {
       "id": "PB-0182",
       "status": "active",
-      "assertion": "`publisher_polls_before_notify`, the bounded model counterpart of V18, fails with N8 on 142 of 154 configurations.",
+      "assertion": "`publisher_polls_before_notify`, the bounded model counterpart of V18, fails with N8 on 142 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
@@ -3437,7 +3462,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "repo",
@@ -3517,7 +3542,7 @@
     {
       "id": "PB-0184",
       "status": "active",
-      "assertion": "`nested_wait_child_terminal`, the model counterpart of v5, fails with N8 on 7 of 154 configurations.",
+      "assertion": "`nested_wait_child_terminal`, the model counterpart of v5, fails with N8 on 7 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
@@ -3534,7 +3559,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "repo",
@@ -3546,7 +3571,7 @@
     {
       "id": "PB-0185",
       "status": "active",
-      "assertion": "`nested_wait_child_terminal_queued`, the model counterpart of v5b, fails with N8 on 5 of 154 configurations.",
+      "assertion": "`nested_wait_child_terminal_queued`, the model counterpart of v5b, fails with N8 on 5 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
@@ -3563,7 +3588,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "repo",
@@ -3575,7 +3600,7 @@
     {
       "id": "PB-0186",
       "status": "active",
-      "assertion": "`nested_wait_child_terminal_ret_kept`, the model counterpart of v5c, fails with N8 on 7 of 154 configurations.",
+      "assertion": "`nested_wait_child_terminal_ret_kept`, the model counterpart of v5c, fails with N8 on 7 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
@@ -3592,7 +3617,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "repo",
@@ -3604,12 +3629,12 @@
     {
       "id": "PB-0187",
       "status": "active",
-      "assertion": "`retained_block_recheck`, a model counterpart of the verifier's H2 start-retry edit, fails with L1 on 5 of 154 configurations.",
+      "assertion": "`retained_block_recheck`, a model counterpart of the verifier's H2 start-retry edit, fails with L1 on 22 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
           "selector": "count(who=retained_block_recheck,outcome=fail)",
-          "expect": 5
+          "expect": 22
         },
         {
           "kind": "run",
@@ -3621,7 +3646,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "repo",
@@ -3637,12 +3662,12 @@
     {
       "id": "PB-0188",
       "status": "active",
-      "assertion": "`retained_target_recheck`, a model counterpart of the verifier's H2 start-retry edit, fails with L1 on 6 of 154 configurations.",
+      "assertion": "`retained_target_recheck`, a model counterpart of the verifier's H2 start-retry edit, fails with L1 on 24 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
           "selector": "count(who=retained_target_recheck,outcome=fail)",
-          "expect": 6
+          "expect": 24
         },
         {
           "kind": "run",
@@ -3654,7 +3679,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "repo",
@@ -3670,12 +3695,12 @@
     {
       "id": "PB-0189",
       "status": "active",
-      "assertion": "`retained_core_recheck`, a model counterpart of the verifier's H2 start-retry edit, fails with L1 on 4 of 154 configurations.",
+      "assertion": "`retained_core_recheck`, a model counterpart of the verifier's H2 start-retry edit, fails with L1 on 20 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
           "selector": "count(who=retained_core_recheck,outcome=fail)",
-          "expect": 4
+          "expect": 20
         },
         {
           "kind": "run",
@@ -3687,7 +3712,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "repo",
@@ -3703,12 +3728,12 @@
     {
       "id": "PB-0190",
       "status": "active",
-      "assertion": "`weak_election_stutter`, the model counterpart of V05, fails with L1 on 2 of 154 configurations.",
+      "assertion": "`weak_election_stutter`, the model counterpart of V05, fails with L1 on 5 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
           "selector": "count(who=weak_election_stutter,outcome=fail)",
-          "expect": 2
+          "expect": 5
         },
         {
           "kind": "run",
@@ -3720,7 +3745,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "excerpt",
@@ -3735,7 +3760,7 @@
     {
       "id": "PB-0191",
       "status": "active",
-      "assertion": "`single_wake`, the model counterpart of V14, fails with N6 on 76 of 154 configurations.",
+      "assertion": "`single_wake`, the model counterpart of V14, fails with N6 on 76 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
@@ -3752,7 +3777,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "excerpt",
@@ -3767,7 +3792,7 @@
     {
       "id": "PB-0192",
       "status": "active",
-      "assertion": "`idle_store_relaxed`, the model counterpart of V09, fails with HB on 8 of 154 configurations.",
+      "assertion": "`idle_store_relaxed`, the model counterpart of V09, fails with HB on 8 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
@@ -3784,7 +3809,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "repo",
@@ -4176,7 +4201,7 @@
     {
       "id": "PB-0208",
       "status": "active",
-      "assertion": "1 of the 169 base records is cyclic, the passing analysed record `base.m06_repeated_wake_w2.sc`.",
+      "assertion": "1 of the 171 base records is cyclic, the passing analysed record `base.m06_repeated_wake_w2.sc`.",
       "pointers": [
         {
           "kind": "run",
@@ -4186,7 +4211,7 @@
         {
           "kind": "run",
           "selector": "count(kind=base)",
-          "expect": 169
+          "expect": 171
         },
         {
           "kind": "run",
@@ -4329,7 +4354,7 @@
         {
           "kind": "run",
           "selector": "count(witnesses=mutex_contention_never_ends)",
-          "expect": 114
+          "expect": 127
         },
         {
           "kind": "excerpt",
@@ -4756,22 +4781,22 @@
     {
       "id": "PB-0228",
       "status": "active",
-      "assertion": "HB is the first report of 101 failing records, 79 in `sc_hb` and 22 in `sc_stale_hb`.",
+      "assertion": "HB is the first report of 53 failing records, 37 in `sc_hb` and 16 in `sc_stale_hb`.",
       "pointers": [
         {
           "kind": "run",
           "selector": "count(first=HB,outcome=fail)",
-          "expect": 101
+          "expect": 53
         },
         {
           "kind": "run",
           "selector": "count(first=HB,mode=sc_hb)",
-          "expect": 79
+          "expect": 37
         },
         {
           "kind": "run",
           "selector": "count(first=HB,mode=sc_stale_hb)",
-          "expect": 22
+          "expect": 16
         },
         {
           "kind": "run",
@@ -5445,7 +5470,7 @@
     {
       "id": "PB-0254",
       "status": "active",
-      "assertion": "`publisher_polls_until_taken`, the model counterpart of V10, fails with N8 on 142 of 154 configurations.",
+      "assertion": "`publisher_polls_until_taken`, the model counterpart of V10, fails with N8 on 142 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
@@ -5462,7 +5487,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "run",
@@ -5479,7 +5504,7 @@
     {
       "id": "PB-0255",
       "status": "active",
-      "assertion": "`publisher_polls_until_deadline`, a model counterpart of V10b, fails with N8 on 142 of 154 configurations.",
+      "assertion": "`publisher_polls_until_deadline`, a model counterpart of V10b, fails with N8 on 142 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
@@ -5496,7 +5521,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "run",
@@ -5513,7 +5538,7 @@
     {
       "id": "PB-0256",
       "status": "active",
-      "assertion": "`publisher_waits_terminal_or_deadline`, a model counterpart of V10b, fails with N8 on 142 of 154 configurations.",
+      "assertion": "`publisher_waits_terminal_or_deadline`, a model counterpart of V10b, fails with N8 on 142 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
@@ -5530,7 +5555,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "run",
@@ -5547,7 +5572,7 @@
     {
       "id": "PB-0257",
       "status": "active",
-      "assertion": "`unallocated_slot_block_retained`, a model counterpart of V08 on reuse, fails with D3 on 2 of 154 configurations.",
+      "assertion": "`unallocated_slot_block_retained`, a model counterpart of V08 on reuse, fails with D3 on 2 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
@@ -5564,7 +5589,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "repo",
@@ -5794,24 +5819,24 @@
     {
       "id": "PB-0269",
       "status": "active",
-      "assertion": "169 of the 169 base records pass with coverage asserted.",
+      "assertion": "171 of the 171 base records pass with coverage asserted.",
       "pointers": [
         {
           "kind": "run",
           "selector": "count(kind=base,outcome=pass,assert_coverage=true)",
-          "expect": 169
+          "expect": 171
         },
         {
           "kind": "run",
           "selector": "count(kind=base)",
-          "expect": 169
+          "expect": 171
         }
       ]
     },
     {
       "id": "PB-0270",
       "status": "active",
-      "assertion": "0 of the 17,556 mutant records assert coverage.",
+      "assertion": "0 of the 19,968 mutant records assert coverage.",
       "pointers": [
         {
           "kind": "run",
@@ -5821,7 +5846,7 @@
         {
           "kind": "run",
           "selector": "count(kind=mutant)",
-          "expect": 17556
+          "expect": 19968
         },
         {
           "kind": "repo",
@@ -5850,17 +5875,17 @@
     {
       "id": "PB-0272",
       "status": "active",
-      "assertion": "8 of the 8 passing control records assert coverage.",
+      "assertion": "9 of the 9 passing control records assert coverage.",
       "pointers": [
         {
           "kind": "run",
           "selector": "count(kind=control,outcome=pass,assert_coverage=true)",
-          "expect": 8
+          "expect": 9
         },
         {
           "kind": "run",
           "selector": "count(kind=control,outcome=pass)",
-          "expect": 8
+          "expect": 9
         }
       ]
     },
@@ -9455,7 +9480,7 @@
     {
       "id": "PB-0447",
       "status": "active",
-      "assertion": "`free_after_terminal` fails with first report R4 on 6 of 154 configurations.",
+      "assertion": "`free_after_terminal` fails with first report R4 on 6 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
@@ -9472,7 +9497,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "repo",
@@ -9484,7 +9509,7 @@
     {
       "id": "PB-0448",
       "status": "active",
-      "assertion": "`inner_error_resets_phase` fails with first report S6 on 11 of 154 configurations.",
+      "assertion": "`inner_error_resets_phase` fails with first report S6 on 11 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
@@ -9501,7 +9526,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "repo",
@@ -9513,7 +9538,7 @@
     {
       "id": "PB-0449",
       "status": "active",
-      "assertion": "`inner_error_clears_mark` fails with first report N1 on 11 of 154 configurations.",
+      "assertion": "`inner_error_clears_mark` fails with first report N1 on 11 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
@@ -9530,7 +9555,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "repo",
@@ -9542,7 +9567,7 @@
     {
       "id": "PB-0450",
       "status": "active",
-      "assertion": "`cleanup_polls` fails with first report H3 on 142 of 154 configurations.",
+      "assertion": "`cleanup_polls` fails with first report H3 on 142 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
@@ -9559,7 +9584,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "repo",
@@ -9571,7 +9596,7 @@
     {
       "id": "PB-0451",
       "status": "active",
-      "assertion": "`final_repolls_in_cleanup` fails with first report H3 on 142 of 154 configurations.",
+      "assertion": "`final_repolls_in_cleanup` fails with first report H3 on 142 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
@@ -9588,7 +9613,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "repo",
@@ -9600,7 +9625,7 @@
     {
       "id": "PB-0452",
       "status": "active",
-      "assertion": "`discarded_second_query` fails with first report PQ1 on 92 of 154 configurations.",
+      "assertion": "`discarded_second_query` fails with first report PQ1 on 92 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
@@ -9617,7 +9642,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "repo",
@@ -9629,7 +9654,7 @@
     {
       "id": "PB-0453",
       "status": "active",
-      "assertion": "`skip_poll_after_park` fails with first report PQ2 on 92 of 154 configurations.",
+      "assertion": "`skip_poll_after_park` fails with first report PQ2 on 92 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
@@ -9646,7 +9671,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "repo",
@@ -9658,7 +9683,7 @@
     {
       "id": "PB-0454",
       "status": "active",
-      "assertion": "`ready_zero_after_slot0_throw` fails with first report W4 on 22 of 154 configurations.",
+      "assertion": "`ready_zero_after_slot0_throw` fails with first report W4 on 22 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
@@ -9675,7 +9700,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "repo",
@@ -9687,7 +9712,7 @@
     {
       "id": "PB-0455",
       "status": "active",
-      "assertion": "`idle_after_positive_slot_throw` fails with first report W4 on 11 of 154 configurations.",
+      "assertion": "`idle_after_positive_slot_throw` fails with first report W4 on 11 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
@@ -9704,7 +9729,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "repo",
@@ -9716,7 +9741,7 @@
     {
       "id": "PB-0456",
       "status": "active",
-      "assertion": "`cf_mark_after_own_retire` fails with first report PQ4 on 9 of 154 configurations.",
+      "assertion": "`cf_mark_after_own_retire` fails with first report PQ4 on 9 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
@@ -9733,7 +9758,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "repo",
@@ -9745,7 +9770,7 @@
     {
       "id": "PB-0457",
       "status": "active",
-      "assertion": "`cf_decision_in_local` fails with first report PQ4 on 9 of 154 configurations.",
+      "assertion": "`cf_decision_in_local` fails with first report PQ4 on 9 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
@@ -9762,7 +9787,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "repo",
@@ -9774,7 +9799,7 @@
     {
       "id": "PB-0458",
       "status": "active",
-      "assertion": "`final_count_recheck` fails with first report OD2 on 142 of 154 configurations.",
+      "assertion": "`final_count_recheck` fails with first report OD2 on 142 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
@@ -9791,7 +9816,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "repo",
@@ -9803,7 +9828,7 @@
     {
       "id": "PB-0459",
       "status": "active",
-      "assertion": "`cf_release_by_store` fails with first report OD3 on 92 of 154 configurations.",
+      "assertion": "`cf_release_by_store` fails with first report OD3 on 92 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
@@ -9820,7 +9845,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "repo",
@@ -9832,7 +9857,7 @@
     {
       "id": "PB-0460",
       "status": "active",
-      "assertion": "`cf_token_kept_past_decrement` fails with first report TK1 on 11 of 154 configurations.",
+      "assertion": "`cf_token_kept_past_decrement` fails with first report TK1 on 11 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
@@ -9849,7 +9874,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "repo",
@@ -9861,7 +9886,7 @@
     {
       "id": "PB-0461",
       "status": "active",
-      "assertion": "`translated_sample_under_queue_mutex` fails with first report L2 on 4 of 154 configurations.",
+      "assertion": "`translated_sample_under_queue_mutex` fails with first report L2 on 4 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
@@ -9878,7 +9903,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "repo",
@@ -9890,7 +9915,7 @@
     {
       "id": "PB-0462",
       "status": "active",
-      "assertion": "`final_cursor_read` fails with first report OD1 on 142 of 154 configurations.",
+      "assertion": "`final_cursor_read` fails with first report OD1 on 142 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
@@ -9907,7 +9932,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "repo",
@@ -9919,7 +9944,7 @@
     {
       "id": "PB-0463",
       "status": "active",
-      "assertion": "`launcher_retried_once` fails with first report S7 on 33 of 154 configurations.",
+      "assertion": "`launcher_retried_once` fails on 33 of 156 configurations, with first report S7 in 22 and S10 in 11.",
       "pointers": [
         {
           "kind": "run",
@@ -9930,25 +9955,41 @@
           "kind": "run",
           "selector": "list(first,who=launcher_retried_once,outcome=fail)",
           "expect": [
+            "S10",
             "S7"
           ]
         },
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "repo",
           "path": "formal/parallel_backend/mutants.py",
           "fragment": "'launcher_retried_once': ('The launch handler calls the launcher for the same slot once more', 'm04_middle_t3'),"
+        },
+        {
+          "kind": "run",
+          "selector": "count(who=launcher_retried_once,first=S10)",
+          "expect": 11
+        },
+        {
+          "kind": "run",
+          "selector": "count(who=launcher_retried_once,first=S7)",
+          "expect": 22
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "error(w, 'S10: next launch before the previous slot had its detach attempt (T8-17)')"
         }
       ]
     },
     {
       "id": "PB-0464",
       "status": "active",
-      "assertion": "`target_resampled_every_attempt` fails with first report S7 on 24 of 154 configurations.",
+      "assertion": "`target_resampled_every_attempt` fails with first report S7 on 24 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
@@ -9965,7 +10006,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "repo",
@@ -9977,7 +10018,7 @@
     {
       "id": "PB-0465",
       "status": "active",
-      "assertion": "`slot_block_allocated_before_T` fails with first report S7 on 59 of 154 configurations.",
+      "assertion": "`slot_block_allocated_before_T` fails with first report S7 on 59 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
@@ -9994,7 +10035,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "repo",
@@ -10006,7 +10047,7 @@
     {
       "id": "PB-0466",
       "status": "active",
-      "assertion": "`phase_wake_after_owner_publication` fails with first report N7 on 44 of 154 configurations.",
+      "assertion": "`phase_wake_after_owner_publication` fails with first report N7 on 44 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
@@ -10023,7 +10064,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "repo",
@@ -10035,7 +10076,7 @@
     {
       "id": "PB-0467",
       "status": "active",
-      "assertion": "`election_success_acquire_only` fails with first report S8 on 59 of 154 configurations.",
+      "assertion": "`election_success_acquire_only` fails with first report S8 on 59 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
@@ -10052,7 +10093,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "repo",
@@ -10064,7 +10105,7 @@
     {
       "id": "PB-0468",
       "status": "active",
-      "assertion": "`attempting_mark_after_hc_sample` fails with first report S7 on 59 of 154 configurations.",
+      "assertion": "`attempting_mark_after_hc_sample` fails with first report S7 on 59 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
@@ -10081,7 +10122,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "repo",
@@ -10093,7 +10134,7 @@
     {
       "id": "PB-0469",
       "status": "active",
-      "assertion": "`weak_cancel_cas` fails with first report C4 on 19 of 154 configurations.",
+      "assertion": "`weak_cancel_cas` fails with first report C4 on 19 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
@@ -10110,7 +10151,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "repo",
@@ -10122,7 +10163,7 @@
     {
       "id": "PB-0470",
       "status": "active",
-      "assertion": "`nested_handoff_wait` fails with first report N8 on 5 of 154 configurations.",
+      "assertion": "`nested_handoff_wait` fails with first report N8 on 5 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
@@ -10139,7 +10180,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "repo",
@@ -10151,7 +10192,7 @@
     {
       "id": "PB-0471",
       "status": "active",
-      "assertion": "`batch_linked_at_head` fails with first report Q2 on 17 of 154 configurations.",
+      "assertion": "`batch_linked_at_head` fails with first report Q2 on 17 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
@@ -10168,7 +10209,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "repo",
@@ -10180,7 +10221,7 @@
     {
       "id": "PB-0472",
       "status": "active",
-      "assertion": "`take_from_tail` fails with first report Q2 on 52 of 154 configurations.",
+      "assertion": "`take_from_tail` fails with first report Q2 on 52 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
@@ -10197,7 +10238,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "repo",
@@ -10209,7 +10250,7 @@
     {
       "id": "PB-0473",
       "status": "active",
-      "assertion": "`init_under_queue_mutex` fails with first report L3 on 142 of 154 configurations.",
+      "assertion": "`init_under_queue_mutex` fails with first report L3 on 142 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
@@ -10226,7 +10267,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "repo",
@@ -10238,12 +10279,12 @@
     {
       "id": "PB-0474",
       "status": "active",
-      "assertion": "`fast_path_takes_queue_lock` fails with first report L3 on 119 of 154 configurations.",
+      "assertion": "`fast_path_takes_queue_lock` fails with first report L3 on 121 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
           "selector": "count(who=fast_path_takes_queue_lock,outcome=fail)",
-          "expect": 119
+          "expect": 121
         },
         {
           "kind": "run",
@@ -10255,7 +10296,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "repo",
@@ -10267,7 +10308,7 @@
     {
       "id": "PB-0475",
       "status": "active",
-      "assertion": "`spill_although_fit` fails with first report R6 on 138 of 154 configurations.",
+      "assertion": "`spill_although_fit` fails with first report R6 on 138 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
@@ -10284,7 +10325,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "repo",
@@ -10296,7 +10337,7 @@
     {
       "id": "PB-0476",
       "status": "active",
-      "assertion": "`spill_allocated_twice` fails with first report R6 on 6 of 154 configurations.",
+      "assertion": "`spill_allocated_twice` fails with first report R6 on 6 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
@@ -10313,7 +10354,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "repo",
@@ -10325,12 +10366,12 @@
     {
       "id": "PB-0477",
       "status": "active",
-      "assertion": "`worker_entry_reads_core_pointer` fails with first report S9 on 150 of 154 configurations.",
+      "assertion": "`worker_entry_reads_core_pointer` fails with first report S9 on 152 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
           "selector": "count(who=worker_entry_reads_core_pointer,outcome=fail)",
-          "expect": 150
+          "expect": 152
         },
         {
           "kind": "run",
@@ -10342,7 +10383,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "repo",
@@ -10354,12 +10395,12 @@
     {
       "id": "PB-0478",
       "status": "active",
-      "assertion": "`worker_waits_ready_at_entry` fails with first report S9 on 150 of 154 configurations.",
+      "assertion": "`worker_waits_ready_at_entry` fails with first report S9 on 152 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
           "selector": "count(who=worker_waits_ready_at_entry,outcome=fail)",
-          "expect": 150
+          "expect": 152
         },
         {
           "kind": "run",
@@ -10371,7 +10412,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "repo",
@@ -10383,7 +10424,7 @@
     {
       "id": "PB-0479",
       "status": "active",
-      "assertion": "`election_without_acquire` fails with first report S8 on 59 of 154 configurations.",
+      "assertion": "`election_without_acquire` fails with first report S8 on 59 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
@@ -10400,7 +10441,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "repo",
@@ -10412,7 +10453,7 @@
     {
       "id": "PB-0480",
       "status": "active",
-      "assertion": "`weak_cursor_cas` fails with first report C4 on 58 of 154 configurations.",
+      "assertion": "`weak_cursor_cas` fails with first report C4 on 58 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
@@ -10429,7 +10470,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "repo",
@@ -10441,7 +10482,7 @@
     {
       "id": "PB-0481",
       "status": "active",
-      "assertion": "`non_atomic_publication` fails with first report P1 on 35 of 154 configurations.",
+      "assertion": "`non_atomic_publication` fails with first report P1 on 35 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
@@ -10458,7 +10499,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "repo",
@@ -10470,7 +10511,7 @@
     {
       "id": "PB-0482",
       "status": "active",
-      "assertion": "`split_publication_preaccounted` fails with first report P1 on 35 of 154 configurations.",
+      "assertion": "`split_publication_preaccounted` fails with first report P1 on 35 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
@@ -10487,7 +10528,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "repo",
@@ -10499,7 +10540,7 @@
     {
       "id": "PB-0483",
       "status": "active",
-      "assertion": "`cancel_cas_stale_expected` fails with first report C5 on 11 of 154 configurations.",
+      "assertion": "`cancel_cas_stale_expected` fails with first report C5 on 11 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
@@ -10516,7 +10557,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "repo",
@@ -11981,7 +12022,7 @@
     {
       "id": "PB-0543",
       "status": "active",
-      "assertion": "The I1a base passed `m03_translated_un2_w2`, whose required coverage listed `dereg`, `forwarder.after_removal`, `forwarder.before_registration`, `translated.request_before_registration_reflected`, `forwarder.in_flight_at_terminal_returned_before_outward` and `translated.registered_negative_poll_value_forwarder_overlaps_removal_returns_outward_value`.",
+      "assertion": "The base passes `m03_translated_un2_w2`, whose required coverage lists `dereg`, `forwarder.after_removal`, `forwarder.before_registration`, `translated.request_before_registration_reflected`, `forwarder.in_flight_at_terminal_returned_before_outward`, `translated.registered_negative_poll_value_forwarder_overlaps_removal_returns_outward_value` and `translated.registered_then_request_sampled_stopped_forwarder_overlaps_removal_returns_outward_stopped`.",
       "pointers": [
         {
           "kind": "repo",
@@ -13663,7 +13704,7 @@
     {
       "id": "PB-0617",
       "status": "active",
-      "assertion": "`core_pointer_before_construction` fails with D3 on 2 of 154 configurations.",
+      "assertion": "`core_pointer_before_construction` fails with D3 on 2 of 156 configurations.",
       "pointers": [
         {
           "kind": "run",
@@ -13680,7 +13721,7 @@
         {
           "kind": "run",
           "selector": "uniform(who,kind=mutant)",
-          "expect": 154
+          "expect": 156
         },
         {
           "kind": "repo",
