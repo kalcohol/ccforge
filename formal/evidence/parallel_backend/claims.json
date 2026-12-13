@@ -13725,6 +13725,28 @@
           "digest": "834a8b3317bde857"
         }
       ]
+    },
+    {
+      "id": "PB-0619",
+      "status": "active",
+      "assertion": "The I1b replay records a passing V00 and a named V17 assertion for the direct adjusted fit check, independently of P8.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/variants/OUTCOMES.md",
+          "fragment": "| V17 | `05_protocol-fit` | `adjusted fit did not return aligned address` | Passed |"
+        },
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/variants/OUTCOMES.md",
+          "fragment": "The new pairs produced 30 named assertions, one per row and configuration."
+        },
+        {
+          "kind": "repo",
+          "path": "test/execution/runtime/test_execution_parallel_backend_protocol.hpp",
+          "fragment": "require(__fit(s, n) == storage + align, \"adjusted fit did not return aligned address\");"
+        }
+      ]
     }
   ]
 }

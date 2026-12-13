@@ -34,6 +34,22 @@ A runtime failure by itself cannot discharge a named check. Survival still requi
 | [V19](V19.patch) | H9 / F16 and F17 | Retry the spill once after calling a returning new-handler. | P4's `spill allocation attempted more than once` assertion on D16 discharges it. D17 passes. |
 | [V99](V99.patch) | Publication reachability | Abort on entry to `__publish`, before locking or linking. | Canary. A row that passes both V00 and V99 did not enter publication on that run. |
 
+## I1b source map
+
+The source check resolves 58 anchors for the 42 shared actions and five
+more for the five bulk actions, 63 in total. The [pins](../source_pins.py)
+cover 61 token counts and 20 whole lines. The four strong exchanges cover
+election, owner-mark clearing, claim and cancellation. The [assessment](../FIDELITY-I1A-L.md#i1b-source-checks)
+identifies the shared error handler and credit test. To recount from the root, run
+
+```sh
+PYTHONPATH=formal python3 -B -c '
+from parallel_backend import model as m, source_pins as pins
+for actions in (m.I1A_SOURCE_STEPS, m.I1B_SOURCE_STEPS, m.SOURCE_STEPS):
+    print(len(actions), sum(m.PLANNED[a][0].count(" | ") for a in actions))
+print(len(pins.COUNTS), len(pins.LINES), pins.COUNTS["compare_exchange_strong"])'
+```
+
 ## I1b designated additions
 
 The existing rows retain their lane and skip policies. For each new pair the V00 row must

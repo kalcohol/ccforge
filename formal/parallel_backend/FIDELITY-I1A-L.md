@@ -12,6 +12,16 @@ returns a shared pointer aliased from an empty owner. Dropping a handle does not
 destroy the engine. The three virtuals reach `__enqueue` with a borrowed proxy and span.
 The private factory neither selects the public backend nor installs a target.
 
+## I1b source checks
+
+The counts in the quoted I1a procedure are historical. The [I1b map](variants/README.md#i1b-source-map)
+ties the shared and bulk references to the [current pins](source_pins.py)
+[claim:PB-0003] [claim:PB-0130]. For CL-04 follow `__old` from the credit
+decrement to the comparison with one. For CL-07 distinguish election and
+mark clearing from claim and cancellation. For CL-10 and CL-13 inspect the
+[common error path](../../src/std/parallel_scheduler/default_pool.cpp#L424)
+in `__enqueue`, which both submission forms reach.
+
 ## Start, wait and retry
 
 - `__enqueue` admits before either sizing or allocation. `__admit` dispatches on its acquire

@@ -15,6 +15,27 @@ discharge either row. Line numbers refer to the [I1b variant input](variants/inp
 | F5 · T10-29 · **OBS** | `protocol-orders` holds the second retirement until the worker that released the first credit (old = 2) parks without completion. Only the final activation (old = 1) may finish. At `__final` the fixture checks that agent's own `__released` value before cleanup, independent of report order. | V04 · `non-final credit attempted cleanup`. The matching model edit is `discard_retire_result` on `m02_one_worker_two_records` (H1, OD4). `final_by_last_claim` changes another decision. |
 | F14 · T10-11 · **OBS** | `protocol-wake` observes two parked workers under the mutex before publishing the batch. It holds the first poll until both takes and checks `notify_all`. The condition wrapper identifies the called primitive even with spurious wakes. | V14 · `multi-record publication must wake all waiters`. V14 unconditionally replaces `notify_all` with `notify_one` at 413. The exact-line pin changes from 1 to 0 [claim:PB-0128]. Guarded E6 cannot justify V14. Model counterpart `single_wake` uses N6 and W1 [claim:PB-0074] [claim:PB-0043]. |
 
+### Bulk OBS coverage
+
+The additional bulk behaviour is OBS. The FORM exceptions above and the
+platform and caller assumptions below retain their own scope.
+
+| Requirement | Evidence |
+|---|---|
+| T10-02/03/17 | P3 checks the record count. The SPI rows exercise both virtuals and empty work. The public policy rows check the distinct frontend shapes. |
+| T10-07 | `05_protocol-fit` calls `__fit` before construction. V00 passes and V17 reports `adjusted fit did not return aligned address` on the [revised replay](variants/OUTCOMES.md#i1b-bulk-replay). Require the [named assertion](variants/README.md#i1b-designated-additions) on every lane, including Zig. Keep P8 and the allocation rows [claim:PB-0181] [claim:PB-0619]. A trap or crash cannot discharge this check. |
+| T10-18–21 | C4/C5 check failed exchanges and expected values. C6 checks exact progress. PQ7 checks the continuation. The range row exercises the boundary arithmetic. |
+| T10-50 | Use the retry argument below with the [drain evidence](README.md#drain-and-progress). |
+
+For positive work the cursor lies in [0, n]. A successful claim advances at
+least one index and a winning cancel reaches n. Thus n minus the cursor strictly
+decreases on success. A completed strong exchange can fail only after progress
+relative to its expected value. Atomic coherence prevents that activation
+from returning to an older observation. Its retries are therefore finite.
+Several contenders can observe the same advance. This argument bounds retries
+of completed exchanges per activation. Progress of calls and queue admission
+still requires the stated assumptions and the S4 scope.
+
 ## I1b model obligations
 
 The S8 obligations below use [model.py](model.py), with

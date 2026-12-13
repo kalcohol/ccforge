@@ -10,6 +10,10 @@
 
 “`check.py --check-source`: 55 anchors and `source_pins` (61 counts, 13 lines). A pin that fails is either the edit's defect or a changed form. A pin value changes only together with its FORM record, a replay of its paired variant, and a recheck by the reviewer (a pin is a gate artefact, S2 (a)).” [signed:SPEC-r2:351-353] “The pin check runs on every invocation of `check.py`, `--steps` included.” [signed:SPECE-r1:29]
 
+[Current source checks](FIDELITY-I1A-L.md#i1b-source-checks)
+
+[Current replay map](variants/README.md#i1b-source-map)
+
 ## 3. Review the kind of each affected row
 
 [Kind table](KIND-TABLE.md) [FORM records](FORM-RECORDS.md)
@@ -110,6 +114,8 @@ runpy.run_path(sys.argv[0], run_name="__main__")
 | CL-17 | “O-M2-BULK-EXIT, O-M2-BATCH-ORDER, O-M2-PATCHES, O-M2-FRONTEND-TIMING, O-M-D, O-M-E” [signed:SPEC-r2:386#c1] | — | [I1b disposition](KIND-TABLE.md#i1b-model-obligations) | — |
 | CL-18 | “Call order and branch position: V06, V08 and V15 change no pin” [signed:SPEC-r2:387#c1] “In the "Not judged" cell, read "V06, V08, V15, V16 and V17 change no pin".” [signed:SPECE-r1:69] | — | “C++ rows, model order checks, fidelity assessment” [signed:SPEC-r2:387#c3] | — |
 | CL-19 | “**Not judged by the model:** the byte layout of the fit decision and the alignment adjustment in `__fit` (V16, V17).” [signed:SPECE-r1:71-72] | T10-04, T10-05; T10-07 | D3/V16 [claim:PB-0119] “P8: corroboration for T10-07's alignment adjustment (carried to I1b), V17; legal control V00” [signed:KT-r2:189#c2] [claim:PB-0181] [claim:PB-0121] [claim:PB-0180] “**I1b** (amendment A1): the signed fixture plan puts T10-07 in I1b-02 and I1b-05; I1a-01 lists T10-04 and T10-05 only.” [signed:KT-r2:118#a] “**A1.** T10-07's alignment adjustment (`std::align` in `__fit`) is carried to I1b, and P8 becomes corroboration.” [signed:KT-r2:314#u] | “**Re-read; recheck trigger:** `__fit`; `__prepare`'s call to it; `__op_block`'s layout.” [signed:SPECE-r1:78] |
+
+[CL-19 alignment](KIND-TABLE.md#bulk-obs-coverage)
 
 ## CL-14 inventory
 
