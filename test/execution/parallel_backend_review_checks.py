@@ -281,6 +281,7 @@ def instrumentation():
     set(CMAKE_CXX_EXTENSIONS OFF)
     enable_testing()
     find_package(Threads REQUIRED)
+    find_library(FORGE_TEST_TBB_LIBRARY NAMES tbb)
     add_compile_options("$<$<CONFIG:Debug,Trap>:-fsanitize=undefined>" "$<$<CONFIG:Trap>:-fsanitize-trap=undefined>")
     add_link_options("$<$<CONFIG:Debug,Trap>:-fsanitize=undefined>" "$<$<CONFIG:Trap>:-fsanitize-trap=undefined>")
     add_library(forge_std INTERFACE)
