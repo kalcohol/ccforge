@@ -82,7 +82,7 @@ FORGE_VERIFY_FLOOR_SKIP_STYLE_AUDIT=1 scripts/verify-selfhosted-floor.sh
 ### 标准层与 Forge 扩展的分层 gate
 
 `scripts/audit-source-style.sh` 同时调用 `scripts/check-layering.py`。gate 检查
-Git 已跟踪以及未忽略的新文件。`include/forge/`、`test/forge/`、
+Git 已跟踪以及未忽略的新文件。`include/forge/`、`recipes/include/forge/recipes/`、`test/forge/`、
 `test/unique_resource/`、`test/source_consumer/`、`test/install_consumer/`
 以及 `example/` 下文件名以 `forge_` 开头的文件归 Forge，其余归标准层。
 
@@ -92,14 +92,15 @@ Git 已跟踪以及未忽略的新文件。`include/forge/`、`test/forge/`、
    三个 header 不可见性检查按文件和头文件精确放行，且只允许原有的
    `__has_include` 加 `#error` guard。`test/install_consumer` 内的标准版 TU
    也受这条规则约束。
-2. `include/forge/` 只使用公开标准接口。gate 拒绝 `std::…::__`、指向 `std`
+2. `include/forge/` 和配方头只使用公开标准接口。gate 拒绝 `std::…::__`、指向 `std`
    的 namespace alias，以及含 `__forge_` 的标识符。
-3. 标准测试和示例的 CMake 不得使用 `FORGE_INCLUDE_DIR`，只有
+3. 标准测试和示例的 CMake 不得直接使用扩展或配方的包含根。
+   对 `FORGE_INCLUDE_DIR`，只有
    `test/TestOwner.cmake` 及两个设置真实配置输入的 fixture 例外：
    `test/probe_fingerprint/test_configuration_inputs.cmake` 和
    `test/submdspan/gate_fixture/CMakeLists.txt`。生产配置不受此规则约束，
    配置指纹仍以 `FORGE_INCLUDE_DIR` 为键。
-4. `backport/`、`include/forge/` 和 `src/std/parallel_scheduler/` 不得把 gate 的保留名称当作标识符：MSVC `<sal.h>`
+4. 配方头、`backport/`、`include/forge/` 和 `src/std/parallel_scheduler/` 不得把 gate 的保留名称当作标识符：MSVC `<sal.h>`
    定义为宏的名称，例如 `__nothrow`、`__in`、`__out`、`__allocator` 和 `__valid`，以及
    Apple Blocks 扩展的关键字 `__block`。此规则按完整标识符匹配。
 5. 标准测试和示例的 CMake 探针通过 owner-aware helper 执行。
@@ -109,8 +110,11 @@ Git 已跟踪以及未忽略的新文件。`include/forge/`、`test/forge/`、
    文件探针 `_forge_detect_cxx_source_compiles` 仅允许由
    `test/CMakeLists.txt` 中先准备探针输入的 `forge_detect_cxx_source_compiles`
    和 `forge_expect_cxx_source_compiles` 调用。
+6. 扩展头不得依赖配方。每份配方只通过公开接口使用其他层，不引入其他配方、
+   Forge 的 `detail/` 头或回移层的内部实现。配方的包含根单独提供给 `forge::recipes`。
+   纯标准构建会移除 `include/forge/` 和 `recipes/`，编译其余所有可用的标准示例。
 
-每次 source audit 都先在仓库之外的临时目录运行自测。自测植入违规源码，确认五条
+每次 source audit 都先在仓库之外的临时目录运行自测。自测植入违规源码，确认六条
 规则均会拒绝对应样例，并验证放行项。单独运行可用
 `python3 -I scripts/check-layering.py --self-test`。自测不注册额外的 CTest。
 
@@ -144,9 +148,9 @@ A6 的已知限制来自 STD owner 的 include-root filter 使用的
 
 `scripts/audit-docs-and-examples.sh` 是轻量防回归脚本。它检查：
 
-- docs / README 中引用的 `example/*.cpp` 是否真实存在，每个 example 是否至少被一处文档引用；
+- 示例目录及各子目录中的翻译单元是否存在且在[示例索引](examples.md)中列出
 - `example/CMakeLists.txt` 中注册的 example source 是否存在；
-- 每个 `example/*.cpp` 是否被 `example/CMakeLists.txt` 注册；
+- 每个示例源文件（含辅助翻译单元）是否在 `example/CMakeLists.txt` 注册
 - docs / README 中的本地 Markdown link 是否仍能解析到文件；
 - docs / README / example 中引用的 `<forge/...>` 头文件是否存在；
 - committed docs/scripts/tests 是否泄漏私有主机名或本地路径；

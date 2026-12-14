@@ -5,7 +5,7 @@ function(_forge_check_configuration out_var)
     _forge_collect_probe_inputs(_inputs _environment "${CMAKE_CXX_STANDARD}")
     list(APPEND _inputs CMAKE_CXX_STANDARD
         FORGE_ROOT_DIR FORGE_INCLUDE_DIR FORGE_BACKPORT_DIR FORGE_CMAKE_DIR _FORGE_PROVIDER_SOURCE_DIR
-        FORGE_ENABLE_EXTENSIONS)
+        FORGE_ENABLE_EXTENSIONS _FORGE_RECIPE_INCLUDE_DIR)
     set(_extension_options
         FORGE_ENABLE_FORGE_RUNTIME FORGE_ENABLE_FORGE_RESOURCE_POLICY
         FORGE_ENABLE_FORGE_IO FORGE_ENABLE_FORGE_IO_URING)
@@ -78,6 +78,26 @@ function(_forge_check_configuration out_var)
     set_property(GLOBAL PROPERTY _FORGE_CONFIGURATION_INPUTS "${_inputs}")
     set_property(GLOBAL PROPERTY _FORGE_CONFIGURATION_FINGERPRINT "${_fingerprint}")
     set(${out_var} "${_previous}" PARENT_SCOPE)
+endfunction()
+
+# Imported public names survive install(EXPORT) in a downstream source
+# project. Preserve the two original local targets for source-tree consumers.
+function(_forge_header_target out name)
+    set(_public "forge::${name}")
+    if(TARGET ${_public})
+        message(FATAL_ERROR "CC Forge cannot create ${_public} because that target already exists")
+    endif()
+    add_library(${_public} INTERFACE IMPORTED GLOBAL)
+    if(_FORGE_PACKAGE_MODE OR ARGC EQUAL 2)
+        set(${out} "${_public}" PARENT_SCOPE)
+        return()
+    endif()
+    set(_local "${ARGV2}")
+    if(NOT TARGET ${_local})
+        add_library(${_local} INTERFACE)
+    endif()
+    target_link_libraries(${_public} INTERFACE ${_local})
+    set(${out} "${_local}" PARENT_SCOPE)
 endfunction()
 
 # Only CMake's compile-usage propagation determines which TUs see this guard.

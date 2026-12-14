@@ -31,7 +31,7 @@ mkdir -p "${stage}"
 
 # Use worktree bytes, not git archive, so the owner can qualify an uncommitted
 # review. The gitlink contributes the checked-out GoogleTest directory to tar.
-git ls-files -z --cached --others --exclude-standard --deduplicate -- ':!include/forge' |
+git ls-files -z --cached --others --exclude-standard --deduplicate -- ':!include/forge' ':!recipes' |
     while IFS= read -r -d '' file; do
         if [[ -e "${file}" || -L "${file}" ]]; then
             printf '%s\0' "${file}"
@@ -39,8 +39,8 @@ git ls-files -z --cached --others --exclude-standard --deduplicate -- ':!include
     done |
     tar --exclude=.git --exclude=include/forge -cf - --null -T - |
     tar -xf - -C "${stage}"
-if [[ -e "${stage}/include/forge" || -L "${stage}/include/forge" ]]; then
-    printf 'Standard-only stage unexpectedly contains include/forge\n' >&2
+if [[ -e "${stage}/include/forge" || -L "${stage}/include/forge" || -e "${stage}/recipes" || -L "${stage}/recipes" ]]; then
+    printf 'Standard-only stage unexpectedly contains Forge extensions or recipes\n' >&2
     exit 1
 fi
 if [[ ! -f "${stage}/3rdparty/googletest/CMakeLists.txt" ]]; then
@@ -55,7 +55,7 @@ if (
     "${PODMAN}" run --rm --userns=keep-id -v "$PWD:/src:Z" -w /src "forge-${lane}" \
         bash -lc '
             set -euo pipefail
-            test ! -e include/forge && test ! -L include/forge || exit 1
+            test ! -e include/forge && test ! -L include/forge && test ! -e recipes || exit 1
             cmake -S . -B build/standard-only -G Ninja -DCMAKE_BUILD_TYPE=Debug \
                 -DCMAKE_CXX_STANDARD="$1" -DFORGE_ENABLE_EXTENSIONS=OFF \
                 -DFORGE_BUILD_TESTS=ON -DFORGE_BUILD_EXAMPLES=ON

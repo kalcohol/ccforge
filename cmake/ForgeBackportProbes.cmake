@@ -30,6 +30,13 @@ endif()
 _forge_collect_backport_probe_sources(_forge_modular_probe_sources)
 _forge_compute_probe_fingerprint(
     _forge_probe_fingerprint "${_forge_std}" ${_forge_modular_probe_sources})
+# Use the same set of core markers for cache invalidation and native handoff.
+set(_forge_sender_markers
+    MACRO FACTORY SET_VALUE SET_ERROR SET_STOPPED CONNECT START GET_ENV
+    GET_SCHEDULER_ALLOCATOR GET_SCHEDULER_ALLOCATOR_TYPE AWAIT_ADAPTOR
+    AS_AWAITABLE SCHEDULE_FROM TRANSFORM_SENDER APPLY_SENDER
+    SENDER_MARKER SCHEDULER_MARKER RECEIVER_MARKER OPERATION_MARKER)
+list(TRANSFORM _forge_sender_markers PREPEND "FORGE_SENDERS_PARTIAL_")
 _forge_refresh_probe_cache(
     FORGE_BACKPORT_PROBE_FINGERPRINT "${_forge_probe_fingerprint}"
     FORGE_SIMD_FULL
@@ -37,25 +44,7 @@ _forge_refresh_probe_cache(
     FORGE_SIMD_PARTIAL_VEC
     FORGE_SIMD_PARTIAL_MASK
     FORGE_SENDERS_FULL
-    FORGE_SENDERS_PARTIAL_MACRO
-    FORGE_SENDERS_PARTIAL_FACTORY
-    FORGE_SENDERS_PARTIAL_SET_VALUE
-    FORGE_SENDERS_PARTIAL_SET_ERROR
-    FORGE_SENDERS_PARTIAL_SET_STOPPED
-    FORGE_SENDERS_PARTIAL_CONNECT
-    FORGE_SENDERS_PARTIAL_START
-    FORGE_SENDERS_PARTIAL_GET_ENV
-    FORGE_SENDERS_PARTIAL_GET_SCHEDULER_ALLOCATOR
-    FORGE_SENDERS_PARTIAL_GET_SCHEDULER_ALLOCATOR_TYPE
-    FORGE_SENDERS_PARTIAL_AWAIT_ADAPTOR
-    FORGE_SENDERS_PARTIAL_AS_AWAITABLE
-    FORGE_SENDERS_PARTIAL_SCHEDULE_FROM
-    FORGE_SENDERS_PARTIAL_TRANSFORM_SENDER
-    FORGE_SENDERS_PARTIAL_APPLY_SENDER
-    FORGE_SENDERS_PARTIAL_SENDER_MARKER
-    FORGE_SENDERS_PARTIAL_SCHEDULER_MARKER
-    FORGE_SENDERS_PARTIAL_RECEIVER_MARKER
-    FORGE_SENDERS_PARTIAL_OPERATION_MARKER
+    ${_forge_sender_markers}
     FORGE_SENDERS_PARTIAL
     FORGE_TASK_PARTIAL_MACRO
     FORGE_TASK_PARTIAL_TASK
@@ -200,23 +189,12 @@ option(FORGE_FORCE_SUBMDSPAN_BACKPORT "Force the std::submdspan backport even if
 option(FORGE_FORCE_LINALG_BACKPORT "Force the std::linalg backport even if (partial) native support exists" OFF)
 option(FORGE_FORCE_HIVE_BACKPORT "Force the std::hive backport even if (partial) native support exists" OFF)
 
-include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeSimd.cmake")
-
-include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeExecution.cmake")
-
-include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeConstantWrapper.cmake")
-include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeFunctionRef.cmake")
-
-include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeSaturationArithmetic.cmake")
-
-include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeHive.cmake")
-
-include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeOptionalRef.cmake")
-
-include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeRangesAsInput.cmake")
-include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeRangesConcat.cmake")
-include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeInplaceVector.cmake")
-include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeMemory.cmake")
+_forge_backport_probe_modules(_forge_common_probes _forge_mdspan_probes)
+foreach(_forge_module IN LISTS _forge_common_probes)
+    include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbe${_forge_module}.cmake")
+endforeach()
+unset(_forge_sender_markers)
+unset(_forge_common_probes)
 
 # The mdspan-dependent backports extend a toolchain-provided base <mdspan>;
 # CC Forge does not ship the C++23 mdspan foundation itself.
@@ -232,11 +210,9 @@ check_cxx_source_compiles("
 include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeAlignment.cmake")
 
 if(FORGE_BASE_MDSPAN_AVAILABLE)
-    include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeMdspanPadded.cmake")
-
-    include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeSubmdspan.cmake")
-
-    include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeLinalg.cmake")
+    foreach(_forge_module IN LISTS _forge_mdspan_probes)
+        include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbe${_forge_module}.cmake")
+    endforeach()
 else()
     target_compile_definitions(${FORGE_BACKPORT_TARGET} INTERFACE
         FORGE_NO_BASE_MDSPAN=1)
@@ -246,5 +222,6 @@ else()
     message(STATUS "CC Forge probe: LINALG=UNAVAILABLE")
     message(WARNING "CC Forge: the configured standard library has no usable base <mdspan>; padded layouts, submdspan, and linalg backports are unavailable")
 endif()
+unset(_forge_mdspan_probes)
 
 set(CMAKE_REQUIRED_FLAGS "${_forge_saved_required_flags}")

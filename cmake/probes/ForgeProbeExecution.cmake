@@ -201,60 +201,39 @@ _forge_check_native_declaration("
         return 0;
     }
 " FORGE_SENDERS_PARTIAL_FACTORY)
-_forge_check_native_declaration("
+
+# A type marker can be a forward declaration. For the three CPO markers
+# below, also check that the corresponding object has the expected type.
+function(_forge_probe_sender_type key type)
+    _forge_check_native_declaration("
     #include <execution>
-    using probe = std::execution::set_value_t;
+    using probe = std::execution::${type};
     int main() {
         probe* p = nullptr;
         (void)p;
         return 0;
     }
-" FORGE_SENDERS_PARTIAL_SET_VALUE)
-_forge_check_native_declaration("
+" FORGE_SENDERS_PARTIAL_${key})
+endfunction()
+
+function(_forge_probe_sender_cpo key name)
+    _forge_check_native_declaration("
     #include <execution>
-    using probe = std::execution::set_error_t;
+    using probe = std::execution::${name}_t;
     int main() {
-        probe* p = nullptr;
+        const probe* p = &std::execution::${name};
         (void)p;
         return 0;
     }
-" FORGE_SENDERS_PARTIAL_SET_ERROR)
-_forge_check_native_declaration("
-    #include <execution>
-    using probe = std::execution::set_stopped_t;
-    int main() {
-        probe* p = nullptr;
-        (void)p;
-        return 0;
-    }
-" FORGE_SENDERS_PARTIAL_SET_STOPPED)
-_forge_check_native_declaration("
-    #include <execution>
-    using probe = std::execution::connect_t;
-    int main() {
-        probe* p = nullptr;
-        (void)p;
-        return 0;
-    }
-" FORGE_SENDERS_PARTIAL_CONNECT)
-_forge_check_native_declaration("
-    #include <execution>
-    using probe = std::execution::start_t;
-    int main() {
-        probe* p = nullptr;
-        (void)p;
-        return 0;
-    }
-" FORGE_SENDERS_PARTIAL_START)
-_forge_check_native_declaration("
-    #include <execution>
-    using probe = std::execution::get_env_t;
-    int main() {
-        const probe* p = &std::execution::get_env;
-        (void)p;
-        return 0;
-    }
-" FORGE_SENDERS_PARTIAL_GET_ENV)
+" FORGE_SENDERS_PARTIAL_${key})
+endfunction()
+
+_forge_probe_sender_type(SET_VALUE set_value_t)
+_forge_probe_sender_type(SET_ERROR set_error_t)
+_forge_probe_sender_type(SET_STOPPED set_stopped_t)
+_forge_probe_sender_type(CONNECT connect_t)
+_forge_probe_sender_type(START start_t)
+_forge_probe_sender_cpo(GET_ENV get_env)
 # Either public name alone conflicts with the backport.
 _forge_check_native_declaration("
     #include <execution>
@@ -266,33 +245,9 @@ _forge_check_native_declaration("
     using probe = std::get_scheduler_allocator_t;
     int main() { return 0; }
 " FORGE_SENDERS_PARTIAL_GET_SCHEDULER_ALLOCATOR_TYPE)
-_forge_check_native_declaration("
-    #include <execution>
-    using probe = std::execution::get_await_completion_adaptor_t;
-    int main() {
-        probe* p = nullptr;
-        (void)p;
-        return 0;
-    }
-" FORGE_SENDERS_PARTIAL_AWAIT_ADAPTOR)
-_forge_check_native_declaration("
-    #include <execution>
-    using probe = std::execution::as_awaitable_t;
-    int main() {
-        const probe* p = &std::execution::as_awaitable;
-        (void)p;
-        return 0;
-    }
-" FORGE_SENDERS_PARTIAL_AS_AWAITABLE)
-_forge_check_native_declaration("
-    #include <execution>
-    using probe = std::execution::schedule_from_t;
-    int main() {
-        const probe* p = &std::execution::schedule_from;
-        (void)p;
-        return 0;
-    }
-" FORGE_SENDERS_PARTIAL_SCHEDULE_FROM)
+_forge_probe_sender_type(AWAIT_ADAPTOR get_await_completion_adaptor_t)
+_forge_probe_sender_cpo(AS_AWAITABLE as_awaitable)
+_forge_probe_sender_cpo(SCHEDULE_FROM schedule_from)
 _forge_check_native_declaration("
     #include <execution>
     int main() {
@@ -316,64 +271,19 @@ _forge_check_native_declaration("
             probe_domain{}, probe_tag{}, sender);
     }
 " FORGE_SENDERS_PARTIAL_APPLY_SENDER)
-_forge_check_native_declaration("
-    #include <execution>
-    using probe = std::execution::sender_tag;
-    int main() {
-        probe* p = nullptr;
-        (void)p;
-        return 0;
-    }
-" FORGE_SENDERS_PARTIAL_SENDER_MARKER)
-_forge_check_native_declaration("
-    #include <execution>
-    using probe = std::execution::scheduler_tag;
-    int main() {
-        probe* p = nullptr;
-        (void)p;
-        return 0;
-    }
-" FORGE_SENDERS_PARTIAL_SCHEDULER_MARKER)
-_forge_check_native_declaration("
-    #include <execution>
-    using probe = std::execution::receiver_tag;
-    int main() {
-        probe* p = nullptr;
-        (void)p;
-        return 0;
-    }
-" FORGE_SENDERS_PARTIAL_RECEIVER_MARKER)
-_forge_check_native_declaration("
-    #include <execution>
-    using probe = std::execution::operation_state_tag;
-    int main() {
-        probe* p = nullptr;
-        (void)p;
-        return 0;
-    }
-" FORGE_SENDERS_PARTIAL_OPERATION_MARKER)
+_forge_probe_sender_type(SENDER_MARKER sender_tag)
+_forge_probe_sender_type(SCHEDULER_MARKER scheduler_tag)
+_forge_probe_sender_type(RECEIVER_MARKER receiver_tag)
+_forge_probe_sender_type(OPERATION_MARKER operation_state_tag)
 set(FORGE_SENDERS_PARTIAL FALSE)
-if(FORGE_SENDERS_PARTIAL_MACRO
-        OR FORGE_SENDERS_PARTIAL_FACTORY
-        OR FORGE_SENDERS_PARTIAL_SET_VALUE
-        OR FORGE_SENDERS_PARTIAL_SET_ERROR
-        OR FORGE_SENDERS_PARTIAL_SET_STOPPED
-        OR FORGE_SENDERS_PARTIAL_CONNECT
-        OR FORGE_SENDERS_PARTIAL_START
-        OR FORGE_SENDERS_PARTIAL_GET_ENV
-        OR FORGE_SENDERS_PARTIAL_GET_SCHEDULER_ALLOCATOR
-        OR FORGE_SENDERS_PARTIAL_GET_SCHEDULER_ALLOCATOR_TYPE
-        OR FORGE_SENDERS_PARTIAL_AWAIT_ADAPTOR
-        OR FORGE_SENDERS_PARTIAL_AS_AWAITABLE
-        OR FORGE_SENDERS_PARTIAL_SCHEDULE_FROM
-        OR FORGE_SENDERS_PARTIAL_TRANSFORM_SENDER
-        OR FORGE_SENDERS_PARTIAL_APPLY_SENDER
-        OR FORGE_SENDERS_PARTIAL_SENDER_MARKER
-        OR FORGE_SENDERS_PARTIAL_SCHEDULER_MARKER
-        OR FORGE_SENDERS_PARTIAL_RECEIVER_MARKER
-        OR FORGE_SENDERS_PARTIAL_OPERATION_MARKER)
-    set(FORGE_SENDERS_PARTIAL TRUE)
-endif()
+foreach(_forge_marker IN LISTS _forge_sender_markers)
+    if(${_forge_marker})
+        set(FORGE_SENDERS_PARTIAL TRUE)
+        break()
+    endif()
+endforeach()
+unset(_forge_marker)
+
 # The task cohort of <execution>: the task family, the parallel scheduler
 # family and the replacement SPI they share. Each is observed on its own, by
 # name. A using-declaration names an entity without asking for a complete
@@ -419,51 +329,40 @@ macro(_forge_probe_execution_macro _result _macro_name)
 " ${_result})
 endmacro()
 
-_forge_probe_execution_macro(FORGE_TASK_PARTIAL_MACRO __cpp_lib_task)
-_forge_probe_execution_name(FORGE_TASK_PARTIAL_TASK std::execution::task)
-_forge_probe_execution_name(FORGE_TASK_PARTIAL_TASK_SCHEDULER std::execution::task_scheduler)
-_forge_probe_execution_name(FORGE_TASK_PARTIAL_WITH_ERROR std::execution::with_error)
-_forge_probe_execution_macro(FORGE_PARALLEL_SCHEDULER_PARTIAL_MACRO __cpp_lib_parallel_scheduler)
-_forge_probe_execution_name(FORGE_PARALLEL_SCHEDULER_PARTIAL_TYPE std::execution::parallel_scheduler)
-_forge_probe_execution_name(FORGE_PARALLEL_SCHEDULER_PARTIAL_GETTER std::execution::get_parallel_scheduler)
-_forge_probe_execution_name(FORGE_PARALLEL_SPI_PARTIAL_RECEIVER_PROXY
-    std::execution::parallel_scheduler_replacement::receiver_proxy)
-_forge_probe_execution_name(FORGE_PARALLEL_SPI_PARTIAL_BULK_ITEM_RECEIVER_PROXY
-    std::execution::parallel_scheduler_replacement::bulk_item_receiver_proxy)
-_forge_probe_execution_name(FORGE_PARALLEL_SPI_PARTIAL_BACKEND
-    std::execution::parallel_scheduler_replacement::parallel_scheduler_backend)
-_forge_probe_execution_name(FORGE_PARALLEL_SPI_PARTIAL_QUERY
-    std::execution::parallel_scheduler_replacement::query_parallel_scheduler_backend)
+# Each row supplies both the declaration check and the diagnostic spelling.
+macro(_forge_probe_execution_marker _family _key _name)
+    set(_forge_marker_result FORGE_${_family}_PARTIAL_${_key})
+    if("${_key}" STREQUAL "MACRO")
+        _forge_probe_execution_macro(${_forge_marker_result} ${_name})
+    elseif("${_family}" STREQUAL "PARALLEL_SPI")
+        _forge_probe_execution_name(${_forge_marker_result}
+            std::execution::parallel_scheduler_replacement::${_name})
+    else()
+        _forge_probe_execution_name(${_forge_marker_result} std::execution::${_name})
+    endif()
+    if(${_forge_marker_result})
+        string(TOLOWER "${_family}" _forge_marker_family)
+        list(APPEND _forge_${_forge_marker_family}_markers "${_name}")
+    endif()
+endmacro()
 
-# Which markers were seen, as text for the diagnostics.
 set(_forge_task_markers "")
 set(_forge_parallel_scheduler_markers "")
 set(_forge_parallel_spi_markers "")
-foreach(_forge_marker IN ITEMS
-        "TASK|MACRO|__cpp_lib_task"
-        "TASK|TASK|task"
-        "TASK|TASK_SCHEDULER|task_scheduler"
-        "TASK|WITH_ERROR|with_error"
-        "PARALLEL_SCHEDULER|MACRO|__cpp_lib_parallel_scheduler"
-        "PARALLEL_SCHEDULER|TYPE|parallel_scheduler"
-        "PARALLEL_SCHEDULER|GETTER|get_parallel_scheduler"
-        "PARALLEL_SPI|RECEIVER_PROXY|receiver_proxy"
-        "PARALLEL_SPI|BULK_ITEM_RECEIVER_PROXY|bulk_item_receiver_proxy"
-        "PARALLEL_SPI|BACKEND|parallel_scheduler_backend"
-        "PARALLEL_SPI|QUERY|query_parallel_scheduler_backend")
-    string(REPLACE "|" ";" _forge_marker "${_forge_marker}")
-    list(GET _forge_marker 0 _forge_marker_family)
-    list(GET _forge_marker 1 _forge_marker_key)
-    list(GET _forge_marker 2 _forge_marker_text)
-    if(FORGE_${_forge_marker_family}_PARTIAL_${_forge_marker_key})
-        string(TOLOWER "${_forge_marker_family}" _forge_marker_family)
-        list(APPEND _forge_${_forge_marker_family}_markers "${_forge_marker_text}")
-    endif()
-endforeach()
-unset(_forge_marker)
+_forge_probe_execution_marker(TASK MACRO __cpp_lib_task)
+_forge_probe_execution_marker(TASK TASK task)
+_forge_probe_execution_marker(TASK TASK_SCHEDULER task_scheduler)
+_forge_probe_execution_marker(TASK WITH_ERROR with_error)
+_forge_probe_execution_marker(PARALLEL_SCHEDULER MACRO __cpp_lib_parallel_scheduler)
+_forge_probe_execution_marker(PARALLEL_SCHEDULER TYPE parallel_scheduler)
+_forge_probe_execution_marker(PARALLEL_SCHEDULER GETTER get_parallel_scheduler)
+_forge_probe_execution_marker(PARALLEL_SPI RECEIVER_PROXY receiver_proxy)
+_forge_probe_execution_marker(PARALLEL_SPI BULK_ITEM_RECEIVER_PROXY bulk_item_receiver_proxy)
+_forge_probe_execution_marker(PARALLEL_SPI BACKEND parallel_scheduler_backend)
+_forge_probe_execution_marker(PARALLEL_SPI QUERY query_parallel_scheduler_backend)
+unset(_forge_marker_result)
 unset(_forge_marker_family)
-unset(_forge_marker_key)
-unset(_forge_marker_text)
+
 foreach(_forge_family IN ITEMS TASK PARALLEL_SCHEDULER PARALLEL_SPI)
     string(TOLOWER "${_forge_family}" _forge_family_lower)
     if(_forge_${_forge_family_lower}_markers)

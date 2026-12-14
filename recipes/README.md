@@ -1,0 +1,113 @@
+# Forge recipes
+
+这里的每个头文件都可以单独使用。它们只依赖标准库和 Forge 的公开接口。
+表中“调用示例”包含完整的 `main`，可以先运行，再按自己的数据格式、背压和出错策略改写。
+
+| 要做的事 | 可复制的头文件 | 调用示例 |
+| --- | --- | --- |
+| 等生产者和它派发的子任务全部结束 | [async_drain.hpp](include/forge/recipes/execution/async_drain.hpp) | [按批次求和](../example/recipes/forge_recipe_async_drain_example.cpp) |
+| 用一个工作线程按顺序处理有界队列 | [bounded_pipeline.hpp](include/forge/recipes/execution/bounded_pipeline.hpp) | [容量为 1 的流水线](../example/recipes/forge_recipe_bounded_pipeline_example.cpp) |
+| 读写按 LF 分隔的消息，保留部分传输信息 | [line_protocol.hpp](include/forge/recipes/io/line_protocol.hpp) | [分段收到 PING，回复 PONG](../example/recipes/forge_recipe_line_protocol_example.cpp) |
+
+## 直接使用或复制
+
+在开启 Forge 扩展的源码树中，可直接链接 `forge::recipes`。以下假定 CC Forge
+位于项目下的 `ccforge/`。
+
+```cmake
+set(CMAKE_CXX_STANDARD 23)
+include(ccforge/forge.cmake)
+add_executable(myapp main.cpp)
+target_link_libraries(myapp PRIVATE forge::recipes)
+```
+
+使用安装包时，在配置 **CC Forge 本身** 时加 `-DFORGE_INSTALL_RECIPES=ON`，
+在使用方把上面的 `include` 换成 `find_package(CCForge CONFIG REQUIRED)`。
+默认安装不含 recipes。运行下方执行类例子需要可用的 `<execution>` sender 支持和
+Forge 运行时。行协议只用可移植的同步流，不需要系统 IO 后端。
+
+需要更改策略时，复制所需的单个头文件到自己的项目，保留 MIT 许可声明，
+改用项目自己的命名空间和包含路径，链接 `forge::forge` 即可。相应的
+[场景测试](../test/forge/runtime/) 可随实现一起迁移。下面的 C++ 片段分别放在函数体中，
+所需头文件见表中的调用示例，抛出 `std::system_error` 时再包含 `<system_error>`。
+
+## 先排空，再读取结果
+
+```cpp
+forge::static_thread_pool pool{1};
+auto worker = pool.get_scheduler();
+int total = 0;
+auto result = forge::recipes::run_with_async_drain(
+    [&](auto token) -> forge::task<int> {
+        co_await std::execution::schedule(worker);
+        std::execution::spawn(
+            std::execution::schedule(worker)
+                | std::execution::then([&total]() noexcept { total += 12; }),
+            token);
+        co_return 1;
+    });
+```
+
+`run_with_async_drain` 在调用线程上等待。回调收到作用域的 token，返回具有一个值完成签名的
+生产者 sender。生产者在同一作用域内派发子任务，先返回已提交的批次数。等子任务
+完成后，调用者才能通过 `std::get<0>(*result)` 读到批次数，安全地读取 `total`。
+生产者停止时返回空的 `optional`，抛异常时排空后重新抛出。
+
+- 只在能让工作线程独立推进的外部线程上调用。不要在生产者内部等待自己的作用域。
+  线程池、结果存储以及回调借用的数据都要活到调用结束。
+- `spawn` 的子任务自行处理错误。示例使用 `noexcept` 回调，单线程保证更新串行。
+  多线程共享写入要自行同步。调度器拒绝工作时子任务可能停止，提交数不代表成功数。
+- 如果调用者本身也要异步等待，可以参考[作用域汇合的写法](../docs/forge-utilities.md#async-drain)，
+  让外层操作持有作用域，并覆盖生产者启动后连接失败的清理路径。
+
+## 有界流水线
+
+```cpp
+forge::static_thread_pool pool{1};
+forge::strand serial{pool.get_scheduler()};
+std::vector<int> output;
+auto count = std::this_thread::sync_wait(forge::recipes::bounded_pipeline(
+    serial, 1,
+    [i = 0]() mutable -> std::optional<int> {
+        if (i == 3) return std::nullopt;
+        return ++i;
+    },
+    [&](int value) { output.push_back(2 * value); }));
+```
+
+`bounded_pipeline` 返回惰性的 `forge::task<std::size_t>`，也可以直接 `co_await`。
+`next()` 每次按值返回 `std::optional<T>`，空值作为队列里的结束标记。
+`T` 要支持无异常移动。正常完成返回已处理条数，示例中为 3。
+
+- 容量限制排队的元素数。另有最多一个等待发送的元素和一个正在处理的元素。
+  容量 0 表示发送方和接收方直接交接。队列满时生产者挂起，工作线程仍能执行消费方。
+- 两个回调都同步执行，应尽快返回。只有 `sink(T)` 保证在指定的 strand 上执行。
+  `next()` 可能在启动线程或工作线程上运行。不要让两个回调无同步地修改同一对象。
+- 任务持有队列和两个回调。调用者保持线程池、strand 及回调借用的数据有效，直到操作完成。
+  一方异常或停止时，`when_all` 请求另一方停止并等待汇合。已经执行的回调不会回滚。
+  调度被拒绝时，`sync_wait` 返回空结果，和正常处理零个元素不同。
+
+## LF 行协议
+
+```cpp
+forge::io::memory_read_stream input{"PING\n"};
+forge::io::memory_write_stream output;
+auto command = forge::recipes::read_line(input, 32);
+if (command.has_value()) {
+    auto written = forge::recipes::write_line(
+        output, forge::io::get<1>(command) == "PING" ? "PONG" : "ERR");
+    if (!written) throw std::system_error(written.error());
+}
+```
+
+两次调用都只在调用期间借用流。输入流借用的底层存储也要保持有效。
+使用 `has_value()` 区分完整消息与 EOF，单看错误码无法区分两者。
+
+- 读取上限以字节为单位，包含 LF。只有完整记录会移除结尾的 LF。
+  `"\n"` 表示一条空消息。若协议使用 CRLF，可在成功后检查并移除末尾的 CR。
+- 出错和 EOF 时，`forge::io::get<1>(command)` 保留已经读到的字节。
+  达到上限仍未读到 LF 时返回 `std::errc::message_size`，剩余字节仍在流中。
+  应按协议丢弃到下一个分隔符或关闭会话，再处理下一条消息。
+- 写入会先检查正文中是否有 LF，有则返回 `std::errc::invalid_argument` 且不写入。
+  否则复制正文、追加 LF 并调用 `write_all`。失败时返回已写字节数，
+  重试前应检查进度，避免重复发送前缀。
