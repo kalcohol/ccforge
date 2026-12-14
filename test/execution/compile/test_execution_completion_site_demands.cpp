@@ -62,3 +62,5 @@ static_assert(std::invocable<ex::get_completion_domain_t<E>, attrs, empty>);
 static_assert(std::invocable<ex::get_completion_domain_t<E>, attributes, empty>);
 #endif
 }
+
+int main() {}
