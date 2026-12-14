@@ -148,9 +148,9 @@ A6 的已知限制来自 STD owner 的 include-root filter 使用的
 
 `scripts/audit-docs-and-examples.sh` 是轻量防回归脚本。它检查：
 
-- docs / README 中引用的 `example/*.cpp` 是否真实存在，每个 example 是否至少被一处文档引用；
+- 示例目录及各子目录中的翻译单元是否存在且在[示例索引](examples.md)中列出
 - `example/CMakeLists.txt` 中注册的 example source 是否存在；
-- 每个 `example/*.cpp` 是否被 `example/CMakeLists.txt` 注册；
+- 每个示例源文件（含辅助翻译单元）是否在 `example/CMakeLists.txt` 注册
 - docs / README 中的本地 Markdown link 是否仍能解析到文件；
 - docs / README / example 中引用的 `<forge/...>` 头文件是否存在；
 - committed docs/scripts/tests 是否泄漏私有主机名或本地路径；

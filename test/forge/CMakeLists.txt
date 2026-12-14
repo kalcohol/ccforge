@@ -16,6 +16,24 @@ function(forge_add_forge_test target_name source_name test_name)
     endif()
 endfunction()
 
+function(forge_add_recipe_test name)
+    set(target test_forge_recipe_${name})
+    forge_add_forge_test(${target} ${target}.cpp forge_recipe_${name})
+    target_link_libraries(${target} PRIVATE forge::recipes)
+    set_tests_properties(forge_recipe_${name} PROPERTIES TIMEOUT 60)
+endfunction()
+
+if(TARGET forge::recipes)
+    if(FORGE_TEST_ENABLE_FORGE_IO)
+        forge_add_recipe_test(line_protocol)
+    endif()
+    if(FORGE_TEST_ENABLE_FORGE_RUNTIME AND
+            (FORGE_FORCE_SENDERS_BACKPORT OR FORGE_SENDERS_FULL OR NOT FORGE_SENDERS_PARTIAL))
+        forge_add_recipe_test(async_drain)
+        forge_add_recipe_test(bounded_pipeline)
+    endif()
+endif()
+
 function(forge_add_forge_compile_probe target_name source_name test_name)
     forge_add_compile_probe(
         ${target_name}

@@ -3,6 +3,8 @@
 [标准执行库](#标准执行库) · [容器与数值](#容器与数值) · [Forge 工具](#forge-工具) ·
 [调度与任务](#调度与任务) · [类型擦除](#类型擦除) · [字节流与协程](#字节流与协程) · [系统 IO](#系统-io)
 
+[可直接复用的配方](#可直接复用的配方)也有单独的调用示例。
+
 ## 跑通第一个示例
 
 在仓库根目录运行以下命令。只构建示例时可关闭测试，跳过 GoogleTest。
@@ -217,3 +219,15 @@ ctest --test-dir build/smoke -R '^example_execution_example_smoke$' --output-on-
 | [`forge_io_typed_error`](../example/forge/forge_io_typed_error_example.cpp) | 将无效描述符的就绪操作装入 `erased_sender`，通过 `wait_result` 读取 `invalid_handle` | 运行时＋epoll | `example_forge_io_typed_error_smoke` |
 | [`forge_io_iocp`](../example/forge/forge_io_iocp_example.cpp) | 通过 Windows 命名管道执行重叠读写，核对 `forge` 这 5 个字节 | 运行时＋IOCP | `example_forge_io_iocp_smoke` |
 | [`forge_io_uring_read_write`](../example/forge/forge_io_uring_read_write_example.cpp) | 用 PMR 分配协程帧，在 `io_uring_context` 中依次等待读写并核对回传内容 | 运行时＋io_uring | `example_forge_io_uring_read_write_smoke` |
+
+## 可直接复用的配方
+
+这三个程序分别调用一个独立头文件。链接 `forge::recipes` 或复制其中一个头文件，
+详见[配方用法和取舍](../recipes/README.md)。前两项需要运行时示例开关和 sender 支持。
+行协议使用内存流，可关闭所有系统 IO 后端。
+
+| CMake 目标与源码 | 示例做了什么 | 构建条件 | CTest 冒烟测试 |
+| --- | --- | --- | --- |
+| [`forge_recipe_async_drain`](../example/recipes/forge_recipe_async_drain_example.cpp) | 等待生产者派发的任务排空，再读取合计 | 配方＋运行时＋SENDERS | `example_forge_recipe_async_drain_smoke` |
+| [`forge_recipe_bounded_pipeline`](../example/recipes/forge_recipe_bounded_pipeline_example.cpp) | 用一个工作线程和容量为 1 的队列按顺序处理输入 | 配方＋运行时＋SENDERS | `example_forge_recipe_bounded_pipeline_smoke` |
+| [`forge_recipe_line_protocol`](../example/recipes/forge_recipe_line_protocol_example.cpp) | 把分段收到的 PING 读成一行，回复 PONG | 配方 | `example_forge_recipe_line_protocol_smoke` |

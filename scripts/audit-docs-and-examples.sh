@@ -73,7 +73,7 @@ check_markdown_links() {
     log "check local markdown links"
     local links
     links="${audit_tmp}/markdown-links"
-    rg -n -o '\[[^]]+\]\(([^)#][^)]*)\)' docs formal README*.md ROADMAP.md containers/README.md test --glob '*.md' --glob '*.txt' >"${links}" || true
+    rg -n -o '\[[^]]+\]\(([^)#][^)]*)\)' docs formal recipes README*.md ROADMAP.md containers/README.md test --glob '*.md' --glob '*.txt' >"${links}" || true
     while IFS=: read -r file line match; do
         [[ -z "${match:-}" ]] && continue
         local target
@@ -102,12 +102,14 @@ check_forge_header_refs_exist() {
     local headers
     headers="${audit_tmp}/forge-header-refs"
     rg --no-filename -o '<forge/[A-Za-z0-9_./+-]+\.hpp>' \
-        docs README*.md example |
+        docs README*.md example recipes |
         tr -d '<>' | sort -u >"${headers}" || true
 
     while IFS= read -r header; do
         [[ -z "${header}" ]] && continue
-        if [[ ! -f "include/${header}" ]]; then
+        local root=include
+        if [[ "${header}" == forge/recipes/* ]]; then root=recipes/include; fi
+        if [[ ! -f "${root}/${header}" ]]; then
             fail "documented Forge header does not exist: <${header}>"
         fi
     done <"${headers}"
@@ -564,10 +566,10 @@ for p in Path('example').rglob('*'):
     if p.suffix not in {'.cpp','.cc','.cxx'}: continue
     require(spelling_ok(p.read_text()),str(p)+': nonportable env/bulk')
     require(header_ok(p.read_text()),str(p)+': missing purpose header')
-for p in list(Path('docs').rglob('*.md')) + list(Path('.').glob('README*.md')):
+for p in list(Path('docs').rglob('*.md')) + list(Path('recipes').rglob('*.md')) + list(Path('.').glob('README*.md')):
     require(markdown_spelling_ok(p.read_text()), str(p)+': nonportable env/bulk in Markdown code')
 # Same link predicate covers ROADMAP, containers, test text and non-.cpp sources.
-files=list(Path('formal').rglob('*.md'))+list(Path('docs').rglob('*.md'))+list(Path('.').glob('README*.md'))+[Path('ROADMAP.md'),Path('containers/README.md')]+list(Path('test').rglob('*.txt'))
+files=list(Path('recipes').rglob('*.md'))+list(Path('formal').rglob('*.md'))+list(Path('docs').rglob('*.md'))+list(Path('.').glob('README*.md'))+[Path('ROADMAP.md'),Path('containers/README.md')]+list(Path('test').rglob('*.txt'))
 for p in files:
     for target in re.findall(r'\[[^]]+\]\(([^)]+)\)',p.read_text()):
         target=target.split('#')[0]
