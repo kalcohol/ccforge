@@ -603,7 +603,11 @@ if ! python3 -B test/execution/parallel_backend_review_checks.py; then
     fail "I1a source and documentation guards failed"
 fi
 
-# Phase-1 evidence tools: explicit list, so a missing tool fails the audit.
+if ! python3 -I -B scripts/check-parallel-backend-comments.py --self-test; then
+    fail "parallel backend comment checker self-test failed"
+fi
+
+# Keep an explicit list so a missing evidence tool fails the audit.
 for tool in evidence-generate evidence-quotes evidence-registry evidence-budget; do
     if ! python3 -I -B "scripts/${tool}.py" --self-test; then
         fail "scripts/${tool}.py: self-test failed"

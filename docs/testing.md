@@ -1062,22 +1062,28 @@ quick-exit predicate.
 Run `scripts/verify-standard-only.sh llvm`, both audits and
 `python3 -B scripts/check-layering.py --self-test` for the component
 directory gate. The [parallel backend model](../formal/parallel_backend/README.md)
-documents the applicable step set. The provisional I1a lock covered the
-ordinary engine. The bulk actions had no C++ fragments at that boundary.
-See [I1b](#i1b-bulk-join-candidate) for the expanded checks.
+covers the ordinary queue and the [bulk fixtures](#i1b-bulk-join-candidate).
+Follow the [requalification procedure](../formal/parallel_backend/REQUALIFICATION.md)
+for pool changes. A full run compares the checked-in results, replays the
+witnesses, and checks the source variants on ten configurations. The
+[lock](../formal/parallel_backend/source.lock) preserves the last full run
+even after a quick refresh.
 
-At the I1a-08 boundary, the source lock check, the non-updating full model
-comparison, and the docs audit must all pass. The latest full qualification
-is recorded under `last_full_qualification` in
-[`source.lock`](../formal/parallel_backend/source.lock). Replay that run's saved
-witnesses with the explicit command at the end of the
-[model README's Running section](../formal/parallel_backend/README.md#running).
+For a comment-only edit to `default_pool.cpp`, start with a clean, qualified
+commit and run `python3 -B formal/parallel_backend/check.py --check-source`.
+After editing, use the following checks before updating the lock.
 
 ```bash
-python3 -B formal/parallel_backend/check.py --check-source
-python3 -B formal/parallel_backend/check.py --tier full
-bash scripts/audit-docs-and-examples.sh
+python3 -B scripts/check-parallel-backend-comments.py --base HEAD --sync-variants
+python3 -B scripts/check-parallel-backend-comments.py --base HEAD
+python3 -B scripts/replay-parallel-backend-variants.py prepare
 ```
+
+The shortcut requires the same code spelling and exact patch contexts, with
+line offsets allowed. Follow the procedure for the quick comparison, written
+assessment, lock verification and evidence checks. A manual patch rebase
+requires replay of the affected variants. Use full qualification for other
+changes or an inconclusive comparison.
 
 The [signed kind table](../formal/parallel_backend/KIND-TABLE.md) defines the
 evidence for each requirement. Its [frozen designation list](../formal/parallel_backend/KIND-TABLE.md#6-frozen-designation-list)
@@ -1102,25 +1108,17 @@ without building or running any tests.
 python3 -B scripts/replay-parallel-backend-variants.py reclassify build/i1a-variants/logs/replay-plain
 ```
 
-The parallel backend pilot received a length exception during revision.
-Its phase-1 editorial limits were 11,000 counted words for the package and
-3,000 for its README. The pilot configuration now records the measured
-I1b baseline of 19,721 and 3,939 respectively. The strict check rejects
-growth beyond either accepted count. These limits apply only to this
-evidence package. They have no effect on model exploration, code review
-or other repository documentation.
-
-The model package's documents are under the phase-1 evidence regime. Four
-standard-library tools read the data in `formal/evidence/parallel_backend/`:
-`scripts/evidence-generate.py` (generated regions and the index cell),
-`scripts/evidence-quotes.py` (quotations of signed text),
-`scripts/evidence-registry.py` (the claim registry) and
-`scripts/evidence-budget.py` (word budget, per-correction checks and
-committed-text hygiene). The docs audit runs each tool's `--self-test` and
-`check --root . --strict`; the modes that read records or documents outside
-the repository take every such path as an argument (see each tool's `--help`).
+The parallel backend evidence package lives in
+`formal/evidence/parallel_backend/`. Word counts are informational.
+Revisions may expand the prose and add registered claims. They still need
+the correction manifest, protected tool and configuration checks, and
+consistent assertion text for retained claim IDs. The docs audit exercises
+these checks together with the generated regions, index cell, signed
+quotations, registry and comment checker. See each tool's `--help` for
+the inputs needed when checking an external correction record.
 
 ```bash
+python3 -I -B scripts/check-parallel-backend-comments.py --self-test
 for tool in evidence-generate evidence-quotes evidence-registry evidence-budget; do
     python3 -I -B "scripts/${tool}.py" --self-test
     python3 -I -B "scripts/${tool}.py" check --root . --strict

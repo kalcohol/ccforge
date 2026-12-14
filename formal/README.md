@@ -29,12 +29,14 @@ python3 -B formal/stop_token/check.py --steps
 | [associate](associate/README.md) | sender association 转移、conditional holder、receiver 自毁与 HB | 2026-11-16：601 配置 |
 | [spawn_future](spawn_future/README.md) | eager producer、single consumer、取消、shared ownership、allocator/association 顺序与 HB | 2026-11-16：1,666 配置 |
 | [counting_scope](counting_scope/README.md) | 两种 scope 的 join、scope stop、fused callback 生命周期、HB 与 committed delivery | 2026-11-16：455 配置 |
-| [parallel_backend](parallel_backend/README.md) | 默认并行调度器的启动、队列、单项及批量完成模型（I1b 私有候选） | 2026-12-13：20,166 配置 |
+| [parallel_backend](parallel_backend/README.md) | 默认并行调度器的启动、队列、单项及批量完成模型 | 2026-12-13：20,166 配置 |
 | [proxy_stop_adapter](proxy_stop_adapter/README.md) | SPI 的单次惰性 stop 转发、并发查询、注销与 source pin | 2026-11-28：66 配置，两个 worker |
 | [task_frame](task_frame/README.md) | `std::execution::task` 的 frame 单一所有权、connect 失败、终止前销毁 frame、receiver 自毁与返回路径 | 2026-11-27：40 配置，四个 worker |
 | [stop_token](stop_token/README.md) | inplace_stop_source 锁、回调生命周期、completion wait/notify | 2026-11-16：7,577 配置 |
 
 [source.lock](stop_token/source.lock) 同时保存最近资格运行和上次 full 的日期、配置数、结果摘要及指纹。头文件的每次编辑（包括注释和空白）都要求刷新 lock；source digest 是仅将 CRLF 转成 LF 后的头文件字节的 SHA-256，不删除注释或空白。C++ 变化不需要修改模型时可用 quick 重新确认；纯注释或纯空白改动也可用 quick，assessment 必须明确改动类型并说明模型为何不变。任何 checker 文件（包括 CLI）或 expected 数据变化都要求 full；quick 只可沿用上次 full 锁定的 checker 和 expected-data digests。Python 不变时 full 会重现相同结果，因此 C++ 单独变化的真正保障是 assessment 中的对应关系审查，tier 本身不能证明 fidelity。
+
+默认并行调度器有[专门的再鉴定流程](parallel_backend/REQUALIFICATION.md)。只有 `default_pool.cpp` 的纯注释改动可以走快速档。先在已鉴定的提交上检查源码锁。编辑后运行 `python3 -B scripts/check-parallel-backend-comments.py --base <commit> --sync-variants`，再去掉 `--sync-variants` 复查。脚本保留字面量、预处理指令和记号间隔，同时核对原版和每个变体。补丁仅允许整段精确匹配后调整行号。成功后运行 quick，附书面评估刷新锁，复查 `--check-source` 并更新证据。此时可免十组配置重放。必须手工变基的补丁仍需重放相应变体。无法证明等价、改变实现或改动模型时走完整流程。
 
 ## 添加模型
 
