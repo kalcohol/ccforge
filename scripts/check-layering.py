@@ -115,7 +115,7 @@ def header_issue(root, path, operand):
             if recipe:
                 return 6
             if path.startswith(RECIPE_PREFIX) and (
-                    name.startswith("backport/cpp") or
+                    name.startswith("backport/cpp") or name == "backport/forge_native_execution.hpp" or
                     (name.startswith("include/forge/") and "/detail/" in name)):
                 return 6
         elif recipe or name.startswith("include/forge/"):
@@ -273,6 +273,7 @@ def self_test():
         expect(recipe, '#include "other.hpp"\n', 6)
         expect(recipe, "#include <forge/channel.hpp>\n#include <execution>\n")
         expect(recipe, "#include <forge/io/detail/demo.hpp>\n", 6)
+        expect(recipe, "#include <forge_native_execution.hpp>\n", 6)
         expect(recipe, "#include <cpp26/execution/just.hpp>\n", 6)
         expect(recipe, "std::execution::__private f; int __block;\n", 2, 4)
         expect("test/new.cmake", 'set(root "${_FORGE_RECIPE_INCLUDE_DIR}")', 3)
