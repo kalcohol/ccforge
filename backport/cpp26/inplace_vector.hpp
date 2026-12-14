@@ -433,7 +433,7 @@ private:
     if constexpr (sized_sentinel_for<S, I>)
       __check_room(0, static_cast<size_type>(last - first));
     size_type i = 0;
-    for (; first != last && i < size(); ++i, ++first) (*this)[i] = *first;
+    for (; first != last && i < size(); ++first) (*this)[i++] = *first;
     __truncate(i);
     __append(std::move(first), std::move(last));
   }
