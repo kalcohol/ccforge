@@ -69,34 +69,6 @@ check_all_examples_are_indexed() {
 
 }
 
-check_markdown_links() {
-    log "check local markdown links"
-    local links
-    links="${audit_tmp}/markdown-links"
-    rg -n -o '\[[^]]+\]\(([^)#][^)]*)\)' docs formal recipes README*.md ROADMAP.md containers/README.md test --glob '*.md' --glob '*.txt' >"${links}" || true
-    while IFS=: read -r file line match; do
-        [[ -z "${match:-}" ]] && continue
-        local target
-        target="${match##*(}"
-        target="${target%)}"
-        target="${target%%#*}"
-        [[ -z "${target}" ]] && continue
-        [[ "${target}" =~ ^https?:// ]] && continue
-        [[ "${target}" =~ ^mailto: ]] && continue
-
-        local base resolved
-        base="$(dirname "${file}")"
-        if [[ "${target}" == /* ]]; then
-            resolved=".${target}"
-        else
-            resolved="${base}/${target}"
-        fi
-        if [[ ! -e "${resolved}" ]]; then
-            fail "${file}:${line}: local markdown link target missing: ${target}"
-        fi
-    done <"${links}"
-}
-
 check_forge_header_refs_exist() {
     log "check documented Forge header references"
     local headers
@@ -349,6 +321,14 @@ tracked_roots = {x.split('/')[0] for x in subprocess.check_output(['git', 'ls-fi
 # directories, regardless of suffix. Unknown roots and prose outside backticks
 # can escape it; URLs, system paths, headers and inline build outputs are exempt.
 # Inventory includes untracked nonignored files so staging does not affect results.
+fences = re.compile(r'^[ \t]*(`{3,}|~{3,})[ \t]*([^\n]*)\n(.*?)^[ \t]*\1[ \t]*$', re.M | re.S)
+
+def markdown_links(text):
+    # In a C++ example, a lambda capture and its parameters look like a link.
+    prose = fences.sub(lambda m: '\n' * m[0].count('\n'), text)
+    for link in re.finditer(r'\[[^\]]+\]\(([^)]+)\)', prose):
+        yield prose.count('\n', 0, link.start()) + 1, link[1]
+
 def path_ok(text, tracked=None, page='docs/guide.md'):
     tracked = inventory if tracked is None else tracked
     if re.search(r'build/review/|/data/|/home/|\.agents/|\.codex/', text):
@@ -360,7 +340,7 @@ def path_ok(text, tracked=None, page='docs/guide.md'):
         candidates = {posixpath.normpath(ref), posixpath.normpath(posixpath.join(posixpath.dirname(page), ref))}
         if ref.startswith('forge/'): candidates.add('include/' + ref)
         return any(c in tracked or any(x.startswith(c.rstrip('/') + '/') or fnmatch.fnmatchcase(x, c) for x in tracked) for c in candidates)
-    for ref in re.findall(r'\[[^]]+\]\(([^)]+)\)', text):
+    for _, ref in markdown_links(text):
         if not source_ok(ref): return False
     roots = tracked_roots if tracked is inventory else {x.split('/')[0] for x in tracked if '/' in x}
     for match in re.finditer(r'(?<!`)`([^`\n]+)`(?!`)', text):
@@ -415,7 +395,6 @@ def spelling_ok(text):
             return False
     return True
 def markdown_spelling_ok(text):
-    fences = re.compile(r'^[ \t]*(`{3,}|~{3,})[ \t]*([^\n]*)\n(.*?)^[ \t]*\1[ \t]*$', re.M | re.S)
     for fence in fences.finditer(text):
         if fence[2].strip() in {'cpp', 'c++', 'cc', 'cxx'} and not spelling_ok(fence[3]):
             return False
@@ -437,11 +416,11 @@ def markdown_spelling_ok(text):
         lines.append(line)
     inline_code = re.finditer(r'(?<![\\`])(`+)(?!`)(.+?)(?<!`)\1(?!`)', '\n'.join(lines), re.S)
     return all(spelling_ok(span[2]) for span in inline_code)
-def link_ok(target, inventory):
-    return target in inventory
 def header_ok(text):
     return all(re.search(r'^// '+key+r': .+', text, re.M) for key in ['Demonstrates','Key APIs','Requires','See also'])
 
+require(list(markdown_links("~~~cpp\n[&x](auto a) {}\n~~~\n[real](doc.md)")) == [(4, 'doc.md')],
+        'Markdown link next to fenced lambda')
 # Each predicate gets one passing and one rejecting fixture.
 pairs = [
  ('force', force_ok('FORCE', 'FORCE', 'FORCE'), force_ok('FORCE', 'FORCE', '')),
@@ -450,7 +429,8 @@ pairs = [
  ('paths', path_ok('[guide](testing.md)', {'docs/testing.md'}), path_ok('`build/review/log`', set())),
  ('status', status_ok('> 状态：done；最后核对：2026-11-13；取代关系：无。','done'), status_ok('> 状态：active；最后核对：today；取代关系：无。','done')),
  ('spellings', spelling_ok('ex::bulk(ex::seq, 5, fn);'), spelling_ok('ex::bulk(5, fn);')),
- ('links', link_ok('example/demo.cc', {'example/demo.cc'}), link_ok('missing.txt', {'example/demo.cc'})),
+ ('links', list(markdown_links('[demo](demo.cc)')) == [(1, 'demo.cc')],
+           list(markdown_links('```cpp\n[&x](int n) {}\n```'))),
  ('headers', header_ok('// Demonstrates: demo\n// Key APIs: api\n// Requires: C++23\n// See also: docs/x.md'), header_ok('// Demonstrates: demo')),
 ]
 for name, positive, negative in pairs:
@@ -553,7 +533,7 @@ for p in Path('backport').rglob('*'):
 cmake=Path('example/CMakeLists.txt').read_text()
 for suffix, target, src in re.findall(r'forge_add_standard_example\((\w+) (\w+) ([\w./]+)', cmake):
     require(example_ok(src,pages[suffix]), src+': missing backport-page link')
-for p in list(Path('docs').rglob('*.md')) + list(Path('formal').rglob('*.md')):
+for p in list(Path('docs').rglob('*.md')) + list(Path('formal').rglob('*.md')) + list(Path('recipes').rglob('*.md')):
     require(path_ok(p.read_text(), page=str(p)), str(p)+': private/untracked path')
 index=Path('docs/roadmap/README.md').read_text()
 for p in Path('docs/roadmap').glob('*.md'):
@@ -568,14 +548,17 @@ for p in Path('example').rglob('*'):
     require(header_ok(p.read_text()),str(p)+': missing purpose header')
 for p in list(Path('docs').rglob('*.md')) + list(Path('recipes').rglob('*.md')) + list(Path('.').glob('README*.md')):
     require(markdown_spelling_ok(p.read_text()), str(p)+': nonportable env/bulk in Markdown code')
-# Same link predicate covers ROADMAP, containers, test text and non-.cpp sources.
-files=list(Path('recipes').rglob('*.md'))+list(Path('formal').rglob('*.md'))+list(Path('docs').rglob('*.md'))+list(Path('.').glob('README*.md'))+[Path('ROADMAP.md'),Path('containers/README.md')]+list(Path('test').rglob('*.txt'))
+# Use the same link extraction for inventory and on-disk checks.
+files = [Path('ROADMAP.md'), Path('containers/README.md'), *Path('.').glob('README*.md')]
+for root in ('docs', 'formal', 'recipes', 'test'):
+    files.extend(Path(root).rglob('*.md'))
+    files.extend(Path(root).rglob('*.txt'))
 for p in files:
-    for target in re.findall(r'\[[^]]+\]\(([^)]+)\)',p.read_text()):
-        target=target.split('#')[0]
-        if not target or re.match(r'\w+://|mailto:',target): continue
-        resolved=p.parent/target
-        require(link_ok(str(resolved), {str(resolved)} if resolved.exists() else set()),str(p)+': broken link '+target)
+    for line, target in markdown_links(p.read_text()):
+        target = target.split('#')[0]
+        if not target or re.match(r'\w+://|mailto:', target): continue
+        resolved = Path(target[1:]) if target.startswith('/') else p.parent / target
+        require(resolved.exists(), f'{p}:{line}: broken link {target}')
 if errors:
     for e in errors: print('[doc-audit] ERROR: '+e)
     raise SystemExit(1)
@@ -607,7 +590,6 @@ check_no_private_paths
 check_formal_sources
 check_example_refs_exist
 check_all_examples_are_indexed
-check_markdown_links
 check_forge_header_refs_exist
 check_example_cmake_sources
 check_stale_execution_names
