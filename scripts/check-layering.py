@@ -12,7 +12,8 @@ import tempfile
 
 
 ROOT = Path(__file__).resolve().parents[1]
-FORGE_PATHS = ("include/forge/*", "test/forge/*", "test/unique_resource/*",
+RECIPE_PREFIX = "recipes/include/forge/recipes/"
+FORGE_PATHS = ("include/forge/*", RECIPE_PREFIX + "*", "test/forge/*", "test/unique_resource/*",
                "test/source_consumer/*", "test/install_consumer/*")
 ABSENCE = {
     "test/consumer_hive.cpp": ("forge/execution.hpp",),
@@ -42,7 +43,7 @@ PROBE_CALLERS = {
     },
 }
 CPP_FILE = re.compile(r"\.(?:[ch]|cc|cp|cpp|cxx|c\+\+|hh|hpp|hxx|h\+\+|inc|inl|ipp|tcc|tpp|cppm|ixx)(?:\.in)?$", re.I)
-RESERVED_IDENTIFIER_PATHS = ("backport/", "include/forge/", "src/std/parallel_scheduler/")
+RESERVED_IDENTIFIER_PATHS = ("backport/", "include/forge/", RECIPE_PREFIX, "src/std/parallel_scheduler/")
 CPP_TOKENS = re.compile(
     r'''(?P<comment>//[^\n]*|/\*.*?\*/)|(?P<raw>R"([^()\s\\]{0,16})\(.*?\)\3")'''
     r'''|"(?:\\.|[^"\\\n])*"|(?<![\w'])(?:u8|[uUL])?'(?:\\.|[^'\\\n])*' ''', re.S | re.X)
@@ -51,7 +52,7 @@ CMAKE_TOKENS = re.compile(
     r'''|"(?P<quoted>(?:\\.|[^"\\])*)"|\\[()]''', re.S)
 CMAKE_MARK = re.compile(r"\b([a-z_]\w*)\s*\(|[()]", re.I)
 CMAKE_WORD = re.compile(r"[a-z_]\w*(?=$|[\s()])", re.I)
-ROOT_INPUT = re.compile(r"\bFORGE_INCLUDE_DIR\b")
+ROOT_INPUT = re.compile(r"\b(?:FORGE_INCLUDE_DIR|_FORGE_RECIPE_INCLUDE_DIR)\b")
 FIXTURE_SETUP = re.compile(r"(?im)^[ \t]*set\s*\(\s*(FORGE_INCLUDE_DIR)(?=[\s)])")
 SPLICE = re.compile(r"\\[ \t\v\f]*\n")
 HEADER = re.compile(r'<([^>\n]+)>|"([^"\n]+)"')
@@ -96,15 +97,30 @@ def directive_headers(kind, body, source, start, end):
                 after = operand.end() - start
 
 
-def extension_header(root, path, operand):
+def header_roots(root, path, operand):
     angle, quote = operand.groups()
     header = (angle or quote).replace("\\", "/")
-    bases = ["include", "backport"]
+    bases = ["include", "backport", "recipes/include"]
     if quote:
         bases.insert(0, posixpath.dirname(path))
-    extension = (root / "include/forge").as_posix() + "/"
-    return any(posixpath.normpath(posixpath.join(root.as_posix(), base, header)).startswith(extension)
-               for base in bases)
+    for base in bases:
+        full = posixpath.normpath(posixpath.join(root.as_posix(), base, header))
+        yield posixpath.relpath(full, root.as_posix())
+
+
+def header_issue(root, path, operand):
+    for name in header_roots(root, path, operand):
+        recipe = name.startswith((RECIPE_PREFIX, "include/forge/recipes/"))
+        if path.startswith(("include/forge/", RECIPE_PREFIX)):
+            if recipe:
+                return 6
+            if path.startswith(RECIPE_PREFIX) and (
+                    name.startswith("backport/cpp") or
+                    (name.startswith("include/forge/") and "/detail/" in name)):
+                return 6
+        elif recipe or name.startswith("include/forge/"):
+            return 1
+    return None
 
 
 def private_std(tokens, pos):
@@ -173,7 +189,7 @@ def probe_violations(path, code, shape):
 def violations(root, path):
     forge = is_forge(path)
     cmake = path.endswith((".cmake", ".cmake.in", "CMakeLists.txt", "CMakeLists.txt.in"))
-    cpp = CPP_FILE.search(path) or (path.startswith(("backport/", "include/", "test/", "example/"))
+    cpp = CPP_FILE.search(path) or (path.startswith(("backport/", "include/", "test/", "example/", RECIPE_PREFIX))
                                     and not Path(path).suffix)
     if not (cpp or cmake) or not (root / path).is_file():
         return
@@ -190,7 +206,7 @@ def violations(root, path):
             return source.count("\n", 0, pos) + bisect_right(splices, pos) + 1
 
         # The standard-only install TU lives beside full consumer sources.
-        if not forge or path in ABSENCE:
+        if not forge or path in ABSENCE or path.startswith(("include/forge/", RECIPE_PREFIX)):
             # Keep literals opaque without treating them as directive whitespace.
             clean = CPP_TOKENS.sub(lambda m: blank(m) if m["comment"] else re.sub(r"[^\n]", "@", m[0]), source)
             for m in DIRECTIVE.finditer(clean):
@@ -199,11 +215,14 @@ def violations(root, path):
                         and GUARD_ERROR.match(clean, m.end())):
                     continue
                 operands = directive_headers(kind, body, source, m.start(3), m.end())
-                if any(extension_header(root, path, operand) for operand in operands):
-                    yield 1, line_at(m.start(1))
+                for operand in operands:
+                    issue = header_issue(root, path, operand)
+                    if issue:
+                        yield issue, line_at(m.start(1))
+                        break
         if path.startswith(RESERVED_IDENTIFIER_PATHS):
             tokens = CPP_TOKENS.sub(blank, source)
-        if path.startswith("include/forge/"):
+        if path.startswith(("include/forge/", RECIPE_PREFIX)):
             private = [m.start() for m in STD.finditer(tokens) if private_std(tokens, m.end())]
             private.extend(m.start() for m in OTHER_PRIVATE.finditer(tokens))
             for pos in sorted(private):
@@ -246,6 +265,17 @@ def self_test():
                "#if __has_\\ \t\ninclude(<forge/x.hpp>)\n#endif\n", (1, 3), (1, 6))
         for glob in (*FORGE_PATHS, "example/forge_*"):
             expect(glob.replace("*", "new.cpp"), "#include <forge/x.hpp>\n")
+        expect("example/recipes/forge_new.cpp", "#include <forge/recipes/demo.hpp>\n")
+        expect("test/new.cpp", '#include "../recipes/include/forge/recipes/x.hpp"\n', 1)
+        expect("include/forge/new.hpp", '#include <forge/recipes/demo.hpp>\n', 6)
+        expect("include/forge/new.hpp", '#include "../../recipes/include/forge/recipes/x.hpp"\n', 6)
+        recipe = RECIPE_PREFIX + "new.hpp"
+        expect(recipe, '#include "other.hpp"\n', 6)
+        expect(recipe, "#include <forge/channel.hpp>\n#include <execution>\n")
+        expect(recipe, "#include <forge/io/detail/demo.hpp>\n", 6)
+        expect(recipe, "#include <cpp26/execution/just.hpp>\n", 6)
+        expect(recipe, "std::execution::__private f; int __block;\n", 2, 4)
+        expect("test/new.cmake", 'set(root "${_FORGE_RECIPE_INCLUDE_DIR}")', 3)
         # These controls are fixed independently of the production allowlist.
         guards = {
             "test/consumer_hive.cpp": "#if defined(CCFORGE_CONSUMER_STD_ONLY) && __has_include(<forge/execution.hpp>)",
@@ -322,7 +352,7 @@ def self_test():
         for caller in ("forge_detect_cxx_source_compiles", "forge_expect_cxx_source_compiles"):
             expect("test/CMakeLists.txt", file_probe.format(caller=caller))
             expect("test/new.cmake", file_probe.format(caller=caller), (5, 2), (5, 3))
-    print("[layering] self-test passed (ownership, rules 1–5 and all exceptions)")
+    print("[layering] self-test passed (ownership, rules 1–6 and all exceptions)")
 
 
 if __name__ == "__main__":
