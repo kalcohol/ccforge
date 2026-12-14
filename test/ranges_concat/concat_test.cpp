@@ -59,6 +59,19 @@ static_assert(std::same_as<decltype(rv::concat(std::declval<row&>())), rg::ref_v
 static_assert(std::same_as<decltype(rv::concat(std::declval<row&>(), std::declval<row&>())),
                            rg::concat_view<rg::ref_view<row>, rg::ref_view<row>>>);
 
+struct concat_item { int value; };
+using item_view = rg::single_view<concat_item>;
+using items = rg::concat_view<item_view, item_view>;
+void operator&(items&) = delete;
+void operator&(const items&) = delete;
+
+// [range.concat.view] binds both iterators to this, independent of operator&.
+static_assert([] {
+    auto range = rv::concat(rv::single(concat_item{3}), rv::single(concat_item{4}));
+    return range.end() - range.begin() == 2 &&
+           std::as_const(range).end() - std::as_const(range).begin() == 2;
+}());
+
 constexpr bool array_positions() {
     int a[]{3, 2}, b[]{1}, c[]{5, 4};
     auto empty = rv::empty<int>;

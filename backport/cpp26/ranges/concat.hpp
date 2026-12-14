@@ -245,17 +245,17 @@ class concat_view : public view_interface<concat_view<Views...>> {
         }
 
     public:
-        static constexpr auto __first(__parent_t& self) {
-            __iterator it(__key{}, &self, in_place_index<0>, ranges::begin(std::get<0>(self.__views)));
+        static constexpr auto __first(__parent_t* self) {
+            __iterator it(__key{}, self, in_place_index<0>, ranges::begin(std::get<0>(self->__views)));
             it.template __satisfy<0>();
             return it;
         }
 
-        static constexpr auto __end(__parent_t& self) {
+        static constexpr auto __end(__parent_t* self) {
             using Last = tuple_element_t<__last, tuple<Views...>>;
             if constexpr ((forward_range<__cv<Const, Views>> && ...) && common_range<__cv<Const, Last>>) {
-                return __iterator(__key{}, &self, in_place_index<__last>,
-                                  ranges::end(std::get<__last>(self.__views)));
+                return __iterator(__key{}, self, in_place_index<__last>,
+                                  ranges::end(std::get<__last>(self->__views)));
             } else {
                 return default_sentinel;
             }
@@ -394,19 +394,19 @@ public:
     constexpr explicit concat_view(Views... views) : __views(std::move(views)...) {}
 
     constexpr auto begin() requires (!(__forge_ranges::simple_view<Views> && ...)) {
-        return __iterator<false>::__first(*this);
+        return __iterator<false>::__first(this);
     }
     constexpr auto begin() const
         requires (range<const Views> && ...) && __forge_concat::__concatable<const Views...> {
-        return __iterator<true>::__first(*this);
+        return __iterator<true>::__first(this);
     }
 
     constexpr auto end() requires (!(__forge_ranges::simple_view<Views> && ...)) {
-        return __iterator<false>::__end(*this);
+        return __iterator<false>::__end(this);
     }
     constexpr auto end() const
         requires (range<const Views> && ...) && __forge_concat::__concatable<const Views...> {
-        return __iterator<true>::__end(*this);
+        return __iterator<true>::__end(this);
     }
 
     constexpr auto size() requires (sized_range<Views> && ...) {
