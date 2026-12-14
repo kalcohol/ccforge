@@ -1,6 +1,6 @@
 # 路线图与设计记录索引
 
-> 状态：active；最后核对：2026-12-13，基线 `bb8bc117`；取代关系：无。
+> 状态：active；最后核对：2026-12-14，基线 `2c0b75eb`；取代关系：无。
 
 ## 从哪里查当前状态
 
@@ -21,16 +21,15 @@
 | [任务与异步清理](../forge-cookbook.md#限制在途任务并等待异步清理) | 用现有组件限制已接纳与未取结果的总数，排空后显式关闭 | 还需限制待准入数，消费者退出后由所有者接管 |
 | [分段缓冲与预读](../forge-cookbook.md#用预读窗口处理分段输入) | 先由调用方持有窗口，按底层块核算共享切片 | 收益依赖输入节奏和消费者积压，未扩大 IO 接口 |
 
-## 正在复核的工作
+## 并行调度与完成位置
 
-- [Execution 一致性台账](execution-conformance-ledger.md)记录与草案的差异。
-  D3b.1 已完成。D3b.2–D3b.4 和 D3c 的生产者部分已获准[整体验收](execution-conformance-ledger.md#d3-剩余工作如何一起验收)，最多两轮独立复核。
-  下方收敛清单的 `done` 只覆盖当次清单。
-- 默认并行调度后端的 I1a′ 获准在隔离副本修订现有记录与证据的对应关系，再独立复核一次。
-  若仍有实质争议则停止，通过后执行原计划剩余的代码复核与验证。主干沿用 I2a，
-  使用 `get_parallel_scheduler()` 的程序提供
-  `parallel_scheduler_replacement::query_parallel_scheduler_backend()`。
-  I1b 须另行决定，在此阶段验收前不合入默认后端。
+- 默认并行后端已通过验收。需要它的最终可执行文件或常驻共享库可直接链接
+  `forge::std_parallel_scheduler`。自行实现替换查询时只链接 `forge::std`。
+  参见[选择并行调度后端](../backports/execution.md#选择并行调度后端)和
+  [跨平台验证](../testing.md#并行调度后端验收)。
+- [完成位置查询](execution-conformance-ledger.md#d3-剩余工作如何一起验收)涉及工厂、
+  适配器和生产者的组合。D3b.1 已完成。上次整批候选已封存，后续在隔离副本中
+  复验全表。两个等待接口保留现有回退，冻结组件只作兼容对照。
 
 ## 历史记录与专题文档
 
@@ -40,7 +39,7 @@
 | 文档 | 类型 | 状态 | 最后核对 | 提交 |
 | --- | --- | --- | --- | --- |
 | [coroutine-native-io](coroutine-native-io.md) | 计划 | active | 2026-11-13 | `5e4a9eb` |
-| [execution-conformance-ledger](execution-conformance-ledger.md) | 台账 | active | 2026-12-13 | `bb8bc117` |
+| [execution-conformance-ledger](execution-conformance-ledger.md) | 台账 | active | 2026-12-14 | `2c0b75eb` |
 | [execution-stop-token-allocator-design](execution-stop-token-allocator-design.md) | 设计记录 | active | 2026-11-13 | `5e4a9eb` |
 | [execution-wd-convergence-checklist](execution-wd-convergence-checklist.md) | 计划 | done | 2026-12-13 | `f6683ab9` |
 | [forge-backend-proof-policy](forge-backend-proof-policy.md) | 设计记录 | active | 2026-11-13 | `5e4a9eb` |

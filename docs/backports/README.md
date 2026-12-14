@@ -39,7 +39,7 @@
 | 高 | [hive](hive.md) · `[hive.erasure]`、`[hive.overview]` | 检查按值擦除的函数选择、迭代器推导指引和分配器。保持现有稳定性和异常控制 |
 | 高 | [发送者](execution.md) · `[exec.getcomplsigs]`、`[exec.connect]` | 先统一静态签名形式和环境类型，再核对连接的结果、约束和异常规格。用显式环境检查 LWG 4568，保留 LWG 4357、4547 的协程对照，见 [CC.1 台账](../roadmap/execution-conformance-ledger.md#cc1-residuals) |
 | 高 | [完成位置查询](../roadmap/execution-conformance-ledger.md#d3-剩余工作如何一起验收) · `[exec.snd.expos]` | 按签名、查询、实际交付三者一致验收整批组合。两个等待接口保留现有回退 |
-| 中 | [task 与并行调度](../native-handoff.md#execution-的-task-cohort) · `[task.state]` | 扩大已验收的等待组合，核对原生链接及执行。默认后端仍单独验收，主干只提供替换接口 |
+| 中 | [task 与并行调度](../native-handoff.md#execution-的-task-cohort) · `[task.state]` | 扩大已验收的等待组合，核对原生链接及执行。[默认后端与自定义后端](execution.md#选择并行调度后端)分别验证，按最终映像选择 |
 | 中 | [固定容量序列](inplace-vector.md)与[单遍](as-input.md)、[拼接](concat.md)视图 | 按 `[inplace.vector.overview]` 核对比较约束，按 `[range.prim.size.hint]` 核对两种视图共用的容量提示 |
 | 中 | [饱和运算](saturation-arithmetic.md) · `[numeric.sat]` | 区分旧命名与 C++26 的五个名字，按 LWG 4593 核对显式提供目标类型的用法 |
 | 高 | [维度、对齐、布局与切片](mdspan.md) · `[mdspan.sub]` | 分别检查各项依赖和原生让位，按 LWG 4588、4606 核对切片约束。单独检查自定义布局能否参与切片。保留没有基础 `mdspan` 时仍可用的独立功能 |

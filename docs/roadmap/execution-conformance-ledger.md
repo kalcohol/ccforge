@@ -1,6 +1,6 @@
 # `std::execution` 一致性台账
 
-> 状态：active；最后核对：2026-12-13，基线 `bb8bc117`；取代关系：无。状态分类不代表正文已全部重新审计。
+> 状态：active；最后核对：2026-12-14，基线 `2c0b75eb`；取代关系：无。状态分类不代表正文已全部重新审计。
 
 
 这份台账记录最近几轮 runtime hardening 后，Forge execution backport 的当前状态。它刻意与
@@ -14,16 +14,16 @@ Owner 已接受为了贴近当前 working draft 而做 breaking API change，因
 
 ## 本次核对范围
 
-2026-12-13 对照仓库实现和项目决议，核对了以下几组容易误读的记录。
+2026-12-13 至 14 日对照仓库实现和项目决议，核对了以下几组容易误读的记录。
 
 - M 对照 C++26 与已采纳的 LWG 决议，核对了完成签名、环境类别、`connect` 和
   D1 的 receiver 检查。[CC.1 与 CC.2 对照](#cc1-residuals)区分实现范围和保留差异。
 - 标准 `task` 的分阶段实现见 [F 至 H1 的记录](#f-task-frame-and-terminal-notes)。
   `forge::task` 是独立的冻结扩展。普通调度和批量路由的覆盖范围也须分开看。
-- [I2a](#i2a-parallel-frontend-with-a-supplied-backend) 使用程序提供的后端。
-  默认后端的 G1 决策点与标准 `task` 的 G1 帧分配批次无关。
-- O 已获批准按[整体方案](#d3-剩余工作如何一起验收)重启 D3 剩余工作。
-  逐完成通道的属性与两个 wait 的回退不在 M 的验收范围内。
+- [程序提供的后端](#i2a-parallel-frontend-with-a-supplied-backend)和[默认后端](#optional-parallel-provider)
+  均已验收。每个最终映像选择一个提供者。默认后端的 G1 决策点与标准 `task` 的 G1 帧分配批次无关。
+- [D3 整体验收](#d3-剩余工作如何一起验收)单独跟踪逐完成通道的属性。
+  两个 wait 的回退不在本次变更范围内。
 
 ## 当前实现状态
 
@@ -268,7 +268,7 @@ Batch F implements the frame-ownership and terminal-delivery core of `std::execu
 | --- | --- | --- |
 | `task`, `with_error` | Stage 1: frame core (F), frame allocation (G1), environment (G2) and public integration (H1) | [`[exec.task]`](https://eel.is/c++draft/exec.task) TM-01, TM-02, TM-06, TM-07, ST-S, ST-03, ST-05, PR-S, PR-01–05, PR-07–11 and subrows. A coroutine call returns the single owner of an initially suspended frame. Move exchanges the handle, and connecting an rvalue moves it into an immovable operation whose base adopts it before the receiver or either environment is constructed, so a throwing connect releases the frame once. `start` associates the operation, the receiver and the start scheduler, then resumes directly. Every terminal exchanges the handle out, destroys the frame and only then enters the receiver, which may destroy the operation inside the call. Results, the stored exception and reference referents live outside the frame. Frames are allocated as `[task.promise]` /13–19 specify (PR-13–19). See [F notes](#f-task-frame-and-terminal-notes) for the recorded Forge choices, frame allocation, the environment, the class surface and the qualified await operands. The [frame model](../../formal/task_frame/README.md) locks the terminal header. No `__cpp_lib_task` macro is published. `forge::task` and `forge::io::io_task` remain separate extensions. |
 | `task_scheduler` bulk customization | E2.1 backend slots, E2.2 public routing | TS-09 uses a just-like sender with empty value completion inline and forwards the wrapped scheduler's contextual value-scheduler query. That resolved scheduler determines the domain when available. An explicit value domain on a scheduler that only schedules as an lvalue and has no contextual scheduler answer stays a private request-routing fallback. TS-11/12 dispatch both SPI slots through public `bulk` with native `par`, including at zero count. The wrapped domain can intercept plain `bulk` or its default lowering, with no eraser re-entry for the distinct wrapped domain. Without native policies the slots run serially without consulting the wrapped bulk customization. Both modes require on-resource entry (T3 Q1); direct off-resource entry runs on the caller, with no hop. The wrapped receiver exposes only an in-place stop token. An incompatible wrapped error is ill-formed. An aligned span that fits the connected operation alone needs no allocation. Otherwise the operation and spill owner use the retained allocator. The operation and any spill are released before terminal entry. Formation failures deliver the original exception through the bulk error channel (T6 J-T6-5); ordinary `schedule` is unchanged. E2.1-01–03 cover direct SPI. E2.2-01–03 cover the public route described below. E1-06 still checks the ordered result when the wrapped scheduler uses the serial default. |
-| `parallel_scheduler`, `get_parallel_scheduler`, `parallel_scheduler_replacement::query_parallel_scheduler_backend` | I2a, program-supplied backend | One ordinary provider definition in the final image. Equality compares stored backend pointers, not shared ownership. Progress is `parallel`. Ordinary schedule advertises exactly W4's three channels. Bulk delegates to the contextual value scheduler's backend. [Source provider](#optional-parallel-provider) available separately. No standard scheduler feature macro. |
+| `parallel_scheduler`, `get_parallel_scheduler`, `parallel_scheduler_replacement::query_parallel_scheduler_backend` | Program-supplied or optional source provider | One ordinary provider definition in the final image. Equality compares stored backend pointers, not shared ownership. Progress is `parallel`. Ordinary schedule advertises exactly W4's three channels. Bulk delegates to the contextual value scheduler's backend. [Source provider](#optional-parallel-provider) available separately. No standard scheduler feature macro. |
 | `dependent_sender_error`, `dependent_sender` | Compiler-dependent subset | 已提供异常类型和概念。缺少常量求值异常能力时的分类边界见 [CC.1](#cc1-residuals)。 |
 | `indeterminate_domain` | Implemented | 提供候选 transform 返回类型 Mandate、默认 transform、按首次出现顺序去重的 common_type 合并；交换 operands 保持候选集合与 transform 行为，不保证精确类型对称。COMMON-DOMAIN 仅在 common type 的完整默认构造表达式有效时选中该类型。 |
 | `inlinable_receiver` | Implemented concept | 检查 receiver 与 noexcept make_receiver_for，允许 incomplete ChildOp；不改变 operation-state 存储。 |
@@ -324,7 +324,9 @@ phases. The existing D2 transform pipeline and native-policy gates are unchanged
 The first I1a implementation was deferred on 2026-12-08 and archived.
 I1a′ subsequently stopped at G1 for a separate decision. The approved
 continuation qualified the private pool and bulk backend through I1b.
-G2 selects source delivery for the optional provider. The scheduling
+G2 selected source delivery for the optional provider. The integrated candidate
+`2c0b75eb` passed the [platform checks](../testing.md#并行调度后端验收)
+and independent qualification on 2026-12-14. The scheduling
 protocol and the program-supplied interface remain independent of packaging.
 
 ### Optional parallel provider
@@ -608,7 +610,8 @@ Sender attributes 的转发视图保留 `get_env(sndr)` 的确切类型（引用
 
 ### D3 剩余工作如何一起验收
 
-**负责人于 2026-12-13 批准本节的整体验收方案。** D3b.1 的命名查询沿用现有实现。
+2026-12-13 的整批候选在两轮复核后封存。2026-12-14 获准以独立副本有限续做，
+继续使用下列整体验收表和停止条件。D3b.1 的命名查询沿用现有实现。
 D3b.2–D3b.4 和 D3c 的生产者部分共同决定一个组合对外报告的完成位置。
 以下各行共用一份验收表和一次合入决定。归档分支只提供对照。
 
