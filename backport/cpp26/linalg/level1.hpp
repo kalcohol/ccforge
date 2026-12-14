@@ -587,7 +587,7 @@ typename Extents::size_type vector_idx_abs_max(
     auto best_v = __detail::__abs_sum_term<value_type>(x[0]);
     for (idx_t i = 1; i < x.extent(0); ++i) {
         auto v = __detail::__abs_sum_term<value_type>(x[i]);
-        if (v > best_v) { best_v = v; best = i; }
+        if (best_v < v) { best_v = v; best = i; }
     }
     return static_cast<size_type>(best);
 }

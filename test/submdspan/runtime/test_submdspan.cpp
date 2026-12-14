@@ -4,6 +4,7 @@
 
 #include <mdspan>
 #include <array>
+#include <complex>
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
@@ -149,6 +150,19 @@ struct ordinary_index {
     constexpr operator int() const noexcept { return index; }
 };
 
+struct rvalue_index {
+    int index;
+    constexpr operator int() && noexcept { return index; }
+};
+
+struct movable_bound {
+    int index;
+    explicit movable_bound(int i) : index(i) {}
+    movable_bound(const movable_bound&) = delete;
+    movable_bound(movable_bound&&) = default;
+    operator int() const noexcept { return index; }
+};
+
 struct valid_constant_index {
     static constexpr int value = 2;
     constexpr operator int() const noexcept { return value; }
@@ -278,6 +292,25 @@ void check_dynamic_empty_range(Slice slice, int expected_stride) {
 }
 
 } // namespace
+
+TEST(SubmdspanTest, CanonicalizesIndexAndBoundRvalues) {
+    check_runtime_index(rvalue_index{2}, 2);
+    using shape = std::extents<int, 5>;
+    constexpr auto slices = std::canonical_slices(
+        shape{}, std::pair{rvalue_index{1}, rvalue_index{4}});
+    static_assert(std::get<0>(slices).offset == 1);
+    static_assert(std::get<0>(slices).extent == 3);
+    static_assert(std::subextents(shape{}, std::array{rvalue_index{1}, rvalue_index{4}})
+                      .extent(0) == 3);
+    static_assert(std::subextents(shape{}, std::complex<double>{1, 4}).extent(0) == 3);
+
+    // A reference tuple is copyable even if its individual bounds are not.
+    movable_bound first(1), last(4);
+    auto data = make_data<5>();
+    auto view = std::submdspan(std::mdspan(data.data(), shape{}), std::tie(first, last));
+    EXPECT_EQ(view.extent(0), 3);
+    EXPECT_EQ(view.data_handle(), data.data() + 1);
+}
 
 TEST(SubmdspanIntegralConstantLike, NonStaticValueUsesRuntimeIndex) {
     check_runtime_index(member_value_index{1}, 1);

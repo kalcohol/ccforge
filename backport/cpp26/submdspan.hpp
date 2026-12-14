@@ -209,20 +209,11 @@ template <class Mapping>
 inline constexpr bool is_layout_right_padded_mapping_v =
     is_layout_right_padded_mapping<remove_cvref_t<Mapping>>::value;
 
-// --- index_pair_like (pair/tuple/array<T,2>/complex<T>) -----------------
-
-template <class T, class I, class = void>
-struct ipl_s : false_type {};
-template <class A, class B, class I>
-struct ipl_s<pair<A,B>,I> : bool_constant<is_convertible_v<A,I>&&is_convertible_v<B,I>> {};
-template <class A, class B, class I>
-struct ipl_s<tuple<A,B>,I> : bool_constant<is_convertible_v<A,I>&&is_convertible_v<B,I>> {};
-template <class A, class I>
-struct ipl_s<array<A,2>,I> : bool_constant<is_convertible_v<A,I>> {};
-template <class A, class I>
-struct ipl_s<complex<A>,I> : bool_constant<is_convertible_v<A,I>> {};
-template <class T, class I>
-inline constexpr bool is_ipl_v = ipl_s<remove_cvref_t<T>,I>::value;
+// The host may predate structured binding support for std::complex.
+template <class T>
+inline constexpr bool is_complex_v = false;
+template <class T>
+inline constexpr bool is_complex_v<complex<T>> = true;
 
 // --- slice classification -----------------------------------------------
 
@@ -231,10 +222,6 @@ inline constexpr bool is_index_slice_v =
     is_convertible_v<S,I> &&
     !is_extent_slice_v<S> &&
     !is_range_slice_type_v<S>;
-
-template <class S, class I>
-inline constexpr bool is_range_slice_v =
-    is_same_v<remove_cvref_t<S>, full_extent_t> || is_ipl_v<S,I> || is_range_slice_type_v<S>;
 
 template <class T>
 struct is_constant_wrapper_s : false_type {};
@@ -394,18 +381,6 @@ constexpr auto first_of(const T&)
 // full_extent_t → 0
 inline constexpr integral_constant<size_t,0> first_of(full_extent_t) { return {}; }
 
-// pair
-template <class A, class B>
-constexpr auto first_of(const pair<A,B>& p) { return p.first; }
-// tuple<A,B>
-template <class A, class B>
-constexpr auto first_of(const tuple<A,B>& t) { return get<0>(t); }
-// array<A,2>
-template <class A>
-constexpr auto first_of(const array<A,2>& a) { return a[0]; }
-// complex<A>
-template <class A>
-constexpr auto first_of(const complex<A>& c) { return c.real(); }
 // extent_slice
 template <class O, class E, class S>
 constexpr auto first_of(const extent_slice<O,E,S>& r) { return r.offset; }
@@ -435,22 +410,6 @@ constexpr auto last_of(integral_constant<size_t,K>, const Ext& e, full_extent_t)
         return integral_constant<size_t, Ext::static_extent(K)>{};
 }
 
-// pair
-template <size_t K, class Ext, class A, class B>
-constexpr auto last_of(integral_constant<size_t,K>, const Ext&, const pair<A,B>& p)
-{ return p.second; }
-// tuple<A,B>
-template <size_t K, class Ext, class A, class B>
-constexpr auto last_of(integral_constant<size_t,K>, const Ext&, const tuple<A,B>& t)
-{ return get<1>(t); }
-// array<A,2>
-template <size_t K, class Ext, class A>
-constexpr auto last_of(integral_constant<size_t,K>, const Ext&, const array<A,2>& a)
-{ return a[1]; }
-// complex<A>
-template <size_t K, class Ext, class A>
-constexpr auto last_of(integral_constant<size_t,K>, const Ext&, const complex<A>& c)
-{ return c.imag(); }
 // extent_slice → returns the output element count
 template <size_t K, class Ext, class O, class E, class S>
 constexpr auto last_of(integral_constant<size_t,K>, const Ext&,
@@ -882,7 +841,7 @@ constexpr auto canonical_index(T value) {
         }(), "canonical_index: constant value must be representable in IndexType");
         return constant_wrapper<static_cast<IndexType>(V::value)>{};
     } else {
-        return static_cast<IndexType>(value);
+        return static_cast<IndexType>(std::move(value));
     }
 }
 
@@ -937,21 +896,20 @@ constexpr auto canonical_slice(S s) {
     if constexpr (is_convertible_v<S, full_extent_t>) {
         return static_cast<full_extent_t>(std::move(s));
     } else if constexpr (is_index_slice_v<S, IndexType>) {
-        return canonical_index<IndexType>(s);
+        return canonical_index<IndexType>(std::move(s));
     } else if constexpr (is_extent_slice_v<S>) {
         return extent_slice{
-            canonical_index<IndexType>(s.offset),
-            canonical_index<IndexType>(s.extent),
-            canonical_index<IndexType>(s.stride)};
+            canonical_index<IndexType>(std::move(s.offset)),
+            canonical_index<IndexType>(std::move(s.extent)),
+            canonical_index<IndexType>(std::move(s.stride))};
     } else if constexpr (is_range_slice_type_v<S>) {
-        auto c_first = canonical_index<IndexType>(s.first);
-        auto c_last = canonical_index<IndexType>(s.last);
-        auto c_stride = canonical_index<IndexType>(s.stride);
+        auto c_first = canonical_index<IndexType>(std::move(s.first));
+        auto c_last = canonical_index<IndexType>(std::move(s.last));
+        auto c_stride = canonical_index<IndexType>(std::move(s.stride));
         return canonical_range_slice<IndexType>(c_first, c_last - c_first, c_stride);
-    } else if constexpr (is_ipl_v<S, IndexType>) {
-        auto c_first = canonical_index<IndexType>(first_of(s));
-        auto c_last = canonical_index<IndexType>(
-            last_of(integral_constant<size_t,0>{}, extents<IndexType>{}, s));
+    } else if constexpr (is_complex_v<S>) {
+        auto c_first = canonical_index<IndexType>(s.real());
+        auto c_last = canonical_index<IndexType>(s.imag());
         return canonical_range_slice<IndexType>(c_first, c_last - c_first);
     } else {
         auto [s_first, s_last] = std::move(s);

@@ -122,6 +122,61 @@ static void check_submdspan() {
     (void)s1; (void)s2; (void)s3; (void)s4; (void)s5; (void)s6;
 }
 
+namespace padded_indices {
+
+struct throwing {
+    operator int() && noexcept(false);
+};
+
+struct rvalue {
+    int i;
+    constexpr operator int() & noexcept { return 0; }
+    constexpr operator int() && noexcept { return i; }
+};
+
+template<class Layout>
+constexpr bool check() {
+    using shape = std::extents<int, 3, 4>;
+    using mapping = typename Layout::template mapping<shape>;
+    static_assert(!std::is_constructible_v<mapping, shape, throwing>);
+    static_assert(!std::is_invocable_v<mapping, throwing, int>);
+    static_assert(!std::is_invocable_v<mapping, int, throwing>);
+    const mapping m(shape{}, rvalue{8});
+    return m(rvalue{1}, rvalue{1}) == 9;
+}
+
+static_assert(check<std::layout_left_padded<>>());
+static_assert(check<std::layout_right_padded<>>());
+
+template<class Layout>
+struct lookalike {
+    using extents_type = std::extents<int, 4>;
+    using layout_type = Layout;
+    static constexpr std::size_t padding_value = 4;
+    const extents_type& extents() const noexcept;
+    int stride(std::size_t) const noexcept;
+};
+
+template<class M, class T>
+concept compares = requires(M m, T t) { m == t; };
+
+using left = std::layout_left_padded<4>;
+using right = std::layout_right_padded<4>;
+using shape = std::extents<int, 4>;
+using left_map = left::mapping<shape>;
+using right_map = right::mapping<shape>;
+static_assert(std::is_constructible_v<left_map, right_map>);
+static_assert(std::is_constructible_v<right_map, left_map>);
+static_assert(!std::is_constructible_v<left_map, lookalike<left>>);
+static_assert(!std::is_constructible_v<left_map, lookalike<right>>);
+static_assert(!std::is_constructible_v<right_map, lookalike<right>>);
+static_assert(!std::is_constructible_v<right_map, lookalike<left>>);
+static_assert(compares<left_map, left_map> && compares<right_map, right_map>);
+static_assert(!compares<left_map, lookalike<left>>);
+static_assert(!compares<right_map, lookalike<right>>);
+
+} // namespace padded_indices
+
 static void check_padded_layouts() {
     using ext_t = std::extents<int, 3, 4>;
     ext_t e;
