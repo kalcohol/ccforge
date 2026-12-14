@@ -31,6 +31,19 @@ if(NOT EXISTS "${CMAKE_BINARY_DIR}/expect-hit")
     endif()
 endif()
 
+# These are interpreted relative to the compiler's working directory.
+# Only the original compile check can decide the outcome in this case.
+function(_forge_expect_uncacheable flag)
+    string(APPEND CMAKE_REQUIRED_FLAGS " ${flag}")
+    _forge_probe_dependencies(_scan "${_source}" FORGE_AGING_HEADER)
+    if(_scan OR _scan_missing)
+        message(FATAL_ERROR "Unexpected dependency shortcut for ${flag}")
+    endif()
+endfunction()
+_forge_expect_uncacheable("-Irelative")
+_forge_expect_uncacheable("-isystem relative")
+_forge_expect_uncacheable("-include relative.hpp")
+
 _forge_check_cached_native_program([=[
     extern int aging_undefined();
     int main() { return aging_undefined(); }

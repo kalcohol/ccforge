@@ -708,7 +708,7 @@ target_link_libraries(worker PRIVATE intermediate forge::std_parallel_scheduler)
 
 源码子目录与安装包均在顶层目录配置结束时检查直接链接项。检查只在默认对象可用时执行，
 识别目标名、别名和常见的无条件生成器表达式。CMake 按源码目录列出子项目，同一源码目录对应多个构建目录时，
-检查只能看到其中一份。项目还须自行核对条件表达式、手工加入的对象文件和运行时是否卸载共享库。
+检查只能看到其中一份。项目还须自行核对条件表达式、在检查之后执行的 `DEFER` 链接、手工加入的对象文件和运行时是否卸载共享库。
 
 **程序提供后端**时，链接 `forge::std`，并定义一次
 `std::execution::parallel_scheduler_replacement::query_parallel_scheduler_backend()`。

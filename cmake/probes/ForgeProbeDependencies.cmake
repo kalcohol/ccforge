@@ -4,12 +4,14 @@
 function(_forge_probe_dependencies output source result)
     set(${output} "" PARENT_SCOPE)
     set(${output}_missing FALSE PARENT_SCOPE)
-    if(CMAKE_CXX_COMPILER_LAUNCHER OR CMAKE_CXX_COMPILER_ARG1 OR CMAKE_CROSSCOMPILING
+    if(NOT CMAKE_GENERATOR MATCHES "^(Ninja|Unix Makefiles|NMake Makefiles)$"
+            OR NOT CMAKE_CXX_COMPILE_OBJECT MATCHES "<DEFINES> +<INCLUDES> +<FLAGS>"
+            OR CMAKE_CXX_COMPILER_LAUNCHER OR CMAKE_CXX_COMPILER_ARG1 OR CMAKE_CROSSCOMPILING
             OR CMAKE_CXX_COMPILER_TARGET OR CMAKE_CXX_COMPILER_EXTERNAL_TOOLCHAIN
             OR CMAKE_SYSROOT OR CMAKE_SYSROOT_COMPILE OR CMAKE_OSX_ARCHITECTURES
             OR CMAKE_OSX_DEPLOYMENT_TARGET OR CMAKE_MSVC_RUNTIME_LIBRARY
             OR CMAKE_POSITION_INDEPENDENT_CODE
-            OR CMAKE_CXX_FLAGS MATCHES "[@]" OR CMAKE_REQUIRED_FLAGS MATCHES "[@]"
+            OR NOT "$ENV{CL}$ENV{_CL_}" STREQUAL ""
             OR NOT CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang|MSVC)$")
         return()
     endif()
@@ -28,25 +30,72 @@ function(_forge_probe_dependencies output source result)
         endif()
     endforeach()
 
-    set(_config "${CMAKE_TRY_COMPILE_CONFIGURATION}")
-    if(NOT _config AND CMAKE_CONFIGURATION_TYPES)
-        set(_config Debug)
-    endif()
-    string(TOUPPER "${_config}" _config)
-    separate_arguments(_options NATIVE_COMMAND
+    # A try_compile scratch directory and our scan directory differ.
+    # Accept only absolute search roots and known non-path options. Avoid
+    # response files, forced includes, compiler wrappers and custom rules.
+    foreach(_env IN ITEMS CPATH CPLUS_INCLUDE_PATH CXX_INCLUDE_PATH INCLUDE)
+        if(NOT "$ENV{${_env}}" STREQUAL "")
+            file(TO_CMAKE_PATH "$ENV{${_env}}" _paths)
+            if(_paths MATCHES "(^|;)(;|$)")
+                return()
+            endif()
+            foreach(_path IN LISTS _paths)
+                if(NOT IS_ABSOLUTE "${_path}")
+                    return()
+                endif()
+            endforeach()
+        endif()
+    endforeach()
+    string(TOUPPER "${CMAKE_TRY_COMPILE_CONFIGURATION}" _config)
+    separate_arguments(_flags NATIVE_COMMAND
         "${CMAKE_CXX_FLAGS} ${CMAKE_REQUIRED_FLAGS} ${CMAKE_CXX_FLAGS_${_config}}")
-    _forge_select_cxx_standard_compile_option(_std "${CMAKE_CXX_STANDARD}")
-    list(APPEND _options ${_std} "-D${result}" ${CMAKE_REQUIRED_DEFINITIONS})
-    foreach(_path IN LISTS CMAKE_REQUIRED_INCLUDES CMAKE_CXX_STANDARD_INCLUDE_DIRECTORIES)
+    set(_next_path FALSE)
+    foreach(_flag IN LISTS _flags)
+        if(_next_path)
+            set(_path "${_flag}")
+            set(_next_path FALSE)
+        elseif(_flag MATCHES "^(-I|-isystem|-iquote|-idirafter|-imsvc|/[Ii]|/external:[Ii])(.*)$")
+            set(_path "${CMAKE_MATCH_2}")
+            if(_path STREQUAL "")
+                set(_next_path TRUE)
+                continue()
+            endif()
+        elseif(_flag MATCHES "^[-/][DU][A-Za-z_][A-Za-z_0-9]*(=.*)?$"
+                OR _flag MATCHES "^-(std=|stdlib=|O|g|W|fsanitize=|fno-omit-frame-pointer|pthread)[a-zA-Z0-9_=+.,-]*$"
+                OR _flag MATCHES "^/(std:c[+][+]|W|EH|GR|O|Z|M|permissive)[A-Za-z0-9_:+-]*$")
+            continue()
+        else()
+            return()
+        endif()
+        if(NOT IS_ABSOLUTE "${_path}")
+            return()
+        endif()
+    endforeach()
+    if(_next_path)
+        return()
+    endif()
+
+    # Mirror <DEFINES> <INCLUDES> <FLAGS>. In particular an -I inside
+    # CMAKE_REQUIRED_FLAGS comes *after* CMAKE_REQUIRED_INCLUDES.
+    set(_options "-D${result}" ${CMAKE_REQUIRED_DEFINITIONS})
+    foreach(_definition IN LISTS _options)
+        if(NOT _definition MATCHES "^[-/]D[A-Za-z_][A-Za-z_0-9]*(=.*)?$")
+            return()
+        endif()
+    endforeach()
+    foreach(_path IN LISTS CMAKE_CXX_STANDARD_INCLUDE_DIRECTORIES)
+        if(NOT _path IN_LIST CMAKE_REQUIRED_INCLUDES)
+            return()
+        endif()
+    endforeach()
+    foreach(_path IN LISTS CMAKE_REQUIRED_INCLUDES)
         if(NOT IS_ABSOLUTE "${_path}" OR _path MATCHES "\\$<")
             return()
         endif()
-        if(_path IN_LIST CMAKE_REQUIRED_INCLUDES OR MSVC)
-            list(APPEND _options "-I${_path}")
-        else()
-            list(APPEND _options -isystem "${_path}")
-        endif()
+        list(APPEND _options "-I${_path}")
     endforeach()
+    _forge_select_cxx_standard_compile_option(_std "${CMAKE_CXX_STANDARD}")
+    list(APPEND _options ${_flags} ${_std})
     if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" AND POLICY CMP0091)
         cmake_policy(GET CMP0091 _runtime_policy)
         if(_runtime_policy STREQUAL "NEW")

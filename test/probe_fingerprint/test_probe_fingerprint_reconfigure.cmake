@@ -240,3 +240,16 @@ foreach(_header _direct _leaf _optional)
     file(WRITE "${${_header}}" "${_contents}")
     _forge_expect_aging("restore ${_header}" TRUE)
 endforeach()
+
+# The include directory supplied through CMAKE_REQUIRED_INCLUDES precedes
+# the flag's -I on the generators for which a scan is available. Keep both
+# leaves present, then change only the one selected by the actual compile.
+if(EXISTS "${_forge_build_dir}/expect-hit")
+    file(WRITE "${_forge_source_dir}/flag-include/aging_leaf.hpp" "#define AGING_VALUE 1\n")
+    file(WRITE "${_leaf}" "#define AGING_VALUE 0\n")
+    _forge_expect_aging("shadowed leaf rejection" FALSE)
+    file(WRITE "${_leaf}" "#define AGING_VALUE 1\n")
+    _forge_expect_aging("shadowed leaf acceptance" TRUE)
+    file(WRITE "${_leaf}" "#define AGING_VALUE 0\n")
+    _forge_expect_aging("shadowed leaf second rejection" FALSE)
+endif()
