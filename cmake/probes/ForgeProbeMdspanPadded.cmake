@@ -1,6 +1,6 @@
 # C++26 mdspan padded layouts (P2642). These are not useful only to submdspan,
 # so they get a native guard before the submdspan wrapper can inject mappings.
-check_cxx_source_compiles("
+_forge_probe_compile("
     #include <mdspan>
     #if !defined(__cpp_lib_mdspan) || __cpp_lib_mdspan < 202406L
     #error incomplete mdspan padded layouts
@@ -30,7 +30,7 @@ check_cxx_source_compiles("
             left.is_unique() + right.is_strided());
     }
 " FORGE_MDSPAN_PADDED_LAYOUTS_FULL)
-check_cxx_source_compiles("
+_forge_probe_compile("
     #include <mdspan>
     #include <cstddef>
     template<template<std::size_t> class>
@@ -42,7 +42,7 @@ check_cxx_source_compiles("
         return 0;
     }
 " FORGE_MDSPAN_PADDED_LAYOUTS_PARTIAL_LEFT)
-check_cxx_source_compiles("
+_forge_probe_compile("
     #include <mdspan>
     #include <cstddef>
     template<template<std::size_t> class>

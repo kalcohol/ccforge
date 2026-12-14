@@ -1,7 +1,7 @@
 # std::submdspan (P2630 + P3663/P3982 wording) is only meaningful when <mdspan>
 # exists. Partial probes must look for submdspan-specific symbols: <mdspan> alone
 # (for example GCC 14) has no submdspan and must still get the backport.
-check_cxx_source_compiles("
+_forge_probe_compile("
     #include <mdspan>
     #include <tuple>
     int main() {
@@ -17,14 +17,14 @@ check_cxx_source_compiles("
         return 0;
     }
 " FORGE_SUBMDSPAN_FULL)
-check_cxx_source_compiles("
+_forge_probe_compile("
     #include <mdspan>
     #ifndef __cpp_lib_submdspan
     #error no submdspan feature macro
     #endif
     int main() { return 0; }
 " FORGE_SUBMDSPAN_PARTIAL_MACRO)
-check_cxx_source_compiles("
+_forge_probe_compile("
     #include <mdspan>
     using probe = std::extent_slice<int, int, int>;
     int main() {
@@ -33,7 +33,7 @@ check_cxx_source_compiles("
         return 0;
     }
 " FORGE_SUBMDSPAN_PARTIAL_CURRENT)
-check_cxx_source_compiles("
+_forge_probe_compile("
     #include <mdspan>
     using probe = std::strided_slice<int, int, int>;
     int main() {
@@ -42,7 +42,7 @@ check_cxx_source_compiles("
         return 0;
     }
 " FORGE_SUBMDSPAN_PARTIAL_LEGACY)
-check_cxx_source_compiles("
+_forge_probe_compile("
     #include <mdspan>
     template<template<class> class>
     struct accepts_result_template {};
@@ -53,7 +53,7 @@ check_cxx_source_compiles("
         return 0;
     }
 " FORGE_SUBMDSPAN_PARTIAL_MAPPING_RESULT)
-check_cxx_source_compiles("
+_forge_probe_compile("
     #include <mdspan>
     int main() {
         int data[1]{};

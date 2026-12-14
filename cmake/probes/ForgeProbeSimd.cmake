@@ -2,7 +2,7 @@
 # some libraries install an empty <simd> outside C++26 mode.
 # Sample C++26 [simd.syn]. Later iota and bitops additions are independent
 # of the C++26 handoff, as are the backport's pointer-only conveniences.
-check_cxx_source_compiles("
+_forge_probe_compile("
     #include <simd>
     #include <array>
     #include <bit>
@@ -52,14 +52,14 @@ check_cxx_source_compiles("
             gathered[0] + permuted[0] + output[0]);
     }
 " FORGE_SIMD_FULL)
-check_cxx_source_compiles("
+_forge_probe_compile("
     #include <simd>
     #ifndef __cpp_lib_simd
     #error no simd feature macro
     #endif
     int main() { return 0; }
 " FORGE_SIMD_PARTIAL_MACRO)
-check_cxx_source_compiles("
+_forge_probe_compile("
     #include <simd>
     using probe = std::simd::basic_vec<float>;
     int main() {
@@ -68,7 +68,7 @@ check_cxx_source_compiles("
         return 0;
     }
 " FORGE_SIMD_PARTIAL_VEC)
-check_cxx_source_compiles("
+_forge_probe_compile("
     #include <simd>
     #include <cstddef>
     template<template<std::size_t, class> class>

@@ -17,20 +17,19 @@ function(_forge_check_native_declaration source result_var)
     if(TARGET Threads::Threads)
         list(APPEND CMAKE_REQUIRED_LIBRARIES Threads::Threads)
     endif()
-    check_cxx_source_compiles("${source}" ${result_var})
+    _forge_probe_compile("${source}" ${result_var})
 endfunction()
 
 # A program check answers whether a facility is usable. It links an
 # executable whatever the toolchain file selected for try-compiles, with the
 # caller's link inputs and the thread library that forge::std supplies to
-# every consumer. Its result is never taken from the cache: a positive answer
-# depends on every header and library the program reached, and the probe
-# fingerprint follows only the headers a probe names directly.
+# every consumer. Always retry the link. A compile-time rejection can
+# still use a checked source-specific negative entry.
 function(_forge_check_native_program source result_var)
     set(CMAKE_TRY_COMPILE_TARGET_TYPE EXECUTABLE)
     if(TARGET Threads::Threads)
         list(APPEND CMAKE_REQUIRED_LIBRARIES Threads::Threads)
     endif()
     unset(${result_var} CACHE)
-    check_cxx_source_compiles("${source}" ${result_var})
+    _forge_probe_compile("${source}" ${result_var})
 endfunction()

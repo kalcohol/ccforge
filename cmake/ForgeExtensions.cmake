@@ -26,15 +26,16 @@ if(_forge_already_configured)
     return()
 endif()
 
+include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeDependencies.cmake")
 _forge_compute_probe_fingerprint(
     _forge_runtime_probe_fingerprint "${CMAKE_CXX_STANDARD}")
 _forge_refresh_probe_cache(
-    FORGE_RUNTIME_PROBE_FINGERPRINT "${_forge_runtime_probe_fingerprint}"
+    FORGE_RUNTIME_PROBE_FINGERPRINT "${_forge_runtime_probe_fingerprint}" WITH_DEPENDENCIES
     FORGE_PROBE_LINUX_EPOLL_EVENTFD
     FORGE_PROBE_LINUX_IO_URING
     FORGE_PROBE_WINDOWS_IOCP)
 
-check_cxx_source_compiles("
+_forge_probe_compile("
     #include <sys/epoll.h>
     #include <sys/eventfd.h>
     #include <unistd.h>
@@ -47,7 +48,7 @@ check_cxx_source_compiles("
     }
 " FORGE_PROBE_LINUX_EPOLL_EVENTFD)
 
-check_cxx_source_compiles("
+_forge_probe_compile("
     #ifndef _WIN32
     #error Windows only
     #endif
@@ -67,7 +68,7 @@ check_cxx_source_compiles("
 
 if(NOT "${FORGE_ENABLE_FORGE_IO_URING}" STREQUAL "OFF" AND
    NOT "${FORGE_ENABLE_FORGE_IO}" STREQUAL "OFF")
-    check_cxx_source_compiles("
+    _forge_probe_compile("
         #if !defined(__linux__)
         #error Linux only
         #endif

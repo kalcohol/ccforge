@@ -1,6 +1,6 @@
 # std::linalg (P1673). As with <simd>, an installed but declaration-free header
 # is not partial native support at the configured language standard.
-check_cxx_source_compiles("
+_forge_probe_compile("
     #include <linalg>
     #include <mdspan>
     #if !defined(__cpp_lib_linalg) || __cpp_lib_linalg < 202511L
@@ -25,14 +25,14 @@ check_cxx_source_compiles("
             std::linalg::vector_two_norm(v) + g.r + packed.required_span_size());
     }
 " FORGE_LINALG_FULL)
-check_cxx_source_compiles("
+_forge_probe_compile("
     #include <linalg>
     #ifndef __cpp_lib_linalg
     #error no linalg feature macro
     #endif
     int main() { return 0; }
 " FORGE_LINALG_PARTIAL_MACRO)
-check_cxx_source_compiles("
+_forge_probe_compile("
     #include <linalg>
     using probe = std::linalg::setup_givens_rotation_result<double>;
     int main() {
@@ -41,7 +41,7 @@ check_cxx_source_compiles("
         return 0;
     }
 " FORGE_LINALG_PARTIAL_SETUP)
-check_cxx_source_compiles("
+_forge_probe_compile("
     #include <linalg>
     using probe = std::linalg::upper_triangle_t;
     int main() {
@@ -50,7 +50,7 @@ check_cxx_source_compiles("
         return 0;
     }
 " FORGE_LINALG_PARTIAL_TAG)
-check_cxx_source_compiles("
+_forge_probe_compile("
     #include <linalg>
     template<template<class, class> class>
     struct accepts_layout_template {};
@@ -61,7 +61,7 @@ check_cxx_source_compiles("
         return 0;
     }
 " FORGE_LINALG_PARTIAL_LAYOUT)
-check_cxx_source_compiles("
+_forge_probe_compile("
     #include <linalg>
     #include <mdspan>
     int main() {

@@ -1,7 +1,7 @@
 # std::hive (P0447). Run at the consumer's configured language standard.
 # An empty installed header is NONE, not PARTIAL. Each namespace root is
 # checked independently, without requiring an instantiable hive<int>.
-check_cxx_source_compiles("
+_forge_probe_compile("
     #include <version>
     #include <hive>
     #include <array>
@@ -64,7 +64,7 @@ check_cxx_source_compiles("
     }
 " FORGE_HIVE_FULL)
 
-check_cxx_source_compiles("
+_forge_probe_compile("
     #include <version>
     #if __has_include(<hive>)
     #include <hive>
@@ -74,18 +74,18 @@ check_cxx_source_compiles("
     #endif
     int main() { return 0; }
 " FORGE_HIVE_PARTIAL_MACRO)
-check_cxx_source_compiles("
+_forge_probe_compile("
     #include <hive>
     using probe = std::hive_limits;
     int main() { probe* p = nullptr; (void)p; }
 " FORGE_HIVE_PARTIAL_LIMITS)
-check_cxx_source_compiles("
+_forge_probe_compile("
     #include <hive>
     template<template<class, class> class> struct accepts_hive {};
     using probe = accepts_hive<std::hive>;
     int main() { probe* p = nullptr; (void)p; }
 " FORGE_HIVE_PARTIAL_TEMPLATE)
-check_cxx_source_compiles("
+_forge_probe_compile("
     #include <hive>
     template<template<class> class> struct accepts_pmr_hive {};
     using probe = accepts_pmr_hive<std::pmr::hive>;

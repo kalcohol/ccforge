@@ -286,7 +286,7 @@ function(_forge_collect_backport_probe_sources out_var)
     set(_forge_sources ${_common} Alignment ${_mdspan})
     list(TRANSFORM _forge_sources PREPEND "ForgeProbe")
     list(TRANSFORM _forge_sources APPEND ".cmake")
-    list(APPEND _forge_sources ForgeNativeChecks.cmake ForgeProbeAllocatorOnlyScheduler.hpp)
+    list(APPEND _forge_sources ForgeNativeChecks.cmake ForgeProbeDependencies.cmake ForgeProbeAllocatorOnlyScheduler.hpp)
     list(TRANSFORM _forge_sources PREPEND "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/probes/")
     set(${out_var} "${_forge_sources}" PARENT_SCOPE)
 endfunction()
@@ -371,11 +371,15 @@ function(_forge_compute_probe_fingerprint out_var language_standard)
     set(${out_var} "v5:${_forge_fingerprint}" PARENT_SCOPE)
 endfunction()
 
-# Positive checks remain cached while their full fingerprint is stable. A
-# negative check is retried on the next configure so transient compiler,
-# launcher, filesystem, or resource failures cannot become permanent facts.
+# Managed probes validate their own dependency key before using either
+# outcome. Generic callers without that second check must retry negatives.
 function(_forge_refresh_probe_cache fingerprint_var current_fingerprint)
     set(_forge_probe_vars ${ARGN})
+    list(FIND _forge_probe_vars WITH_DEPENDENCIES _forge_managed)
+    if(NOT _forge_managed EQUAL -1)
+        list(REMOVE_ITEM _forge_probe_vars WITH_DEPENDENCIES)
+        set(_forge_active_probe_key "${current_fingerprint}" PARENT_SCOPE)
+    endif()
     set(_forge_invalidate_all OFF)
     if(NOT DEFINED ${fingerprint_var}
             OR NOT "${${fingerprint_var}}" STREQUAL "${current_fingerprint}")
@@ -385,6 +389,7 @@ function(_forge_refresh_probe_cache fingerprint_var current_fingerprint)
     foreach(_forge_probe_var IN LISTS _forge_probe_vars)
         set(_forge_invalidate_probe ${_forge_invalidate_all})
         if(NOT _forge_invalidate_probe
+                AND _forge_managed EQUAL -1
                 AND DEFINED ${_forge_probe_var}
                 AND NOT "${${_forge_probe_var}}")
             set(_forge_invalidate_probe ON)

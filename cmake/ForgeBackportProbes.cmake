@@ -6,6 +6,7 @@
 # and publishes FORGE_HAS_NATIVE_* / FORGE_FORCE_* definitions on that target.
 
 include(CheckCXXSourceCompiles)
+include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeDependencies.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/ForgeProbeFingerprint.cmake")
 
 set(FORGE_NEEDS_BACKPORT FALSE)
@@ -38,7 +39,7 @@ set(_forge_sender_markers
     SENDER_MARKER SCHEDULER_MARKER RECEIVER_MARKER OPERATION_MARKER)
 list(TRANSFORM _forge_sender_markers PREPEND "FORGE_SENDERS_PARTIAL_")
 _forge_refresh_probe_cache(
-    FORGE_BACKPORT_PROBE_FINGERPRINT "${_forge_probe_fingerprint}"
+    FORGE_BACKPORT_PROBE_FINGERPRINT "${_forge_probe_fingerprint}" WITH_DEPENDENCIES
     FORGE_SIMD_FULL
     FORGE_SIMD_PARTIAL_MACRO
     FORGE_SIMD_PARTIAL_VEC
@@ -198,7 +199,7 @@ unset(_forge_common_probes)
 
 # The mdspan-dependent backports extend a toolchain-provided base <mdspan>;
 # CC Forge does not ship the C++23 mdspan foundation itself.
-check_cxx_source_compiles("
+_forge_probe_compile("
     #include <mdspan>
     int main() {
         int data[1]{};
