@@ -7,10 +7,14 @@
 #include <utility>
 #include "operation_destroy.hpp"
 
-// The fallback environment and senders share the same empty environment type.
+// Only the fallback environment has a specified empty type. Query factory attributes.
 static_assert(std::same_as<decltype(std::execution::get_env(0)), std::execution::env<>>);
-static_assert(std::same_as<decltype(std::execution::get_env(std::execution::just())),
-                           std::execution::env<>>);
+static_assert(std::same_as<forge::empty_env, std::execution::env<>>);
+static_assert(std::same_as<decltype(std::execution::get_completion_domain<
+                               std::execution::set_value_t>(
+                               std::execution::get_env(std::execution::just()),
+                               forge::empty_env{})),
+                           std::execution::default_domain>);
 static_assert(std::same_as<std::execution::completion_signatures_of_t<
                                decltype(std::execution::just(42))>,
                            std::execution::completion_signatures<
