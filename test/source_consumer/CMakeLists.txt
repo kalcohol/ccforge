@@ -12,10 +12,8 @@ endif()
 if(DEFINED CCFORGE_FOREIGN_TARGET)
     if(CCFORGE_FOREIGN_TARGET MATCHES "^forge(_|::)std_parallel_scheduler$")
         add_library(${CCFORGE_FOREIGN_TARGET} INTERFACE IMPORTED)
-    elseif(CCFORGE_FOREIGN_TARGET STREQUAL "std")
-        add_library(forge::std INTERFACE IMPORTED)
-    elseif(CCFORGE_FOREIGN_TARGET STREQUAL "forge")
-        add_library(forge::forge INTERFACE IMPORTED)
+    elseif(CCFORGE_FOREIGN_TARGET MATCHES "^(std|forge|recipes)$")
+        add_library(forge::${CCFORGE_FOREIGN_TARGET} INTERFACE IMPORTED)
     else()
         message(FATAL_ERROR
             "Unsupported CCFORGE_FOREIGN_TARGET=${CCFORGE_FOREIGN_TARGET}")
@@ -53,6 +51,7 @@ foreach(_ccforge_gtest_target IN ITEMS
 endforeach()
 
 include(../execution/parallel_scheduler_smoke/consumer.cmake)
+include("${CMAKE_CURRENT_LIST_DIR}/recipe.cmake")
 
 add_executable(ccforge_source_consumer main.cpp)
 target_link_libraries(ccforge_source_consumer PRIVATE forge::forge)
@@ -78,7 +77,11 @@ target_link_libraries(ccforge_source_exported_consumer INTERFACE forge::forge)
 add_library(ccforge_source_std_exported_consumer INTERFACE)
 target_link_libraries(ccforge_source_std_exported_consumer INTERFACE forge::std)
 
+add_library(ccforge_source_recipes_exported_consumer INTERFACE)
+target_link_libraries(ccforge_source_recipes_exported_consumer INTERFACE forge::recipes)
+
 install(TARGETS
+        ccforge_source_recipes_exported_consumer
         ccforge_source_exported_consumer
         ccforge_source_std_exported_consumer
     EXPORT CCForgeSourceConsumerTargets)

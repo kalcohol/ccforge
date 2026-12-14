@@ -15,6 +15,11 @@ if(DEFINED CCFORGE_FOREIGN_TARGET)
 endif()
 find_package(CCForge 0.1 CONFIG REQUIRED)
 include(../execution/parallel_scheduler_smoke/consumer.cmake)
+if(CCFORGE_EXPECT_RECIPES)
+    include("${CMAKE_CURRENT_LIST_DIR}/../source_consumer/recipe.cmake")
+elseif(TARGET forge::recipes)
+    message(FATAL_ERROR "This consumer did not request a package containing recipes")
+endif()
 
 foreach(_ccforge_gtest_target IN ITEMS
         gtest

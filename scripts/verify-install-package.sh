@@ -251,6 +251,8 @@ verify_source_consumer() {
 
     log "running source consumer in ${mode} mode"
     run_built_executable "${build_dir}" ccforge_source_consumer
+    run_built_executable "${build_dir}" ccforge_recipe
+    run_built_executable "${build_dir}" ccforge_copied_recipe
     run_parallel_consumer "${build_dir}"
     run_hive_consumers "${build_dir}" ccforge_source std forge
 
@@ -258,7 +260,7 @@ verify_source_consumer() {
     install_project "${build_dir}" --prefix "${install_dir}"
 
     local targets_file="${install_dir}/lib/cmake/CCForgeSourceConsumer/CCForgeSourceConsumerTargets.cmake"
-    for public_target in forge::forge forge::std; do
+    for public_target in forge::forge forge::std forge::recipes; do
         if [[ "$(grep -Fc "INTERFACE_LINK_LIBRARIES \"${public_target}\"" "${targets_file}")" -ne 1 ]]; then
             log "ERROR: source export in ${mode} mode did not preserve ${public_target}"
             exit 1
@@ -278,7 +280,7 @@ verify_source_consumer INCLUDE "${SOURCE_INCLUDE_BUILD}"
 verify_source_consumer ADD_SUBDIRECTORY "${SOURCE_SUBDIR_BUILD}"
 verify_source_consumer FETCH "${BUILD_ROOT}/source-fetch-build" -DCMAKE_UNITY_BUILD=ON
 
-for foreign_target in std forge; do
+for foreign_target in std forge recipes; do
     collision_build="${BUILD_ROOT}/source-collision-${foreign_target}-build"
     collision_log="${BUILD_ROOT}/source-collision-${foreign_target}.log"
     log "checking source target collision for forge::${foreign_target}"
@@ -314,6 +316,10 @@ log "installing to ${PREFIX}"
 install_project "${FORGE_BUILD}"
 
 check_provider_install "${PREFIX}"
+if find "${PREFIX}" -type d -name recipes -print -quit | grep -q .; then
+    log "ERROR: recipes must be installed explicitly"
+    exit 1
+fi
 check_provider_collisions full install_consumer -DCMAKE_PREFIX_PATH="${PREFIX}"
 log "checking installed source package SameMinorVersion compatibility"
 cmake -DFORGE_INSTALL_PREFIX="${PREFIX}" \
@@ -357,8 +363,23 @@ run_built_executable "${CONSUMER_BUILD}" ccforge_install_std_consumer
 run_parallel_consumer "${CONSUMER_BUILD}"
 run_hive_consumers "${CONSUMER_BUILD}" ccforge_install std forge
 
+log "relocating a package with opt-in recipes"
+recipe_dir="${BUILD_ROOT}/recipe-consumer"
+recipe_prefix="${BUILD_ROOT}/relocated-recipes"
+configure_project "${REPO_ROOT}" "${FORGE_BUILD}" -DFORGE_INSTALL_RECIPES=ON
+install_project "${FORGE_BUILD}" --prefix "${BUILD_ROOT}/with-recipes"
+mv "${BUILD_ROOT}/with-recipes" "${recipe_prefix}"
+configure_project "${REPO_ROOT}/test/install_consumer" "${recipe_dir}" \
+    -DCMAKE_CXX_STANDARD="${STD}" -DCMAKE_PREFIX_PATH="${recipe_prefix}" \
+    -DCCFORGE_EXPECT_RECIPES=ON
+build_project "${recipe_dir}" --target ccforge_recipe ccforge_copied_recipe
+run_built_executable "${recipe_dir}" ccforge_recipe
+run_built_executable "${recipe_dir}" ccforge_copied_recipe
+
 log "consuming the full prefix with extensions disabled"
-verify_standard_consumer "${PREFIX}" "${BUILD_ROOT}/full-prefix-standard-consumer-build" \
+verify_standard_consumer "${PREFIX}" "${BUILD_ROOT}/default-prefix-standard-consumer-build" \
+    -DFORGE_ENABLE_EXTENSIONS=OFF
+verify_standard_consumer "${recipe_prefix}" "${BUILD_ROOT}/full-prefix-standard-consumer-build" \
     -DFORGE_ENABLE_EXTENSIONS=OFF
 verify_standard_only_package
 
