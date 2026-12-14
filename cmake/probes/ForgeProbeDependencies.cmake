@@ -106,11 +106,19 @@ function(_forge_probe_dependencies output source result)
             endif()
         endif()
     endif()
-    if(APPLE AND CMAKE_OSX_SYSROOT)
-        if(NOT IS_DIRECTORY "${CMAKE_OSX_SYSROOT}")
+    if(APPLE)
+        # CMake can select an SDK for the compiler without filling the
+        # user-facing CMAKE_OSX_SYSROOT cache entry. Use that same SDK or
+        # defer to try_compile if the selection cannot be reproduced.
+        if(IS_DIRECTORY "${CMAKE_OSX_SYSROOT}")
+            set(_sdk "${CMAKE_OSX_SYSROOT}")
+        elseif(CMAKE_CXX_COMPILER_APPLE_SYSROOT_REQUIRED
+                AND IS_DIRECTORY "${_CMAKE_OSX_SYSROOT_PATH}")
+            set(_sdk "${_CMAKE_OSX_SYSROOT_PATH}")
+        else()
             return()
         endif()
-        list(APPEND _options -isysroot "${CMAKE_OSX_SYSROOT}")
+        list(APPEND _options -isysroot "${_sdk}")
     endif()
 
     # This copy is for dependency discovery only. Leave the tested source
