@@ -154,6 +154,7 @@ if(_forge_parallel_available)
     set_target_properties(forge_std_parallel_scheduler PROPERTIES
         POSITION_INDEPENDENT_CODE ON UNITY_BUILD OFF)
     target_link_libraries(forge_std_parallel_scheduler PUBLIC forge::std)
+    cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL _forge_check_parallel_consumers)
 else()
     add_library(forge_std_parallel_scheduler INTERFACE)
     target_link_libraries(forge_std_parallel_scheduler INTERFACE forge::std)

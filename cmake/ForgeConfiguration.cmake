@@ -110,6 +110,63 @@ function(_forge_header_target out name)
     set(${out} "${_local}" PARENT_SCOPE)
 endfunction()
 
+# Inspect direct link entries once the parent and siblings have defined their
+# consumers. An interface dependency does not forward an object library's
+# objects. Do not diagnose it by following INTERFACE_LINK_LIBRARIES.
+function(_forge_check_parallel_consumers)
+    set(pending "${CMAKE_SOURCE_DIR}")
+    set(visited "")
+    set(targets "")
+    while(pending)
+        list(POP_BACK pending directory)
+        # SUBDIRECTORIES names sources, which a project may add more than once.
+        if(directory IN_LIST visited)
+            continue()
+        endif()
+        list(APPEND visited "${directory}")
+        get_property(local_targets DIRECTORY "${directory}" PROPERTY BUILDSYSTEM_TARGETS)
+        get_property(children DIRECTORY "${directory}" PROPERTY SUBDIRECTORIES)
+        list(APPEND targets ${local_targets})
+        list(APPEND pending ${children})
+    endwhile()
+    foreach(consumer IN LISTS targets)
+        get_target_property(kind "${consumer}" TYPE)
+        if(NOT kind MATCHES "^(STATIC|MODULE)_LIBRARY$")
+            continue()
+        endif()
+        get_property(links TARGET "${consumer}" PROPERTY LINK_LIBRARIES)
+        # Unwrap build-time names. Strip unresolved expressions before
+        # splitting the list: an inactive branch can itself contain a list.
+        string(REGEX REPLACE
+            "[$]<(1|BUILD_INTERFACE|BUILD_LOCAL_INTERFACE|LINK_ONLY|TARGET_NAME|TARGET_NAME_IF_EXISTS):([^<>$]+)>"
+            "\\2" links "${links}")
+        string(GENEX_STRIP "${links}" links)
+        foreach(link IN LISTS links)
+            if(NOT TARGET "${link}")
+                continue()
+            endif()
+            get_target_property(backing "${link}" ALIASED_TARGET)
+            if(NOT link STREQUAL "forge_std_parallel_scheduler"
+                    AND NOT backing STREQUAL "forge_std_parallel_scheduler")
+                continue()
+            endif()
+            if(kind STREQUAL "STATIC_LIBRARY")
+                message(WARNING
+                    "CC Forge: STATIC_LIBRARY '${consumer}' links forge::std_parallel_scheduler directly. "
+                    "Archive extraction can change provider selection. Link '${consumer}' to forge::std "
+                    "and link forge::std_parallel_scheduler PRIVATE to the final executable or resident shared library.")
+            else()
+                message(FATAL_ERROR
+                    "CC Forge: MODULE_LIBRARY '${consumer}' links forge::std_parallel_scheduler directly. "
+                    "Worker threads can outlive an unloaded module. Link '${consumer}' to forge::std "
+                    "and move scheduling into the host executable or a resident shared library "
+                    "linked PRIVATE to forge::std_parallel_scheduler.")
+            endif()
+            break()
+        endforeach()
+    endforeach()
+endfunction()
+
 # Only CMake's compile-usage propagation determines which TUs see this guard.
 # In particular, a static library's PRIVATE dependencies are link-only for its
 # consumers and must not impose a language check on those consumers.
