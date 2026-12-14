@@ -1,6 +1,6 @@
 --- a/src/std/parallel_scheduler/default_pool.cpp
 +++ b/src/std/parallel_scheduler/default_pool.cpp
-@@ -410,7 +410,7 @@
+@@ -412,7 +412,7 @@
          _Policy::__observe(__point::__published);
          __lk.unlock();
          _Policy::__observe(__point::__unlocked);

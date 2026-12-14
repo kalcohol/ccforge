@@ -8,7 +8,7 @@
  #include <exception>
  #include <functional>
  #include <memory>
-@@ -404,6 +405,7 @@
+@@ -406,6 +407,7 @@
      }
  
      void __publish(__pool_type& __core, __record* __first, __record* __last) noexcept {

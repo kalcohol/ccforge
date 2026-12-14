@@ -1,6 +1,6 @@
 --- a/src/std/parallel_scheduler/default_pool.cpp
 +++ b/src/std/parallel_scheduler/default_pool.cpp
-@@ -154,7 +154,8 @@
+@@ -156,7 +156,8 @@
          } else {
              __run_bulk<_Policy>();
          }

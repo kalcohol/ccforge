@@ -13,7 +13,7 @@
  #include <exception>
  #include <functional>
  #include <memory>
-@@ -405,12 +407,33 @@
+@@ -407,12 +409,33 @@
  
      void __publish(__pool_type& __core, __record* __first, __record* __last) noexcept {
          std::unique_lock __lk{__core.__mtx_};

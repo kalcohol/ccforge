@@ -1,6 +1,6 @@
 --- a/src/std/parallel_scheduler/default_pool.cpp
 +++ b/src/std/parallel_scheduler/default_pool.cpp
-@@ -138,6 +138,7 @@
+@@ -140,6 +140,7 @@
      template <class _Policy>
      bool __retire() noexcept {
          _Policy::__observe(__point::__release_credit);

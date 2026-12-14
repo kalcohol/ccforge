@@ -16,6 +16,8 @@
 #include <thread>
 
 namespace std::execution::__forge_parallel_default {
+unsigned int __worker_count() noexcept;
+
 namespace {
 
 using __proxy = parallel_scheduler_replacement::receiver_proxy;
@@ -254,7 +256,7 @@ struct __thread_policy {
     using __condition = std::condition_variable;
     static void __observe(__point, std::size_t = 0, std::size_t = 0) noexcept {}
 
-    unsigned int __hc() noexcept { return std::thread::hardware_concurrency(); }
+    unsigned int __hc() noexcept { return __worker_count(); }
 
     __pool_type* __make_core(void* __storage) { return ::new (__storage) __pool_type{}; }
 
