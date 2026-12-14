@@ -11,6 +11,11 @@ cmake --install build/package --prefix /tmp/ccforge-install
 该安装不复制扩展头文件。消费者仍能使用 `forge::std` 和[可选的并行调度后端](backports/execution.md#选择并行调度后端)，显式要求
 `FORGE_ENABLE_EXTENSIONS=ON` 会报告扩展头文件缺失。
 
+要打包[可复用的配方](../recipes/README.md)，在上面的配置命令中加 `-DFORGE_INSTALL_RECIPES=ON`，
+并保留扩展。下游用 `target_link_libraries(myapp PRIVATE forge::recipes)` 即可同时获得配方、扩展和标准头。
+配方安装在单独的包含目录，默认位于 `share/ccforge/recipes/include`。只链接 `forge::forge` 的目标不会看到它。
+下游可用 `if(TARGET forge::recipes)` 判断安装包是否提供配方。直接使用完整源码树时，开启扩展即可使用该目标。
+
 从仍提供旧版 `unique_resource` 包装头的 Forge 版本升级时，请先清理现有安装前缀，
 或使用新的安装前缀。覆盖安装会留下旧版 Forge 的 `memory` 和 `experimental/` 头文件。
 迁移方式见 [Unique resource](forge-utilities.md#unique-resource)。
@@ -44,7 +49,8 @@ fingerprint 同时记录 toolchain 与 probe 头文件内容摘要，路径不�
 | 选项 | 用途 |
 | --- | --- |
 | `FORGE_ENABLE_INSTALL` | 生成安装规则与 CMake package |
-| `FORGE_ENABLE_EXTENSIONS` | 有 `include/forge` 时默认 ON。OFF 时不生成 `forge::forge`、不运行平台 IO probe、不安装扩展头 |
+| `FORGE_ENABLE_EXTENSIONS` | 有 `include/forge` 时默认 ON。OFF 时省去 `forge::forge`、`forge::recipes`、平台 IO 探测以及扩展头安装 |
+| `FORGE_INSTALL_RECIPES` | 默认 OFF。ON 时随扩展安装配方头文件，由打包方设置 |
 | `FORGE_INSTALL_CMAKEDIR` | package config 与 probe 的安装目录 |
 | `FORGE_INSTALL_BACKPORTDIR` | backport headers 的安装目录 |
 | `FORGE_ENABLE_FORGE_RUNTIME` | 仅控制 runtime 示例，不控制头文件或 runtime 测试 |
@@ -53,6 +59,20 @@ fingerprint 同时记录 toolchain 与 probe 头文件内容摘要，路径不�
 | `FORGE_ENABLE_FORGE_IO_URING` | AUTO/ON/OFF，独立启用 Linux io_uring |
 
 强制 `FORGE_FORCE_*_BACKPORT` 开关只用于诊断，会绕过原生检测并带来 ODR 风险，列表见 [native handoff](native-handoff.md)。测试组的 `FORGE_TEST_ENABLE_*` 与验证流程见[测试说明](testing.md)。打包应关闭测试和示例，避免开发依赖进入消费者配置。
+
+## 维护 CMake 时从哪里入手
+
+| 要改的行为 | 入口 |
+| --- | --- |
+| 下游引入方式、标准头目标、可选并行调度后端 | [forge.cmake](../forge.cmake) |
+| 重复引入的配置一致性、编译语言校验、头文件目标的创建 | [ForgeConfiguration.cmake](../cmake/ForgeConfiguration.cmake) |
+| 原生实现与回移之间的选择 | [探测入口](../cmake/ForgeBackportProbes.cmake)负责汇总，[各设施的探针](../cmake/probes/)负责判断。模块清单和缓存输入由[指纹模块](../cmake/ForgeProbeFingerprint.cmake)共用 |
+| 扩展目标、配方目标和平台 IO 后端 | [ForgeExtensions.cmake](../cmake/ForgeExtensions.cmake) |
+| 示例的构建条件、依赖和冒烟测试 | [示例注册](../example/CMakeLists.txt)和[测试依赖选择](../test/TestOwner.cmake) |
+| 打包路径和迁移安装前缀 | [顶层安装规则](../CMakeLists.txt)和[包配置模板](../cmake/CCForgeConfig.cmake.in) |
+
+修改探针时，先核对[原生让位规则](native-handoff.md)和[对应的测试](testing.md)。
+即使输入不变，部分检查也会重新运行，特别是上一次编译失败的检查和需要重新链接的探针。
 
 ## 版本策略
 

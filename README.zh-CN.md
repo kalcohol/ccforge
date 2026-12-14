@@ -8,6 +8,8 @@ CC Forge 为 C++23 提供部分 C++26 标准库功能和异步工具。
 - 链接 `forge::std`，直接使用 `<execution>`、`<simd>`、`<hive>` 等标准头文件。
 - 链接 `forge::forge`，还可使用[线程池](example/forge/forge_thread_pool_example.cpp)、通道和字节流等实验性扩展。
   扩展头文件采用 `<forge/*.hpp>` 形式。
+- 链接 `forge::recipes`，可直接复用[有界流水线等配方](recipes/README.md)，也可以只复制所需的头文件。
+  发布含配方的安装包时，配置 CC Forge 要加上 `-DFORGE_INSTALL_RECIPES=ON`。
 
 ## 运行示例
 

@@ -2,10 +2,9 @@
 
 Forge 的核心设计目标：**当未来标准库原生提供相同能力后，下游升级工具链时无需任何源码修改即可自动切换到原生实现。**
 
-CMake 通过同一个 `forge.cmake` 入口配置两个 target。`forge::std` 只暴露标准头 backport / native stand-aside
-surface；`forge::forge` 在此基础上再加入 `include/forge` 的非标准扩展设施。
-只需要 `<execution>`、`<simd>`、`<mdspan>` 等标准入口的 consumer 应优先链接
-`forge::std`。
+应用通过 `forge.cmake` 选择依赖。只用 `<execution>`、`<simd>`、`<mdspan>` 等标准头时链接
+`forge::std`。链接 `forge::forge` 会同时获得标准头和扩展头。
+可选的 [`forge::recipes`](../recipes/README.md) 在此基础上增加配方头，不改变标准库探测结论。
 
 `FORGE_ENABLE_EXTENSIONS` 默认取决于源码树或安装前缀中是否有扩展头文件目录。
 设为 `OFF` 时只创建标准头 target，不加载扩展模块或运行平台 IO probe。该选项

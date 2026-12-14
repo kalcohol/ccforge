@@ -4,6 +4,12 @@
 每个示例的构建条件和测试名称都在[示例索引](examples.md)。接入工程时链接 `forge::forge`，
 按需包含对应头文件。各组件的[维护状态](forge-utilities.md#组件维护状态)和[生命周期契约](forge-runtime.md)单独列出。
 
+如果已经选好流程，可以直接使用[配方](../recipes/README.md)。每份配方都把一个策略写进可复制的头文件。
+
+- [异步排空](../example/recipes/forge_recipe_async_drain_example.cpp)适合能阻塞等待的调用线程。生产者结束后，仍要等它派发的工作完成。
+- [有界流水线](../example/recipes/forge_recipe_bounded_pipeline_example.cpp)在同一条 `strand` 上按顺序处理数据。下游跟不上时，生产者会挂起。
+- [按行读写](../example/recipes/forge_recipe_line_protocol_example.cpp)在同步流上用 LF 分隔消息。需要异步读写或其他帧格式时，可参考下表中的协议示例。
+
 | 想解决的问题 | 先看哪个例子 | 本页说明 |
 | --- | --- | --- |
 | 修改失败时如何回滚 | [解析整数](../example/forge/forge_scope_exit_example.cpp) | [同步清理](#同步清理和共享状态) |

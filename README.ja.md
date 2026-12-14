@@ -8,6 +8,9 @@ CC Forge を使うと、C++23 で C++26 標準ライブラリの一部と非同�
 - `forge::std` をリンクすると、`<execution>`、`<simd>`、`<hive>` などの標準ヘッダーを使えます。
 - `forge::forge` をリンクすると、[スレッドプール](example/forge/forge_thread_pool_example.cpp)、
   チャネル、バイトストリームなどの実験的な拡張も使えます。拡張のヘッダーは `<forge/*.hpp>` の形式です。
+- `forge::recipes` をリンクすると、[容量制限付きパイプラインなどのレシピ](recipes/README.md)を使えます。
+  必要なヘッダーだけをコピーすることもできます。レシピをパッケージに含めるには、
+  CC Forge の構成時に `-DFORGE_INSTALL_RECIPES=ON` を指定します。
 
 ## サンプルを実行する
 

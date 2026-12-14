@@ -151,7 +151,7 @@ A6 的已知限制来自 STD owner 的 include-root filter 使用的
 - 示例目录及各子目录中的翻译单元是否存在且在[示例索引](examples.md)中列出
 - `example/CMakeLists.txt` 中注册的 example source 是否存在；
 - 每个示例源文件（含辅助翻译单元）是否在 `example/CMakeLists.txt` 注册
-- docs / README 中的本地 Markdown link 是否仍能解析到文件；
+- 文档、README 和配方说明中的本地 Markdown 链接是否有效，检查链接时跳过围栏代码块
 - docs / README / example 中引用的 `<forge/...>` 头文件是否存在；
 - committed docs/scripts/tests 是否泄漏私有主机名或本地路径；
 - 非 WD 的 `std::execution::ensure_started` / `std::execution::start_detached`
@@ -793,6 +793,10 @@ GCC 16.2 和 libstdc++ 16，以 C++23 Release 构建。其他验证结束后运�
 安装测试通过 `include(forge.cmake)`、`add_subdirectory` 和 `FetchContent` 构建并运行
 `test/source_consumer`。独立项目 `test/install_consumer` 通过 `find_package(CCForge CONFIG REQUIRED)`
 加载移动后的安装包。测试同时检查标准头、可选后端源码与 CMake 配置，并验证纯标准安装。
+
+源码消费和显式安装了配方的包都执行两种调用方式。第一种只链接 `forge::recipes`，
+第二种将行协议头复制到下游后只链接 `forge::forge`。测试还会确认默认安装不含配方，
+开启配方的包移动后仍可用，且下游关闭扩展时不创建配方目标。
 
 四条路径都检查消费者没有创建 GoogleTest target。安装测试还会检查安装目录中没有
 GoogleTest artifact。`3rdparty/googletest` 只用于 CC Forge 自身的顶层测试构建，普通

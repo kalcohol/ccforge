@@ -9,6 +9,8 @@
 | 用一个工作线程按顺序处理有界队列 | [bounded_pipeline.hpp](include/forge/recipes/execution/bounded_pipeline.hpp) | [容量为 1 的流水线](../example/recipes/forge_recipe_bounded_pipeline_example.cpp) |
 | 读写按 LF 分隔的消息，保留部分传输信息 | [line_protocol.hpp](include/forge/recipes/io/line_protocol.hpp) | [分段收到 PING，回复 PONG](../example/recipes/forge_recipe_line_protocol_example.cpp) |
 
+[所有示例](../docs/examples.md) · [Forge 实践手册](../docs/forge-cookbook.md) · [安装选项](../docs/install-options.md)
+
 ## 直接使用或复制
 
 在开启 Forge 扩展的源码树中，可直接链接 `forge::recipes`。以下假定 CC Forge

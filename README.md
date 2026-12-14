@@ -8,6 +8,9 @@ Use **CMake 3.20 or newer** and choose a header-only target for your application
 - Link `forge::std` to use standard headers such as `<execution>`, `<simd>` and `<hive>`.
 - Link `forge::forge` to add experimental utilities such as [thread pools](example/forge/forge_thread_pool_example.cpp),
   channels and byte streams. Their headers use the `<forge/*.hpp>` spelling.
+- Link `forge::recipes` for [reusable examples](recipes/README.md) such as a bounded pipeline.
+  You can also copy just one header. To ship recipes in a package, configure CC Forge with
+  `-DFORGE_INSTALL_RECIPES=ON`.
 
 ## Run an example
 
