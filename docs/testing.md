@@ -755,6 +755,15 @@ Linux 和 macOS 分别在保持加载的共享库中验证静态析构时的提�
 同一配置的子项目共用一份对象，需要兼容的编译和链接选项。在具备对应 UBSan 运行库的 Linux 工具链上，
 另有两个子项目分别使用匹配与不匹配的插桩选项，检查编译选项的作用范围。
 
+### 默认并行后端的性能测量
+
+[独立基准](../test/execution/benchmark/parallel_scheduler/MEASUREMENT_PROTOCOL.txt)
+通过公开目标使用默认后端。按测量规程构建 Release 版本，在没有其他测试负载时运行。
+首次获取调度器和首次提交分别计时。稳态结果给出单次调度往返的 p50、p99，
+以及不同在途请求上限下的吞吐量。工具链提供执行策略对象时，再用相同计算量
+对比直接循环和两种并行批量操作。保留各轮原始数据，跨版本比较采用交错配对。
+这些结果只描述实测环境，不作为 CTest 通过条件。
+
 ## CMake consumer / install package smoke（CMake 消费与安装包冒烟）
 
 安装测试通过 `include(forge.cmake)`、`add_subdirectory` 和 `FetchContent` 构建并运行
