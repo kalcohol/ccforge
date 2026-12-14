@@ -183,6 +183,23 @@ if(NOT _forge_fragment_stable STREQUAL _forge_fragment_b)
     message(FATAL_ERROR "Unchanged fragment dependencies invalidated the fingerprint")
 endif()
 
+# A flag can expose a second candidate for the same header as a required
+# include directory. Even the later candidate must invalidate a cached result.
+function(_forge_check_flag_candidate flag)
+    set(_root "${FORGE_FINGERPRINT_WORK_DIR}/second root")
+    file(MAKE_DIRECTORY "${_root}")
+    set(CMAKE_CXX_FLAGS_PROFILE "\"${flag}${_root}\"")
+    file(WRITE "${_root}/${_forge_fragment_header_name}" "// first revision\n")
+    _forge_compute_probe_fingerprint(_first 23 "${_forge_fragment}")
+    file(WRITE "${_root}/${_forge_fragment_header_name}" "// second revision\n")
+    _forge_compute_probe_fingerprint(_second 23 "${_forge_fragment}")
+    _forge_require_fingerprint_change(
+        "same-name header from ${flag}" "${_first}" "${_second}")
+endfunction()
+foreach(_flag IN ITEMS -isystem= -iquote -idirafter= -imsvc)
+    _forge_check_flag_candidate("${_flag}")
+endforeach()
+
 set(FORGE_B03_FAILED "" CACHE INTERNAL "failed fixture" FORCE)
 set(FORGE_B03_PASSED 1 CACHE INTERNAL "passed fixture" FORCE)
 set(FORGE_B03_FINGERPRINT stable CACHE INTERNAL "fixture fingerprint" FORCE)
