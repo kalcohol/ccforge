@@ -312,6 +312,15 @@ struct __sender : Data {
     template<class R> void connect(R) && = delete;
 
     struct __site_map : __forge_sites::__mapping<> {
+        // A custom domain can replace even a bulk request whose child
+        // has no usable value signature in the requested environment.
+        template<class Env>
+            requires (!__forge_env_detail::__queryable<get_completion_domain_t<>, env_of_t<S>, Env>) &&
+                     (!__forge_env_detail::__queryable<get_completion_domain_t<>, env_of_t<S>>)
+        using transform_domain = std::invoke_result_t<get_completion_domain_t<set_value_t>,
+            const std::remove_reference_t<env_of_t<S>>&,
+            typename __site_view<S>::type::template context<Env>>;
+
         static constexpr bool may_borrow = std::copy_constructible<Data>;
         // Plain bulk invokes the index loop only after default lowering.
         // Its no-environment signature and a domain-retained bulk tag

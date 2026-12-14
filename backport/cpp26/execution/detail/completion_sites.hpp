@@ -490,6 +490,15 @@ struct __attrs {
         return __domain_t<Tag, Env...>{};
     }
 
+    // An untagged bulk transform can precede signature validation.
+    // Give an explicit customization priority without adding a value site.
+    template<class Env>
+        requires requires { typename Policy::template transform_domain<Env>; } &&
+                 std::is_void_v<__domain_t<set_value_t, Env>>
+    constexpr auto query(get_completion_domain_t<>, Env&&) const noexcept {
+        return typename Policy::template transform_domain<Env>{};
+    }
+
     template<class Query, class... Args>
         requires (!__channel_query<std::remove_cvref_t<Query>>) &&
                  __forge_env_detail::__qualified_fwd_env_query<Query> &&

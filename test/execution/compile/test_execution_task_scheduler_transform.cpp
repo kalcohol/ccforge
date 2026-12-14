@@ -321,6 +321,10 @@ void check_independent_domain() {
     static_assert(!ex::sender_in<valid_t, enabled_env>);
     static_assert(!connectable<valid_t, enabled_env>);
     static_assert(!directly_transformable<invalid_t, ex::env<>>); // Row 8: public accepts.
+    using attrs = ex::env_of_t<invalid_t>;
+    static_assert(std::same_as<std::invoke_result_t<ex::get_completion_domain_t<>, attrs, ex::env<>>,
+                               alternate_domain<true>>);
+    static_assert(!std::invocable<ex::get_completion_domain_t<ex::set_value_t>, attrs, ex::env<>>);
     static_assert(std::same_as<public_transform_t<invalid_t, ex::env<>>, decltype(ex::just())>);
     static_assert(ex::sender_in<invalid_t, ex::env<>>);
     static_assert(std::same_as<ex::completion_signatures_of_t<invalid_t, ex::env<>>,
@@ -454,6 +458,10 @@ void check() {
     static_assert(!connectable<missing_t&, enabled_env>);
     static_assert(!connectable<other_t&, enabled_env>);
     static_assert(directly_transformable<stopped_t, enabled_env>);
+    using stopped_attrs = ex::env_of_t<stopped_t>;
+    static_assert(std::same_as<std::invoke_result_t<ex::get_completion_domain_t<>, stopped_attrs, enabled_env>,
+                               domain>);
+    static_assert(!std::invocable<ex::get_completion_domain_t<ex::set_value_t>, stopped_attrs, enabled_env>);
     static_assert(!ex::sender_in<stopped_t, enabled_env>);
     static_assert(!connectable<stopped_t, enabled_env>);
     static_assert(!ex::sender_in<decltype(incomplete), enabled_env>);
