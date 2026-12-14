@@ -1,6 +1,6 @@
 # 路线图与设计记录索引
 
-> 状态：active；最后核对：2026-12-14，基线 `2c0b75eb`；取代关系：无。
+> 状态：active；最后核对：2026-12-14，基线 `f30fc1bd`；取代关系：无。
 
 ## 从哪里查当前状态
 
@@ -26,9 +26,9 @@
 - 默认并行后端已通过验收。需要它的最终可执行文件或常驻共享库可直接链接
   `forge::std_parallel_scheduler`。自行实现替换查询时只链接 `forge::std`。
   参见[选择并行调度后端](../backports/execution.md#选择并行调度后端)和
-  [跨平台验证](../testing.md#并行调度后端验收)。
-- [完成位置查询](execution-conformance-ledger.md#d3-剩余工作如何一起验收)涉及工厂、
-  适配器和生产者的组合。实现按值、错误和停止分别判断可能的交付位置。
+  [跨平台验证](../testing.md#并行调度后端验收)。[独立基准](../testing.md#默认并行后端的性能测量)可测量启动、往返和批量操作。
+- [完成位置查询](execution-conformance-ledger.md#d3-整体验收)已在 `ecbf07e1` 通过整体验收。
+  工厂、适配器和生产者按值、错误和停止分别判断可能的交付位置。
   可推导出完成域时，仍可能无法确定唯一的调度器实例。见[实现边界](execution-conformance-ledger.md#完成位置的实现边界)。
   两个等待接口保留现有回退，冻结组件只作兼容对照。
 
@@ -40,7 +40,7 @@
 | 文档 | 类型 | 状态 | 最后核对 | 提交 |
 | --- | --- | --- | --- | --- |
 | [coroutine-native-io](coroutine-native-io.md) | 计划 | active | 2026-11-13 | `5e4a9eb` |
-| [execution-conformance-ledger](execution-conformance-ledger.md) | 台账 | active | 2026-12-14 | `2c0b75eb` |
+| [execution-conformance-ledger](execution-conformance-ledger.md) | 台账 | active | 2026-12-14 | `f30fc1bd` |
 | [execution-stop-token-allocator-design](execution-stop-token-allocator-design.md) | 设计记录 | active | 2026-11-13 | `5e4a9eb` |
 | [execution-wd-convergence-checklist](execution-wd-convergence-checklist.md) | 计划 | done | 2026-12-13 | `f6683ab9` |
 | [forge-backend-proof-policy](forge-backend-proof-policy.md) | 设计记录 | active | 2026-11-13 | `5e4a9eb` |
