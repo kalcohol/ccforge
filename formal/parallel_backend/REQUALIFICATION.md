@@ -83,10 +83,24 @@ any doubt about the effect of an edit.
 
 Synchronization updates the pristine mirror, patch line offsets and hashes in
 the manifest. The verification pass must reproduce those changes. A hunk may
-move, but its context must match with zero fuzz. If a patch needs a manual
-rebase, stop this sequence. Rebase and replay the affected variant under
-[step 4](#4-rebase-and-replay-the-variants) and review its result before
-acceptance. A failed check cannot authorize a quick refresh.
+move, but its context must match with zero fuzz.
+
+If the checker reports missing context, repair just the named patches against
+the edited pool. Repeat both checker commands with `--rebased ID` for each
+repair, then run `prepare`. For example, if only V03 lost context, use
+
+```bash
+python3 -B scripts/check-parallel-backend-comments.py --base "$BASE" --rebased V03 --sync-variants
+python3 -B scripts/check-parallel-backend-comments.py --base "$BASE" --rebased V03
+python3 -B scripts/replay-parallel-backend-variants.py prepare
+```
+
+The repaired patch must apply exactly and reproduce the original variant's
+code spelling. Keep the printed replay list. Follow
+[step 4](#4-rebase-and-replay-the-variants) with that list (`--variants V03`
+in this example) on the platforms listed there. Verify V00 and compare the
+affected results before returning here. The other variants need no replay.
+Do not refresh the lock if the proof or a required replay fails.
 
 For a successful mechanical comparison, record why the changed comments leave
 the model and its source mapping intact. Put that assessment in `ASSESSMENT`.
@@ -99,7 +113,7 @@ python3 -B formal/parallel_backend/check.py --check-source
 ```
 
 Check that `last_full_qualification` is unchanged. This route waives the
-full replay matrix and keeps the previous full journal and extract. Finish
+remaining variant replays and keeps the previous full journal and extract. Finish
 with the [evidence checks](#8-verify-the-evidence-and-review-the-result).
 
 ## 3. Review the kind of each affected row

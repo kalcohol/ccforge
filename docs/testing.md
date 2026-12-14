@@ -1081,8 +1081,9 @@ python3 -B scripts/replay-parallel-backend-variants.py prepare
 
 The shortcut requires the same code spelling and exact patch contexts, with
 line offsets allowed. Follow the procedure for the quick comparison, written
-assessment, lock verification and evidence checks. A manual patch rebase
-requires replay of the affected variants. Use full qualification for other
+assessment, lock verification and evidence checks. For manual repairs, repeat
+both checks with `--rebased ID` per affected variant. Replay those variants
+with V00. Use full qualification for other
 changes or an inconclusive comparison.
 
 The [signed kind table](../formal/parallel_backend/KIND-TABLE.md) defines the

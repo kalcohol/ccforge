@@ -40,7 +40,7 @@ def spelling(data):
         elif data.startswith(b"/*", i):
             j = data.find(b"*/", i + 2)
             require(j >= 0, "unclosed comment")
-            out.extend(b" " + b"\n" * data.count(b"\n", i, j))
+            out.append(32)  # Newlines inside a comment do not terminate directives.
             i = j + 2
         elif data[i] in b"'\"":
             if i and data[i] == 34:
@@ -72,6 +72,10 @@ def prove(old, new):
     require(spelling(old) == spelling(new), "non-comment spelling changed")
 
 
+class MissingContext(ValueError):
+    pass
+
+
 def shifted(patch, old, new):
     """Keep entire hunk bodies. Move a hunk only to an unambiguous exact match."""
     before = apply_diff(old, patch)
@@ -84,7 +88,9 @@ def shifted(patch, old, new):
         body = [s[1:] for s in lines[k+1:end] if s[:1] in (b" ", b"-")]
         require(len(body) == ac and ac and bc, "unsupported hunk form")
         matches = [j for j in range(len(source)) if source[j:j+ac] == body]
-        require(len(matches) == 1, "missing or ambiguous exact context")
+        if not matches:
+            raise MissingContext("no exact context")
+        require(len(matches) == 1, "ambiguous exact context")
         delta = matches[0] + 1 - a
         for group, pos in ((3, b), (1, a)):
             line = lines[k]
@@ -98,7 +104,18 @@ def git(*args):
     return subprocess.check_output(["git", *args], cwd=ROOT)
 
 
-def check(base, sync):
+def checked_patch(patch, old, new, rebase):
+    try:
+        result = shifted(patch, old, new)
+    except MissingContext:
+        require(rebase is not None, "missing context, rebase and name with --rebased")
+        prove(apply_diff(old, patch), apply_diff(new, rebase))
+        return rebase
+    require(rebase is None, "unnecessary manual rebase")
+    return result
+
+
+def check(base, sync, rebased):
     rev = git("rev-parse", "--verify", "--end-of-options", base + "^{commit}").decode().strip()
 
     def previous(path):
@@ -115,6 +132,8 @@ def check(base, sync):
     require(paths and set(paths.values()) ==
             {p.relative_to(ROOT).as_posix() for p in (ROOT / VARIANTS).glob("*.patch")},
             "patch set differs")
+    require(set(rebased) <= paths.keys() and len(rebased) == len(set(rebased)),
+            "unknown or repeated --rebased variant")
     changed = set(git("diff", "--no-renames", "--name-only", "-z", rev, "--").decode().split("\0"))
     changed.update(git("ls-files", "--others", "--exclude-standard", "-z").decode().split("\0"))
     require(changed <= {"", SOURCE, MIRROR, MANIFEST, *paths.values()}, "unrelated changes in tree")
@@ -125,11 +144,12 @@ def check(base, sync):
         patch = previous(path)
         require(sha(apply_diff(old, patch)) == manifest["variants"][name], name + ": base mismatch")
         try:
-            expected[path] = shifted(patch, old, new)
+            manual = (ROOT / path).read_bytes() if name in rebased else None
+            expected[path] = checked_patch(patch, old, new, manual)
             hashes[name] = sha(apply_diff(new, expected[path]))
         except ValueError as exc:
             failures.append(f"{name}: {exc}")
-    require(not failures, "rebase and replay required: " + ", ".join(failures))
+    require(not failures, "variant proof failed: " + ", ".join(failures))
     require(manifest["variants"]["V00"] == sha(old), "base hash mismatch")
     manifest.update(original_sha256=sha(new), variants=hashes)
     expected[MANIFEST] = (json.dumps(manifest, indent=2) + "\n").encode()
@@ -143,6 +163,8 @@ def check(base, sync):
             pending[dest] = data
     for dest, data in pending.items():
         REPLAY["write_atomic"](dest, data, 0o644)
+    if rebased:
+        print("Required replay with V00 on all ten configurations: --variants", *sorted(rebased))
     print(f"{rev}: spelling verified for V00 and {len(paths)} variants, {len(pending)} files synchronized")
 
 
@@ -160,6 +182,9 @@ def self_test():
     for old, new in ((b"a;", b"b;"), (b"thread", b"atomic"), (b"//\\\"", b"/*\\\""),
                      (b"'/'", b"'x'"), (b"int ", b"int"), (b"#include", b"#define")):
         reject(prove, program, program.replace(old, new))
+    reject(prove, b"#include <mutex>\n#include <new>\n",
+           b"#include <mutex>/*\n*/#include <new>\n")
+    prove(b"#include <mutex>\n", b"/*multi\nline*/\n#include <mutex>\n")
     reject(prove, b"x + +y;\n", b"x ++y;\n")
     reject(prove, b"x/**/y;\n", b"xy;\n")
     for data in (b"//x\\ \nx;\n", b"//x??/\nx;\n", b'R"(x)"\n', b"/*\n",
@@ -171,6 +196,13 @@ def self_test():
             diff.replace(b"-1 +1", b"-2 +2"), "wrong offset")
     reject(shifted, diff, b"x;\n", b"x;\nx;\n")
     reject(shifted, diff, b"x;\n", b"x; // context\n")
+    change = b"x; // context\n"
+    replacement = diff.replace(b"-x;\n", b"-" + change)
+    require(checked_patch(diff, b"x;\n", change, replacement) == replacement, "manual rebase")
+    reject(checked_patch, diff, b"x;\n", change, None)
+    reject(checked_patch, diff, b"x;\n", change, replacement.replace(b"+y", b"+z"))
+    reject(checked_patch, diff, b"x;\n", b"x;\n", diff)
+    reject(checked_patch, diff, b"x;\n", b"x;\nx;\n", diff)
     print("parallel backend comment checks passed")
 
 
@@ -181,12 +213,14 @@ if __name__ == "__main__":
     action.add_argument("--self-test", action="store_true")
     parser.add_argument("--sync-variants", action="store_true",
                         help="update V00, exact offsets and hashes after proof, before lock refresh")
+    parser.add_argument("--rebased", action="append", default=[], metavar="ID",
+                        help="check a manually rebased patch, requiring targeted replay (repeatable)")
     args = parser.parse_args()
     try:
         if args.self_test:
-            require(not args.sync_variants, "sync requires --base")
+            require(not args.sync_variants and not args.rebased, "variant options require --base")
             self_test()
         else:
-            check(args.base, args.sync_variants)
+            check(args.base, args.sync_variants, args.rebased)
     except (ValueError, KeyError, OSError, subprocess.CalledProcessError) as error:
         sys.exit(f"comment shortcut unavailable: {error}")
