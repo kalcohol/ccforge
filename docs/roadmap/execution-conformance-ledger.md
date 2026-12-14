@@ -23,7 +23,8 @@ Owner 已接受为了贴近当前 working draft 而做 breaking API change，因
 - [程序提供的后端](#i2a-parallel-frontend-with-a-supplied-backend)和[默认后端](#optional-parallel-provider)
   均已验收。每个最终映像选择一个提供者。默认后端的 G1 决策点与标准 `task` 的 G1 帧分配批次无关。
 - [D3 整体验收](#d3-整体验收)单独跟踪逐完成通道的属性。
-  两个 wait 的回退不在本次变更范围内。
+  另行核对了[两个 wait 的完成域](#两个-wait-的完成域)，记录了草案字面结果、
+  三方实测及保留回退的起草错误例外。
 
 ## 当前实现状态
 
@@ -83,7 +84,7 @@ correctness issue，否则不作为下一轮默认目标。符合标准的原生
 | `into_variant` | Implemented subset | `into_variant.hpp`；CPO 自身支持 direct-call 和 bare pipe；`sync_wait` / `when_all` 复用单参数入口。 Child/signatures 经 FWD-ENV 及一致值类别，const-lvalue 不预先复制 child；全部 result datums 要求 decay-copyable，connect 条件 noexcept。通用 product/tag surface 仍未提供。 |
 | `when_all`, `when_all_with_variant` | Implemented subset | `when_all` 按 WD 要求至少一个 child sender；typed tuple 保存各 child 的 typed holder，operation state 在 holder 内作为普通成员从 factory prvalue 直接初始化，支持空、non-final、immovable 类型；values、errors、stop source 和 optional stop callback 静态存储，operation-state storage 本身不再分配，无大小或对齐导致的堆回退。非分配 children / schedulers / receivers / environment queries / 用户函数 / 结果类型的组合无需全局分配；top-level 是否注册取决于 receiver token 的 `stop_possible()`，inner `when_all` 会在 parent 的 stop source 上注册，inplace registration 均零分配。自定义 token callback 的自行分配另计。Child `connect` 抛出时销毁已构造 children。保留 error 优先于 stopped、stop request 行为、child start 前注册 callback 和 completion 前注销 callback；child env 暴露内部 stop token，以 forwarding-query 类型约束转发一参数查询；签名查询和连接共用其环境类型，签名、存储与连接均保留 child 的 cv/ref。两个以上 value signatures 的 child 使组合 sender 不满足 sender_in；多形态使用 when_all_with_variant。按 /13 以 receiver 的 FWD-ENV 生成 optional decayed tuples，类型不成立时用空 tuple，/15.1 此时声明 set_value_t()。分配、异常和 lifecycle tests 覆盖。 兼容 awaitable child 经共享 CPO 连接，另含全局 frame allocation。 |
 | `forge::split` | Forge extension | `<forge/split.hpp>` 支持完整原生 senders 与 backport。Shared source 在 `std::execution::env<>` 下按传入的 value category 调用 `std::execution::connect`。订阅者的签名使用同一环境和类别公布的 source signatures，要求它们与连接的实际交付一致。单一 value shape 经 decay 后缓存并以 `const&` 广播，error 转为 `std::exception_ptr`，保留 source 的 stopped channel。Shared state 内直接构造 concrete child operation；state 与各 subscriber/control block 使用 source attributes 的 allocator，缺省为 `std::allocator<void>`；入链无需分配。支持兼容 awaitable，其 child frame 分配另计。已启动后放弃订阅者时 source 继续运行。 |
-| `std::this_thread::sync_wait`, `std::this_thread::sync_wait_with_variant` | Implemented subset | env 通过 const member `query` 提供 scheduler、start scheduler 和 delegation scheduler；`sync_wait` 对 sender_in 与恰好一个 value signature 检查 Mandates；`forge::sync_wait` 引用同一个对象。多签名使用 `sync_wait_with_variant`，在原 sender 上 dispatch，默认路径对 `into_variant` 的结果调用 `sync_wait`。零 value sender 无法形成所需的结果类型。同步 typed-error consumption 由 Forge `wait_result` 提供。接受实际 run_loop 环境兼容的 awaitable，包含其全局 frame allocation。返回类型例外与 domain fallback 见下文。 |
+| `std::this_thread::sync_wait`, `std::this_thread::sync_wait_with_variant` | Implemented subset | env 通过 const member `query` 提供 scheduler、start scheduler 和 delegation scheduler；`sync_wait` 对 sender_in 与恰好一个 value signature 检查 Mandates；`forge::sync_wait` 引用同一个对象。多签名使用 `sync_wait_with_variant`，在原 sender 上 dispatch，默认路径对 `into_variant` 的结果调用 `sync_wait`。零 value sender 无法形成所需的结果类型。同步 typed-error consumption 由 Forge `wait_result` 提供。接受实际 run_loop 环境兼容的 awaitable，包含其全局 frame allocation。扁平返回类型和完成域回退各有一项起草错误例外，见下文。 |
 | `associate` | Implemented current-WD subset | association 成功后才在 typed manual-lifetime holder 中 connect wrapped sender；operation 不单独分配，connect failure 直接抛出。先销毁 child operation，再销毁 receiver，最后释放 association；child 使用 counting_scope wrapper 暴露的 token 注册 inplace callback 时不分配；sender、scheduler、receiver、environment queries、decayed 结果构造及自定义 stop-token callbacks 自行分配的内存另计。 接受兼容 awaitable，child frame 全局分配另计。 |
 | `spawn` | Implemented current-WD subset | 仅接受 `set_value()` / `set_stopped()`；operation 为 allocator-backed state 的普通成员。allocator 优先取显式 `get_allocator(env)`，其次取 wrapped sender attributes 的 allocator 并注入 spawned environment，否则取 `std::allocator<void>`；一个 rebound state allocation，销毁并 deallocate 后才释放 association。在 sender、scheduler、receiver、所选 allocator、environment queries、decayed 结果构造及自定义 stop-token callbacks 均不自行分配时，inplace callback registration 不分配，也无额外的全局分配；上述用户代码的分配另计。 awaitable 始终声明 exception_ptr，因此不满足 spawn 的 completion 限制。 |
 | `spawn_future` | Implemented subset | Eager single-consumer future；operation 是 state 的普通成员，producer 使用 `write_env(stop-when(sndr, ssource token), env)`，stop-when 仅转发 `FWD-ENV` queries 并覆盖 stop token。allocator 优先取显式 env，其次取 wrapped sender attributes 并注入 env，否则为 `std::allocator<void>`；生命周期 resource、state、state control block、consumer 的合并 record/control block 均使用该 allocator；consumer 完成时解除外层 operation 的存储所有权。resource 持有 association，最后一个内部 allocator 副本消失时先销毁并 deallocate resource，再 disassociate，因此全部 state、consumer 和 control block 的回收均先于 join 完成。在 sender、scheduler、receiver、allocator、environment queries、decayed 结果构造及自定义 stop-token callbacks 均不自行分配时，inplace callback registration 不分配，也无额外的全局分配；上述用户代码的分配另计。value/error 按 decayed types 缓存并以 rvalue 交付，consumer stop 保留具体 token 行为；try-cancel 后 producer 未结束时仍保留 state 和 association。 可 eager 消费兼容 awaitable，producer child frame 的全局分配另计。 |
@@ -780,11 +781,78 @@ P0-7 移除了上文快照中 Forge bulk 对私有 backport adaptor 的依赖。
   均返回扁平的 `optional<V>`，符合 /4.2.1 的交付意图并保持切换到此类原生库时的源码兼容性。
   domain 定制也须返回这一确切类型。当前未有已知的 LWG issue，后续跟随 LWG 解决方案。
   [工作草案](https://eel.is/c++draft/exec.sync.wait.var)
-  [stdexec 源码](https://github.com/NVIDIA/stdexec/blob/main/include/stdexec/__detail/__sync_wait.hpp)
-- `[exec.sync.wait]/4` 与 `[exec.sync.wait.var]/1` 直接从
-  `get_completion_domain<set_value_t>(get_env(sndr), env)` 计算 domain 类型。
-  D3 已为内联工厂提供属性。两个消费者继续沿用 E2 的 `__compl_domain_t` 回退。
-  移除回退会影响未提供相应查询的自定义 sender，须另行评估。
+  [stdexec 源码](https://github.com/NVIDIA/stdexec/blob/225947df8188fe48ebf04f5fd5084cf4bf76f7df/include/stdexec/__detail/__sync_wait.hpp)
+
+### 两个 wait 的完成域
+
+**起草错误例外。** 当自定义 sender 在等待环境中没有值完成域时，Forge 允许两种
+wait 走默认分派。这个范围比草案字面更宽。保留回退的依据是泛型调用方能观察到的
+结果类型和启动行为，以及两个参考实现对同一输入的处理。公开的完成域查询仍可不成立。
+
+[普通等待 /4](https://eel.is/c++draft/exec.sync.wait#4)和
+[变体等待 /1](https://eel.is/c++draft/exec.sync.wait.var#1)都直接从原 sender 的
+`get_env(sndr)` 和一个 `sync-wait-env{}` 求 `set_value_t` 的完成域。变体等待中
+`into_variant` 参与结果类型计算，不能代替原 sender 回答这个查询。
+[工厂及适配器的属性规则](https://eel.is/c++draft/exec.snd.general#1)限定了算法结果，
+[自定义 sender 的概念](https://eel.is/c++draft/exec.snd.concepts#1)没有要求提供域。
+没有 `get_env` 成员时，[查询得到空属性](https://eel.is/c++draft/exec.get.env#1.2)。
+
+按[完成域 /2](https://eel.is/c++draft/exec.get.compl.domain#2)，先查属性成员，
+再尝试从[完成调度器](https://eel.is/c++draft/exec.get.compl.sched#5)查询值完成域成员。
+两次 [TRY-QUERY](https://eel.is/c++draft/exec.queries.expos#2) 都可以退到单参数成员。
+/2.4 的默认域要求**属性本身**是调度器，属性返回一个调度器仍可能走到 /2.5。
+/2.2 允许无标签查询转用值完成域，反向没有这条规则。
+
+下表的自定义 sender 均内联交付一个 `int`。“普通”指 `sync_wait`，“变体”指
+`sync_wait_with_variant`。表中用结果类型表示接受调用。普通等待的 `tuple` 指
+`optional<tuple<int>>`，变体等待的“扁平”指 `optional<variant<tuple<int>>>`，
+“嵌套”指上一节所述的字面结果 `optional<variant<tuple<variant<tuple<int>>>>>`。
+三方实测均只启动一次，取出值为 42。
+
+| 消费者 | 属性 | 草案字面结果及完成域依据 | Forge | stdexec | Beman |
+| --- | --- | --- | --- | --- | --- |
+| 普通 | 无 | [拒绝 /2.5](https://eel.is/c++draft/exec.get.compl.domain#2.5) | tuple | tuple | tuple |
+| 变体 | 无 | [拒绝 /2.5](https://eel.is/c++draft/exec.get.compl.domain#2.5) | 扁平 | 扁平 | 扁平 |
+| 普通 | 仅完成调度器，调度器没有域成员 | [拒绝 /2.5](https://eel.is/c++draft/exec.get.compl.domain#2.5) | tuple | tuple | tuple |
+| 变体 | 仅完成调度器，调度器没有域成员 | [拒绝 /2.5](https://eel.is/c++draft/exec.get.compl.domain#2.5) | 扁平 | 扁平 | 扁平 |
+| 普通 | 完成调度器有值完成域成员 | [tuple /2.3](https://eel.is/c++draft/exec.get.compl.domain#2.3) | tuple | tuple | tuple |
+| 变体 | 完成调度器有值完成域成员 | [嵌套 /2.3](https://eel.is/c++draft/exec.get.compl.domain#2.3) | 扁平 | 扁平 | 扁平 |
+| 普通 | 直接提供值完成域 | [tuple /2.1](https://eel.is/c++draft/exec.get.compl.domain#2.1) | tuple | tuple | tuple |
+| 变体 | 直接提供值完成域 | [嵌套 /2.1](https://eel.is/c++draft/exec.get.compl.domain#2.1) | 扁平 | 扁平 | 扁平 |
+| 普通 | 仅提供无标签域 | [拒绝 /2.5](https://eel.is/c++draft/exec.get.compl.domain#2.5) | tuple | tuple | tuple |
+| 变体 | 仅提供无标签域 | [拒绝 /2.5](https://eel.is/c++draft/exec.get.compl.domain#2.5) | 扁平 | 扁平 | 扁平 |
+
+**分派依据。** 直接求域失败时，传给 `apply_sender` 的域类型无法形成。
+但在这几个输入上，[普通等待的默认实现 /10](https://eel.is/c++draft/exec.sync.wait#10)
+仍能连接、启动和收取结果，[变体等待 /3](https://eel.is/c++draft/exec.sync.wait.var#3)
+也能通过 `into_variant` 完成同样的工作。缺少域定制本应允许算法使用这个默认实现。
+据此将两处遗漏回退视为起草错误，保留原有的 sender、签名和结果类型检查。
+Forge 在两处都选用 [COMPL-DOMAIN /9](https://eel.is/c++draft/exec.snd.expos#9)。
+带环境且查询不成立时取得 [`indeterminate_domain<>`](https://eel.is/c++draft/exec.domain.indeterminate#1)，
+它没有 `apply_sender` 成员，因而由[默认分派](https://eel.is/c++draft/exec.snd.apply#1)
+调用 wait 自身的实现。已有域仍然优先。这个选择和
+[`transform_sender` 的无标签域选择](https://eel.is/c++draft/exec.snd.transform#2)彼此独立。
+共享的 `__compl_domain_t` 还用于 `affine`、`let_*`、`continues_on` 和生产者属性计算。
+省略环境时它要求查询成立。这些规则和已有属性答案均未改变。
+
+[stdexec 225947df](https://github.com/NVIDIA/stdexec/blob/225947df8188fe48ebf04f5fd5084cf4bf76f7df/include/stdexec/__detail/__domain.hpp)
+的带环境查询在表中三类缺少值完成域的输入上直接给出 `default_domain`。
+[Beman 92752700](https://github.com/bemanproject/execution/blob/9275270055b34aa9e319632128d89e8ea401858b/include/beman/execution/detail/compl_domain.hpp)
+和 Forge 的公开值完成域查询在这三个输入上都不成立，两者在消费者内部回退。
+三方最终都能执行默认等待。
+
+**为什么保留。** 若按 [CPO 参与规则 /4](https://eel.is/c++draft/customization.point.object#4)
+把直接求域列作调用参与条件，泛型代码切换到采用上述参考行为的原生库时可能改变含义。
+[对照程序](../../test/execution/comparison/observations.hpp)的 `wait_or_defer` 在
+`std::invocable` 成立时等待，否则把未启动的 sender 交回调用者。程序分别传入实际
+wait 和仅增加值完成域查询条件的 `guarded` 包装。在这三类输入上，Forge 和 Beman 的
+包装路径返回 sender，启动次数为零。实际 wait 则立即启动并返回 `optional`，
+依赖返回 sender 以便稍后连接的代码会失效。stdexec 的两个路径都立即启动。
+若某实现把求域失败处理成硬诊断，这个检测本身可能无法编译，不能假定所有错误都可
+通过 `requires` 检测。这里的包装只模拟参与条件，没有改动实际 wait。
+
+[可复现对照](../testing.md#execution-多实现对照)在 GCC 16 和 Clang 19 上结果相同。
+本组接受性检查没有出现仅 Forge 接受的表达式。后续按标准决议重核这项例外。
 
 ### Coroutine 桥的 WD 措辞与实现边界
 

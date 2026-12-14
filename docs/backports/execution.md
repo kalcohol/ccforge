@@ -457,8 +457,10 @@ static_assert(ex::sender_in<Read, Context>);
   会先包装进 `std::exception_ptr` 再 rethrow，因此调用方需要按原 error 类型捕获。若需要同步消费
   value / stopped / closed-set typed error 而不抛异常，使用 Forge 扩展层的
   `forge::wait_result(sender)`。
-- Current-WD 拼写是 `std::this_thread::sync_wait` 与
-  `std::this_thread::sync_wait_with_variant`。
+- `std::this_thread::sync_wait` 与 `std::this_thread::sync_wait_with_variant`
+  都先查询原 sender 的值完成域。若自定义 sender 在等待环境中没有相应答案，
+  Forge 仍可走默认等待路径。此处采用[起草错误例外](../roadmap/execution-conformance-ledger.md#两个-wait-的完成域)。
+  需要兼容直接按草案求域的实现时，可为自定义 sender 显式提供与实际执行资源一致的值完成域。
 - `spawn_future` 当前返回 move-only single-consumer future sender；其 shared-state 和
   consumer record 分配会使用 `env` 中的 `get_allocator`。下游 stop-token callback
   直接按 receiver env 返回的具体 token 类型注册，不要求 native execution 提供额外的

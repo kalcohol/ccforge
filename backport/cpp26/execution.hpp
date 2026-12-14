@@ -112,7 +112,6 @@
 //   - Per-channel attributes describe the sender as written. Dynamic
 //     successors, category disagreement and a missing scheduler identity
 //     can leave a query unanswered. See the D3 boundaries in the ledger.
-//     Both waits keep the completion-domain fallback.
 //   - stopped_as_optional defers its creation Mandate to the actual environment.
 //     See "stopped_as_optional, stopped_as_error".
 //   - GET-AWAITER is emulated, the awaitable connect operation is movable, and
@@ -120,8 +119,11 @@
 //     sender with multiple value signatures falls back to the original
 //     expression. See the coroutine bridge entries.
 //   - spawn_future allocates a consumer record at connect. See "Other Residuals".
-//   - sync_wait and sync_wait_with_variant retain a completion-domain fallback.
-//     See the wait consumer entries.
+//   - As a drafting-error exception to [exec.sync.wait]/4 and
+//     [exec.sync.wait.var]/1, both waits use COMPL-DOMAIN on the original
+//     sender. A missing value completion domain in the wait environment
+//     selects indeterminate_domain<> and hence default dispatch. See the
+//     wait comparison in the ledger.
 //   - sync_wait_with_variant returns the reference implementation's flat
 //     optional as a drafting-error exception. See the [exec.sync.wait.var] entry.
 //   - The default bulk lowering probes noexcept with the actual prvalue index,

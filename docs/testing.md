@@ -426,11 +426,12 @@ MSVC 19.44 可以 configure，但在 P2300/domain/write_env 的 constrained CPO
 
 ## Execution 多实现对照
 
-`scripts/probe-execution-comparison.sh` 是可选的 C++23 行为对照。它使用本地的
+`scripts/probe-execution-comparison.sh` 是可选的 C++23 对照。它不下载依赖，
+不参与原生接管判定或默认测试。准备
 [NVIDIA stdexec 225947df](https://github.com/NVIDIA/stdexec/tree/225947df8188fe48ebf04f5fd5084cf4bf76f7df)
-和 [Beman execution 92752700](https://github.com/bemanproject/execution/tree/9275270055b34aa9e319632128d89e8ea401858b)。
-使用这两个提交的原始 `include/` 目录。脚本通过 CMake 核对文件名和内容的 SHA-256
-摘要，换行转换或额外文件也会改变结果。运行需要 Bash、CMake、Ninja 和 `diff`。
+和 [Beman execution 92752700](https://github.com/bemanproject/execution/tree/9275270055b34aa9e319632128d89e8ea401858b)
+这两个提交的原始 `include/` 目录。CMake 核对文件名和内容的 SHA-256 摘要，
+换行转换或额外文件也会改变结果。运行需要 Bash、CMake、Ninja、`awk` 和 `diff`。
 
 ```bash
 STDEXEC_ROOT=../stdexec BEMAN_EXECUTION_ROOT=../execution \
@@ -439,15 +440,32 @@ STDEXEC_ROOT=../stdexec BEMAN_EXECUTION_ROOT=../execution \
 
 同一份[用例](../test/execution/comparison/behavior.cpp)分别编译为三个独立程序。
 Forge 消费者只链接 `forge::std` 和线程库，两个参考程序各自只添加本实现的头文件目录。
-对照覆盖移动值通过 `just | then`、`when_all` 的结果顺序、类型化错误、回调异常和停止。
-每次终态调用输出一行，三个程序分别与[预期记录](../test/execution/comparison/expected.txt)
-逐行比较。差异需结合标准措辞复核。脚本不下载依赖，也不参与原生接管判定或默认测试。
+三个程序先与[共同预期](../test/execution/comparison/expected.txt)比较移动值传递、
+`when_all` 的结果顺序、类型化错误、回调异常和停止，再逐行核对
+[观察表](../test/execution/comparison/observations.txt)中本实现的一列。
+
+- [接受性检查](../test/execution/comparison/observations.hpp)用 `std::invocable`
+  或 `requires` 对照仅可移动 sender 的右值和左值、调度器和普通 sender、promise
+  的左值和右值，以及五类自定义 sender 的完成查询。
+  [`as_awaitable` /7](https://eel.is/c++draft/exec.as.awaitable#7) 要求 promise
+  是左值。固定版 stdexec 对右值的可调用性检测也成立，Forge 和 Beman 拒绝。
+  此项只检测表达式，不实际使用临时 promise。
+- 类型检查比较 `just` 和 `just_error` 的完整完成签名、两种 wait 的确切结果类型，
+  以及在 `with_awaitable_senders` 协程中对单值和多参数值执行 `co_await` 的结果类型。
+  `tuple(42)` 和 `variant(42)` 同时验证返回类型、启动次数为一和交付的值。
+- 等待对照使用只提供单参数成员查询的样本。公开查询传一个 `env<>{}`，
+  实际等待调用由各实现提供自身的等待环境。`guarded-` 行给调用增加值完成域查询条件，
+  `deferred` 表示直接返回原 sender 且没有启动。GCC 16/libstdc++ 与 Clang 19/libc++
+  的结果和[判定依据](roadmap/execution-conformance-ledger.md#两个-wait-的完成域)一致。
+
+脚本输出日志目录，`<实现>.txt` 是实测记录，`<实现>.expected` 是预期记录，
+`<实现>.diff` 给出偏差。匹配表示符合登记的观察结果，已知实现差异保留在表中。
 
 | 退出码 | 含义 |
 | --- | --- |
 | 0 | 三个程序均匹配预期 |
 | 1 | 程序均已运行完毕，至少一份记录与预期不同 |
-| 2 | 参考头或版本不符，或配置、编译、运行未成功，无法比较行为 |
+| 2 | 参考头或版本不符，或配置、编译、运行未成功，无法比较 |
 | 77 | 任一参考根目录变量未设置，或工具链已接管 `<execution>` 中的 sender 接口 |
 
 ## Native handoff 与 partial-native guards
