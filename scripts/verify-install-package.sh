@@ -80,6 +80,42 @@ run_built_executable() {
     "${path}"
 }
 
+run_parallel_consumer() {
+    case "$(cat "$1/parallel-default.txt")" in
+        TRUE) run_built_executable "$1" ccforge_parallel_consumer ;;
+        FALSE) log "no Forge default provider in this configuration" ;;
+        *) log "ERROR: missing provider decision"; exit 1 ;;
+    esac
+}
+
+check_provider_install() {
+    local prefix="$1"
+    local source="${prefix}/share/ccforge/src/std/parallel_scheduler"
+    for file in default_query.cpp default_pool.cpp parallel_scheduler_default.cpp; do
+        cmp "${REPO_ROOT}/src/std/parallel_scheduler/${file}" "${source}/${file}"
+    done
+    if find "${prefix}" \( -name '*.a' -o -name '*.lib' -o -name '*.o' -o -name '*.obj' \) \
+            -print -quit | grep -q .; then
+        log "ERROR: unexpected compiled artifact in the package"
+        exit 1
+    fi
+}
+
+check_provider_collisions() {
+    local label="$1" project="$2" name dir
+    shift 2
+    for name in forge::std_parallel_scheduler forge_std_parallel_scheduler; do
+        dir="${BUILD_ROOT}/collision-${label}-${name//::/-}"
+        if configure_project "${REPO_ROOT}/test/${project}" "${dir}" \
+                -DCMAKE_CXX_STANDARD="${STD}" -DCCFORGE_FOREIGN_TARGET="${name}" \
+                "$@" >"${dir}.log" 2>&1 ||
+                ! grep -Fq "CC Forge cannot create ${name}" "${dir}.log"; then
+            log "ERROR: missing provider collision diagnostic in ${dir}.log"
+            exit 1
+        fi
+    done
+}
+
 run_hive_consumers() {
     local build_dir="$1"
     local prefix="$2"
@@ -126,6 +162,7 @@ verify_standard_consumer() {
     assert_no_os_probes "${build_dir}"
     build_project "${build_dir}"
     run_built_executable "${build_dir}" ccforge_install_std_consumer
+    run_parallel_consumer "${build_dir}"
     run_hive_consumers "${build_dir}" ccforge_install std
     install_project "${build_dir}" --prefix "${export_prefix}"
     if [[ "$(grep -Fc 'INTERFACE_LINK_LIBRARIES "forge::std"' "${targets_file}")" -ne 1 ]] ||
@@ -155,7 +192,7 @@ verify_standard_only_package() {
     log "staging the package source without include/forge"
     mkdir -p "${source_dir}"
     cp -R "${REPO_ROOT}/CMakeLists.txt" "${REPO_ROOT}/forge.cmake" \
-        "${REPO_ROOT}/cmake" "${REPO_ROOT}/backport" "${source_dir}/"
+        "${REPO_ROOT}/cmake" "${REPO_ROOT}/backport" "${REPO_ROOT}/src" "${source_dir}/"
     configure_project "${source_dir}" "${build_dir}" \
         -DCMAKE_CXX_STANDARD="${STD}" \
         -DFORGE_ENABLE_EXTENSIONS=OFF -DFORGE_ENABLE_INSTALL=ON \
@@ -169,9 +206,16 @@ verify_standard_only_package() {
         log "ERROR: standard-only install must omit extension headers and retain CMake helpers"
         exit 1
     fi
+    check_provider_install "${prefix}"
+    check_provider_collisions before-move install_consumer -DCMAKE_PREFIX_PATH="${prefix}"
     mv "${prefix}" "${relocated_prefix}"
+    check_provider_collisions after-move install_consumer -DCMAKE_PREFIX_PATH="${relocated_prefix}"
     log "consuming the relocated standard-only prefix with the default mode"
     verify_standard_consumer "${relocated_prefix}" "${BUILD_ROOT}/standard-consumer-build"
+    if [[ "$(uname -s)" == Linux ]] &&
+            grep -Fxq TRUE "${BUILD_ROOT}/standard-consumer-build/parallel-default.txt"; then
+        (source "${REPO_ROOT}/test/execution/parallel_scheduler_package/check.sh" "${relocated_prefix}")
+    fi
 
     log "checking that a standard-only prefix rejects an explicit extension request"
     if configure_project "${REPO_ROOT}/test/install_consumer" "${BUILD_ROOT}/standard-reject-build" \
@@ -198,13 +242,16 @@ verify_source_consumer() {
     configure_project "${REPO_ROOT}/test/source_consumer" "${build_dir}" \
         -DCMAKE_CXX_STANDARD="${STD}" \
         -DCCFORGE_SOURCE_DIR="${REPO_ROOT}" \
-        -DCCFORGE_CONSUMER_MODE="${mode}"
+        -DCCFORGE_CONSUMER_MODE="${mode}" "${@:3}"
 
+    check_provider_collisions "${mode}" source_consumer \
+        -DCCFORGE_SOURCE_DIR="${REPO_ROOT}" -DCCFORGE_CONSUMER_MODE="${mode}"
     log "building source consumer in ${mode} mode"
     build_project "${build_dir}"
 
     log "running source consumer in ${mode} mode"
     run_built_executable "${build_dir}" ccforge_source_consumer
+    run_parallel_consumer "${build_dir}"
     run_hive_consumers "${build_dir}" ccforge_source std forge
 
     log "installing source consumer export set in ${mode} mode"
@@ -229,6 +276,7 @@ verify_source_consumer() {
 
 verify_source_consumer INCLUDE "${SOURCE_INCLUDE_BUILD}"
 verify_source_consumer ADD_SUBDIRECTORY "${SOURCE_SUBDIR_BUILD}"
+verify_source_consumer FETCH "${BUILD_ROOT}/source-fetch-build" -DCMAKE_UNITY_BUILD=ON
 
 for foreign_target in std forge; do
     collision_build="${BUILD_ROOT}/source-collision-${foreign_target}-build"
@@ -265,7 +313,9 @@ build_project "${FORGE_BUILD}"
 log "installing to ${PREFIX}"
 install_project "${FORGE_BUILD}"
 
-log "checking installed header-only SameMinorVersion compatibility"
+check_provider_install "${PREFIX}"
+check_provider_collisions full install_consumer -DCMAKE_PREFIX_PATH="${PREFIX}"
+log "checking installed source package SameMinorVersion compatibility"
 cmake -DFORGE_INSTALL_PREFIX="${PREFIX}" \
     -P "${REPO_ROOT}/test/check_installed_package_version.cmake"
 
@@ -274,6 +324,11 @@ if find "${PREFIX}" \( -iname '*gtest*' -o -iname '*googletest*' \) \
     log "ERROR: GoogleTest artifacts leaked into the CC Forge install prefix"
     exit 1
 fi
+
+log "relocating the full prefix before configuring external consumers"
+mv "${PREFIX}" "${BUILD_ROOT}/relocated-full-prefix"
+PREFIX="${BUILD_ROOT}/relocated-full-prefix"
+check_provider_collisions relocated-full install_consumer -DCMAKE_PREFIX_PATH="${PREFIX}"
 
 log "configuring optional consumer without Threads"
 configure_project "${REPO_ROOT}/test/install_optional_consumer" \
@@ -285,6 +340,11 @@ configure_project "${REPO_ROOT}/test/install_consumer" "${CONSUMER_BUILD}" \
     -DCMAKE_CXX_STANDARD="${STD}" \
     -DCMAKE_PREFIX_PATH="${PREFIX}"
 
+if ! grep -Fq "CCForge_DIR:PATH=${PREFIX}/lib/cmake/CCForge" "${CONSUMER_BUILD}/CMakeCache.txt"; then
+    log "ERROR: the external consumer did not use the relocated full prefix"
+    exit 1
+fi
+
 log "building external consumer"
 build_project "${CONSUMER_BUILD}"
 
@@ -294,6 +354,7 @@ install_project "${CONSUMER_BUILD}" --prefix "${CONSUMER_PREFIX}"
 log "running external consumer"
 run_built_executable "${CONSUMER_BUILD}" ccforge_install_consumer
 run_built_executable "${CONSUMER_BUILD}" ccforge_install_std_consumer
+run_parallel_consumer "${CONSUMER_BUILD}"
 run_hive_consumers "${CONSUMER_BUILD}" ccforge_install std forge
 
 log "consuming the full prefix with extensions disabled"

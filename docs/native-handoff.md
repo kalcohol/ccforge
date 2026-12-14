@@ -31,7 +31,7 @@ surface；`forge::forge` 在此基础上再加入 `include/forge` 的非标准�
 | [SIMD](backports/simd.md) | `SIMD` | 回移 | 部分原生 | 回移 |
 | [发送者与接收者](backports/execution.md) | `SENDERS` | 回移 | 回移 | 回移 |
 | [标准 task](#execution-的-task-cohort) | `TASK` | 回移 | 回移 | 回移 |
-| 默认并行调度后端 | `PARALLEL_SCHEDULER` | 不可用 | 不可用 | 不可用 |
+| 并行调度前端 | `PARALLEL_SCHEDULER` | 回移 | 回移 | 回移 |
 | 并行调度后端替换接口 | `PARALLEL_SPI` | 回移 | 回移 | 回移 |
 | [constant_wrapper](backports/mdspan.md) | `CONSTANT_WRAPPER` | 回移 | 部分原生 | 回移 |
 | [function_ref](backports/function-ref.md) | `FUNCTION_REF` | 回移 | 部分原生 | 回移 |
@@ -50,8 +50,8 @@ surface；`forge::forge` 在此基础上再加入 `include/forge` 的非标准�
 | [submdspan](backports/mdspan.md) | `SUBMDSPAN` | 回移 | 完整原生 | 回移 |
 | [linalg](backports/linalg.md) | `LINALG` | 回移 | 回移 | 回移 |
 
-- `PARALLEL_SCHEDULER=UNAVAILABLE` 指默认后端。要调用 `get_parallel_scheduler()`，
-  程序仍可通过[替换接口](roadmap/execution-conformance-ledger.md#i2a-parallel-frontend-with-a-supplied-backend)提供后端。
+- `PARALLEL_SCHEDULER=BACKPORT` 表示有调度前端。最终程序可直接链接
+  `forge::std_parallel_scheduler` 选用默认后端，也可[自行提供查询函数](roadmap/execution-conformance-ledger.md#i2a-parallel-frontend-with-a-supplied-backend)。
 - GCC 16 在 C++26 下报告 `202603L` 的 `function_ref`，完整接口探测仍只判为部分原生。
   `constant_wrapper`、带填充布局和 `indirect` 也按各自的表达式探测让位。
 - 饱和运算检查 P4052 的五个名称。LLVM 19 在 C++26 下只提供 `202311L` 的旧名称，
@@ -172,11 +172,11 @@ using-declaration，不要求完整类型、默认模板实参或定义，所以
 不会因为一次链接失败就在工具链的名字上注入。和其他探针一样，它们在 shadow include root 加入之前
 运行，只看到原生头。
 
-每次 configure 报告四行：`SENDERS`、`TASK`、`PARALLEL_SCHEDULER` 和 `PARALLEL_SPI`。
+每次 configure 报告四个组件的状态，包括`SENDERS`、`TASK`、`PARALLEL_SCHEDULER` 和 `PARALLEL_SPI`。
 
 | 原生证据 | 选择 | 报告 |
 |---|---|---|
-| 没有 core、task、parallel 或接口的任何痕迹 | 注入一次：core、task 与 parallel scheduler 前端及替换接口。Forge 不定义标准特性宏，也没有默认 parallel scheduler 后端 | `SENDERS=BACKPORT`、`TASK=BACKPORT`、`PARALLEL_SCHEDULER=UNAVAILABLE`、`PARALLEL_SPI=BACKPORT` |
+| 没有 core、task、parallel 或接口的任何痕迹 | 注入 core、task 与 parallel scheduler 前端及替换接口。默认后端由最终程序选择 | `SENDERS=BACKPORT`、`TASK=BACKPORT`、`PARALLEL_SCHEDULER=BACKPORT`、`PARALLEL_SPI=BACKPORT` |
 | 只有不完整的 core | 警告并让位，`namespace std` 归工具链所有，不注入 | `SENDERS=PARTIAL`、`TASK=UNAVAILABLE` |
 | 只有完整的 core | 使用原生 core，说明缺少 `task`、`task_scheduler`、`with_error`；Forge 不在原生 core 上补 task | `SENDERS=COMPLETE`、`TASK=UNAVAILABLE` |
 | 只有 task 的名字或特性宏，没有 core | 警告 task cohort 不完整并让位，不注入；工具链的宏保持原值 | `SENDERS=PARTIAL`、`TASK=PARTIAL` |
@@ -203,7 +203,21 @@ allocator 构造 `task_scheduler`，做两种相等比较并连接和启动 `sch
 第二步用一个只能由 scheduler allocator 构造的
 start scheduler 实例化 `start`（[task.state]/4）；该 scheduler 与它的 schedule sender 对 value
 completion scheduler 的回答一致。只有 scheduler 与默认构造两级的旧 task 在第二步失败，诊断会指出
-这一点。`parallel_scheduler` 一族仍单独验收，现阶段其任何痕迹都按不完整处理。
+这一点。
+
+完整 core 旁一旦出现并行调度的名字或宏，探测会独立于 task 检查调度器、代理、三个
+虚函数、两个查询入口以及原生策略可用时的两种 bulk 调用。声明完整时会报告
+`PARALLEL_SURFACE=DECLARED`，再用调用方的链接配置实际引用两个查询入口。
+`PARALLEL_LINK=PASSED` 时，前端与替换接口都报告 `COMPLETE`。声明不完整
+（`PARALLEL_SURFACE=INCOMPLETE`）或链接失败（`PARALLEL_LINK=FAILED`）时，
+有原生痕迹的组件报告 `PARTIAL` 并警告，其余报告 `UNAVAILABLE`。这些情况下
+Forge 都让位，组件目标仅传递 `forge::std` 的使用要求。
+
+注入前端后，`<execution>` 定义 `FORGE_HAS_STD_PARALLEL_SCHEDULER=1`。CMake
+另行检查线程设施能否链接。在 `forge::std_parallel_scheduler` 上查询属性
+`FORGE_HAS_STD_PARALLEL_SCHEDULER_DEFAULT` 可判断能否选用 Forge 默认后端。
+若线程设施无法链接，自带后端的程序仍能使用前端，直接选用默认后端的目标会在生成时收到
+`forge::std_parallel_scheduler_requires_std_thread` 诊断。所有模式都保留工具链原有的标准特性宏。
 
 配置时只编译和链接探针。完整原生 task 另有 `native_handoff_task_runtime` 消费程序，
 用 `inline_scheduler` 检查一次调度、正常返回和带类型的错误各完成一次。

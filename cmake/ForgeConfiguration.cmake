@@ -4,7 +4,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/ForgeProbeFingerprint.cmake")
 function(_forge_check_configuration out_var)
     _forge_collect_probe_inputs(_inputs _environment "${CMAKE_CXX_STANDARD}")
     list(APPEND _inputs CMAKE_CXX_STANDARD
-        FORGE_ROOT_DIR FORGE_INCLUDE_DIR FORGE_BACKPORT_DIR FORGE_CMAKE_DIR
+        FORGE_ROOT_DIR FORGE_INCLUDE_DIR FORGE_BACKPORT_DIR FORGE_CMAKE_DIR _FORGE_PROVIDER_SOURCE_DIR
         FORGE_ENABLE_EXTENSIONS)
     set(_extension_options
         FORGE_ENABLE_FORGE_RUNTIME FORGE_ENABLE_FORGE_RESOURCE_POLICY

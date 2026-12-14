@@ -226,6 +226,8 @@ endfunction()
 
 _forge_check_configuration_case(same_full)
 _forge_check_configuration_case(same_standard_only)
+_forge_check_configuration_case(different_provider_source
+    "_FORGE_PROVIDER_SOURCE_DIR: 'defined:first/src' -> 'defined:second/src'")
 _forge_check_configuration_case(different_full
     "FORGE_ENABLE_FORGE_RUNTIME: 'defined:ON' -> 'defined:OFF'"
     "FORGE_FORCE_SIMD_BACKPORT: 'defined:OFF' -> 'defined:ON'")

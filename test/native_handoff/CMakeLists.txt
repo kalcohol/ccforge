@@ -280,6 +280,39 @@ if(NOT MSVC)
     unset(_task_family_test)
 endif()
 
+# Both injected and native configurations must reach the scheduler controls.
+# Each suite owns one reconfigured build tree at each supported language mode.
+set(_parallel_standards 23)
+if("cxx_std_26" IN_LIST CMAKE_CXX_COMPILE_FEATURES)
+    list(APPEND _parallel_standards 26)
+endif()
+foreach(_standard IN LISTS _parallel_standards)
+    foreach(_suite native cohort fingerprint thread)
+        set(_name native_handoff_parallel_${_suite}_cxx${_standard})
+        add_test(NAME ${_name}
+            COMMAND ${CMAKE_COMMAND}
+                -DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/parallel_project
+                -DBINARY_DIR=${CMAKE_CURRENT_BINARY_DIR}/parallel_${_suite}_${_standard}
+                -DFORGE_ROOT_DIR=${CMAKE_SOURCE_DIR}
+                -DSUITE=${_suite}
+                -DCXX_STANDARD=${_standard}
+                -DCROSSCOMPILING=${CMAKE_CROSSCOMPILING}
+                "-DPARENT_CACHE=${CMAKE_CURRENT_BINARY_DIR}/hive_parent_$<CONFIG>.cmake"
+                "-DTEST_CONFIG=$<CONFIG>"
+                "-DGENERATOR=${CMAKE_GENERATOR}"
+                "-DGENERATOR_PLATFORM=${CMAKE_GENERATOR_PLATFORM}"
+                "-DGENERATOR_TOOLSET=${CMAKE_GENERATOR_TOOLSET}"
+                "-DCXX_COMPILER=${CMAKE_CXX_COMPILER}"
+                "-DMAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}"
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/verify_parallel.cmake)
+        set_tests_properties(${_name} PROPERTIES
+            LABELS forge_fixture_parallel TIMEOUT 900
+            SKIP_REGULAR_EXPRESSION "parallel-handoff: skipped")
+    endforeach()
+endforeach()
+unset(_parallel_standards)
+unset(_name)
+
 # Configuration contracts run with the native-handoff group in existing lanes.
 function(_forge_add_configuration_test name case mode standard)
     add_test(NAME native_handoff_configuration_${name}

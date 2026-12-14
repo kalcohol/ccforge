@@ -1,0 +1,20 @@
+# Look at undefined handlers in the objects being linked, not at flags or
+# at the runtime's exports. Mach-O adds one ABI underscore to the ELF name.
+execute_process(COMMAND "${NM}" -u ${OBJECTS}
+    RESULT_VARIABLE status OUTPUT_VARIABLE references ERROR_VARIABLE diagnostics)
+if(NOT status STREQUAL "0" OR diagnostics MATCHES "plugin needed")
+    message(FATAL_ERROR "Could not inspect I1a objects for sanitizer instrumentation: ${status} ${diagnostics}")
+endif()
+set(witness "namespace parallel_backend_test {\n")
+foreach(runtime IN ITEMS asan tsan ubsan)
+    set(pattern "${runtime}_")
+    if(runtime STREQUAL "ubsan")
+        set(pattern "ubsan_handle_")
+    endif()
+    set(present false)
+    if(references MATCHES "(^|[ \t\r\n])___?${pattern}[a-zA-Z0-9_]+")
+        set(present true)
+    endif()
+    string(APPEND witness "extern const bool has_${runtime} = ${present};\n")
+endforeach()
+file(WRITE "${OUTPUT}" "${witness}}\n")

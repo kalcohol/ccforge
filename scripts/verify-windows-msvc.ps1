@@ -20,6 +20,7 @@ param(
     [switch]$SkipGoogletestProvision,
     [switch]$SkipGateChecks,
     [switch]$SkipInstallPackageCheck,
+    [string]$ParallelLinkCandidate = "",
     [switch]$SkipSimdChecks,
     [ValidateRange(1, 4)][int]$ConfigureJobs = 4
 )
@@ -401,6 +402,14 @@ function Invoke-InstallPackageCheck {
     Invoke-ForgeNative "install package: run std consumer" `
         (Get-BuiltExecutable $consumerBuild "ccforge_install_std_consumer" $Config $MultiConfig)
 
+    $parallel = (Get-Content -LiteralPath (Join-Path $consumerBuild "parallel-default.txt") -Raw).Trim()
+    if ($parallel -eq "TRUE") {
+        Invoke-ForgeNative "install package: run scheduler consumer" `
+            (Get-BuiltExecutable $consumerBuild "ccforge_parallel_consumer" $Config $MultiConfig)
+    } elseif ($parallel -ne "FALSE") {
+        throw "Missing scheduler provider decision"
+    }
+
     $hiveDecision = (Get-Content -LiteralPath (Join-Path $consumerBuild "hive-consumers.txt") -Raw).Trim()
     if ($hiveDecision -eq "ENABLED") {
         Invoke-ForgeNative "install package: run Hive std consumer" `
@@ -505,6 +514,36 @@ try {
     $compilerVersion = Invoke-ForgeNativeCapture `
         -Label "compiler version" -FilePath "cl.exe" -Arguments @("/Bv")
     Assert-OutputContains $compilerVersion.Output "Microsoft" "compiler version"
+
+    if ($ParallelLinkCandidate) {
+        $out = Reset-ForgeBuildChild $sourceRoot "$BuildName-link"
+        $driver = Join-Path $sourceRoot "test\execution\parallel_scheduler_link\run.cmake"
+        Invoke-ForgeNative "scheduler link matrix" "cmake" `
+            @("-DOUT=$out", "-DSTD=23", "-DCANDIDATE=$ParallelLinkCandidate", "-P", $driver)
+        Get-Content -LiteralPath (Join-Path $out "manifest.tsv")
+        Get-Content -LiteralPath (Join-Path $out "exports.tsv")
+        Get-Content -LiteralPath (Join-Path $out "logs/installed-Debug-missing.log")
+        Write-Host "[parallel-link] begin evidence $ParallelLinkCandidate 23"
+        $archive = [IO.File]::ReadAllBytes((Join-Path $out "evidence.tgz"))
+        [Convert]::ToBase64String($archive, [Base64FormattingOptions]::InsertLineBreaks)
+        Write-Host "[parallel-link] end evidence"
+
+        # The main smoke disables native handoff. These independent projects
+        # check the native link and the direct objects with the active MSVC.
+        $commands = @()
+        $root = $sourceRoot.Replace('\', '/')
+        foreach ($suite in @("native", "fingerprint", "cohort", "thread")) {
+            $commands += @{
+                Label = "parallel handoff: $suite"
+                FilePath = "cmake"
+                Arguments = @("-DSOURCE_DIR=$root/test/native_handoff/parallel_project",
+                    "-DBINARY_DIR=$($out.Replace('\', '/'))/$suite",
+                    "-DFORGE_ROOT_DIR=$root", "-DCXX_STANDARD=23", "-DTEST_CONFIG=Debug", "-DSUITE=$suite",
+                    "-P", "$root/test/native_handoff/verify_parallel.cmake")
+            }
+        }
+        $null = Invoke-ForgeNativeBatch -Commands $commands -Jobs $ConfigureJobs
+    }
 
     $configure = @(Get-ConfigurePrefix `
         $sourceRoot $buildDir $Generator $Configuration $multiConfig)

@@ -1,6 +1,6 @@
 # `std::execution` 一致性台账
 
-> 状态：active；最后核对：2026-12-13，基线 `bb8bc117`；取代关系：无。状态分类不代表正文已全部重新审计。
+> 状态：active；最后核对：2026-12-14，基线 `2c0b75eb`；取代关系：无。状态分类不代表正文已全部重新审计。
 
 
 这份台账记录最近几轮 runtime hardening 后，Forge execution backport 的当前状态。它刻意与
@@ -14,16 +14,16 @@ Owner 已接受为了贴近当前 working draft 而做 breaking API change，因
 
 ## 本次核对范围
 
-2026-12-13 对照仓库实现和项目决议，核对了以下几组容易误读的记录。
+2026-12-13 至 14 日对照仓库实现和项目决议，核对了以下几组容易误读的记录。
 
 - M 对照 C++26 与已采纳的 LWG 决议，核对了完成签名、环境类别、`connect` 和
   D1 的 receiver 检查。[CC.1 与 CC.2 对照](#cc1-residuals)区分实现范围和保留差异。
 - 标准 `task` 的分阶段实现见 [F 至 H1 的记录](#f-task-frame-and-terminal-notes)。
   `forge::task` 是独立的冻结扩展。普通调度和批量路由的覆盖范围也须分开看。
-- [I2a](#i2a-parallel-frontend-with-a-supplied-backend) 使用程序提供的后端。
-  默认后端的 G1 决策点与标准 `task` 的 G1 帧分配批次无关。
-- O 已获批准按[整体方案](#d3-剩余工作如何一起验收)重启 D3 剩余工作。
-  逐完成通道的属性与两个 wait 的回退不在 M 的验收范围内。
+- [程序提供的后端](#i2a-parallel-frontend-with-a-supplied-backend)和[默认后端](#optional-parallel-provider)
+  均已验收。每个最终映像选择一个提供者。默认后端的 G1 决策点与标准 `task` 的 G1 帧分配批次无关。
+- [D3 整体验收](#d3-剩余工作如何一起验收)单独跟踪逐完成通道的属性。
+  两个 wait 的回退不在本次变更范围内。
 
 ## 当前实现状态
 
@@ -54,7 +54,7 @@ Execution backport 当前包含：
 single-shape `sync_wait`、non-stop-aware `counting_scope`、以及不完整的 `when_all`
 cartesian value signatures 都已经关闭。
 
-标为 "Implemented subset" 的行不是自动 backlog。它们记录这个 header-only backport
+标为 "Implemented subset" 的行不是自动 backlog。它们记录这个 backport
 有意采用的实用内部模型与当前 WD 措辞的差异，例如实际 query 分类。这些 residuals 已接受，
 除非出现具体下游需求、native-handoff blocker 或
 correctness issue，否则不作为下一轮默认目标。符合标准的原生实现可用时，backport 会整体
@@ -268,7 +268,7 @@ Batch F implements the frame-ownership and terminal-delivery core of `std::execu
 | --- | --- | --- |
 | `task`, `with_error` | Stage 1: frame core (F), frame allocation (G1), environment (G2) and public integration (H1) | [`[exec.task]`](https://eel.is/c++draft/exec.task) TM-01, TM-02, TM-06, TM-07, ST-S, ST-03, ST-05, PR-S, PR-01–05, PR-07–11 and subrows. A coroutine call returns the single owner of an initially suspended frame. Move exchanges the handle, and connecting an rvalue moves it into an immovable operation whose base adopts it before the receiver or either environment is constructed, so a throwing connect releases the frame once. `start` associates the operation, the receiver and the start scheduler, then resumes directly. Every terminal exchanges the handle out, destroys the frame and only then enters the receiver, which may destroy the operation inside the call. Results, the stored exception and reference referents live outside the frame. Frames are allocated as `[task.promise]` /13–19 specify (PR-13–19). See [F notes](#f-task-frame-and-terminal-notes) for the recorded Forge choices, frame allocation, the environment, the class surface and the qualified await operands. The [frame model](../../formal/task_frame/README.md) locks the terminal header. No `__cpp_lib_task` macro is published. `forge::task` and `forge::io::io_task` remain separate extensions. |
 | `task_scheduler` bulk customization | E2.1 backend slots, E2.2 public routing | TS-09 uses a just-like sender with empty value completion inline and forwards the wrapped scheduler's contextual value-scheduler query. That resolved scheduler determines the domain when available. An explicit value domain on a scheduler that only schedules as an lvalue and has no contextual scheduler answer stays a private request-routing fallback. TS-11/12 dispatch both SPI slots through public `bulk` with native `par`, including at zero count. The wrapped domain can intercept plain `bulk` or its default lowering, with no eraser re-entry for the distinct wrapped domain. Without native policies the slots run serially without consulting the wrapped bulk customization. Both modes require on-resource entry (T3 Q1); direct off-resource entry runs on the caller, with no hop. The wrapped receiver exposes only an in-place stop token. An incompatible wrapped error is ill-formed. An aligned span that fits the connected operation alone needs no allocation. Otherwise the operation and spill owner use the retained allocator. The operation and any spill are released before terminal entry. Formation failures deliver the original exception through the bulk error channel (T6 J-T6-5); ordinary `schedule` is unchanged. E2.1-01–03 cover direct SPI. E2.2-01–03 cover the public route described below. E1-06 still checks the ordered result when the wrapped scheduler uses the serial default. |
-| `parallel_scheduler`, `get_parallel_scheduler`, `parallel_scheduler_replacement::query_parallel_scheduler_backend` | I2a, program-supplied backend | One ordinary provider definition in the final image. Equality compares stored backend pointers, not shared ownership. Progress is `parallel`. Ordinary schedule advertises exactly W4's three channels. Bulk delegates to the contextual value scheduler's backend. There is no default backend, replacement mechanism or feature macro. The default backend is deferred (2026-12-08); see the [I2a section](#i2a-parallel-frontend-with-a-supplied-backend). |
+| `parallel_scheduler`, `get_parallel_scheduler`, `parallel_scheduler_replacement::query_parallel_scheduler_backend` | Program-supplied or optional source provider | One ordinary provider definition in the final image. Equality compares stored backend pointers, not shared ownership. Progress is `parallel`. Ordinary schedule advertises exactly W4's three channels. Bulk delegates to the contextual value scheduler's backend. [Source provider](#optional-parallel-provider) available separately. No standard scheduler feature macro. |
 | `dependent_sender_error`, `dependent_sender` | Compiler-dependent subset | 已提供异常类型和概念。缺少常量求值异常能力时的分类边界见 [CC.1](#cc1-residuals)。 |
 | `indeterminate_domain` | Implemented | 提供候选 transform 返回类型 Mandate、默认 transform、按首次出现顺序去重的 common_type 合并；交换 operands 保持候选集合与 transform 行为，不保证精确类型对称。COMMON-DOMAIN 仅在 common type 的完整默认构造表达式有效时选中该类型。 |
 | `inlinable_receiver` | Implemented concept | 检查 receiver 与 noexcept make_receiver_for，允许 incomplete ChildOp；不改变 operation-state 存储。 |
@@ -319,17 +319,121 @@ wins over backend success or stopped, but the backend's own error wins over both
 in [exec.bulk]/9 is narrower. Formation/capture and range failures have distinct
 phases. The existing D2 transform pipeline and native-policy gates are unchanged.
 
-**Default backend deferred (stop-rule outcome confirmed by the project lead, 2026-12-08).**
-Stage 3 was to add an opt-in default backend. Its first implementation step, I1a, stopped
-under its stop rule before its final code review and full verification, because statements
-in its documentation were inaccurate after the permitted fix pass. The pool core, its tests
-and its protocol model are kept on branch `archive/i1a-default-backend`; the review records
-are archived outside the repository. Master keeps the program-supplied backend.
+### Default backend restart
 
-The separately approved I1a′ restart stopped at the G1 decision point after its
-independent review. The candidate remains isolated. Further work requires an
-explicit decision by the project lead. The default backend cannot land before I1b
-is accepted.
+The first I1a implementation was deferred on 2026-12-08 and archived.
+I1a′ subsequently stopped at G1 for a separate decision. The approved
+continuation qualified the private pool and bulk backend through I1b.
+G2 selected source delivery for the optional provider. The integrated candidate
+`2c0b75eb` passed the [platform checks](../testing.md#并行调度后端验收)
+and independent qualification on 2026-12-14. The scheduling
+protocol and the program-supplied interface remain independent of packaging.
+
+### Optional parallel provider
+
+For [exec.parschedrepl.general]/1 and [exec.parschedrepl.query]/1–3, a program
+chooses the [default query](../../src/std/parallel_scheduler/default_query.cpp)
+or its own definition in each final image. The default forwards the private
+factory result. Forge uses one ordinary strong definition. Combining it with
+a program definition can produce a duplicate or silently leave a replacement
+archive unused. This limitation differs from [dcl.fct.def.replace]/1.
+[Selection and supported placements](../backports/execution.md#选择并行调度后端)
+describe the source distribution, build flags and lifetime assumptions.
+The [public consumer](../../test/execution/parallel_scheduler_smoke/main.cpp)
+checks scheduling through both choices and both policy bulk routes when available.
+The [link fixtures](../../test/execution/parallel_scheduler_link/run.cmake)
+exercise multiple translation units and the installed source.
+Native ownership stays with the vendor on any cohort marker.
+The Forge frontend signal and the optional target property describe different
+capabilities. Neither asserts that a program actually linked a definition.
+
+### I1a default-pool core
+
+I1a introduced start, the FIFO queue and the ordinary backend operation.
+At that boundary only a private test provider used the core. Bulk join,
+the production class and factory, and the public default provider were deferred.
+
+- **Exit-time synchronization (T9-41).** The pool never destroys its
+  identity, core or slot block, and registers no destructor or exit hook.
+  Its detached workers may still wait or re-enter a mutex or condition
+  variable after static destruction and registered handlers finish. A
+  publisher may still owe its notify. [basic.start.term]/7 supplies no
+  happens-before edge for those actions. The pool relies on the platform
+  runtime keeping its never-destroyed synchronization objects usable until
+  the process terminates. The application still has to order its own
+  operation and receiver accesses before static destruction and handlers
+  finish. In the synchronized fixture the terminal's completion signal is
+  its last application access, and the live handler acquires it before
+  returning. That orders no later pool work. A clean exit or sanitizer run
+  is an observation, not proof of the missing edge. A program that needs the
+  ISO-only guarantee supplies a replacement backend. After J, reconsider
+  an idle path using native wait primitives outside the C++ standard library
+  or a different exit design (T9-43). Neither is part of v1.
+- **Ordered reuse of thread identities (T8-38/43/55).** The relaxed atomic
+  owner mark detects an attempt's same-thread re-entry without thread-local
+  bootstrap storage. ISO C++ allows a terminated thread's identity to be
+  reused but does not order that reuse. The runtime must order completion
+  of the old thread before every operation of the new thread with its ID.
+  Supported runtime designs use synchronized recycling (glibc and Apple
+  libpthread thread-control-block caches, or the Windows kernel thread
+  table). Without the ordering a foreign caller could read a stale mark
+  and be misclassified as the re-entrant owner.
+- **Thread progress (I1a-03, T10-65).** A successfully launched worker
+  eventually enters, a runnable participant is eventually scheduled, and
+  an eligible mutex acquirer is admitted once contention ends. Finite
+  submissions, including nested ones, finite foreign calls, and the absence
+  of a circular wait are required. There is no starvation guarantee under
+  unbounded arrivals. A user callback must not wait on queued work while
+  occupying all workers, or wait inside start for a thread that may submit.
+  The two-worker check holds two ordinary operations on separate workers
+  and releases them from outside in both orders. A separate check drains
+  finite work with one or two workers. These are observations on each
+  toolchain/OS, not an inference from timeout or the two-worker sizing floor.
+
+| Toolchain / OS | I1a-03 progress qualification |
+|---|---|
+| GCC 15.2 and libstdc++ / Linux | Both release orders and finite drain exercised on the local plain and TSan builds. |
+| GCC 16/libstdc++, Clang/libc++ and zig / Linux | Exercise the corresponding container lanes, including the ungated TSan schedules on the designated TSan lane. Record each observed result before acceptance. |
+| MSVC and MSVC STL / Windows | Exercise the Windows matrix, including Debug. No result inferred from Linux. |
+| AppleClang and libc++ / macOS | Exercise the macOS lane. No result inferred from Linux. |
+
+A platform without the required progress evidence is not qualified. The
+[test instructions](../testing.md#i1a-default-pool-core) list the runner
+commands and the [model](../../formal/parallel_backend/README.md) states the
+boundary of the source lock.
+
+### I1b bulk join candidate
+
+The [pool implementation](../../src/std/parallel_scheduler/default_pool.cpp)
+adds both bulk virtuals and a private factory for the three-operation
+backend. I1b tested the I2a interface with a program-defined query before connecting the public default.
+
+- **Publication (T10-02–11).** With `W` workers and positive count `n`, the
+  chunk length `c` is `max(1, (n / W) / 4)` for chunked work and one for
+  unchunked work. The pool links `min(W, ceil(n / c))` records in one
+  FIFO batch under the queue mutex with one credit per record. It wakes
+  all waiters after unlocking. The header and record array share the
+  adjusted scratch span or one aligned allocation. If startup, sizing or
+  allocation fails, the submitting thread reports the original exception
+  before publication, even with stop pending.
+- **Stop and coverage (T10-15–28).** Zero work uses one record, one poll
+  and no item calls. Otherwise workers poll before each claim. Successful
+  claims partition a prefix into nonempty intervals. Cancellation can
+  stop only unclaimed work. Once the final claim succeeds, the backend
+  delivers value even if a later poll sees stop.
+- **Retirement (T10-29–35).** Each activation finishes its polls and
+  item calls before releasing its credit with an acquire-release decrement.
+  Only the worker that observes the old count of one destroys the block,
+  releases any spill and enters the terminal. The receiver can destroy the
+  operation there. The I2a rules for translated stop and callable exceptions
+  determine the downstream channel. The I1a progress and exit-time
+  assumptions still apply.
+
+The [I1b tests](../testing.md#i1b-bulk-join-candidate) distinguish backend
+and downstream channels and check the T10-07 byte layout separately from
+the model.
+The two-record case requires a new check of every earlier FORM decision
+under S8, including a direct observation of non-final retirement for F5.
 
 ### Búzios 决议与批次 D3a
 
@@ -497,7 +601,8 @@ Sender attributes 的转发视图保留 `get_env(sndr)` 的确切类型（引用
 
 ### D3 剩余工作如何一起验收
 
-**负责人于 2026-12-13 批准本节的整体验收方案。** D3b.1 的命名查询沿用现有实现。
+2026-12-13 的整批候选在两轮复核后封存。2026-12-14 获准以独立副本有限续做，
+继续使用下列整体验收表和停止条件。D3b.1 的命名查询沿用现有实现。
 D3b.2–D3b.4 和 D3c 的生产者部分共同决定一个组合对外报告的完成位置。
 以下各行共用一份验收表和一次合入决定。归档分支只提供对照。
 

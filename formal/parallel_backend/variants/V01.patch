@@ -1,0 +1,11 @@
+--- a/src/std/parallel_scheduler/default_pool.cpp
++++ b/src/std/parallel_scheduler/default_pool.cpp
+@@ -89,6 +89,8 @@
+             _Policy::__observe(__point::__mark);
+             __set_stopped();
+             _Policy::__observe(__point::__marked);
++        } else {
++            __stopped_ = __stop;
+         }
+     }
+ 

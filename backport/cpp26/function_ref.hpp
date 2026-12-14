@@ -87,8 +87,15 @@ class __impl {
 
     template<auto V, class F>
     static constexpr void __check_target() noexcept {
-        if constexpr (is_pointer_v<F> || is_member_pointer_v<F>)
-            static_assert(constant_wrapper<V, F>::value != nullptr);
+        if constexpr (is_pointer_v<F> || is_member_pointer_v<F>) {
+            if constexpr (requires { typename bool_constant<(constant_wrapper<V, F>::value != nullptr)>; }) {
+                static_assert(constant_wrapper<V, F>::value != nullptr);
+            } else {
+                // Instrumentation can prevent constant evaluation of a function
+                // address comparison. Template argument equivalence still works.
+                static_assert(!is_same_v<integral_constant<F, V>, integral_constant<F, static_cast<F>(nullptr)>>);
+            }
+        }
     }
 
     template<auto V, class F, class T>

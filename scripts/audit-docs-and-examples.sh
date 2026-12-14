@@ -628,6 +628,18 @@ check_readme_parity
 check_test_switch_docs
 check_feature_gate_docs
 check_governance_guards
+if ! python3 -B test/execution/parallel_backend_review_checks.py; then
+    fail "I1a source and documentation guards failed"
+fi
+
+# Phase-1 evidence tools: explicit list, so a missing tool fails the audit.
+for tool in evidence-generate evidence-quotes evidence-registry evidence-budget; do
+    if ! python3 -I -B "scripts/${tool}.py" --self-test; then
+        fail "scripts/${tool}.py: self-test failed"
+    elif ! python3 -I -B "scripts/${tool}.py" check --root . --strict; then
+        fail "scripts/${tool}.py: check failed"
+    fi
+done
 
 if [[ "${failures}" -ne 0 ]]; then
     fail "${failures} audit check(s) failed"

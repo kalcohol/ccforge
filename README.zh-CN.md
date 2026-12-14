@@ -2,9 +2,11 @@
 
 [English](README.md) | 简体中文 | [日本語](README.ja.md)
 
-CC Forge 是一个 C++23 header-only 库，提供面向 C++26 的标准库 backport，
-以及一组小而实用的 `forge::` 运行时工具，用于结构化异步、资源生命周期管理、
-消息通路和 IO proof。
+CC Forge 为 C++23 提供 C++26 标准库回移和结构化异步工具。
+`forge::std` 和 `forge::forge` 都是纯头文件目标。要使用
+`std::execution::get_parallel_scheduler()` 的[可选默认后端](docs/backports/execution.md#选择并行调度后端)，
+请在最终可执行文件或共享库上直接链接 `forge::std_parallel_scheduler`，它会在你的项目中编译一个源文件。
+程序自带后端时，继续链接 `forge::std` 即可。
 
 项目分两层：
 
@@ -179,7 +181,7 @@ MIT License。见 [LICENSE](LICENSE)。
 
 [安装与选项](docs/install-options.md)
 
-`FORGE_ENABLE_EXTENSIONS=OFF` 只配置和安装标准头 target `forge::std`。
-存在扩展头文件时，该选项默认开启。
+`FORGE_ENABLE_EXTENSIONS=OFF` 保留 `forge::std` 和可选的并行调度后端。
+存在扩展头文件时，扩展默认开启。
 
 FORGE_ENABLE_FORGE_RUNTIME 只控制 runtime 示例。探测前设置 CMAKE_CXX_STANDARD；稍后在 target 上指定 cxx_std_26 可能使编译语言模式与探测不一致。

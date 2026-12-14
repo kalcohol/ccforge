@@ -1,0 +1,11 @@
+--- a/src/std/parallel_scheduler/default_pool.cpp
++++ b/src/std/parallel_scheduler/default_pool.cpp
+@@ -410,7 +410,7 @@
+         _Policy::__observe(__point::__published);
+         __lk.unlock();
+         _Policy::__observe(__point::__unlocked);
+-        __core.__cv_.notify_all();
++        __core.__cv_.notify_one();
+     }
+ 
+     void __submit(__proxy& __r, std::span<std::byte> __s) noexcept {

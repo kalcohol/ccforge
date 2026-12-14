@@ -201,6 +201,12 @@ concept __forge_constexpr_param = requires {
         remove_cvref_t<T>::value>;
 });
 
+// Name the left operand before using it as an NTTP. MSVC loses a
+// pointer-valued wrapper operand during substitution of operator->*.
+// Parentheses preserve the original object's identity for class values.
+template <class T>
+inline constexpr decltype(auto) __forge_cw_member_lhs = (T::value);
+
 template <auto X, auto Y, class L, class R>
     requires requires { L::value ->* R::value; }
 consteval auto __forge_cw_member_access() {
@@ -281,10 +287,12 @@ struct __forge_cw_operators {
 
     template <__forge_constexpr_param L, __forge_constexpr_param R>
         requires requires {
-            typename FORGE_CW_RESULT(__forge_cw_member_access<L::value, R::value, L, R>());
+            typename FORGE_CW_RESULT(__forge_cw_member_access<
+                __forge_cw_member_lhs<L>, R::value, L, R>());
         }
     friend constexpr auto operator->*(L, R) noexcept
-        -> FORGE_CW_RESULT(__forge_cw_member_access<L::value, R::value, L, R>()) {
+        -> FORGE_CW_RESULT(__forge_cw_member_access<
+            __forge_cw_member_lhs<L>, R::value, L, R>()) {
         return {};
     }
 

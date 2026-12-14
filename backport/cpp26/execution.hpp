@@ -23,6 +23,7 @@
 #pragma once
 
 #define FORGE_EXECUTION_BACKPORT_ACTIVE 1
+#define FORGE_HAS_STD_PARALLEL_SCHEDULER 1
 
 // NOTE: This is a Forge backport of a focused P2300 sender/receiver subset.
 // It is intentionally correctness-first and leaves large conformance gaps
@@ -42,9 +43,9 @@
 //   Consumers        : sync_wait, sync_wait_with_variant (via this_thread)
 //   Stopped utils    : stopped_as_optional, stopped_as_error, unstoppable
 //   Schedulers       : inline_scheduler, run_loop (mutex+cv), task_scheduler,
-//                      parallel_scheduler (program-supplied backend)
+//                      parallel_scheduler (explicit provider choice)
 //   Scheduler SPI    : parallel scheduler replacement proxy and backend types
-//                      (no default backend or parallel scheduler feature macro)
+//                      (no standard parallel scheduler feature macro)
 //   Stop tokens      : inplace_stop_source/token/callback, never_stop_token,
 //                      stoppable_token concepts
 //   Coroutine bridge : as_awaitable, with_awaitable_senders (C++20 coroutines)
@@ -71,8 +72,8 @@
 //     Use when_all_with_variant for children with multiple signatures.
 //   - The bulk algorithms default to serial execution. The task and parallel
 //     scheduler domains can dispatch bulk through their backend slots.
-//   - get_parallel_scheduler requires a program-defined backend query in
-//     the final image. Including <execution> alone does not require one.
+//   - get_parallel_scheduler requires one provider per final image. Link
+//     forge::std_parallel_scheduler directly or supply the query yourself.
 //   - Signature queries take zero or one environment type. Only a contextual
 //     query transforms the sender. Static member lookup uses the exact
 //     environment, then Self alone, before awaitable synthesis.
@@ -84,6 +85,9 @@
 //
 // DEVIATIONS from current working draft [exec]:
 // Entries below refer to docs/roadmap/execution-conformance-ledger.md.
+//   - The parallel scheduler default uses a strong definition. Combining
+//     it with a program definition can cause a duplicate definition or
+//     hide a replacement in an archive. Choose one at the final link.
 //   - Domain customization has limited sender decomposition. See "sender_tag,
 //     receiver_tag, operation_state_tag, scheduler_tag, tag_of_t".
 //   - A terminal transform returning an xvalue materializes it before local
@@ -145,6 +149,15 @@
 //     borrowing the child's values. It adds error and stopped for every
 //     value-capable child and keeps a callable error over backend cancellation,
 //     but not over a backend error. See the I2a ledger rows.
+//   - The I1a default pool core (T10-65) relies on platform runtimes keeping its
+//     never-destroyed synchronization objects usable through process exit
+//     ([basic.start.term]/7 does not supply that ordering). It also relies
+//     on a terminated thread's completion preceding every operation of a
+//     later thread that reuses its identity. On each supported runtime a
+//     launched worker must eventually enter, a runnable thread must
+//     eventually be scheduled, and an eligible mutex acquirer must be
+//     admitted when contention ends. See the I1a ledger for platform
+//     evidence and the default provider's process-lifetime restrictions.
 //   - co_yield with_error stages its payload with one extra move, rejects an
 //     immovable payload, and routes a conversion failure after the frame is
 //     destroyed to the exception_ptr channel or to terminate. See the F notes.

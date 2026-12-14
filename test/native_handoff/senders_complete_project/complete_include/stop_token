@@ -1,7 +1,13 @@
 #pragma once
 
 // Preserve the platform's C++20 declarations beneath the synthetic additions.
+#if defined(_MSC_VER)
+#include FORGE_TEST_HOST_STOP_TOKEN
+#else
 #include_next <stop_token>
+#endif
+
+#if !defined(__cpp_lib_inplace_stop_token)
 
 #include <concepts>
 #include <type_traits>
@@ -130,3 +136,5 @@ concept unstoppable_token =
     requires { requires !Token::stop_possible(); };
 
 } // namespace std
+
+#endif

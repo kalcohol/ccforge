@@ -218,6 +218,17 @@ if(TASK_FIXTURE STREQUAL "none")
     endif()
 endif()
 
+# This includes non-users and no-coroutine builds. The native-header control
+# deliberately treats Forge's headers as the vendor's, so it too stands aside.
+get_target_property(has_default forge::std_parallel_scheduler FORGE_HAS_STD_PARALLEL_SCHEDULER_DEFAULT)
+if(TASK_FIXTURE MATCHES "^(none|no_coroutines(_release)?)$")
+    if(NOT has_default)
+        message(FATAL_ERROR "The injected fixture with working threads needs the default target")
+    endif()
+elseif(NOT has_default STREQUAL "FALSE")
+    message(FATAL_ERROR "Stand-aside unexpectedly offers a default parallel scheduler")
+endif()
+
 # Everything forge::std makes a consumer link, transitively. A default
 # parallel scheduler provider would show here. Threads::Threads is the one
 # permitted dependency, with whatever the platform makes it carry.

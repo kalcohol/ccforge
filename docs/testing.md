@@ -99,7 +99,7 @@ Git 已跟踪以及未忽略的新文件。`include/forge/`、`test/forge/`、
    `test/probe_fingerprint/test_configuration_inputs.cmake` 和
    `test/submdspan/gate_fixture/CMakeLists.txt`。生产配置不受此规则约束，
    配置指纹仍以 `FORGE_INCLUDE_DIR` 为键。
-4. `backport/` 和 `include/forge/` 不得把 gate 的保留名称当作标识符：MSVC `<sal.h>`
+4. `backport/`、`include/forge/` 和 `src/std/parallel_scheduler/` 不得把 gate 的保留名称当作标识符：MSVC `<sal.h>`
    定义为宏的名称，例如 `__nothrow`、`__in`、`__out`、`__allocator` 和 `__valid`，以及
    Apple Blocks 扩展的关键字 `__block`。此规则按完整标识符匹配。
 5. 标准测试和示例的 CMake 探针通过 owner-aware helper 执行。
@@ -722,15 +722,46 @@ cmake --build build/llvm --target test_execution_wave1
 ctest --test-dir build/llvm -R 'execution_wave1' --output-on-failure
 ```
 
+## 并行调度后端验收
+
+`execution_parallel_default` 和 `execution_parallel_replacement` 分别从最终程序选用默认对象和自带的查询函数。
+另有四个进程在退出处理函数或静态析构期间提交并等待任务，覆盖首次启动和已启动的线程池。
+`native_handoff_parallel_*` 在独立项目里切换模拟的工具链，分别验证原生声明、链接、线程支持和组件让位。
+常规测试只使用公开入口。下文的 I1a、I1b 专项测试还检查私有实现。
+
+```bash
+ctest --test-dir build/local --output-on-failure -R '^(execution_parallel_|native_handoff_parallel_)'
+scripts/verify-parallel-link.sh all
+```
+
+ELF 链接矩阵需要已有的容器镜像。可以单独选择 `gcc16`、`clang-gnu`、`clang-lld`、
+`libcxx-gnu`、`libcxx-lld`、`zig` 或 `handoff`。同一源码树中的容器依次运行。
+每组结果写入 `build/parallel-link/<lane>/manifest.tsv`。链接用例对源码树和移动后的安装目录分别
+运行 Debug、Release 和 LTO 构建。矩阵检查链接输入、目标文件中的定义，以及在每个程序或常驻共享库内
+实际选择的后端。`exports.tsv` 记录各映像导出查询函数和工厂的情况。跨映像比较和混合两种提供者的结果只作观察。
+开启 `FORGE_VERIFY_PARALLEL_LINK=1` 后，macOS 与 Windows 的远程验证脚本也运行本平台的链接矩阵。
+macOS 使用 C++23 和 C++26，Windows 在已配置的 MSVC 环境下使用 C++23。专项链接矩阵需要 Ninja Multi-Config。
+使用 `FORGE_MACOS_REF=HEAD` 可固定 macOS 的送测提交。上传工作树时，脚本用归档哈希标识输入。
+请保留远端验证输出。`[parallel-link] begin evidence` 与 `[parallel-link] end evidence` 之间
+是 Base64 编码的 tar.gz，解码后可核对编译与链接命令、目标文件符号、运行记录和链接器诊断。
+
+链接项目在独立进程中运行 `query_cold` 和 `query_warm`，分别检查默认对象的首次查询和后续查询。
+测试先禁止分配并检查计数，再用一次受控的分配验证计数器，最后独立记录首次提交的分配，
+让工作线程释放最后一个句柄。测试在查询前后和首次提交后统计进程中的存活线程，启动总数由池内的专用测试另查。
+Linux 和 macOS 分别在保持加载的共享库中验证静态析构时的提交与完成顺序。
+在 MSVC 上，目标文件检查另编译一个只使用标准同步设施的对照对象，核对工具链自身引入的字符串符号。
+
+安装测试还覆盖静态中间库与共享库的导出、同一构建树的重复引用，以及未选用后端时不编译默认对象。
+同一配置的子项目共用一份对象，需要兼容的编译和链接选项。在具备对应 UBSan 运行库的 Linux 工具链上，
+另有两个子项目分别使用匹配与不匹配的插桩选项，检查编译选项的作用范围。
+
 ## CMake consumer / install package smoke（CMake 消费与安装包冒烟）
 
-Install package smoke 同时验证三种 header-only CMake 消费方式：直接
-`include(forge.cmake)`、把源码树作为 subproject `add_subdirectory`，以及从独立项目
-调用 `find_package(CCForge CONFIG REQUIRED)`。前两种方式会 configure/build/run
-`test/source_consumer`；安装方式会把 headers、backport wrappers 和 CMake package
-config 安装到临时 prefix，再 configure/build/run `test/install_consumer`。
+安装测试通过 `include(forge.cmake)`、`add_subdirectory` 和 `FetchContent` 构建并运行
+`test/source_consumer`。独立项目 `test/install_consumer` 通过 `find_package(CCForge CONFIG REQUIRED)`
+加载移动后的安装包。测试同时检查标准头、可选后端源码与 CMake 配置，并验证纯标准安装。
 
-三条路径都会断言没有创建 GoogleTest target；安装路径还会检查 prefix 中没有
+四条路径都检查消费者没有创建 GoogleTest target。安装测试还会检查安装目录中没有
 GoogleTest artifact。`3rdparty/googletest` 只用于 CC Forge 自身的顶层测试构建，普通
 header-only consumer 不需要初始化该 submodule：
 
@@ -878,6 +909,265 @@ volatile 左值环境在直接、关联和 `let_value` 组合中的签名与交�
 完整原生 senders 路径下，`forge_execution_extensions_native_compile` 构建原生探针，
 `forge_execution_extensions_native` 运行同一程序，检查惰性缓存、单次执行与重放。
 
+## I1a default-pool core
+
+The runtime tests are in the injected execution suite and owned by the
+standard layer. They use a private test provider. The link matrix exercises the shipped default
+provider separately. Select them with `ctest --test-dir build/local -R '^execution_i1a_' --output-on-failure`.
+On the Windows multi-config lane add `-C Debug` or `-C Release`. Run the existing
+Windows MSVC matrix and macOS verification lanes; the test selection applies
+to their injected configurations too.
+
+| Fixture | What to look for |
+|---|---|
+| I1a-01 | Held/queued and delayed schedules, worker-side value or stopped, one dequeue poll, no token, a live unrequested token, and per-submission linked-record and allocation counts for both fits and both spills. The spill is released before terminal entry. |
+| I1a-02 | Separate cold and warm allocation children, concurrent first use, static/exit lifetime and live-handler identity. |
+| I1a-03 | Two distinct held workers in both external release orders, and finite drain with one or two. A timeout diagnoses a failure, not progress. |
+| I1a-04 | Launch, allocation, core and detach faults, held start with one live worker followed by success or partial failure, and zero-worker retry with two recorded waiters and a late arrival. The retry keeps the same slot block, and the replacement control must fail that assertion. The Linux real-limit child checks effectiveness and restoration. Status 77 means the limit was not exercised. |
+| I1a-05 | Receiver self-destruction on all three channels, worker and caller agents, nested publication and spill faults, and last-handle release. Use the registered sanitizer controls. |
+| I1a-06 | A separate process per exit case, with captured status and diagnostics. Pending-work children prove the intended phase without prescribing post-exit results. A visible SDK skip for `quick_exit` is separate from `_Exit`. |
+| I1a-07 | Production-policy object emission and omission/lifetime controls, outside any instrumented test image. |
+| I1a-08 | Non-updating full comparison with resources, source check, fidelity assessment and docs audit. |
+
+Use `scripts/verify-native.sh tsan` for the designated container and preserve
+its at-exit wait. Run
+[`scripts/verify-i1a-gcc-sanitizers.sh`](../scripts/verify-i1a-gcc-sanitizers.sh)
+from the checkout for the separate GCC ASan/LSan and UBSan lanes at `-O2`.
+The Clang TSan runtime owns the replaceable allocation functions. The
+allocation-dependent rows report explicit skips there, while the ordinary
+terminal, queue, ungated progress and retry, and teardown rows still run.
+
+CTest prepares the instrument-specific control children for the selected
+configuration first. Clean rows count only with their sanitizer controls
+firing, including the LSan leak on Linux, ASan lifetime violation,
+TSan thread leak and exit race, and UBSan overflow. Report-mode UBSan
+must print the signed-overflow diagnostic. Trap-mode UBSan must terminate
+by the trap signal, and a trap in a clean row fails by process status.
+Both modes write the same overflow proof for the selected build and
+configuration. Fixture binaries check sanitizer feature macros, including
+UBSan in trap mode. On ELF and Mach-O they also have a fallback witness
+based on ASan, TSan and UBSan references in the fixture or provider
+objects. Unregistered instrumentation fails the control check.
+Run `python3 -B test/execution/parallel_backend_review_checks.py --registration`
+to check which Debug and Release rows CTest selects, or `--self-test` to
+exercise the matcher and trap child status checks. With a C++23 ELF or
+Mach-O toolchain that supports `-fsanitize-trap=undefined`, use
+`--instrumentation` to check unregistered UBSan report and trap builds and
+an ASan-instrumented provider alongside an ordinary Release build.
+Do not add suppressions. The quick-exit and immediate-exit rows do not
+qualify sanitizer finalizers that the exit API bypasses. The synchronized
+teardown fixtures check that the handler acquired the completion signal
+before returning, that the state is still live afterward, and that the
+cold handler makes its first real slot-block allocation. Worker launches
+are counted independently of the C++ runtime's own allocations. The allocation
+probe uses process-lifetime counters filtered to the submitting thread.
+
+The P3 retry row (`04_start-block`, D10) injects a first slot-allocation
+failure, then checks the engine's retained slot pointer at the retry's
+`make_core` seam, before the engine forms a slot reference. The pointer must
+fall inside an array allocation observed on the retrying thread. The new
+`04_start-block-unrelated-array-control` runs under the same allocation
+skip policy. It supplies a retained block from outside the probe and a live,
+unrelated array allocation inside it, and CTest requires the child to fail
+with `retry did not allocate the slot block after its allocation failed`.
+`04_start-retry-waiters` (D11) still checks legal reuse, and
+`04_start-retry-block-control` (D12) still requires its own child assertion.
+
+The P4 one-shot spill rows (`05_spill-one-shot` and
+`05_spill-one-shot-control`, D16 and D17) scope a nonallocating, returning
+new-handler around the submission and restore the previous handler. Both
+require zero handler calls on the frozen source. The failure row checks
+one attempted aligned allocation, the original exception exactly once on
+the submitting thread, and no publication. The successful control checks
+one allocation, one publication, and deallocation before terminal entry.
+V19 calls the handler and retries, so D16 must report
+`spill allocation attempted more than once` while D17 passes.
+
+The Linux sizing observation runs both natively and under one and two allowed CPUs
+with `taskset -c <cpu-list> <build>/test/execution/test_execution_parallel_backend exit-affinity-hc`
+inside the container. It compares the actual worker count to the host
+library's `hardware_concurrency()` and the floor of two. The Windows fixture
+also records a restricted process affinity case. The macOS fixture records
+the native value without treating the absence of a process affinity mask as
+a sizing failure.
+
+Run the plain object gate with the compiler/runtime pair under test.
+
+```sh
+python3 -B test/execution/parallel_backend_object.py --cxx g++ --nm gcc-nm \
+    --out build/i1a-object-gcc16
+python3 -B test/execution/parallel_backend_object.py --cxx clang++-19 --nm llvm-nm-19 \
+    --runtime /path/to/libstdc++.so.6 --out build/i1a-object-clang19
+python3 -B test/execution/parallel_backend_object.py --cxx clang++ --out build/i1a-object-macos
+```
+
+The first two commands require GCC 16/libstdc++16 and Clang 19/libstdc++14,
+respectively. For Clang, choose the matching GCC 14 headers as well, using
+`--flag=--gcc-toolchain=/path/to/gcc14` if needed. Clang ELF LTO uses
+`ld.lld` to materialize native code. For the bitcode symbol listing,
+`--nm llvm-nm-19` and GNU `--nm nm` with the LLVM plugin installed both
+work. The parser controls cover their addressless and addressed forms.
+For PE object checks in
+an MSVC Developer Command Prompt run
+`python -B test/execution/parallel_backend_object.py --cxx cl --flag=/MDd --out build/i1a-object-msvc`.
+The ELF scanner compares the `-O2` and LTO object definitions with runtime
+exports and records `-O0` overlap. Isolated entry probes require a reachable
+engine dependency for start, publication, dequeue and ordinary submit.
+Lifetime and export checks cover those same objects as well as the combined
+image. Omission controls keep their external wrappers and remove only the
+engine call, including an ordinary omission in the combined image.
+Lifetime inspection uses native objects, including materialized ELF LTO,
+and requires separate exit-registration and constructor-only controls from
+the same toolchain. A separate SDK probe decides whether quick-exit
+registration is available. Ordinary exit registration cannot satisfy the
+quick-exit predicate.
+
+Run `scripts/verify-standard-only.sh llvm`, both audits and
+`python3 -B scripts/check-layering.py --self-test` for the component
+directory gate. The [parallel backend model](../formal/parallel_backend/README.md)
+documents the applicable step set. The provisional I1a lock covered the
+ordinary engine. The bulk actions had no C++ fragments at that boundary.
+See [I1b](#i1b-bulk-join-candidate) for the expanded checks.
+
+At the I1a-08 boundary, the source lock check, the non-updating full model
+comparison, and the docs audit must all pass. The latest full qualification
+is recorded under `last_full_qualification` in
+[`source.lock`](../formal/parallel_backend/source.lock). Replay that run's saved
+witnesses with the explicit command at the end of the
+[model README's Running section](../formal/parallel_backend/README.md#running).
+
+```bash
+python3 -B formal/parallel_backend/check.py --check-source
+python3 -B formal/parallel_backend/check.py --tier full
+bash scripts/audit-docs-and-examples.sh
+```
+
+The [signed kind table](../formal/parallel_backend/KIND-TABLE.md) defines the
+evidence for each requirement. Its [frozen designation list](../formal/parallel_backend/KIND-TABLE.md#6-frozen-designation-list)
+records the CTest names, configurations and policies. Prepare and replay the
+tracked source variants V01–V19, V10b, and the V99 publication canary against
+the V00 pristine baseline with the commands for each configuration in the
+[variant runbook](../formal/parallel_backend/variants/README.md).
+
+```bash
+python3 -B scripts/replay-parallel-backend-variants.py prepare
+python3 -B scripts/replay-parallel-backend-variants.py run --source-root . --build-dir path/to/configured-build \
+    --output-dir build/i1a-variants/logs/replay-plain --all --regex '^execution_i1a_' --parallel 1 --build-jobs 4 \
+    --targets test_execution_parallel_backend test_execution_parallel_backend_static
+```
+
+Use `reclassify` to apply the current classifier to earlier replay directories.
+It reads their `results.json` and saved CTest logs and JUnit XML (when generated),
+prints changed classifications, and rewrites `results.json` and `matrix.md`
+without building or running any tests.
+
+```bash
+python3 -B scripts/replay-parallel-backend-variants.py reclassify build/i1a-variants/logs/replay-plain
+```
+
+The parallel backend pilot received a length exception during revision.
+Its phase-1 editorial limits were 11,000 counted words for the package and
+3,000 for its README. The pilot configuration now records the measured
+I1b baseline of 19,721 and 3,939 respectively. The strict check rejects
+growth beyond either accepted count. These limits apply only to this
+evidence package. They have no effect on model exploration, code review
+or other repository documentation.
+
+The model package's documents are under the phase-1 evidence regime. Four
+standard-library tools read the data in `formal/evidence/parallel_backend/`:
+`scripts/evidence-generate.py` (generated regions and the index cell),
+`scripts/evidence-quotes.py` (quotations of signed text),
+`scripts/evidence-registry.py` (the claim registry) and
+`scripts/evidence-budget.py` (word budget, per-correction checks and
+committed-text hygiene). The docs audit runs each tool's `--self-test` and
+`check --root . --strict`; the modes that read records or documents outside
+the repository take every such path as an argument (see each tool's `--help`).
+
+```bash
+for tool in evidence-generate evidence-quotes evidence-registry evidence-budget; do
+    python3 -I -B "scripts/${tool}.py" --self-test
+    python3 -I -B "scripts/${tool}.py" check --root . --strict
+done
+```
+
+## I1b bulk join candidate
+
+The I1b tests supply their own query and exercise the pool through the standard SPI. The public
+[I2a provider contract](roadmap/execution-conformance-ledger.md#i2a-parallel-frontend-with-a-supplied-backend)
+is unchanged. On the existing C++23 and C++26 lanes, select both test sets with
+`ctest --test-dir build/local -R '^execution_i1[ab]_' --no-tests=error --output-on-failure`.
+Use the matching `-C` configuration for a multi-config build.
+
+| Fixture | What to check |
+|---|---|
+| I1b-01 | Both bulk virtuals at 0, 1, 2, 5, worker count ± 1 and 65,537. Check record count, worker identity, interval bounds and one visit per index. Hold two workers inside one batch and release them in both orders. |
+| I1b-02 | Compare partial and complete coverage on stop, caller and worker failures, receiver destruction, and translated stop during callback removal. The allocation control adds a worker allocation per item and must fail the constant-count check. The protocol rows hold a poll, pause the publisher after unlock and delay the report of a non-final decrement until after terminal entry. |
+| I1b-03 | Observe the SPI and downstream terminals separately. Check shapes 0, 1 and 5 with `par`, `par_unseq`, `seq` and, when available, `unseq`. Call `bulk_chunked` and `bulk_unchunked` directly and also through a pipe when the policy is copyable. Include child bypass, capture errors, callable exceptions and the empty one-item chunk. |
+| I1b-04 | An external waiter observes a nested batch drain after all workers were busy. Exercise one retained worker and two workers, including last-handle release on a worker. |
+| I1b-05 | Check sizing overflow before publication, race two claimers for the interval ending at `SIZE_MAX`, then check both exhausted reads. Record and replay both orders of final claim and cancellation. |
+
+The SPI rows run even without native policies. CMake registers
+`execution_i1b_03_bulk-public` only when the default mode has native policy
+objects. With experimental libc++ policies it builds a separate provider and
+`test_execution_parallel_backend_experimental` with `-fexperimental-library`
+for `execution_i1b_03_bulk-public-experimental`. Only those public rows count
+as native policy evidence. The [I1a sanitizer controls](#i1a-default-pool-core)
+also apply to I1b. Clang TSan skips `bulk-allocations` and
+`bulk-allocation-control` because its runtime owns the allocation functions.
+The independent fit, sizing, retirement and wake checks stay enabled.
+
+### Comparing the controlled traces
+
+For I1b-06, set `build` to the configured build directory and `log` to a
+fresh diagnostic log. From the repository root, save the verbose output of
+one successful `protocol-orders` run and compare it separately.
+
+```sh
+ctest --test-dir "$build" -R '^execution_i1b_05_protocol-orders$' --no-tests=error -V \
+    >"$log" 2>&1 &&
+    python3 -B test/execution/parallel_backend_trace.py "$log"
+```
+
+Each seed from 40 to 43 has one recording and one replay. The controller
+acknowledges each contested transition before granting the next. The
+[comparator](../test/execution/parallel_backend_trace.py) checks the bootstrap
+election separately, then searches `m03_stop_un2_w2.sc_hb` for a history
+consistent with queue order, cursor and credit results, poll answers, local
+order and non-overlapping clock intervals. It compares the grants and each
+actor's results across the pair. Log line order carries no scheduling
+information. Use `--self-test` alone for the comparator controls.
+
+### Requalification and source controls
+
+For S8, revisit all five I1a [FORM records](../formal/parallel_backend/FORM-RECORDS.md)
+when a batch can have two or more records. F5 becomes observable. Preserve
+the earlier designated rows, controls and skip rules. Replay the rebased
+variants against V00 with the replay tool's combined `^execution_i1[ab]_`
+selection. Include the experimental target where registered. Check the
+following named failures on top of the I1a requirements.
+
+| Variant | CTest row | Required diagnostic |
+|---|---|---|
+| V04, unconditional cleanup | `execution_i1b_05_protocol-orders` | `non-final credit attempted cleanup` |
+| V14, single wake | `execution_i1b_02_protocol-wake` | `multi-record publication must wake all waiters` |
+| V17, omitted alignment adjustment | `execution_i1b_05_protocol-fit` | `adjusted fit did not return aligned address` |
+
+The T10-07 fit check compares the adjusted address before constructing a
+header or record. It can diagnose V17 even in a trapping configuration.
+It also checks the last representable block size and the first overflow.
+The earlier P8 observations remain corroboration. A trap, crash or timeout
+cannot discharge a named assertion.
+
+The plain object gate above also compiles `default_pool.cpp` on its own
+and checks the private factory, vtable and all three overrides with omission
+controls. I1b-07 requires full model requalification and a written fidelity
+assessment before refreshing the expanded source lock. Keep the
+non-updating full comparison, mutant and witness checks and documentation
+audit. For the default full-tier output, run
+`python3 -B formal/parallel_backend/drain_inventory.py build/formal/parallel_backend/full/results.jsonl`.
+The inventory checks the complete journal against the selected drain
+analysis and rejects passing cyclic graphs without whole-graph analysis.
+
 ## Protocol model check（协议模型检验）
 
 [formal/](../formal/README.md) 保存不进入 CMake test build 的协议模型。
@@ -909,6 +1199,8 @@ python3 -B formal/spawn_future/check.py --tier full --jobs 8
 python3 -B formal/counting_scope/check.py --check-source
 python3 -B formal/counting_scope/check.py --tier quick
 python3 -B formal/counting_scope/check.py --tier full --jobs 8
+python3 -B formal/parallel_backend/check.py --check-source
+python3 -B formal/parallel_backend/check.py --tier full --jobs 8
 python3 -B formal/stop_token/check.py --check-source
 python3 -B formal/stop_token/check.py --tier quick
 python3 -B formal/stop_token/check.py --tier full --jobs 8

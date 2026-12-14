@@ -1,0 +1,12 @@
+--- a/src/std/parallel_scheduler/default_pool.cpp
++++ b/src/std/parallel_scheduler/default_pool.cpp
+@@ -154,7 +154,8 @@
+         } else {
+             __run_bulk<_Policy>();
+         }
+-        if (__retire<_Policy>()) {
++        (void)__retire<_Policy>();
++        {
+             _Policy::__observe(__point::__final);
+             __finish<_Policy>();
+         }

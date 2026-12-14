@@ -746,17 +746,145 @@ function(_forge_check_task_coroutines result_var)
     unset(_forge_task_coroutines CACHE)
 endfunction()
 
-# The task cohort report. Forge supplies no standard task or parallel
-# scheduler feature macro, and no default parallel scheduler provider.
+# Check the public parallel surface before asking the linker for a provider.
+# Use the policy objects themselves as the discriminator. A native core may
+# ship without policies, and the scheduler macro alone cannot identify an SPI.
+function(_forge_probe_parallel out)
+    set(${out} FALSE PARENT_SCOPE)
+    get_property(multi GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+    if(NOT multi AND CMAKE_BUILD_TYPE)
+        set(CMAKE_TRY_COMPILE_CONFIGURATION "${CMAKE_BUILD_TYPE}")
+    endif()
+    unset(_forge_native_par CACHE)
+    _forge_check_native_declaration([=[
+        #include <execution>
+        using policy = decltype(std::execution::par);
+    ]=] _forge_native_par)
+    set(surface [=[
+        #include <execution>
+        #include <concepts>
+        #include <cstddef>
+        #include <exception>
+        #include <memory>
+        #include <optional>
+        #include <span>
+        #include <stop_token>
+        #include <type_traits>
+
+        namespace ex = std::execution;
+        namespace spi = ex::parallel_scheduler_replacement;
+        using backend = spi::parallel_scheduler_backend;
+        using items = spi::bulk_item_receiver_proxy;
+        using receiver = spi::receiver_proxy;
+        using storage = std::span<std::byte>;
+        using getter = ex::parallel_scheduler (*)();
+        using query = std::shared_ptr<backend> (*)();
+        static_assert(std::is_convertible_v<decltype(&ex::get_parallel_scheduler), getter>);
+        static_assert(std::is_convertible_v<decltype(&spi::query_parallel_scheduler_backend), query>);
+        static_assert(ex::scheduler<ex::parallel_scheduler>);
+        static_assert(std::has_virtual_destructor_v<backend>);
+        using schedule_slot = void (backend::*)(receiver&, storage) noexcept;
+        using bulk_slot = void (backend::*)(std::size_t, items&, storage) noexcept;
+        static_assert(std::same_as<decltype(&backend::schedule), schedule_slot>);
+        static_assert(std::same_as<decltype(&backend::schedule_bulk_chunked), bulk_slot>);
+        static_assert(std::same_as<decltype(&backend::schedule_bulk_unchunked), bulk_slot>);
+        static_assert(std::derived_from<items, receiver>);
+        template<class Proxy>
+        concept completions = requires(Proxy& r, const Proxy& env, std::exception_ptr e) {
+            { r.set_value() } noexcept -> std::same_as<void>;
+            { r.set_error(e) } noexcept -> std::same_as<void>;
+            { r.set_stopped() } noexcept -> std::same_as<void>;
+            { env.template try_query<std::inplace_stop_token>(std::get_stop_token) }
+                noexcept -> std::same_as<std::optional<std::inplace_stop_token>>;
+        };
+        static_assert(completions<receiver> && completions<items>);
+        static_assert(requires(items& r) {
+            { r.execute(std::size_t{}, std::size_t{}) } noexcept -> std::same_as<void>;
+        });
+        struct implementation final : backend {
+            void schedule(receiver&, storage) noexcept override {}
+            void schedule_bulk_chunked(std::size_t, items&, storage) noexcept override {}
+            void schedule_bulk_unchunked(std::size_t, items&, storage) noexcept override {}
+        };
+        static_assert(!std::is_abstract_v<implementation>);
+        static_assert(ex::sender<decltype(ex::schedule(ex::get_parallel_scheduler()))>);
+    ]=])
+    if(_forge_native_par)
+        string(APPEND surface [=[
+            static_assert(ex::sender<decltype(ex::bulk_chunked(
+                ex::schedule(ex::get_parallel_scheduler()), ex::par, 2, [](int, int) {}))>);
+            static_assert(ex::sender<decltype(ex::bulk_unchunked(
+                ex::schedule(ex::get_parallel_scheduler()), ex::par, 2, [](int) {}))>);
+        ]=])
+    endif()
+    unset(_forge_parallel_surface CACHE)
+    _forge_check_native_declaration("${surface}" _forge_parallel_surface)
+    if(NOT _forge_parallel_surface)
+        message(STATUS "CC Forge probe: PARALLEL_SURFACE=INCOMPLETE")
+        return()
+    endif()
+
+    message(STATUS "CC Forge probe: PARALLEL_SURFACE=DECLARED")
+    # Keep both references live even under optimization and LTO.
+    string(APPEND surface [=[
+        int main() {
+            getter volatile get = &ex::get_parallel_scheduler;
+            query volatile ask = &spi::query_parallel_scheduler_backend;
+            (void)get();
+            return ask() ? 0 : 1;
+        }
+    ]=])
+    _forge_check_native_program("${surface}" _forge_parallel_link)
+    if(_forge_parallel_link)
+        message(STATUS "CC Forge probe: PARALLEL_LINK=PASSED")
+        set(${out} TRUE PARENT_SCOPE)
+    else()
+        message(STATUS "CC Forge probe: PARALLEL_LINK=FAILED")
+        message(WARNING "CC Forge: the native parallel scheduler is declared but the provider does not link. Forge stands aside.")
+    endif()
+endfunction()
+
+function(_forge_probe_parallel_threads out)
+    get_property(multi GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+    if(NOT multi)
+        set(CMAKE_TRY_COMPILE_CONFIGURATION "${CMAKE_BUILD_TYPE}")
+    endif()
+    _forge_check_native_program([=[
+        #include <condition_variable>
+        #include <mutex>
+        #include <thread>
+        int main() {
+            std::mutex m;
+            std::condition_variable cv;
+            std::thread worker([&] {
+                std::lock_guard lock(m);
+                cv.notify_one();
+            });
+            worker.join();
+        }
+    ]=] _forge_parallel_threads)
+    if(_forge_parallel_threads)
+        set(${out} TRUE PARENT_SCOPE)
+    else()
+        set(${out} FALSE PARENT_SCOPE)
+    endif()
+endfunction()
+
+# One decision for the frontend, the component and the source guard.
+set(_forge_parallel_injected FALSE)
+set(_forge_parallel_available FALSE)
+set(_forge_parallel_complete FALSE)
 set(FORGE_HAS_NATIVE_TASK FALSE)
 set(FORGE_HAS_STD_TASK FALSE)
 if(FORGE_FORCE_SENDERS_BACKPORT
         OR (NOT FORGE_SENDERS_FULL AND NOT FORGE_SENDERS_PARTIAL))
+    set(_forge_parallel_injected TRUE)
+    _forge_probe_parallel_threads(_forge_parallel_available)
     _forge_check_task_coroutines(FORGE_HAS_STD_TASK)
     message(STATUS "CC Forge probe: TASK=BACKPORT")
-    message(STATUS "CC Forge probe: PARALLEL_SCHEDULER=UNAVAILABLE")
+    message(STATUS "CC Forge probe: PARALLEL_SCHEDULER=BACKPORT")
     message(STATUS "CC Forge probe: PARALLEL_SPI=BACKPORT")
-    message(STATUS "CC Forge: std::execution::task backport enabled (stage 1 subset; no task or parallel scheduler feature macro, no default parallel scheduler)")
+    message(STATUS "CC Forge: std::execution::task backport enabled (stage 1 subset; no task or parallel scheduler feature macro)")
 else()
     if(_forge_task_full)
         set(FORGE_HAS_NATIVE_TASK TRUE)
@@ -771,13 +899,20 @@ else()
             message(STATUS "CC Forge: the native std::execution core is complete, and std::execution::task, task_scheduler and with_error are missing from it. Under the conservative handoff Forge does not add its task to a native core, so they are unavailable.")
         endif()
     endif()
-    if(FORGE_PARALLEL_SCHEDULER_PARTIAL)
+    if(FORGE_SENDERS_FULL AND (FORGE_PARALLEL_SCHEDULER_PARTIAL OR FORGE_PARALLEL_SPI_PARTIAL))
+        _forge_probe_parallel(_forge_parallel_complete)
+    endif()
+    if(_forge_parallel_complete)
+        message(STATUS "CC Forge probe: PARALLEL_SCHEDULER=COMPLETE")
+    elseif(FORGE_PARALLEL_SCHEDULER_PARTIAL)
         message(STATUS "CC Forge probe: PARALLEL_SCHEDULER=PARTIAL")
-        message(WARNING "CC Forge: native std::execution::parallel_scheduler markers are present in C++${_forge_std} mode (${_forge_parallel_scheduler_markers}). Their completeness is not qualified in this stage; Forge stands aside and supplies no provider.")
+        message(WARNING "CC Forge: native std::execution::parallel_scheduler markers are present in C++${_forge_std} mode (${_forge_parallel_scheduler_markers}). Forge stands aside and supplies no provider.")
     else()
         message(STATUS "CC Forge probe: PARALLEL_SCHEDULER=UNAVAILABLE")
     endif()
-    if(FORGE_PARALLEL_SPI_PARTIAL)
+    if(_forge_parallel_complete)
+        message(STATUS "CC Forge probe: PARALLEL_SPI=COMPLETE")
+    elseif(FORGE_PARALLEL_SPI_PARTIAL)
         message(STATUS "CC Forge probe: PARALLEL_SPI=PARTIAL")
         message(WARNING "CC Forge: the vendor owns names of std::execution::parallel_scheduler_replacement in C++${_forge_std} mode (${_forge_parallel_spi_markers}). Forge stands aside and declares no second replacement interface.")
     else()
