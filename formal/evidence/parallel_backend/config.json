@@ -3,7 +3,8 @@
   "package": "formal/parallel_backend",
   "gated": [
     {"path": "formal/parallel_backend/README.md", "role": "narrative"},
-    {"path": "formal/parallel_backend/REQUALIFICATION.md", "role": "procedure"},
+    {"path": "formal/parallel_backend/REQUALIFICATION.md", "role": "narrative"},
+    {"path": "formal/parallel_backend/REQUALIFICATION-APPENDIX.md", "role": "procedure"},
     {"path": "formal/parallel_backend/KIND-TABLE.md", "role": "record"},
     {"path": "formal/parallel_backend/FORM-RECORDS.md", "role": "record"},
     {"path": "formal/parallel_backend/RANKING-START-RETRY.md", "role": "record"},

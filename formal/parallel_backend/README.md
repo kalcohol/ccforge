@@ -1,38 +1,66 @@
-# I1b parallel scheduler backend model
+# Default parallel scheduler backend model
 
-This bounded model checks worker startup, publication, bulk joins and submission completion
-[claim:PB-0047] [claim:PB-0042] [claim:PB-0144]. The [source lock](source.lock) covers
-[`default_pool.cpp`](../../src/std/parallel_scheduler/default_pool.cpp) [claim:PB-0001].
-The I1a lock was provisional [signed:SPEC-r2:366]. I1b covers the private backend.
-The public provider remains program supplied. For a change to the source or checker, start with
-[requalification](REQUALIFICATION.md). For a result, look up its [acceptance case](#acceptance-cases)
-and [property](#property-checks), then check the [progress limits](#drain-and-progress).
+This bounded model follows a submission through worker startup, publication
+to the shared queue and completion, including the join of a bulk operation
+[claim:PB-0047] [claim:PB-0042] [claim:PB-0144]. Its [source lock](source.lock)
+covers [`default_pool.cpp`](../../src/std/parallel_scheduler/default_pool.cpp)
+[claim:PB-0001]. The current model includes bulk work, which replaced the
+earlier provisional qualification [signed:SPEC-r2:366].
+
+A final executable or resident shared library can link the optional
+`forge::std_parallel_scheduler` target privately to select this pool.
+A program supplying its own provider links `forge::std` and defines the
+backend query. See [provider selection](../../docs/backports/execution.md#选择并行调度后端)
+for availability and lifetime requirements.
+
+For a change to the implementation or its evidence, start with
+[requalification](REQUALIFICATION.md). To investigate a result, find the
+[acceptance case](#acceptance-cases), follow its [property](#property-checks)
+to the event that triggered it, and check the [progress limits](#drain-and-progress)
+before drawing conclusions about completion.
 
 ## Running
 
-From this directory, check the source and list the actions before selecting a tier.
+Run from this directory. The source check compares fingerprints and resolves
+the model's references. Use the step listing to locate those decisions in
+the C++ implementation.
 
 ```bash
 python3 -B check.py --check-source
 python3 -B check.py --steps
+```
+
+“The pin check runs on every invocation of `check.py`, `--steps` included.” [signed:SPECE-r1:29]
+The [pins](source_pins.py) guard particular source forms [claim:PB-0003].
+The source check resolves <!--g:anchors-->58<!--/g--> anchors for the
+<!--g:steps-i1a-->42<!--/g--> actions retained from the ordinary-only model
+[claim:PB-0004] [claim:PB-0130]. The [bulk actions](#bounds-and-source-coverage)
+have separate references. Read the [source assessment](FIDELITY-I1A-L.md)
+for the code between anchors [claim:PB-0200]. The lock normalizes CRLF
+to LF when hashing the source [claim:PB-0007].
+
+Use `quick` for feedback on a change and `full` to compare the complete
+selection with the expected results. Separate output directories preserve
+the two journals. These commands leave the lock and expected data intact.
+
+```bash
 python3 -B check.py --tier quick --jobs 12
 python3 -B check.py --tier full --jobs 12
 ```
 
-“The pin check runs on every invocation of `check.py`, `--steps` included.” [signed:SPECE-r1:29]
-Use [`source_pins.py`](source_pins.py) for the regression checks and the
-[shared guide](../README.md) for the lock commands. For `--check-source`, trace
-<!--g:anchors-->58<!--/g--> anchors through <!--g:steps-i1a-->42<!--/g--> shared actions [claim:PB-0004].
-The bulk references below extend that set. The shared-action count excludes the bulk references [claim:PB-0130].
-Check the intervening statements against the [source assessment](FIDELITY-I1A-L.md)
-[claim:PB-0003] [claim:PB-0200]. For the source digest, use the line-ending convention in the lock [claim:PB-0007].
+Read `summary.md` and `results.jsonl` in the tier's directory under
+`build/formal/parallel_backend/`. A successful comparison can include
+intentional failures of model edits and negative controls. Look for
+unexpected outcomes, incomplete exploration or a difference from the
+expected record.
 
 ### Witness replay
 
-Work from the repository root. Set `H` to the qualification helper `replay_witness.py`
-and `Q` to the qualification directory containing the issuing run’s
-`full-refresh/results.jsonl`. Replay that journal before accepting the comparison
-[signed:SPEC-r2:360-362].
+For a full qualification, work from the repository root. Use the output
+directory `Q` from [the full run](REQUALIFICATION.md#5-compare-the-model-and-replay-its-witnesses).
+Set `H` to the external qualification helper `replay_witness.py`. Confirm
+that the helper can replay the saved choices from the issuing journal
+before accepting the comparison [signed:SPEC-r2:360-362].
 
 ```bash
 PYTHONPATH="$PWD/formal" python3 -B -c '
@@ -66,13 +94,18 @@ The full comparison includes 20,166 records for 81 base scenarios, 128 catalogue
 Coverage was asserted on 9 of 9 passing controls and 0 of 18 failing controls. The declared failure count is 18.
 <!-- gen:end qualification -->
 
-For a base run or passing control, a required tag needs a history that earns it.
-A forbidden tag must stay absent. Happens-before (HB) modes add the scenario’s HB requirements
-[claim:PB-0266] [claim:PB-0022] [claim:PB-0267]. Different tags can draw on different histories. When a tag combines
-events through `wit`, those events belong to the same history because the state
-key includes the witness [claim:PB-0268]. See the base and control results [claim:PB-0269] [claim:PB-0272]
-and the coverage exceptions for mutants and failing controls [claim:PB-0270] [claim:PB-0271].
-Check control outcomes against the declarations in [`CONTROLS`](mutants.py).
+A base run or passing control must earn its required coverage tags and
+avoid its forbidden tags [claim:PB-0266] [claim:PB-0022]. Happens-before
+(HB) modes add the scenario's HB requirements [claim:PB-0267].
+Different histories can earn different tags. When a tag links several
+events through `wit`, the witness is part of the state key, so those
+events must occur on the same history [claim:PB-0268].
+
+Read the coverage column together with the outcome. Bases and passing
+controls assert coverage [claim:PB-0269] [claim:PB-0272]. The runner
+skips coverage assertions for mutants and failing controls [claim:PB-0270]
+[claim:PB-0271]. Check the intended control outcomes against
+[`CONTROLS`](mutants.py).
 
 <!-- gen:begin mutant-scope -->
 | Mode | Base scenarios | Scenarios with mutants | Mutant records |
@@ -85,24 +118,33 @@ Check control outcomes against the declarations in [`CONTROLS`](mutants.py).
 For `m08_identity_reuse_t1` (M-08), the base has 1 record in `sc_stale` and 1 in `sc_stale_hb`. Of 128 mutant records for this case, 128 use `sc_stale`.
 <!-- gen:end mutant-scope -->
 
-For the recycled caller’s wait in the base see M-08 [claim:PB-0134].
+The base for [M-08](#m-08--identity-reuse) exercises the recycled caller's
+wait in both stale-read modes [claim:PB-0134]. The mutant selection for
+that case is narrower, as shown above.
 
 ### Bounds and source coverage
 
-Use the limits on scripted threads, operations and workers from the scenario dictionaries
-[claim:PB-0489]. The largest pools run ordinary operations alone [claim:PB-0600] [claim:PB-0132].
-Check bulk worker bounds separately [claim:PB-0131], along with the cold-start target `T`
-[claim:PB-0490], the seeded and unseeded lengths `n` [claim:PB-0491] and the per-operation stop
-budget [claim:PB-0492]. The exploration limit is <!--g:max-states-->3,000,000<!--/g--> states per configuration.
+The [scenarios](scenarios.py) bound the scripted threads, operations and
+workers [claim:PB-0489]. The largest pools exercise ordinary submissions
+[claim:PB-0600] [claim:PB-0132]. Bulk work has a smaller worker bound
+[claim:PB-0131]. For a particular input, check its cold-start target `T`
+[claim:PB-0490], whether it seeds the cursor for length `n` [claim:PB-0491],
+and the stop requests it can issue [claim:PB-0492]. Exploration stops at
+<!--g:max-states-->3,000,000<!--/g--> states per configuration.
 
-I1a used a fixed quota [claim:PB-0006] [claim:PB-0133]. The I1b source reserves a single
-activation for ordinary and empty submissions. Positive work uses `k = min(ceil(n/c), W)`
-with the full size even when the model seeds the cursor [claim:PB-0227].
-The <!--g:steps-i1b-->5<!--/g--> actions `rdcur`, `claim`, `exec`, `cancel` and
-`cancel_cas` have source references in the lock [claim:PB-0002] [claim:PB-0125]. Check the action names
-against `PLANNED` with the self-test [claim:PB-0126]. For layout and alignment use CL-19
-[signed:SPECE-r1:71-72]. For the underlying stop adapter see
-[its separate model](../proxy_stop_adapter/README.md) [claim:PB-0138].
+The earlier ordinary-only pool used a fixed quota [claim:PB-0006]
+[claim:PB-0133]. Ordinary and empty submissions still reserve a single
+activation. Positive work reserves `k = min(ceil(n/c), W)` for chunk size
+`c` and worker count `W`. Seeding the cursor changes where execution
+starts, while the quota still uses the full length [claim:PB-0227].
+
+Follow the <!--g:steps-i1b-->5<!--/g--> bulk actions `rdcur`, `claim`,
+`exec`, `cancel` and `cancel_cas` from `PLANNED` to their source references
+[claim:PB-0002] [claim:PB-0125]. The self-test checks that the step names
+agree [claim:PB-0126]. For layout and alignment follow CL-19 in the
+[source checklist](REQUALIFICATION-APPENDIX.md#residual-checks-by-source-location)
+[signed:SPECE-r1:71-72]. The stop adapter has a
+[separate model](../proxy_stop_adapter/README.md) [claim:PB-0138].
 
 ## Acceptance cases
 
@@ -180,37 +222,60 @@ exclusions and the `pred-wait-wake` loop [claim:PB-0557] [claim:PB-0095] [claim:
 
 ### M-07 · catalogue
 
-“T10-62” [signed:T10-r3:173#c1]. The quick filter keeps controls, mutant rows matching the nominated scenario and `QUICK_BASE` rows in modes other than plain `sc_stale` [claim:PB-0618].
-In a whole tier, a mutant declared killed must retain a killing configuration [signed:SPEC-r2:360-362]. Check that condition in [the runner](../engine/runner.py#L241-L247) when running without the `--only` filter.
-Compare the issued full results separately [claim:PB-0140].
-“A survivor needs its covering protection checked as an invariant plus a combined control that fails.” [signed:T10-r3:144#a] Use the [control comparisons](#control-comparisons) and
-[first reports](#reading-first-reports) to check how the edit becomes observable.
+“T10-62” [signed:T10-r3:173#c1]
+
+The quick tier includes controls, mutant cases on their nominated inputs
+and the `QUICK_BASE` selection outside plain `sc_stale` [claim:PB-0618].
+For an unfiltered tier, the [runner](../engine/runner.py#L241-L247)
+requires a killing configuration for a mutant declared killed
+[signed:SPEC-r2:360-362]. Use the issued full results for the catalogue
+outcome [claim:PB-0140]. Filtering with `--only` omits that tier-wide check.
+
+“A survivor needs its covering protection checked as an invariant plus a combined control that fails.” [signed:T10-r3:144#a]
+Use the [control comparisons](#control-comparisons) to identify the
+distinguishing input, then check the [first report](#reading-first-reports)
+to see which property detected the edit.
 
 ### M-08 · identity reuse
 
 “The default backend relies on the runtime ordering identity reuse: if a thread's `std::thread::id` equals that of a terminated thread, the terminated thread's completion happens before every operation of the new thread.” [signed:DEC:865-867#h]
 
-In `m08_identity_reuse_t1`, the recycled caller waits for a new election and takes the
-reuse edge after the old thread exits [claim:PB-0377] [claim:PB-0587] [claim:PB-0607]. Check the old install below the
-caller’s mark read and the mismatch leading to a wait [claim:PB-0583] [claim:PB-0367] [claim:PB-0368]. Installation over an
-uncleared mark and an ineffective clear are separate tags [claim:PB-0360] [claim:PB-0585]. The clear may even find the mark already clear [claim:PB-0585]. For the linked handoff history see M-04 [claim:PB-0362].
-Withholding the reuse edge fails S5 [claim:PB-0008]. At landing, record the platform reliance in
-the ledger and DEVIATIONS banner [signed:KT-r2:154#c2].
+In `m08_identity_reuse_t1`, the caller with the recycled identity waits
+for a new election. Reuse follows the previous thread's exit and acquires
+the synchronization from that exit [claim:PB-0377] [claim:PB-0587] [claim:PB-0607].
+The caller can see an earlier installation of its identity in the mark
+history below the value it reads. The observed mismatch sends the caller
+to the phase wait [claim:PB-0583] [claim:PB-0367] [claim:PB-0368].
+
+The tags distinguish installing a mark over an uncleared mark [claim:PB-0360]
+from an owner's ineffective clear [claim:PB-0585]. The latter can also
+occur when the mark is already clear [claim:PB-0585]. M-04 links these
+events to the installer's re-entry error [claim:PB-0362].
+
+Withholding the reuse edge fails S5 [claim:PB-0008]. The
+[conformance ledger](../../docs/roadmap/execution-conformance-ledger.md#i1a-default-pool-core)
+and [DEVIATIONS banner](../../backport/cpp26/execution.hpp) document
+the ordering required from the runtime [signed:KT-r2:154#c2].
 
 ## Property checks
 
 ### From events to oracle state
 
-To see why a check can detect a bad implementation decision, compare its inputs with the
-events that establish the expected result. A dequeue gives a specific worker a credit [claim:PB-0430].
-A winning cancel records the winning activation [claim:PB-0431]. A block, core or launcher throw
-records the executed fault at the throwing call, except under `launcher_retried_once` [claim:PB-0595].
-Thus a configured fault that was never reached cannot justify a partial READY [claim:PB-0494] [claim:PB-0381] [claim:PB-0382].
+The oracle records what actually happened. A dequeue gives a particular
+worker the credit [claim:PB-0430]. A successful cancellation identifies its
+winning activation [claim:PB-0431]. When allocation, core construction or
+launch throws, the fault is recorded at the call that threw, with the
+exception of `launcher_retried_once` [claim:PB-0595]. A fault scheduled
+for a later call cannot justify a partial READY if that call was never
+reached [claim:PB-0494] [claim:PB-0381] [claim:PB-0382].
 
-The self-tests compare the input and expectation of an edited task with its scenario [claim:PB-0021].
-They guard calls and writes under edit branches [claim:PB-0019]. This is a syntactic check [claim:PB-0020].
-For example, the separate writer check examines direct `change` calls with constant
-protected field names other than `cred` [claim:PB-0596]. For direct assignments follow the events.
+The self-tests require a model edit to preserve the input scenario and
+its expectation [claim:PB-0021]. They guard oracle calls and writes under
+edit branches [claim:PB-0019]. These checks are syntactic [claim:PB-0020].
+For instance, the separate writer check recognizes direct `change` calls
+with constant protected field names other than `cred` [claim:PB-0596].
+For direct assignments, trace the event that creates the state and the
+checks that consume it.
 
 | State | Lifetime and readers |
 |---|---|
@@ -227,24 +292,32 @@ protected field names other than `cred` [claim:PB-0596]. For direct assignments 
 | Re-entry | S5 checks the caller against the elected owner. S6 forbids the inner call from storing the phase, waking waiters or clearing the mark [claim:PB-0046] [claim:PB-0164]. N1/N2 order store, notify and clear before reporting the owner’s fault. N7 checks that sequence before the owner’s first T10 action [claim:PB-0047] [claim:PB-0048] [claim:PB-0072]. |
 | Worker handoff | W2 matches the published count to constructed workers at READY [claim:PB-0067]. The missing construction edge fails HB [claim:PB-0009]. S9 and the worker self-test restrict start-state access [claim:PB-0081] [claim:PB-0064]. Use CL-11 for the source outside `step_worker`. |
 
-**W4 selects the outcome after election when no attempt is in progress** [claim:PB-0494].
-A block, core or initial launcher fault requires IDLE with no constructed worker [claim:PB-0435].
-A later launcher fault requires READY with exactly the successful prefix [claim:PB-0436].
-A swallowed detach throw leaves a joinable handle without recording a fault [claim:PB-0433].
-Without an executed fault, W4 requires the full target or worker count [claim:PB-0437].
-It checks the launcher sequence, including the throwing call [claim:PB-0438].
+After election, W4 checks the outcome whenever an attempt is no longer
+in progress [claim:PB-0494]. A block, core or initial launcher fault
+leaves the phase IDLE with no constructed worker [claim:PB-0435]. A later
+launcher fault publishes READY with the successful prefix [claim:PB-0436].
+A swallowed detach exception leaves a joinable handle and records no
+attempt fault [claim:PB-0433]. Without an executed fault, the selected
+worker count must reach the target [claim:PB-0437]. W4 also checks
+the launcher sequence through the throwing call [claim:PB-0438].
 
-**Store order is a separate question.** W4 reads values and calls [claim:PB-0439].
-Relaxing the IDLE store [claim:PB-0442] exposes HB failures on the cross-thread retry paths
-in the HB modes [claim:PB-0192] [claim:PB-0443] [claim:PB-0444]. For CL-09 the residual is “Order of a phase store with no later cross-thread acquirer (H11, V09)” [signed:SPEC-r2:378#c1].
+W4 reads values and calls [claim:PB-0439]. To check memory ordering,
+follow a retry on another thread. Relaxing the IDLE store [claim:PB-0442]
+exposes failures on these paths in the HB modes [claim:PB-0192]
+[claim:PB-0443] [claim:PB-0444]. CL-09 identifies the remaining case
+as “Order of a phase store with no later cross-thread acquirer (H11, V09)” [signed:SPEC-r2:378#c1].
 
 ### Publication and memory
 
-A phase wait compares and parks indivisibly. After notification the waiter compares
-again [claim:PB-0602] [claim:PB-0603]. A worker wait releases the queue mutex and parks atomically [claim:PB-0604].
-Wake requires a free mutex and either notification or a permitted spurious wake.
-The base reacquires the mutex and retests the predicate [claim:PB-0605] [claim:PB-0606].
-For the library premise see [signed:T10-r3:39]. “Locking, unlocking, waiting on and notifying the pool's mutex and condition variable do not fail.” [signed:T10-r3:157#a]
+A submitter waiting for a phase change compares and parks in one step.
+After notification it repeats the comparison [claim:PB-0602] [claim:PB-0603].
+A worker waiting on the queue releases the mutex as it parks [claim:PB-0604].
+It can wake when the mutex is free and it has a notification or permission
+to wake spuriously. The base then reacquires the mutex and tests the
+predicate again [claim:PB-0605] [claim:PB-0606].
+
+The queue relies on the library operations completing as specified
+[signed:T10-r3:39]. “Locking, unlocking, waiting on and notifying the pool's mutex and condition variable do not fail.” [signed:T10-r3:157#a]
 
 | Duty | Check and residual |
 |---|---|
@@ -262,22 +335,28 @@ For a query whose sole effect is sampling a fixed projection, place the sample a
 within the call. The unsplit token path reads there [claim:PB-0428]. A missing token makes no load
 [claim:PB-0500]. For T10-22 the condition is “No request is ever visible to a poll: `nullopt`, `stop_possible()` false, a live token never requested, or an upstream request that the query does not project into the token” [signed:T10-r3:64#c1]. Its specified result is “Value. The cursor reaches `n` by claims; individual claim attempts may fail against another activation and are retried.” [signed:T10-r3:64#c2]
 
-A held poll or initial translated query instead exposes entry, observation and return
-as parts of the same query, outside the indivisible-registration controls [claim:PB-0423] [claim:PB-0426].
-A request arriving after the observation cannot change the value already sampled
-[claim:PB-0427] [claim:PB-0348]. At entry the caller must be outside the queue mutex [claim:PB-0509].
-Before publication P2 rejects a poll [claim:PB-0158] [claim:PB-0518]. The H3 and TK1 guards apply after
-publication [claim:PB-0519] [claim:PB-0520]. H3 requires the polling activation’s live credit through return,
-even if it has the final right. TK1 requires an open query of the live activation
-at a stop-state read [claim:PB-0217] [claim:PB-0218]. The extra poll after the final decrement fails H3 [claim:PB-0011].
+A held poll or the initial query of a translated token keeps the query
+open across entry, observation and return. The indivisible-registration
+controls combine registration and sampling [claim:PB-0423] [claim:PB-0426].
+A request between observation and return cannot change the value already
+sampled [claim:PB-0427] [claim:PB-0348].
 
-Registration can itself change the state. A request before registration stays with the
-outer source without a callback [claim:PB-0610]. The registering step publishes that request
-with release order [claim:PB-0609]. In the base, sampling follows registration in a later
-observation [claim:PB-0508]. Once removal commits, a new request starts no callback [claim:PB-0611].
-Follow `dereg`, `dereg_wait` and `outward` for the removal abstraction [claim:PB-0014].
-F1 rejects outward completion with a running forwarder, and CH compares the
-outward and committed channels [claim:PB-0084] [claim:PB-0013].
+At entry, the caller must be outside the queue mutex [claim:PB-0509].
+Before publication, P2 rejects a poll [claim:PB-0158] [claim:PB-0518].
+After publication, H3 checks the polling activation's live credit through
+return, and TK1 checks for an open query by the live activation at the
+stop-state read [claim:PB-0519] [claim:PB-0520] [claim:PB-0217] [claim:PB-0218].
+An extra poll after the final decrement fails H3 [claim:PB-0011].
+
+For a translated token, follow the request across registration and removal.
+Before registration the outer source retains the request without starting
+a callback [claim:PB-0610]. Registration publishes it with release order
+[claim:PB-0609], and the base samples it in a later observation [claim:PB-0508].
+After removal commits, a new request starts no callback [claim:PB-0611].
+Trace `dereg`, `dereg_wait` and `outward` to see what happens to an existing
+forwarder [claim:PB-0014]. F1 rejects outward completion while it is still
+running. CH compares the delivered channel with the committed one
+[claim:PB-0084] [claim:PB-0013].
 
 ### Activation and completion
 
@@ -306,23 +385,26 @@ Drain analysis selected 7,102 records in `sc` and 0 in other modes.
 Of 13,635 passing records, 13,536 are acyclic and 99 cyclic. The acyclicity field is unset on 6,531 of 6,531 failures. The separate completion-reachability check ran on 99 of 20,166 records.
 <!-- gen:end drain-scope -->
 
-**A-2 is a result to check.** “A queued record is eventually dequeued.” [signed:T10-r3:154#a]
-On a fully explored acyclic graph, paths end. R3 rejects a blocked thread,
-lost wake or stranded queue entry at an end, and T0 requires a terminal per
-submission [claim:PB-0207] [claim:PB-0031] [claim:PB-0144]. At an end with no attempt in progress, N3 and M1 check
-that attempts finished and the mark is clear [claim:PB-0493] [claim:PB-0050].
+A-2 states the property to establish. “A queued record is eventually dequeued.” [signed:T10-r3:154#a]
+For a fully explored acyclic graph, paths end. At an end, R3 rejects
+a blocked thread, lost wake or stranded queue entry. T0 requires a terminal
+for each submission [claim:PB-0207] [claim:PB-0031] [claim:PB-0144].
+When no attempt is in progress, N3 and M1 check that attempts finished
+and the mark is clear [claim:PB-0493] [claim:PB-0050].
 
-A cyclic graph can also admit an infinite walk. The passing base
-`m06_repeated_wake_w2` has a contention witness [claim:PB-0208] [claim:PB-0173]. On the analysed
-inputs, combine R3 and T0 with L1 under the [progress premises](RANKING-START-RETRY.md)
-[claim:PB-0209] [claim:PB-0086] [signed:KT-r2:132#c2]. “M-06 is discharged on the analysed scenarios by the fair-cycle check with executed-call labelling, plus the written ranking argument for the start retry.” [signed:SYN-r5:373#a]
-The same restriction follows the M-06 references in the kind table [claim:PB-0172].
-Outside whole-graph analysis, the local stutter check can produce a closed walk.
-The [inventory](drain_inventory.py) rejects an unclassified cyclic pass.
-The local check alone cannot establish drain.
+A cycle can sustain an infinite walk, so inspecting end states alone
+cannot establish drain. The passing base `m06_repeated_wake_w2` illustrates
+this distinction with a contention witness [claim:PB-0208] [claim:PB-0173].
+On the analysed inputs, combine R3 and T0 with L1 under the
+[progress premises](RANKING-START-RETRY.md) [claim:PB-0209] [claim:PB-0086]
+[signed:KT-r2:132#c2]. “M-06 is discharged on the analysed scenarios by the fair-cycle check with executed-call labelling, plus the written ranking argument for the start retry.” [signed:SYN-r5:373#a]
+
+The same scope applies wherever the kind table cites M-06 [claim:PB-0172].
+Outside whole-graph analysis the local check can expose a stutter, but it
+cannot exclude longer cycles. The [inventory](drain_inventory.py) rejects
+a cyclic pass outside that analysis. See the [CL-14 inventory](REQUALIFICATION.md#cl-14-inventory)
+and the result for `weak_election_stutter` [claim:PB-0090] [claim:PB-0171].
 “A-2 stays a checked result on those scenarios, and large scenarios carry bounded evidence.” [signed:SYN-r5:374#c]
-See [CL-14](REQUALIFICATION.md#cl-14-inventory) for the inventory of cyclic passes outside whole-graph analysis
-[claim:PB-0090] [claim:PB-0171].
 
 ### Interpreting a cycle
 
@@ -370,10 +452,12 @@ L1 rejects the states in a FAIR set [claim:PB-0103].
 In the full comparison, 199 records carry these witness tags. By verdict, 73 carry FAIR, 127 contention and 1 admission. The populations overlap on 2 records.
 <!-- gen:end witness-scope -->
 
-The historical step-5 replay log reports the successful total [claim:PB-0107]. Follow the prefix and walk lengths
-for the repeated-wake contention case [claim:PB-0173] [claim:PB-0414] and the idle-sleeper admission case
-[claim:PB-0106] [claim:PB-0415]. Use the [issuing journal](#witness-replay)
-for the current comparison.
+The generated summary above counts records carrying a tag. The earlier replay log
+counts individual saved witnesses [claim:PB-0107]. It gives the prefix
+and walk lengths for the repeated-wake contention case [claim:PB-0173]
+[claim:PB-0414] and the idle-sleeper admission case [claim:PB-0106]
+[claim:PB-0415]. Replay the [issuing journal](#witness-replay) for a
+current comparison.
 
 ## Control comparisons
 
@@ -392,11 +476,12 @@ for the current comparison.
 
 ## Reading first reports
 
-Steps report before state invariants. At an end those violations precede R3,
-then N3 and M1, then T0 [claim:PB-0445] [claim:PB-0446]. With A-1 withheld, read `no_first_step`
-as an R3 result [claim:PB-0010]. Use the recorded first category when checking a catalogue
-entry. A witness describes a particular history and can coexist with another
-classification [claim:PB-0105] [claim:PB-0106].
+When checking a catalogue entry, start with the first reported category.
+Errors detected during a step precede state invariant failures [claim:PB-0445].
+At an end state the checker then considers R3, N3 and M1, and finally T0
+[claim:PB-0446]. For example, withholding A-1 gives an R3 report for
+`no_first_step` [claim:PB-0010]. Witnesses describe particular histories.
+A run can carry more than one classification [claim:PB-0105] [claim:PB-0106].
 
 | Duty | Examples and first reports |
 |---|---|
