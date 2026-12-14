@@ -37,6 +37,15 @@ namespace std {
 
 namespace __forge_mdspan_padded_detail {
 
+// [mdspan.layout] requires the actual mapping specialization.
+template <class Mapping, class Layout>
+concept mapping_of = is_same_v<
+    Mapping, typename Layout::template mapping<typename Mapping::extents_type>>;
+
+template <class Mapping, template<size_t> class Layout>
+concept padded_mapping_of = requires { Mapping::padding_value; } &&
+    mapping_of<Mapping, Layout<Mapping::padding_value>>;
+
 template <class Extents>
 constexpr bool empty_extents(const Extents& e) noexcept {
     for (typename Extents::rank_type r = 0; r < Extents::rank(); ++r) {
@@ -198,11 +207,12 @@ struct layout_left_padded {
               extents_(ext) {}
 
         template <class OtherIndexType>
-            requires is_convertible_v<OtherIndexType, index_type>
+            requires is_convertible_v<OtherIndexType, index_type> &&
+                     is_nothrow_constructible_v<index_type, OtherIndexType>
         constexpr mapping(const extents_type& ext, OtherIndexType padding)
             : stride_1_(rank_ > 1
                   ? make_stride(static_cast<index_type>(ext.extent(0)),
-                                static_cast<index_type>(padding))
+                                static_cast<index_type>(std::move(padding)))
                   : index_type(1)),
               extents_(ext) {}
 
@@ -228,18 +238,9 @@ struct layout_left_padded {
               extents_(other.extents()) {}
 
         template <class OtherMapping>
-            requires requires(const OtherMapping& other) {
-                OtherMapping::padding_value;
-                typename OtherMapping::layout_type;
-                typename OtherMapping::extents_type;
-                other.extents();
-                other.stride(rank_type{});
-            } && is_constructible_v<
-                    extents_type,
-                    typename OtherMapping::extents_type>
-              && is_same_v<
-                    typename OtherMapping::layout_type,
-                    layout_left_padded<OtherMapping::padding_value>>
+            requires __forge_mdspan_padded_detail::padded_mapping_of<
+                         OtherMapping, layout_left_padded> &&
+                     is_constructible_v<extents_type, typename OtherMapping::extents_type>
         constexpr explicit(
             !is_convertible_v<typename OtherMapping::extents_type, extents_type> ||
             (rank_ > 1 &&
@@ -256,29 +257,14 @@ struct layout_left_padded {
         }
 
         template <class OtherMapping>
-            requires requires(const OtherMapping& other) {
-                OtherMapping::padding_value;
-                typename OtherMapping::layout_type;
-                typename OtherMapping::extents_type;
-                other.extents();
-            } && (rank_ <= 1)
-              && is_constructible_v<
-                    extents_type,
-                    typename OtherMapping::extents_type>
-              && is_same_v<
-                    typename OtherMapping::layout_type,
-                    layout_right_padded<OtherMapping::padding_value>>
+            requires (rank_ <= 1) &&
+                     (__forge_mdspan_padded_detail::padded_mapping_of<
+                          OtherMapping, layout_right_padded> ||
+                      __forge_mdspan_padded_detail::mapping_of<OtherMapping, layout_right>) &&
+                     is_constructible_v<extents_type, typename OtherMapping::extents_type>
         constexpr explicit(
             !is_convertible_v<typename OtherMapping::extents_type, extents_type>)
         mapping(const OtherMapping& other) noexcept
-            : stride_1_(index_type(1)),
-              extents_(other.extents()) {}
-
-        template <class OtherExtents>
-            requires (rank_ <= 1) &&
-                     is_constructible_v<extents_type, OtherExtents>
-        constexpr explicit(!is_convertible_v<OtherExtents, extents_type>)
-        mapping(const layout_right::mapping<OtherExtents>& other) noexcept
             : stride_1_(index_type(1)),
               extents_(other.extents()) {}
 
@@ -330,12 +316,13 @@ struct layout_left_padded {
 
         template <class... Indices>
             requires (sizeof...(Indices) == rank_) &&
-                     (is_convertible_v<Indices, index_type> && ...)
+                     (is_convertible_v<Indices, index_type> && ...) &&
+                     (is_nothrow_constructible_v<index_type, Indices> && ...)
         constexpr index_type operator()(Indices... idxs) const noexcept {
             index_type result = 0;
             if constexpr (sizeof...(Indices) > 0) {
                 rank_type r = 0;
-                ((result += static_cast<index_type>(idxs) * stride(r++)), ...);
+                ((result += static_cast<index_type>(std::move(idxs)) * stride(r++)), ...);
             }
             return result;
         }
@@ -385,14 +372,9 @@ struct layout_left_padded {
 
         template <class OtherMapping>
         friend constexpr bool operator==(const mapping& x, const OtherMapping& y) noexcept
-            requires requires {
-                OtherMapping::padding_value;
-                typename OtherMapping::layout_type;
-                typename OtherMapping::extents_type;
-            } && is_same_v<
-                    typename OtherMapping::layout_type,
-                    layout_left_padded<OtherMapping::padding_value>>
-              && (OtherMapping::extents_type::rank() == rank_)
+            requires __forge_mdspan_padded_detail::padded_mapping_of<
+                         OtherMapping, layout_left_padded> &&
+                     (OtherMapping::extents_type::rank() == rank_)
         {
             if constexpr (rank_ <= 1) {
                 return x.extents() == y.extents();
@@ -497,11 +479,12 @@ struct layout_right_padded {
               extents_(ext) {}
 
         template <class OtherIndexType>
-            requires is_convertible_v<OtherIndexType, index_type>
+            requires is_convertible_v<OtherIndexType, index_type> &&
+                     is_nothrow_constructible_v<index_type, OtherIndexType>
         constexpr mapping(const extents_type& ext, OtherIndexType padding)
             : stride_rm2_(rank_ > 1
                   ? make_stride(static_cast<index_type>(ext.extent(rank_ - 1)),
-                                static_cast<index_type>(padding))
+                                static_cast<index_type>(std::move(padding)))
                   : index_type(1)),
               extents_(ext) {}
 
@@ -527,18 +510,9 @@ struct layout_right_padded {
               extents_(other.extents()) {}
 
         template <class OtherMapping>
-            requires requires(const OtherMapping& other) {
-                OtherMapping::padding_value;
-                typename OtherMapping::layout_type;
-                typename OtherMapping::extents_type;
-                other.extents();
-                other.stride(rank_type{});
-            } && is_constructible_v<
-                    extents_type,
-                    typename OtherMapping::extents_type>
-              && is_same_v<
-                    typename OtherMapping::layout_type,
-                    layout_right_padded<OtherMapping::padding_value>>
+            requires __forge_mdspan_padded_detail::padded_mapping_of<
+                         OtherMapping, layout_right_padded> &&
+                     is_constructible_v<extents_type, typename OtherMapping::extents_type>
         constexpr explicit(
             !is_convertible_v<typename OtherMapping::extents_type, extents_type> ||
             (rank_ > 1 &&
@@ -555,29 +529,14 @@ struct layout_right_padded {
         }
 
         template <class OtherMapping>
-            requires requires(const OtherMapping& other) {
-                OtherMapping::padding_value;
-                typename OtherMapping::layout_type;
-                typename OtherMapping::extents_type;
-                other.extents();
-            } && (rank_ <= 1)
-              && is_constructible_v<
-                    extents_type,
-                    typename OtherMapping::extents_type>
-              && is_same_v<
-                    typename OtherMapping::layout_type,
-                    layout_left_padded<OtherMapping::padding_value>>
+            requires (rank_ <= 1) &&
+                     (__forge_mdspan_padded_detail::padded_mapping_of<
+                          OtherMapping, layout_left_padded> ||
+                      __forge_mdspan_padded_detail::mapping_of<OtherMapping, layout_left>) &&
+                     is_constructible_v<extents_type, typename OtherMapping::extents_type>
         constexpr explicit(
             !is_convertible_v<typename OtherMapping::extents_type, extents_type>)
         mapping(const OtherMapping& other) noexcept
-            : stride_rm2_(index_type(1)),
-              extents_(other.extents()) {}
-
-        template <class OtherExtents>
-            requires (rank_ <= 1) &&
-                     is_constructible_v<extents_type, OtherExtents>
-        constexpr explicit(!is_convertible_v<OtherExtents, extents_type>)
-        mapping(const layout_left::mapping<OtherExtents>& other) noexcept
             : stride_rm2_(index_type(1)),
               extents_(other.extents()) {}
 
@@ -629,12 +588,13 @@ struct layout_right_padded {
 
         template <class... Indices>
             requires (sizeof...(Indices) == rank_) &&
-                     (is_convertible_v<Indices, index_type> && ...)
+                     (is_convertible_v<Indices, index_type> && ...) &&
+                     (is_nothrow_constructible_v<index_type, Indices> && ...)
         constexpr index_type operator()(Indices... idxs) const noexcept {
             index_type result = 0;
             if constexpr (sizeof...(Indices) > 0) {
                 rank_type r = 0;
-                ((result += static_cast<index_type>(idxs) * stride(r++)), ...);
+                ((result += static_cast<index_type>(std::move(idxs)) * stride(r++)), ...);
             }
             return result;
         }
@@ -684,14 +644,9 @@ struct layout_right_padded {
 
         template <class OtherMapping>
         friend constexpr bool operator==(const mapping& x, const OtherMapping& y) noexcept
-            requires requires {
-                OtherMapping::padding_value;
-                typename OtherMapping::layout_type;
-                typename OtherMapping::extents_type;
-            } && is_same_v<
-                    typename OtherMapping::layout_type,
-                    layout_right_padded<OtherMapping::padding_value>>
-              && (OtherMapping::extents_type::rank() == rank_)
+            requires __forge_mdspan_padded_detail::padded_mapping_of<
+                         OtherMapping, layout_right_padded> &&
+                     (OtherMapping::extents_type::rank() == rank_)
         {
             if constexpr (rank_ <= 1) {
                 return x.extents() == y.extents();
