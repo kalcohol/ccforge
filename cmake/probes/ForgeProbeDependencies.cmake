@@ -3,10 +3,12 @@
 # Unrecognized toolchains or usage requirements keep the retry path.
 function(_forge_probe_dependencies output source result)
     set(${output} "" PARENT_SCOPE)
+    set(${output}_missing FALSE PARENT_SCOPE)
     if(CMAKE_CXX_COMPILER_LAUNCHER OR CMAKE_CXX_COMPILER_ARG1 OR CMAKE_CROSSCOMPILING
             OR CMAKE_CXX_COMPILER_TARGET OR CMAKE_CXX_COMPILER_EXTERNAL_TOOLCHAIN
             OR CMAKE_SYSROOT OR CMAKE_SYSROOT_COMPILE OR CMAKE_OSX_ARCHITECTURES
             OR CMAKE_OSX_DEPLOYMENT_TARGET OR CMAKE_MSVC_RUNTIME_LIBRARY
+            OR CMAKE_POSITION_INDEPENDENT_CODE
             OR CMAKE_CXX_FLAGS MATCHES "[@]" OR CMAKE_REQUIRED_FLAGS MATCHES "[@]"
             OR NOT CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang|MSVC)$")
         return()
@@ -39,8 +41,22 @@ function(_forge_probe_dependencies output source result)
         if(NOT IS_ABSOLUTE "${_path}" OR _path MATCHES "\\$<")
             return()
         endif()
-        list(APPEND _options "-I${_path}")
+        if(_path IN_LIST CMAKE_REQUIRED_INCLUDES OR MSVC)
+            list(APPEND _options "-I${_path}")
+        else()
+            list(APPEND _options -isystem "${_path}")
+        endif()
     endforeach()
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" AND POLICY CMP0091)
+        cmake_policy(GET CMP0091 _runtime_policy)
+        if(_runtime_policy STREQUAL "NEW")
+            if(_config STREQUAL "DEBUG")
+                list(APPEND _options /MDd)
+            else()
+                list(APPEND _options /MD)
+            endif()
+        endif()
+    endif()
     if(APPLE AND CMAKE_OSX_SYSROOT)
         if(NOT IS_DIRECTORY "${CMAKE_OSX_SYSROOT}")
             return()
@@ -53,7 +69,7 @@ function(_forge_probe_dependencies output source result)
     # recording whether a guarded include actually resolved on this pass.
     string(REGEX REPLACE "#[ \t]*error[^\n]*" "forge_probe_error" _input "${source}")
     string(REGEX REPLACE "#[ \t]*include[ \t]*(<[A-Za-z0-9_./+-]+>)"
-        "#if __has_include(\\1)\n#include \\1\n#else\nforge_missing_header\n#endif" _input "${_input}")
+        "#if __has_include(\\1)\n#include \\1\n#else\n__ccforge_probe_header_absent_${result}\n#endif" _input "${_input}")
     set(_dir "${CMAKE_CURRENT_BINARY_DIR}${CMAKE_FILES_DIRECTORY}/ForgeProbe")
     file(MAKE_DIRECTORY "${_dir}")
     set(_file "${_dir}/inputs.cpp")
@@ -76,6 +92,16 @@ function(_forge_probe_dependencies output source result)
     # The expansion catches __has_include branches which never include the
     # optional header. The dependency digests also cover inactive text.
     file(SHA256 "${_text}" _expanded)
+    # Only an active, required include can emit this sentinel. In particular
+    # an optional header guarded by the original probe cannot short-circuit
+    # its independent feature-test macro check.
+    if(source MATCHES "#[ \t]*include[ \t]*<(hive|mdspan|simd|linalg|inplace_vector)>")
+        file(READ "${_text}" _body)
+        string(FIND "${_body}" "__ccforge_probe_header_absent_${result}" _absent)
+        if(NOT _absent EQUAL -1)
+            set(${output}_missing TRUE PARENT_SCOPE)
+        endif()
+    endif()
     file(READ "${_deps}" _data)
     # Many checks resolve exactly the same dependency list. Read each
     # content set once per configure, even when the expansions differ.
@@ -143,6 +169,10 @@ function(_forge_probe_compile source result)
     endif()
     unset(${_key} CACHE)
     unset(${result} CACHE)
+    if(_headers AND _headers_missing)
+        set(${result} "" CACHE INTERNAL "Test ${result}")
+        return()
+    endif()
     check_cxx_source_compiles("${source}" ${result} OUTPUT_VARIABLE _log)
     if(NOT _headers)
         return()
@@ -152,7 +182,7 @@ function(_forge_probe_compile source result)
     if(${result})
         set(${_key} "accept:${_current}" CACHE INTERNAL "CC Forge dependencies for ${result}")
     elseif(_log MATCHES "src\\.cxx(:[0-9]+(:[0-9]+)?: (fatal )?error:|\\([0-9]+(,[0-9]+)?\\): (fatal )?error C[0-9]+:)"
-            AND NOT _log MATCHES "internal compiler error|out of memory|Killed|C1060|C1001|C1076")
+            AND NOT _log MATCHES "internal compiler error|out of memory|Killed|Permission denied|C1060|C1001|C1076")
         set(${_key} "reject:${_current}" CACHE INTERNAL "CC Forge dependencies for ${result}")
     endif()
 endfunction()
