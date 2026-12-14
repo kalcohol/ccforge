@@ -378,8 +378,9 @@ struct __return_attrs
             std::declval<__last<Env>>(), std::declval<Env>())){};
     }
 
-    static constexpr bool __stored_departure = requires(const Route& route, const __return_attrs& a) {
-        route.__departure(a.__child.__env);
+    static constexpr bool __stored_departure = requires(
+        const Route& route, const __forge_env_detail::__attrs_operand<env_of_t<S>>& child) {
+        route.__departure(child.__env);
     };
 
     template<class Tag, class Env>

@@ -408,6 +408,7 @@ TEST_F(NestedSites, InlineReturnPreservesTheOutboundSite) {
     environment<ex::inline_scheduler> context{A, {}};
     auto verify = [&]<class T>(T sender) {
         static_assert(std::same_as<domain<V, T, decltype(context)>, domain_b>);
+        static_assert(locates<V, T, decltype(context)&>);
         EXPECT_EQ(ex::get_completion_scheduler<V>(ex::get_env(sender), context), B);
         state.active = &a;
         state.result = channel::none;
