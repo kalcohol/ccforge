@@ -5,15 +5,24 @@ function(_forge_check_configuration out_var)
     _forge_collect_probe_inputs(_inputs _environment "${CMAKE_CXX_STANDARD}")
     list(APPEND _inputs CMAKE_CXX_STANDARD
         FORGE_ROOT_DIR FORGE_INCLUDE_DIR FORGE_BACKPORT_DIR FORGE_CMAKE_DIR _FORGE_PROVIDER_SOURCE_DIR
-        FORGE_ENABLE_EXTENSIONS _FORGE_RECIPE_INCLUDE_DIR)
-    set(_extension_options
+        FORGE_ENABLE_EXTENSIONS)
+    set(_extension_inputs
         FORGE_ENABLE_FORGE_RUNTIME FORGE_ENABLE_FORGE_RESOURCE_POLICY
-        FORGE_ENABLE_FORGE_IO FORGE_ENABLE_FORGE_IO_URING)
+        FORGE_ENABLE_FORGE_IO FORGE_ENABLE_FORGE_IO_URING _FORGE_RECIPE_INCLUDE_DIR)
+    # Recipes use a separate include root, visible only via forge::recipes.
+    # An installed package publishes exactly what its producer selected.
+    set(_FORGE_RECIPE_INCLUDE_DIR "")
     if(FORGE_ENABLE_EXTENSIONS)
+        if(DEFINED _CCFORGE_PACKAGE_PREFIX)
+            set(_FORGE_RECIPE_INCLUDE_DIR "${_CCFORGE_PACKAGE_RECIPE_DIR}")
+        elseif(IS_DIRECTORY "${FORGE_ROOT_DIR}/recipes/include/forge/recipes")
+            set(_FORGE_RECIPE_INCLUDE_DIR "${FORGE_ROOT_DIR}/recipes/include")
+        endif()
+
         # The extension module runs after forge::std is ready. Compare the
         # effective defaults here, before that module declares the options.
-        list(APPEND _inputs ${_extension_options})
-        foreach(_key IN LISTS _extension_options)
+        list(APPEND _inputs ${_extension_inputs})
+        foreach(_key IN LISTS _extension_inputs)
             if(NOT DEFINED ${_key})
                 if(_key MATCHES "^FORGE_ENABLE_FORGE_IO")
                     set(${_key} AUTO)
@@ -23,6 +32,7 @@ function(_forge_check_configuration out_var)
             endif()
         endforeach()
     endif()
+    set(_FORGE_RECIPE_INCLUDE_DIR "${_FORGE_RECIPE_INCLUDE_DIR}" PARENT_SCOPE)
     foreach(_feature SIMD SENDERS CONSTANT_WRAPPER MDSPAN_PADDED_LAYOUTS SUBMDSPAN LINALG HIVE)
         list(APPEND _inputs FORGE_FORCE_${_feature}_BACKPORT)
     endforeach()
@@ -48,7 +58,7 @@ function(_forge_check_configuration out_var)
     set(_differences "")
     foreach(_input IN LISTS _inputs)
         # Extension settings cannot differ when they apply on just one side.
-        if(_input IN_LIST _extension_options AND (NOT FORGE_ENABLE_EXTENSIONS
+        if(_input IN_LIST _extension_inputs AND (NOT FORGE_ENABLE_EXTENSIONS
                 OR (_previous AND NOT _input IN_LIST _previous_inputs)))
             continue()
         endif()

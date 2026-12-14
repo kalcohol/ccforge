@@ -47,17 +47,6 @@ endif()
 option(FORGE_ENABLE_EXTENSIONS "Enable the forge::forge extension target" ${_forge_extensions_default})
 unset(_forge_extensions_default)
 
-# Recipes use a separate include root, visible only via forge::recipes.
-# An installed package publishes exactly what its producer selected.
-set(_FORGE_RECIPE_INCLUDE_DIR "")
-if(FORGE_ENABLE_EXTENSIONS)
-    if(DEFINED _CCFORGE_PACKAGE_PREFIX)
-        set(_FORGE_RECIPE_INCLUDE_DIR "${_CCFORGE_PACKAGE_RECIPE_DIR}")
-    elseif(IS_DIRECTORY "${FORGE_ROOT_DIR}/recipes/include/forge/recipes")
-        set(_FORGE_RECIPE_INCLUDE_DIR "${FORGE_ROOT_DIR}/recipes/include")
-    endif()
-endif()
-
 # Normalize force defaults before comparing repeated inclusions.
 foreach(_forge_feature SIMD SENDERS CONSTANT_WRAPPER MDSPAN_PADDED_LAYOUTS SUBMDSPAN LINALG HIVE)
     option(FORGE_FORCE_${_forge_feature}_BACKPORT

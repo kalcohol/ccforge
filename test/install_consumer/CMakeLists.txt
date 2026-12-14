@@ -16,6 +16,8 @@ endif()
 find_package(CCForge 0.1 CONFIG REQUIRED)
 include(../execution/parallel_scheduler_smoke/consumer.cmake)
 if(CCFORGE_EXPECT_RECIPES)
+    # Re-importing an opted-in package must preserve the same targets.
+    find_package(CCForge 0.1 CONFIG REQUIRED)
     include("${CMAKE_CURRENT_LIST_DIR}/../source_consumer/recipe.cmake")
 elseif(TARGET forge::recipes)
     message(FATAL_ERROR "This consumer did not request a package containing recipes")
