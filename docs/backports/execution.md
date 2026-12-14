@@ -680,15 +680,35 @@ endif()
 可用 `cmake --build build/local --target execution_parallel_scheduler` 构建示例（假设配置目录是 `build/local`）。
 该可执行文件以 `PRIVATE` 方式直接链接 `forge::std_parallel_scheduler`。
 
-**选用默认后端**时，直接把 `forge::std_parallel_scheduler` 链接到最终目标。它编译一个独立的、支持位置无关代码的对象。
-即使开启 unity build，这个对象也单独编译。安装包只分发源码。静态中间库只链接 `forge::std`，
-由它的最终使用者选后端。若把默认目标暴露在导出接口里，CMake 会报告
-`forge_std_parallel_scheduler` 缺少 export set。安装测试中，错误地把默认对象链接到待导出的静态库 `intermediate` 时，
-CMake 给出以下诊断。
+**选用默认后端**时，直接把 `forge::std_parallel_scheduler` 以 `PRIVATE` 方式链接到最终的可执行文件或常驻共享库。
+默认后端编译为一个独立的、支持位置无关代码的对象，开启 unity build 时也单独编译。安装包只分发源码。
 
-```text
-CMake Error: install(EXPORT "Consumers" ...) includes target "intermediate" which requires target "forge_std_parallel_scheduler" that is not in any export set.
+**静态库**不能决定最终程序使用哪个后端。将默认对象放入归档后，链接器是否取出它取决于其他输入和链接顺序。
+Forge 对直接链接默认对象的 `STATIC_LIBRARY` 给出警告，允许已有项目继续配置。导出这样的目标时，
+CMake 还可能因 `forge_std_parallel_scheduler` 不在 export set 中而拒绝生成安装规则。
+例如，已有项目将默认对象放入静态库时，链接关系如下。
+
+```cmake
+target_link_libraries(intermediate PRIVATE forge::std_parallel_scheduler)
+target_link_libraries(worker PRIVATE intermediate)
 ```
+
+迁移时，让静态库只取得头文件和编译选项，由最终程序选用默认后端。
+
+```cmake
+target_link_libraries(intermediate PRIVATE forge::std)
+target_link_libraries(worker PRIVATE intermediate forge::std_parallel_scheduler)
+```
+
+**可卸载插件**的代码可能先于后端工作线程消失。即使插件提交的任务已完成，线程仍可能回到插件中的等待代码。
+因此 Forge 拒绝将默认对象直接链接到 `MODULE_LIBRARY`。将插件的依赖改为 `forge::std`，
+把调用 getter、提交和等待任务的代码移到宿主程序或常驻共享库，由它按上例链接默认对象。
+插件通过宿主提供的接口请求工作，卸载前须等使用插件代码或数据的任务结束。
+仅将插件的 CMake 类型改为 `SHARED` 不能保证它常驻。
+
+源码子目录与安装包均在顶层目录配置结束时检查直接链接项。检查只在默认对象可用时执行，
+识别目标名、别名和常见的无条件生成器表达式。CMake 按源码目录列出子项目，同一源码目录对应多个构建目录时，
+检查只能看到其中一份。项目还须自行核对条件表达式、手工加入的对象文件和运行时是否卸载共享库。
 
 **程序提供后端**时，链接 `forge::std`，并定义一次
 `std::execution::parallel_scheduler_replacement::query_parallel_scheduler_backend()`。
