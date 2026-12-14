@@ -551,7 +551,9 @@ pages = {k: Path('docs/backports/'+v+'.md').read_text() for k,v in {
  'SATURATION_ARITHMETIC':'saturation-arithmetic',
  'RANGES_CONCAT':'concat',
  'RANGES_AS_INPUT':'as-input',
- 'INPLACE_VECTOR':'inplace-vector','MEMORY':'value-ownership','FUNCTION_REF':'function-ref'}.items()}
+ 'INPLACE_VECTOR':'inplace-vector','OPTIONAL_REF':'inplace-vector',
+ 'INDIRECT':'value-ownership','POLYMORPHIC':'value-ownership',
+ 'MEMORY':'value-ownership','FUNCTION_REF':'function-ref'}.items()}
 native = Path('docs/native-handoff.md').read_text()
 for suffix in re.findall(r'option\(FORGE_FORCE_(\w+)_BACKPORT', Path('cmake/ForgeBackportProbes.cmake').read_text()):
     flag='FORGE_FORCE_'+suffix+'_BACKPORT'
