@@ -1,0 +1,67 @@
+默认 parallel_scheduler 基准
+=============================
+
+独立的标准库回移使用者，直接链接 forge::std_parallel_scheduler。常规构建和 CTest
+不运行此程序，性能没有通过阈值。先完成正确性验证，再在空闲机器上测量。
+
+从仓库根目录构建并冒烟
+----------------------
+bench=test/execution/benchmark/parallel_scheduler
+out=build/review/parallel-release
+cmake -G Ninja -S "$bench" -B "$out" -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=23
+cmake --build "$out"
+"$out/measure_parallel_scheduler" 128 forward >"$out/smoke.csv"
+
+配置时需要回移的执行库和可用的默认后端。更换工具链、语言模式或编译选项时
+换用新构建目录。调用方和默认对象用相同的构建配置，关闭 LTO。没有原生
+execution policy 对象时，程序在标准错误说明跳过 bulk，CSV 的 policies 为 0。
+支持实验性 PSTL 的 libc++ 可在配置前为 CXXFLAGS 追加 -fexperimental-library。
+
+重复测量
+--------
+python3 -I "$bench/run.py" "$out/measure_parallel_scheduler" "$out/results" --runs 8 --jobs 2048
+
+脚本需要 Python 3.8+ 和一个尚不存在的输出目录。每轮启动新进程，依次交替
+forward 和 reverse。只有深度顺序、bulk 规模顺序及同一规模内的方案顺序反转。
+直接运行时参数为任务数（64 到 1000000，默认 2048）和顺序（默认 forward）。
+冒烟可用 --runs 2 --jobs 128。正式测量时选定足以稳定估计尾延迟的任务数，
+各深度都应有多次补充提交。保留全部原始 run-*.csv、run.json 和 summary.csv。
+
+每个进程先校验调度器相等和实际跨线程执行，再进行稳态测量。错误、停止或
+校验失败使该进程失败，脚本停止。完成全部校验后才写原始 CSV。行按测量顺序
+排列，ns 是 steady_clock 测得的总纳秒数，iterations 是这段时间内的调用数。
+单次短测量受读钟成本和时钟分辨率影响。按下列边界解读各项。
+
+- query_first 单独测量首次 get_parallel_scheduler()。默认后端此时尚未启动线程。
+  schedule_first 复用该对象，测量首次 sync_wait(schedule(sch))，含线程启动。
+  两者均不含进程启动。query_warm 计时 10000 次查询，含与首次结果的相等检查。
+- just_wait 对同线程 sync_wait(just()) 预热一次后整批计时。schedule_warm
+  对 sync_wait(schedule(sch)) 预热 32 次，然后每次往返单独计时。两者都检查
+  value 完成。just_wait 提供本地等待的参照，不能相减来推算队列成本。
+- throughput 由单个生产者维持至多 depth 个在途请求，依次测量 1、8、64。
+  每组先跑 64 个预热请求。正式计时含填充、schedule、connect、start、接收者
+  通知、按已完成的槽位补充、操作状态销毁和最后排空。排除槽位和通知队列的
+  初始分配。检查返回的请求序号和完成数。吞吐包括基准自身的互斥量与条件变量
+  开销。depth 表示上限，不能据此推断实际队列长度或活跃工作线程数。
+- serial、bulk_chunked、bulk_unchunked 分别测量相同的直接循环和以 schedule(sch)
+  为源、采用 par 的两种 bulk 调用。每组预热一次，再计时一次。bulk 包括
+  sync_wait 和源调度。items 依次为 64、1024、16384，每项执行 32 轮无符号
+  整数混合运算并累加到独占元素。输出清零和逐项比对都在计时区间外。
+  可比较同一进程、同一规模的 serial 与 bulk 耗时比。这里只改变工作量。
+
+脚本对每个进程的 schedule_warm 按最近秩计算 p50 和 p99，对 throughput
+计算每秒完成数，对其余行计算每次调用耗时。summary.csv 列出各进程指标的极值、
+中位数与四分位数（inclusive 方法）。其中 p99 行的 median 是各轮 p99 的中位数。
+
+环境与比较
+----------
+run.json 保存时间、系统、可用的 CPU 亲和性、参数及二进制摘要。另存提交与
+工作树状态、编译器和标准库版本、CMakeCache.txt、compile_commands.json、CPU
+型号和 SMT 拓扑、频率策略、容器 CPU 配额与系统负载。缺项注明。原始 CSV 中的
+hardware_concurrency 是标准库报告值，实际线程数和可用核心数可能不同。固定
+足够的物理核心并记录允许的 CPU 集合，避免其他负载和并行验证任务。
+
+跨版本比较时，从同一份基准源码配置两个构建目录，分别用 -DCCFORGE_ROOT 指定
+完整的被测源码树。保持同机同配置，每轮直接运行两个程序并保留各自的原始 CSV。
+按 AB、BA 交错轮次，同一对使用相同参数与顺序。报告所有轮次的绝对分布与
+逐对比值，保留异常批次，勿将不同时段的独立汇总当成配对测量。
