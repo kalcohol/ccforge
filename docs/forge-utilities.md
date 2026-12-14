@@ -24,18 +24,31 @@
 [forge runtime lifecycle contract](forge-runtime.md)。新增 `forge::` 运行时设施应先
 对齐这份契约，再扩展具体行为。
 
-聚合头：
+## 按用途选择头文件
 
-```cpp
-#include <forge/execution.hpp>
-```
+链接 `forge::forge` 后，按需选择当前平台和工具链支持的公开头文件。路径相对 `include/forge/`，
+例如 `channel.hpp` 写作 `<forge/channel.hpp>`。表中按用途分组，维护状态仍以上表为准。
 
-该头会包含 `async_scope.hpp`、`any_stop_token.hpp`、`any_sender.hpp`、`any_receiver.hpp`、
-`any_scheduler.hpp`、`channel.hpp`、`erased_sender.hpp`、`resource_policy.hpp`、
-`resource_context.hpp`、`runtime_context.hpp`、`static_thread_pool.hpp`、
-`start_detached.hpp`、`strand.hpp`、`single_thread_context.hpp`、
-`system_context.hpp`、`timer_context.hpp`、`task.hpp` 和 `wait_result.hpp`。如果只需要
-单个设施，也可以直接包含对应头文件。
+| 用途 | 头文件 |
+| --- | --- |
+| 管理资源、退出作用域时清理、保护共享值 | `unique_resource.hpp`、`scope_exit.hpp`、`synchronized.hpp` |
+| 指定内存资源 | `resource_policy.hpp` |
+| 取得 SIMD ABI 类型别名 | `simd.hpp` |
+| 调度工作、串行执行、设置定时器 | `static_thread_pool.hpp`、`strand.hpp`、`timer_context.hpp` |
+| 选用单线程、进程共享或组合式运行时上下文 | `single_thread_context.hpp`、`system_context.hpp`、`runtime_context.hpp`、`resource_context.hpp` |
+| 传递消息、限制在途工作量 | `channel.hpp`、`async_semaphore.hpp` |
+| 编写协程任务、管理子任务、共享一次执行的结果 | `task.hpp`、`async_scope.hpp`、`split.hpp` |
+| 分离启动、同步取得带类型的结果 | `start_detached.hpp`、`wait_result.hpp` |
+| 擦除 sender、receiver、调度器和停止令牌的具体类型 | `any_sender.hpp`、`erased_sender.hpp`、`any_receiver.hpp`、`any_scheduler.hpp`、`any_stop_token.hpp` |
+| 组合标准执行算法、简化调用 | `execution_extensions.hpp`、`bulk.hpp` |
+| 表示 IO 缓冲区、结果、错误和环境 | `io/buffer.hpp`、`io/result.hpp`、`io/error.hpp`、`io/env.hpp` |
+| 读写同步流、内存流和异步流 | `io/stream.hpp`、`io/memory_stream.hpp`、`io/async_stream.hpp` |
+| 桥接 IO 协程和 sender、组合操作、等待定时器或系统 IO | `io/coro.hpp`、`io/combinators.hpp`、`io/timer_await.hpp`、`io/context_await.hpp` |
+| 使用平台 IO 上下文或独立的 Linux io_uring 后端 | `io/context.hpp`、`io/io_uring_context.hpp` |
+| 聚合常用执行设施、按平台选择 IO 后端 | `execution.hpp`、`io.hpp` |
+
+[`<forge/execution.hpp>`](../include/forge/execution.hpp) 包含常用运行时和类型擦除设施，以及
+`execution_extensions.hpp`。使用 `bulk` 系列或 `async_semaphore` 时请直接包含对应头文件。
 
 `forge::any_stop_token` 是 Forge extension 的 copyable stop-token type erasure，直接入口是
 `<forge/any_stop_token.hpp>`。当前标准 execution vocabulary 不定义
@@ -44,16 +57,28 @@
 但不能仅凭 `stop_possible()==false` 判空：失去 source 的 `std::stop_token` 仍保留原状态身份。
 自定义 token 按其类型和自身相等运算保存身份；擦除层不推断未知类型的跨类型空状态。
 
-IO backend umbrella 使用独立头：
+使用 `<forge/io.hpp>` 时，只有配置选出 epoll 或 IOCP 后端才会暴露 `forge::io::context`。
+字节缓冲区、内存流、协程桥和组合器可直接包含各自的头文件，独立于系统后端开关。
+各后端的可用条件见 [Forge IO](forge-io.md)。
 
-```cpp
-#include <forge/io.hpp>
-```
+### 现有组合与可选配方
 
-它只在 `FORGE_ENABLE_FORGE_IO` gate 探测到 backend 时暴露 `forge::io::context`；byte
-IO vocabulary、memory streams、coroutine bridge 和 combinators 使用
-`<forge/io/...>` direct headers，不受 OS backend gate 控制。详见
-[`forge::io`](forge-io.md)。
+以下便利接口随 `forge::forge` 提供，保留原有头文件、名字和可用条件。
+
+- [执行工具](#execution-工具)中，`transfer_just` 将 `just` 与 `continues_on` 组合，
+  `sync_wait` 直接引入 `std::this_thread::sync_wait`，`empty_env` 是空环境的别名。
+  [串行 bulk](#串行-bulk) 系列为相应标准算法传入 `seq`，需要可用的 sender 和原生执行策略对象。
+- [运行时上下文](#调度与上下文)中，`single_thread_context` 和 `system_context`
+  分别封装单线程池和进程共享线程池。`runtime_context` 组合线程池与定时器，
+  `resource_context` 再加上 `async_scope`，统一管理所派发的任务。
+
+需要按应用调整流程时，可链接 `forge::recipes`，或复制一个[配方头文件](../recipes/README.md)。
+`run_with_async_drain` 在返回前等待生产者和子任务完成，
+`bounded_pipeline` 通过有界通道向串行消费者送值，`read_line` 与 `write_line`
+按 LF 分隔消息。安装配方时需显式设置 `FORGE_INSTALL_RECIPES=ON`。
+
+仅适用于单个程序的选择留在示例中，例如[停机示例](../example/forge/forge_graceful_shutdown_example.cpp)
+的线程数和请求格式。新增代码的归属见[贡献指南](contributing-forge-primitives.md#新增代码放在哪里)。
 
 ## Scope exit
 

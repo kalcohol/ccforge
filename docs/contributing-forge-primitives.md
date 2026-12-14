@@ -2,6 +2,25 @@
 
 本文面向新增或维护 `forge::` 原语的贡献者。用户契约见 [runtime](forge-runtime.md) 和 [IO](forge-io.md)。
 
+## 新增代码放在哪里
+
+查阅[公开头文件](forge-utilities.md#按用途选择头文件)，确认现有接口能否表达所需行为。
+以接收消息为例，先区分哪些部分需要复用。
+
+| 需要复用的部分 | 位置和依据 |
+| --- | --- |
+| 独立的能力和契约 | `include/forge/`。例如 `bounded_channel` 自己管理队列和等待中的操作，需规定关闭、取消和完成语义。 |
+| 一套可调整的工作流程 | `recipes/include/forge/recipes/`。例如 [有界流水线](../recipes/include/forge/recipes/execution/bounded_pipeline.hpp) 用现有通道和 strand，规定结束标记和回调执行位置。 |
+| 单个程序的配置和输入 | `example/forge/`。例如[停机示例](../example/forge/forge_graceful_shutdown_example.cpp)选择请求结构、队列容量和工作线程数。 |
+
+配方放在 `forge::recipes` 命名空间，只调用公开的标准库和 Forge 接口，彼此独立。
+在 `example/recipes/` 放最小调用示例，在 `test/forge/runtime/` 验证正常与异常路径。
+说明谁持有资源、谁等待完成，以及哪些策略可由使用方调整。标准层和 Forge 扩展都不依赖配方。
+
+已有组合接口（如 `transfer_just` 和 `runtime_context`）保持原位。
+新增扩展能力、扩大接口或提升维护等级须由项目负责人决定。
+[组件维护状态](forge-utilities.md#组件维护状态)中的冻结范围同样适用于共享实现和聚合头。
+
 ## 取消层级
 
 Forge primitive 应优先提供小而明确的 guarantee，而不是半正确的大 guarantee。
