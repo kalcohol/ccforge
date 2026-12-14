@@ -91,7 +91,7 @@ run_parallel_consumer() {
 check_provider_install() {
     local prefix="$1"
     local source="${prefix}/share/ccforge/src/std/parallel_scheduler"
-    for file in default_query.cpp default_pool.cpp parallel_scheduler_default.cpp; do
+    for file in default_query.cpp default_pool.cpp default_workers.cpp parallel_scheduler_default.cpp; do
         cmp "${REPO_ROOT}/src/std/parallel_scheduler/${file}" "${source}/${file}"
     done
     if find "${prefix}" \( -name '*.a' -o -name '*.lib' -o -name '*.o' -o -name '*.obj' \) \

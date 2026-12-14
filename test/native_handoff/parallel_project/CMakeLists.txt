@@ -200,7 +200,7 @@ else()
         target_compile_definitions(fixture_headers INTERFACE FORGE_MSVC_EXECUTION_HEADER="${native}/execution")
     endif()
     add_library(guarded OBJECT "${amalgamation}" "${provider_dir}/default_query.cpp"
-        "${provider_dir}/default_pool.cpp")
+        "${provider_dir}/default_pool.cpp" "${provider_dir}/default_workers.cpp")
     set_target_properties(guarded PROPERTIES UNITY_BUILD OFF)
     target_link_libraries(guarded PRIVATE forge::std fixture_headers)
     if(MSVC)

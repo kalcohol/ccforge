@@ -15,6 +15,7 @@ VIRTUALS = ("schedule", "schedule_bulk_chunked", "schedule_bulk_unchunked")
 PRODUCTION = {"factory", "vtable", *VIRTUALS}
 ITANIUM_SCOPE = "NSt9execution24__forge_parallel_default"
 ITANIUM_FACTORY = "_Z" + ITANIUM_SCOPE + "10__instanceEv"
+ITANIUM_WORKERS = "_Z" + ITANIUM_SCOPE + "14__worker_countEv"
 PREFIX = "test_execution_parallel_backend_"
 ENTRIES = ("start", "publish", "dequeue", "ordinary")
 # Isolate one external entry in the probe TU. These references can only be
@@ -272,7 +273,7 @@ def check():
             raise MissingWitness(obj, missing)
         return native, listing
 
-    def require_clean(obj, native, listing, mode):
+    def require_clean(obj, native, listing, mode, allowed=ITANIUM_FACTORY):
         if forbidden := HANDLER.search(listing) or INITIALIZER.search(listing):
             raise ValueError(f"{obj.name}: unrequested lifetime dependency {forbidden[0]}")
         if re.search(r"12basic_stringI|\?\$basic_string@|query_parallel_scheduler_backend", listing):
@@ -282,8 +283,8 @@ def check():
         definitions = symbol_set(call(args.nm, "-g", "--defined-only", obj))
         if mode == "LTO":
             definitions |= symbol_set(call(args.nm, "-g", "--defined-only", native))
-        # The factory is the only cross-object definition authored in P.
-        helpers = {s for s in definitions if "__forge_parallel_default" in s and s != ITANIUM_FACTORY}
+        # Each standalone translation unit owns a single cross-object definition.
+        helpers = {s for s in definitions if "__forge_parallel_default" in s and s != allowed}
         if helpers:
             raise ValueError(f"{obj.name}: externally visible private helpers: {sorted(helpers)}")
         overlap = sorted(definitions & runtime)
@@ -314,7 +315,21 @@ def check():
     quick_available = sdk_links_quick()
     for mode in args.mode or (("O0", "O2", "LTO") if elf else ("O0", "O2")):
         pool = compile_object(POOL, mode + "-pool", mode)
-        require_clean(pool, *require_paths(pool, mode, PRODUCTION), mode)
+        native, listing = require_paths(pool, mode, PRODUCTION)
+        require_clean(pool, native, listing, mode)
+        workers = compile_object(POOL.with_name("default_workers.cpp"), mode + "-workers", mode)
+        worker_native = materialize(workers, mode)
+        symbols, sections = listings(worker_native)
+        require_clean(workers, worker_native, symbols + sections, mode, ITANIUM_WORKERS)
+        if pe:
+            policy = r"External[ \t]+\|[ \t]+\?__worker_count@__forge_parallel_default@execution@std@@"
+            reference = r"\bUNDEF\b[^\n]*" + policy
+            definition = r"\bSECT\w+\b[^\n]*\(\s*\)[ \t]+" + policy
+        else:
+            policy = r"[ \t]+_?" + ITANIUM_WORKERS + r"[ \t]*$"
+            reference, definition = r"\bU" + policy, r"\bT" + policy
+        if not re.search(reference, listing, re.M) or not re.search(definition, symbols, re.M):
+            raise ValueError(f"{mode}: expected the pool to import the standalone worker policy")
         for name in VIRTUALS:
             isolated = compile_object(args.out / (name + ".cpp"), mode + "-" + name, mode)
             require_clean(isolated, *require_paths(isolated, mode, PRODUCTION), mode)

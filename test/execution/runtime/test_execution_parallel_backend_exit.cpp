@@ -5,6 +5,8 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#elif defined(__linux__)
+#include <sched.h>
 #endif
 
 namespace parallel_backend_test {
@@ -164,16 +166,30 @@ void foreign_exit(bool identity) {
     }).detach();
 }
 
-void measure_hc() {
+std::size_t measure_hc() {
     const auto hc = std::thread::hardware_concurrency();
     result out;
     job work{out};
     submit(work);
     out.wait_for(channel::value);
     const auto state = inspect();
-    require(state.samples == 1 && state.workers == (hc < 2 ? 2 : hc),
-            "production target is not max(2, hardware_concurrency)");
+    require(state.samples == 1 && state.workers == state.sampled_count && state.workers >= 2 &&
+            state.launches == state.workers && state.started == state.workers,
+            "worker launches did not match the single production sample");
+    const auto fallback = hc < 2 ? 2 : hc;
+#if defined(__linux__)
+    // A quota can further reduce the affinity count. If discovery fails,
+    // only the original hardware-based target is an acceptable fallback.
+    cpu_set_t mask{};
+    const auto allowed = sched_getaffinity(0, sizeof(mask), &mask) == 0 ? CPU_COUNT(&mask) : 0;
+    require(state.workers == fallback ||
+            (allowed > 0 && state.workers <= static_cast<unsigned>(allowed < 2 ? 2 : allowed)),
+            "worker count exceeds the affinity limit without matching the fallback");
+#else
+    require(state.workers == fallback, "production target is not max(2, hardware_concurrency)");
+#endif
     std::printf("I1a-06 hardware_concurrency=%u, W=%zu\n", hc, state.workers);
+    return state.workers;
 }
 
 void affinity_hc() {
@@ -185,9 +201,13 @@ void affinity_hc() {
     require(SetProcessAffinityMask(GetCurrentProcess(), one_cpu) != 0, "could not set one-CPU process affinity");
     measure_hc();
     require(SetProcessAffinityMask(GetCurrentProcess(), process_mask) != 0, "could not restore process affinity");
+#elif defined(__linux__)
+    // Run explicitly under taskset after checking that discovery is available.
+    cpu_set_t mask{};
+    require(sched_getaffinity(0, sizeof(mask), &mask) == 0 &&
+            CPU_COUNT(&mask) >= 1 && CPU_COUNT(&mask) <= 2, "expected taskset with one or two CPUs");
+    require(measure_hc() == 2, "restricted affinity did not select the worker floor");
 #else
-    // On Linux invoke this child through taskset; macOS exposes no process
-    // affinity mask equivalent. The unmodified child records native hc there.
     measure_hc();
 #endif
 }

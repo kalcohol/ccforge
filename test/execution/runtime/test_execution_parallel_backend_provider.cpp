@@ -14,6 +14,7 @@ using namespace std::execution::__forge_parallel_default;
 constinit policy controls{};
 constinit std::atomic<std::size_t> identities{0};
 constinit std::atomic<std::size_t> samples{0};
+constinit std::atomic<unsigned> sampled_count{0};
 constinit std::atomic<std::size_t> core_attempts{0};
 constinit std::atomic<std::size_t> cores{0};
 constinit std::atomic<std::size_t> launches{0};
@@ -45,7 +46,9 @@ struct test_policy : __thread_policy<test_policy> {
 
     unsigned int __hc() noexcept {
         samples.fetch_add(1, relaxed);
-        return controls.hc ? controls.hc() : base::__hc();
+        const auto count = controls.hc ? controls.hc() : base::__hc();
+        sampled_count.store(count, relaxed);
+        return count;
     }
 
     test_core* __make_core(void* storage) {
@@ -151,7 +154,7 @@ counters inspect() noexcept {
     }
     return {identities.load(relaxed), samples.load(relaxed), core_attempts.load(relaxed),
             cores.load(relaxed), launches.load(relaxed), started.load(relaxed),
-            detach_attempts.load(relaxed), publications.load(relaxed), current, workers};
+            detach_attempts.load(relaxed), publications.load(relaxed), current, workers, sampled_count.load(relaxed)};
 }
 
 bool is_reentry(const std::exception_ptr& error) noexcept {

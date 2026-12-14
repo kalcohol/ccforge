@@ -47,6 +47,7 @@ struct counters {
     std::size_t publications;
     phase current_phase;
     std::size_t workers;
+    unsigned sampled_count;
 };
 
 // Each CTest child has its own identity. Install a policy before any submission.

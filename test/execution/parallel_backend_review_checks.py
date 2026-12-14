@@ -217,6 +217,7 @@ def registration():
     function(forge_detect_cxx_source_compiles output)
         set(${output} OFF PARENT_SCOPE)
     endfunction()
+    set(FORGE_ROOT_DIR "@HERE@/../..")
     set(FORGE_EXECUTION_TEST_ROOT "@HERE@")
     set(FORGE_EXECUTION_RUNTIME_DIR "@HERE@/runtime")
     include("@HERE@/parallel_backend.cmake")
