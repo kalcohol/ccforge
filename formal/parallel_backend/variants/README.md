@@ -1,11 +1,13 @@
-# I1b parallel-backend source variants
+# Parallel backend source variants
 
-These context patches are against the I1b source
-(`src/std/parallel_scheduler/default_pool.cpp`). The [manifest](manifest.json) records SHA-256 of
-the pristine input (V00) and of each complete file after patching. The
-[outcomes](OUTCOMES.md) preserve the I1a results. The historical I1a V00 had SHA-256
+Apply the patches to the [locked pool](../../../src/std/parallel_scheduler/default_pool.cpp).
+The [manifest](manifest.json) gives the SHA-256 of V00 and of each complete
+patched file. The [worker policy](../../../src/std/parallel_scheduler/default_workers.cpp)
+is a separate input to the build and stays fixed across the variants.
+Compare the [latest replay](OUTCOMES.md#worker-policy-replay) against V00
+from that build. The [earlier bulk replay](OUTCOMES.md#i1b-bulk-replay)
+used its own V00. The historical ordinary-only V00 had SHA-256
 `02c09ec6671458a5bdf9eb1e200067b5e717f0efcdf68763db38a4d56c9f281f`.
-Compare the I1b replay with the new V00, including the new bulk rows.
 Use the [kind table](../KIND-TABLE.md#6-frozen-designation-list) for the frozen designation list.
 The [I1b reassessment](../KIND-TABLE.md#i1b-evidence-kinds) covers the new rows.
 A runtime failure by itself cannot discharge a named check. Survival still requires an equivalence argument.

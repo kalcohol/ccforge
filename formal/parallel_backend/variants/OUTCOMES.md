@@ -1,4 +1,4 @@
-# I1a parallel-backend variant outcomes
+# Parallel backend variant outcomes
 
 Each cell counts the rows that did not pass, by class: **A** assertion, **S** sanitizer violation report, **K** sanitizer-runtime internal CHECK failure, **D** sanitizer deadly signal, **C** crash, **T** timeout, **P** trap, **B** build failure; `-` means every row the configuration ran passed. Only A and S are named failures under the kind gate. Raw runtime messages are kept with the replay logs, not here.
 
@@ -345,3 +345,20 @@ Each V00 log supplied four paired runs to the [trace comparison](../../../test/e
 Two claim-first and two cancel-first recordings per configuration matched
 the bounded model, as did their replays. The comparison covers these controlled
 schedules. It does not establish exhaustive runtime schedule coverage.
+
+## Worker policy replay
+
+The pool at `120d29c7` has V00 digest
+`e64803c9cd017755239d79342477b524e10d7ddfa6e16b08a0f58a610b0c46d6`.
+The 21 patches retain their edits and context with updated hunk positions.
+The parser test for the separate worker policy runs outside the designated
+selection. It cannot substitute for a pool check.
+
+The [bulk replay](#i1b-bulk-replay) supplies the historical reference.
+The same ten configurations and 22 source forms produced 16,676 cells.
+V00 passed the applicable rows. The designated comparisons produced 261
+matches and the same nine allocation skips on TSan. V01, V02, V03 and V12
+still survived on the corresponding inputs. The named assertions for V04,
+V14 and V17 were checked independently of other failures. In each
+configuration the four controlled recordings and four replays agreed with
+the bounded model.

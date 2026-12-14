@@ -158,7 +158,7 @@ idle while the tool temporarily installs and restores patched files.
 
 Compare the results with the [designation list](KIND-TABLE.md#6-frozen-designation-list),
 [bulk additions](variants/README.md#i1b-designated-additions) and
-[recorded outcomes](variants/OUTCOMES.md#i1b-bulk-replay). Require a passing
+[recorded outcomes](variants/OUTCOMES.md#worker-policy-replay). Require a passing
 V00 on the designated row and the specified failure on its paired edit.
 Record the reason for each skip. A crash, timeout or unrelated failure cannot
 stand in for a required assertion. Run the

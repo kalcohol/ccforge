@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "binding": {"checker_digest": "a30ca21bf82355f3f9187d30e7eaf24e7d35599ccab56554ae11410af245d94a", "configuration_count": 20166, "expected_digest": "71ab939a0f3d45132093768e2571e08c06775fcc145ec7c28d4a1189d2734666", "journal_sha256": "862f0867b8935e29b25c032dcbe6e562d1a9cf5acb114959fb80453d6005c829", "source_digest": "737ba0d6e508a209f662a502a0fc4bd7131fd51cf492f0d06cad39a98ca6154a"},
+  "binding": {"checker_digest": "a30ca21bf82355f3f9187d30e7eaf24e7d35599ccab56554ae11410af245d94a", "configuration_count": 20166, "expected_digest": "71ab939a0f3d45132093768e2571e08c06775fcc145ec7c28d4a1189d2734666", "journal_sha256": "b2179be5b25dd9714936f7a8d046ab93a75ad541b2968cd744e4a00304735850", "source_digest": "e64803c9cd017755239d79342477b524e10d7ddfa6e16b08a0f58a610b0c46d6"},
   "constants": {"anchors": 58, "controls": 27, "controls_declared_fail": 18, "max_states": 3000000, "mutants": 128, "pins_count": 61, "pins_line": 20, "scenarios": 81, "steps_i1a": 42, "steps_i1b": 5},
-  "run": {"jobs": 12, "max_worker_rss_kib": 2750372.0, "summary_sha256": "6f7b1cd66442f5b1559f704cbacf9e3369e711248b69c0a534317f745c14c405", "wall_seconds": 6573.981},
+  "run": {"jobs": 12, "max_worker_rss_kib": 2753064.0, "summary_sha256": "d04840d0f219ccb7cd36aa237c6c59d6c706a1e67e053edffab293b4914f2d69", "wall_seconds": 10385.411},
   "fields": ["name", "kind", "who", "scenario", "mode", "outcome", "states", "transitions", "drain", "assert_coverage", "acyclic", "livelock_checked", "first", "witnesses"],
   "records": [
     ["activate_under_lock.m01_ord_w1.sc", "mutant", "activate_under_lock", "m01_ord_w1", "sc", "fail", 61, 99, true, false, null, false, "L2", []],

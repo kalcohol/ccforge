@@ -1,21 +1,21 @@
 {
-  "assessment": "I1b covers the private backend in `src/std/parallel_scheduler/default_pool.cpp` [claim:PB-0001]. FIDELITY-I1A-L.md reviews the factory, admission and shared queue between the anchors [claim:PB-0200]. The bulk references cover both cursor paths and execution [claim:PB-0002]. The source checks batch size before construction, links the prepared chain under the queue mutex and uses the old credit count to select cleanup [claim:PB-0227] [claim:PB-0078] [claim:PB-0062]. A lost claim requires a new poll. The cancellation loop uses the replacement observation [claim:PB-0155]. The source supplies stronger cursor ordering than the model [claim:PB-0601]. Credit release carries completed calls and the winning mark to final cleanup [claim:PB-0221]. The C++ rows separately check alignment [claim:PB-0619] and allocation attempts [claim:PB-0497]. Progress remains bounded by the inputs and admission assumptions. The local stutter check outside whole-graph analysis does not prove absence of cycles [claim:PB-0090]. See KIND-TABLE.md and FORM-RECORDS.md for the reassessed source variants.",
+  "assessment": "The lock covers the pool implementation in `src/std/parallel_scheduler/default_pool.cpp` [claim:PB-0001]. The production count policy supplies an unsigned sample through a noexcept call. The engine still samples at the same admission point and retains the lower bound of two before startup. The model treats the target as an input. It does not compute CPU affinity or quotas. Changes to policy selection leave the engine transitions, queue operations and completion paths unchanged. FIDELITY-I1A-L.md reviews the factory, admission and shared queue between the anchors [claim:PB-0200]. The bulk references cover both cursor paths and execution [claim:PB-0002]. The source checks batch size before construction, links the prepared chain under the queue mutex and uses the old credit count to select cleanup [claim:PB-0227] [claim:PB-0078] [claim:PB-0062]. A lost claim requires a new poll. The cancellation loop uses the replacement observation [claim:PB-0155]. The source supplies stronger cursor ordering than the model [claim:PB-0601]. Credit release carries completed calls and the winning mark to final cleanup [claim:PB-0221]. The C++ rows separately check alignment [claim:PB-0619] and allocation attempts [claim:PB-0497]. Progress remains bounded by the inputs and admission assumptions. The local stutter check outside whole-graph analysis does not prove absence of cycles [claim:PB-0090]. See KIND-TABLE.md and FORM-RECORDS.md for the reassessed source variants.",
   "checker_digest": "a30ca21bf82355f3f9187d30e7eaf24e7d35599ccab56554ae11410af245d94a",
   "configuration_count": 20166,
-  "date": "2026-12-13",
+  "date": "2026-12-14",
   "expected_digest": "71ab939a0f3d45132093768e2571e08c06775fcc145ec7c28d4a1189d2734666",
   "last_full_qualification": {
-    "assessment": "I1b covers the private backend in `src/std/parallel_scheduler/default_pool.cpp` [claim:PB-0001]. FIDELITY-I1A-L.md reviews the factory, admission and shared queue between the anchors [claim:PB-0200]. The bulk references cover both cursor paths and execution [claim:PB-0002]. The source checks batch size before construction, links the prepared chain under the queue mutex and uses the old credit count to select cleanup [claim:PB-0227] [claim:PB-0078] [claim:PB-0062]. A lost claim requires a new poll. The cancellation loop uses the replacement observation [claim:PB-0155]. The source supplies stronger cursor ordering than the model [claim:PB-0601]. Credit release carries completed calls and the winning mark to final cleanup [claim:PB-0221]. The C++ rows separately check alignment [claim:PB-0619] and allocation attempts [claim:PB-0497]. Progress remains bounded by the inputs and admission assumptions. The local stutter check outside whole-graph analysis does not prove absence of cycles [claim:PB-0090]. See KIND-TABLE.md and FORM-RECORDS.md for the reassessed source variants.",
+    "assessment": "The lock covers the pool implementation in `src/std/parallel_scheduler/default_pool.cpp` [claim:PB-0001]. The production count policy supplies an unsigned sample through a noexcept call. The engine still samples at the same admission point and retains the lower bound of two before startup. The model treats the target as an input. It does not compute CPU affinity or quotas. Changes to policy selection leave the engine transitions, queue operations and completion paths unchanged. FIDELITY-I1A-L.md reviews the factory, admission and shared queue between the anchors [claim:PB-0200]. The bulk references cover both cursor paths and execution [claim:PB-0002]. The source checks batch size before construction, links the prepared chain under the queue mutex and uses the old credit count to select cleanup [claim:PB-0227] [claim:PB-0078] [claim:PB-0062]. A lost claim requires a new poll. The cancellation loop uses the replacement observation [claim:PB-0155]. The source supplies stronger cursor ordering than the model [claim:PB-0601]. Credit release carries completed calls and the winning mark to final cleanup [claim:PB-0221]. The C++ rows separately check alignment [claim:PB-0619] and allocation attempts [claim:PB-0497]. Progress remains bounded by the inputs and admission assumptions. The local stutter check outside whole-graph analysis does not prove absence of cycles [claim:PB-0090]. See KIND-TABLE.md and FORM-RECORDS.md for the reassessed source variants.",
     "checker_digest": "a30ca21bf82355f3f9187d30e7eaf24e7d35599ccab56554ae11410af245d94a",
     "configuration_count": 20166,
-    "date": "2026-12-13",
+    "date": "2026-12-14",
     "expected_digest": "71ab939a0f3d45132093768e2571e08c06775fcc145ec7c28d4a1189d2734666",
     "outcome_summary": {
       "fail": 6531,
       "pass": 13635
     },
     "python": "3.13.13",
-    "source_digest": "737ba0d6e508a209f662a502a0fc4bd7131fd51cf492f0d06cad39a98ca6154a",
+    "source_digest": "e64803c9cd017755239d79342477b524e10d7ddfa6e16b08a0f58a610b0c46d6",
     "source_digest_mode": "sha256-crlf-to-lf-bytes-v4",
     "tier": "full"
   },
@@ -25,7 +25,7 @@
   },
   "python": "3.13.13",
   "source": "src/std/parallel_scheduler/default_pool.cpp",
-  "source_digest": "737ba0d6e508a209f662a502a0fc4bd7131fd51cf492f0d06cad39a98ca6154a",
+  "source_digest": "e64803c9cd017755239d79342477b524e10d7ddfa6e16b08a0f58a610b0c46d6",
   "source_digest_mode": "sha256-crlf-to-lf-bytes-v4",
   "tier": "full"
 }

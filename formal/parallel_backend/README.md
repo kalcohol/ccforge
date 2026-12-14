@@ -7,6 +7,14 @@ covers [`default_pool.cpp`](../../src/std/parallel_scheduler/default_pool.cpp)
 [claim:PB-0001]. The current model includes bulk work, which replaced the
 earlier provisional qualification [signed:SPEC-r2:366].
 
+The `sample_T` action represents the call to the
+[worker policy](../../src/std/parallel_scheduler/default_workers.cpp) and
+the pool's lower bound of two [claim:PB-0620]. The model tracks whether the
+target has been retained for a retry. Platform discovery, temporary allocations and file reads inside
+that call are outside the model. Use the [worker count checks](../../docs/testing.md#并行调度后端验收)
+to test the policy and the [variant results](variants/OUTCOMES.md#worker-policy-replay)
+to check the surrounding pool protocol.
+
 A final executable or resident shared library can link the optional
 `forge::std_parallel_scheduler` target privately to select this pool.
 A program supplying its own provider links `forge::std` and defines the
