@@ -2,139 +2,109 @@
 
 [English](README.md) | 简体中文 | [日本語](README.ja.md)
 
-CC Forge 为 C++23 提供 C++26 标准库回移和结构化异步工具。
-`forge::std` 和 `forge::forge` 都是纯头文件目标。要使用
-`std::execution::get_parallel_scheduler()` 的[可选默认后端](docs/backports/execution.md#选择并行调度后端)，
-请在最终可执行文件或共享库上直接链接 `forge::std_parallel_scheduler`，它会在你的项目中编译一个源文件。
-程序自带后端时，继续链接 `forge::std` 即可。
+CC Forge 为 C++23 提供部分 C++26 标准库功能和异步工具。
+使用 **CMake 3.20 或更新版本**，按需选择一个纯头文件目标。
 
-项目分两层：
+- 链接 `forge::std`，直接使用 `<execution>`、`<simd>`、`<hive>` 等标准头文件。
+- 链接 `forge::forge`，还可使用[线程池](example/forge_thread_pool_example.cpp)、通道和字节流等实验性扩展。
+  扩展头文件采用 `<forge/*.hpp>` 形式。
 
-- `backport/`：标准设施 backport，按标准头文件名暴露，例如 `<execution>`、
-  `<simd>`、`<mdspan>`、`<linalg>`、`<hive>` 和 `<utility>`。
-- `include/forge/`：非标准扩展，全部在 `namespace forge`，包括线程池、
-  scope、channel、strand、IO proof、coroutine task 和类型擦除工具。
+## 运行示例
 
-`forge.cmake` 会在 consumer configure 阶段按当前 compiler、standard library 和
-`CMAKE_CXX_STANDARD` 探测原生支持：完整原生则让位，部分原生则让位并警告，无原生则
-注入 Forge backport。
+在仓库根目录构建[给 10 加一的 sender](example/execution_example.cpp)。
+使用单配置生成器时，最后一条命令会打印 `11`。
+
+```bash
+cmake -S . -B build/examples -DCMAKE_CXX_STANDARD=23 -DFORGE_BUILD_EXAMPLES=ON -DFORGE_BUILD_TESTS=OFF
+cmake --build build/examples --target execution_example
+./build/examples/example/execution_example
+```
+
+[示例索引](docs/examples.md)列出目标名、构建条件、多配置生成器的运行路径和 CTest 名称。
+如果标准库仅提供部分原生 sender，开启扩展后可先试 [`forge_scope_exit`](example/forge_scope_exit_example.cpp)。
+
+## 接入自己的工程
+
+使用[安装包](docs/install-options.md)时，将 `CMAKE_PREFIX_PATH` 指向安装前缀。
+把下面两段代码分别保存为 `CMakeLists.txt` 和 `main.cpp`，即可在自己的工程里运行相同的计算。
+
+```cmake
+cmake_minimum_required(VERSION 3.20)
+project(MyApp LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+find_package(CCForge CONFIG REQUIRED)
+
+add_executable(myapp main.cpp)
+target_link_libraries(myapp PRIVATE forge::std)
+```
+
+```cpp
+#include <execution>
+#include <iostream>
+#include <tuple>
+
+int main() {
+    namespace ex = std::execution;
+    auto result = std::this_thread::sync_wait(
+        ex::just(10) | ex::then([](int n) { return n + 1; }));
+    if (!result) return 1;
+    std::cout << std::get<0>(*result) << '\n';
+}
+```
+
+直接使用源码时，把 `find_package` 那一行替换为 `add_subdirectory(ccforge)`
+或 `include(/path/to/ccforge/forge.cmake)`。要使用扩展，将链接行改为
+`target_link_libraries(myapp PRIVATE forge::forge)`。只有 CC Forge 自身的测试需要 GoogleTest。
+在某些 libstdc++ 配置下，包含 `<execution>` 还需链接 `tbb`。
+
+### CMake 如何选择实现
+
+在引入 Forge 前设置 `CMAKE_CXX_STANDARD`。源码方式和安装包都会在这个语言模式下
+[探测当前编译器和标准库](docs/native-handoff.md)。原生支持完整时直接使用，部分支持时保留原生声明并警告，
+缺失时在依赖满足的前提下启用回移。不同语言模式请用独立的构建目录。
+稍后为目标添加 `cxx_std_26` 可能导致实际编译与探测使用不同的语言模式。
+
+存在扩展头文件时，扩展默认开启。`FORGE_ENABLE_EXTENSIONS=OFF` 保留 `forge::std` 和可选并行调度后端。
+`FORGE_ENABLE_FORGE_RUNTIME` 只控制运行时示例。跨越 `unique_resource` 迁移升级时，
+请使用新的或已清理的安装前缀，避免残留旧版的 `memory` 和 `experimental/` 头文件。
+
+使用回移的 `std::execution::get_parallel_scheduler()` 时，每个最终目标要[选择一个后端](docs/backports/execution.md#选择并行调度后端)。
+默认后端要求最终可执行文件或共享库直接以 `PRIVATE` 链接 `forge::std_parallel_scheduler`，
+这会编译一个源文件。该共享库必须保持加载到进程结束。自带后端时，链接 `forge::std` 并定义查询函数。
 
 ## 功能概览
 
-| 领域 | 入口 | 状态 |
+| 功能 | 头文件 | 用途和参考 |
 | --- | --- | --- |
-| `std::execution` senders/receivers | `<execution>` | 实用 P2300 子集 |
-| `std::simd` | `<simd>` | C++26 [simd.syn] 表面 |
+| `std::execution` | `<execution>` | [P2300 发送者与接收者子集](docs/backports/execution.md) |
+| `std::simd` | `<simd>` | [向量、掩码和归约](docs/backports/simd.md) |
 | `std::indirect`, `std::polymorphic` | `<memory>` | [值语义的间接存储](docs/backports/value-ownership.md) |
 | `std::inplace_vector`, `std::optional<T&>` | `<inplace_vector>`, `<optional>` | [固定容量序列和可选引用](docs/backports/inplace-vector.md) |
 | `std::views::concat` | `<ranges>` | [拼接多个范围的视图](docs/backports/concat.md) |
 | `std::views::as_input` | `<ranges>` | [单遍输入视图](docs/backports/as-input.md) |
-| `std::hive` | `<hive>` | C++26 backport；[范围与限制](docs/backports/hive.md) |
+| `std::hive` | `<hive>` | [元素稳定性和失效规则](docs/backports/hive.md) |
 | `std::dims`, `std::aligned_accessor`, `std::is_sufficiently_aligned` | `<mdspan>`, `<memory>` | [维度与对齐](docs/backports/mdspan.md) |
-| `std::submdspan` 与 padded layouts | `<mdspan>` | 当前 C++26 draft surface |
-| `std::linalg` | `<linalg>` | 实用 BLAS level 1/2/3 子集 |
+| `std::submdspan` 与填充布局 | `<mdspan>` | [切片与步长](docs/backports/mdspan.md) |
+| `std::linalg` | `<linalg>` | [BLAS 1 至 3 级运算子集](docs/backports/linalg.md) |
 | `std::saturating_*` | `<numeric>` | [整数饱和运算](docs/backports/saturation-arithmetic.md) |
 | `std::function_ref` | `<functional>` | [非拥有函数引用](docs/backports/function-ref.md) |
-| `std::constant_wrapper` | `<utility>` | C++26 + P4206 DR backport |
+| `std::constant_wrapper` | `<utility>` | [编译期常量](docs/backports/mdspan.md)（C++26 和 P4206 缺陷修正） |
 | `forge::scope_exit` | `<forge/scope_exit.hpp>` | [在作用域退出时回滚修改](docs/forge-utilities.md#scope-exit) |
 | `forge::async_semaphore` | `<forge/async_semaphore.hpp>` | [按任务权重限制在途工作量](docs/forge-utilities.md#async-semaphore) |
 | `forge::synchronized` | `<forge/synchronized.hpp>` | [在独占锁保护下访问共享数据](docs/forge-utilities.md#synchronized) |
-| `forge::unique_resource` | `<forge/unique_resource.hpp>` | 按作用域管理资源所有权，[用法和迁移](docs/forge-utilities.md#unique-resource) |
-| `forge::` runtime utilities | `<forge/execution.hpp>` | 结构化异步支撑层：线程池、scope、channel、strand、timer |
-| `forge::io` | `<forge/io.hpp>` | Linux epoll 与 io_uring、Windows IOCP；macOS/BSD 无 OS readiness/completion backend；仍构建可移植 byte-stream/coroutine targets |
-| `forge::io` byte IO | `<forge/io/coro.hpp>`, `<forge/io/memory_stream.hpp>` | 协程 byte IO；直接包含对应头文件 |
-| `forge::io` io_uring proof | `<forge/io/io_uring_context.hpp>` | gated Linux io_uring completion backend，不参与 portable context 选择 |
+| `forge::unique_resource` | `<forge/unique_resource.hpp>` | [资源所有权与迁移](docs/forge-utilities.md#unique-resource) |
+| `forge::` 运行时 | `<forge/execution.hpp>` | [线程池、作用域、通道、串行调度和定时器](docs/forge-utilities.md) |
+| `forge::io` | `<forge/io.hpp>` | [Linux epoll 与 Windows IOCP](docs/forge-io.md) |
+| `forge::io` 字节流 | `<forge/io/coro.hpp>`, `<forge/io/memory_stream.hpp>` | [可移植字节流与协程](docs/forge-io.md#纯-byte-vocabulary) |
+| `forge::io` io_uring | `<forge/io/io_uring_context.hpp>` | [单独选择的 Linux 完成通知后端](docs/forge-io.md) |
 
-更精确的语义、限制和状态说明见 [文档目录](docs/README.md)。
+macOS 和 BSD 上没有系统 IO 后端。直接包含对应头文件仍可使用可移植的字节流与协程。
+扩展的维护和兼容性范围见[组件维护状态](docs/forge-utilities.md#组件维护状态)。
 
-## 快速开始
+## 验证
 
-```cpp
-#include <execution>
-
-auto result = std::this_thread::sync_wait(
-    std::execution::just(42)
-    | std::execution::then([](int value) { return value * 2; })
-);
-```
-
-```cpp
-#include <forge/execution.hpp>
-
-forge::static_thread_pool pool{4};
-auto work = std::execution::starts_on(
-    pool.get_scheduler(),
-    std::execution::just(1)
-    | std::execution::then([](int value) { return value + 1; })
-);
-
-auto result = std::this_thread::sync_wait(std::move(work));
-pool.shutdown();
-pool.wait();
-```
-
-更多用法见 [`example/`](example/) 和 [cookbook](docs/forge-cookbook.md)。
-
-## CMake 集成
-
-安装后使用：
-
-```cmake
-set(CMAKE_CXX_STANDARD 26)
-find_package(CCForge CONFIG REQUIRED)
-target_link_libraries(myapp PRIVATE forge::forge)
-```
-
-如果只需要标准头 backport 与 native stand-aside 行为，不需要 `forge::` 扩展设施，
-可以链接 `forge::std`：
-
-```cmake
-target_link_libraries(myapp PRIVATE forge::std)
-```
-
-标准 backport 与 Forge 扩展是独立的两层。`forge::std` 只提供标准头层。
-Forge 扩展的维护政策见[组件维护状态表](docs/forge-utilities.md#组件维护状态)。
-
-源码树直接引用：
-
-```cmake
-set(CMAKE_CXX_STANDARD 26)
-include(/path/to/ccforge/forge.cmake)
-target_link_libraries(myapp PRIVATE forge::forge)
-```
-
-或：
-
-```cmake
-set(CMAKE_CXX_STANDARD 26)
-add_subdirectory(ccforge)
-target_link_libraries(myapp PRIVATE forge::forge)
-```
-
-GoogleTest 只用于 CC Forge 自身的顶层测试构建。直接包含 `forge.cmake`、把 CC Forge
-作为子项目 `add_subdirectory`，以及消费安装后的 package，都不会配置或安装
-GoogleTest，也不要求初始化 `3rdparty/googletest` submodule。
-
-安装后的 package config 会在 consumer 项目里重新运行 native-vs-backport probes，
-不会固化打包机器的探测结果；同一个 install prefix 可以适配不同 compiler、standard
-library 和 `CMAKE_CXX_STANDARD`。
-
-跨越 `unique_resource` 迁移升级时，请先清理现有安装前缀，或使用新的安装前缀。
-覆盖安装会留下旧版 Forge 的 `memory` 和 `experimental/` 头文件。详见[安装与选项](docs/install-options.md)。
-
-同一个已配置 build tree 内，消费标准形态 wrapper 的 target 必须使用该全局语言模式；
-若要只为某个 target 改写 `CXX_STANDARD`，应使用独立 build tree。
-
-标准形态入口刻意保持无后缀，例如 `<execution>` 与 `<simd>`；非标准 `forge::`
-扩展继续使用 `.hpp` 入口，例如 `<forge/io.hpp>`。这样可以清楚区分项目扩展与标准
-库头，也避免目录名与头文件名冲突。
-
-## 要求与验证
-
-- C++23 或更新
-- CMake 3.20 或更新
-- 可选：podman，用于容器验证
-- 可选：Windows/MSVC 主机，用于 Windows IOCP smoke gate
+在仓库根目录运行项目测试。
 
 ```bash
 git submodule update --init --depth 1 -- 3rdparty/googletest
@@ -143,45 +113,19 @@ cmake --build build/local
 ctest --test-dir build/local --output-on-failure
 ```
 
-完整容器入口：
-
-```bash
-git submodule update --init --depth 1 -- 3rdparty/googletest
-scripts/verify-native.sh [gcc16|llvm|zig|local|gcc-exec|tsan|asan|all]
-```
-
-安装包 smoke：
-
-```bash
-scripts/verify-install-package.sh
-```
-
-测试分组、sanitizer、Windows smoke 和 install-package 验证见
-[testing](docs/testing.md)。
+有 Podman 时可用 `scripts/verify-native.sh llvm` 运行 LLVM 容器验证。
+用 `scripts/verify-install-package.sh` 检查安装包。IOCP 验证需要 Windows 和 MSVC。
+其他配置见[测试与验证](docs/testing.md)。
 
 ## 文档
 
-- [文档目录](docs/README.md)
-- [forge cookbook](docs/forge-cookbook.md)
-- [标准 backport 说明](docs/backports/)
-- [`forge::` 扩展工具](docs/forge-utilities.md)
-- [`forge::io`](docs/forge-io.md)
-- [native handoff 与无感注入](docs/native-handoff.md)
-- [测试与验证](docs/testing.md)
-- [roadmap](ROADMAP.md)
+[文档目录](docs/README.md) · [标准库回移](docs/backports/) · [Forge 实践手册](docs/forge-cookbook.md) ·
+[示例源码](example/) · [路线图](ROADMAP.md)
 
 ## 参考
 
-Forge 的 backport 参考了标准提案和已有实现，包括 NVIDIA/stdexec、
-VcDevel/std-simd、Kokkos stdBLAS 和 ncnn。
+CC Forge 参考了标准提案和已有实现，包括 NVIDIA/stdexec、VcDevel/std-simd、Kokkos stdBLAS 和 ncnn。
 
 ## 许可证
 
-MIT License。见 [LICENSE](LICENSE)。
-
-[安装与选项](docs/install-options.md)
-
-`FORGE_ENABLE_EXTENSIONS=OFF` 保留 `forge::std` 和可选的并行调度后端。
-存在扩展头文件时，扩展默认开启。
-
-FORGE_ENABLE_FORGE_RUNTIME 只控制 runtime 示例。探测前设置 CMAKE_CXX_STANDARD；稍后在 target 上指定 cxx_std_26 可能使编译语言模式与探测不一致。
+[MIT License](LICENSE)

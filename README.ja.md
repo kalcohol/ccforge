@@ -2,148 +2,118 @@
 
 [English](README.md) | [简体中文](README.zh-CN.md) | 日本語
 
-CC Forge は C++23 向けに、C++26 標準ライブラリのバックポートと構造化された非同期処理のための機能を提供します。
-`forge::std` と `forge::forge` はヘッダーオンリーです。
-`std::execution::get_parallel_scheduler()` の[既定のバックエンド](docs/backports/execution.md#选择并行调度后端)を使う場合は、
-実行ファイルまたは共有ライブラリに `forge::std_parallel_scheduler` を直接リンクします。
-利用側でソースファイルが一つコンパイルされます。独自のバックエンドを提供する場合は、
-引き続き `forge::std` をリンクしてください。
+CC Forge を使うと、C++23 で C++26 標準ライブラリの一部と非同期処理用の機能を利用できます。
+**CMake 3.20 以上**で、用途に合わせてヘッダーオンリーのターゲットを選びます。
 
-このプロジェクトは二つの層に分かれています。
+- `forge::std` をリンクすると、`<execution>`、`<simd>`、`<hive>` などの標準ヘッダーを使えます。
+- `forge::forge` をリンクすると、[スレッドプール](example/forge_thread_pool_example.cpp)、
+  チャネル、バイトストリームなどの実験的な拡張も使えます。拡張のヘッダーは `<forge/*.hpp>` の形式です。
 
-- `backport/`: `<execution>`、`<simd>`、`<mdspan>`、`<linalg>`、
-  `<hive>`、`<utility>` など、標準ヘッダー名で公開される backport。
-- `include/forge/`: `namespace forge` に置かれる非標準の拡張。scheduler、
-  scope、channel、strand、IO proof、coroutine task、型消去 helper
-  などを含みます。
+## サンプルを実行する
 
-`forge.cmake` は consumer の configure 時に、compiler、standard library、
-`CMAKE_CXX_STANDARD` に合わせてネイティブ実装を検出します。完全なネイティブ実装があれば
-Forge は退き、部分的なネイティブ実装なら警告して退き、ネイティブ実装がなければ Forge の
-backport ヘッダーを注入します。
+リポジトリのルートで、[10 に 1 を足す sender](example/execution_example.cpp) をビルドします。
+単一構成のジェネレーターでは、最後のコマンドで `11` と表示されます。
+
+```bash
+cmake -S . -B build/examples -DCMAKE_CXX_STANDARD=23 -DFORGE_BUILD_EXAMPLES=ON -DFORGE_BUILD_TESTS=OFF
+cmake --build build/examples --target execution_example
+./build/examples/example/execution_example
+```
+
+[サンプル一覧](docs/examples.md)でターゲット名、ビルド条件、複数構成での実行パス、CTest のテスト名を確認できます。
+標準ライブラリが sender に部分的に対応している場合は、拡張を有効にして
+[`forge_scope_exit`](example/forge_scope_exit_example.cpp) を試せます。
+
+## 自分のプロジェクトで使う
+
+[インストール済みのパッケージ](docs/install-options.md)を使う場合は、
+`CMAKE_PREFIX_PATH` にインストール先を指定します。次の二つのファイルを
+`CMakeLists.txt` と `main.cpp` として保存すると、同じ計算を自分のプロジェクトで実行できます。
+
+```cmake
+cmake_minimum_required(VERSION 3.20)
+project(MyApp LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+find_package(CCForge CONFIG REQUIRED)
+
+add_executable(myapp main.cpp)
+target_link_libraries(myapp PRIVATE forge::std)
+```
+
+```cpp
+#include <execution>
+#include <iostream>
+#include <tuple>
+
+int main() {
+    namespace ex = std::execution;
+    auto result = std::this_thread::sync_wait(
+        ex::just(10) | ex::then([](int n) { return n + 1; }));
+    if (!result) return 1;
+    std::cout << std::get<0>(*result) << '\n';
+}
+```
+
+ソースから直接使う場合は `find_package` の行を `add_subdirectory(ccforge)`
+または `include(/path/to/ccforge/forge.cmake)` に置き換えます。拡張を使うにはリンクの行を
+`target_link_libraries(myapp PRIVATE forge::forge)` に変更します。GoogleTest が必要なのは CC Forge 自体のテストだけです。
+libstdc++ の構成によっては、`<execution>` を使う際に `tbb` のリンクも必要です。
+
+### CMake による実装の選択
+
+Forge を読み込む前に `CMAKE_CXX_STANDARD` を設定します。ソースとインストール済みのパッケージのどちらでも、
+その言語モードで[コンパイラと標準ライブラリを調べます](docs/native-handoff.md)。
+標準ライブラリが対応済みの機能はそのまま使い、部分的に対応している場合は警告を出して既存の宣言を優先します。
+機能がなく、前提条件を満たしている場合はバックポートを使います。
+言語モードごとにビルドディレクトリを分けてください。後からターゲットに `cxx_std_26` を指定すると、
+検出時とコンパイル時の言語モードが異なる場合があります。
+
+拡張ヘッダーがある場合、拡張は既定で有効です。`FORGE_ENABLE_EXTENSIONS=OFF` でも
+`forge::std` とオプションの並列スケジューラ用バックエンドを使えます。
+`FORGE_ENABLE_FORGE_RUNTIME` はランタイムのサンプルだけを制御します。
+`unique_resource` の移行を伴う更新では、旧版の `memory` と `experimental/` のヘッダーが残らないよう、
+新しいインストール先を使うか既存のインストール先を整理してください。
+
+バックポート版の `std::execution::get_parallel_scheduler()` を使う場合は、
+[最終ターゲットごとにバックエンドを一つ選びます](docs/backports/execution.md#选择并行调度后端)。
+既定のバックエンドを使うには、実行ファイルまたは共有ライブラリに `forge::std_parallel_scheduler` を
+`PRIVATE` で直接リンクします。ソースファイルが一つコンパイルされます。その共有ライブラリは
+プロセス終了までロードしたままにしてください。独自のバックエンドを使う場合は `forge::std` をリンクし、照会関数を定義します。
 
 ## 機能概要
 
-| 領域 | 入口 | 状態 |
+| 機能 | ヘッダー | 用途と解説 |
 | --- | --- | --- |
-| `std::execution` senders/receivers | `<execution>` | 実用的な P2300 subset |
-| `std::simd` | `<simd>` | C++26 [simd.syn] surface |
+| `std::execution` | `<execution>` | [P2300 の送信側と受信側](docs/backports/execution.md)（一部対応） |
+| `std::simd` | `<simd>` | [ベクトル、マスク、リダクション](docs/backports/simd.md) |
 | `std::indirect`, `std::polymorphic` | `<memory>` | [値セマンティクスと間接格納](docs/backports/value-ownership.md) |
 | `std::inplace_vector`, `std::optional<T&>` | `<inplace_vector>`, `<optional>` | [固定容量のコンテナと参照の optional](docs/backports/inplace-vector.md) |
 | `std::views::concat` | `<ranges>` | [複数の範囲を連結するビュー](docs/backports/concat.md) |
 | `std::views::as_input` | `<ranges>` | [単一パスの入力ビュー](docs/backports/as-input.md) |
-| `std::hive` | `<hive>` | C++26 backport；[範囲と制限](docs/backports/hive.md) |
+| `std::hive` | `<hive>` | [要素の安定性と無効化の規則](docs/backports/hive.md) |
 | `std::dims`, `std::aligned_accessor`, `std::is_sufficiently_aligned` | `<mdspan>`, `<memory>` | [次元とアライメント](docs/backports/mdspan.md) |
-| `std::submdspan` と padded layouts | `<mdspan>` | 現行 C++26 draft surface |
-| `std::linalg` | `<linalg>` | 実用的な BLAS level 1/2/3 subset |
+| `std::submdspan` とパディング付きレイアウト | `<mdspan>` | [スライスとストライド](docs/backports/mdspan.md) |
+| `std::linalg` | `<linalg>` | [BLAS レベル 1～3](docs/backports/linalg.md)（一部対応） |
 | `std::saturating_*` | `<numeric>` | [整数の飽和演算](docs/backports/saturation-arithmetic.md) |
 | `std::function_ref` | `<functional>` | [非所有の関数参照](docs/backports/function-ref.md) |
-| `std::constant_wrapper` | `<utility>` | C++26 + P4206 DR backport |
+| `std::constant_wrapper` | `<utility>` | [コンパイル時定数](docs/backports/mdspan.md)（C++26 と P4206 の修正） |
 | `forge::scope_exit` | `<forge/scope_exit.hpp>` | [スコープ終了時に変更を取り消す](docs/forge-utilities.md#scope-exit) |
 | `forge::async_semaphore` | `<forge/async_semaphore.hpp>` | [重みに応じて同時処理量を制限する](docs/forge-utilities.md#async-semaphore) |
 | `forge::synchronized` | `<forge/synchronized.hpp>` | [排他ロックで共有データを保護する](docs/forge-utilities.md#synchronized) |
-| `forge::unique_resource` | `<forge/unique_resource.hpp>` | スコープに基づくリソース管理。[使い方と移行](docs/forge-utilities.md#unique-resource) |
-| `forge::` runtime utilities | `<forge/execution.hpp>` | 構造化 async support：pool、scope、channel、strand、timer |
-| `forge::io` | `<forge/io.hpp>` | Linux epoll と io_uring、Windows IOCP；macOS/BSD では OS readiness/completion backend を提供せず、portable byte-stream/coroutine targets は引き続きビルドする |
-| `forge::io` byte IO | `<forge/io/coro.hpp>`, `<forge/io/memory_stream.hpp>` | コルーチン byte IO；個別ヘッダーを使用 |
-| `forge::io` io_uring proof | `<forge/io/io_uring_context.hpp>` | gated Linux io_uring completion backend（portable context 選択の対象外） |
+| `forge::unique_resource` | `<forge/unique_resource.hpp>` | [リソースの所有権と移行](docs/forge-utilities.md#unique-resource) |
+| `forge::` ランタイム | `<forge/execution.hpp>` | [スレッドプール、スコープ、チャネル、直列化、タイマー](docs/forge-utilities.md) |
+| `forge::io` | `<forge/io.hpp>` | [Linux の epoll と Windows の IOCP](docs/forge-io.md) |
+| `forge::io` バイトストリーム | `<forge/io/coro.hpp>`, `<forge/io/memory_stream.hpp>` | [移植可能なバイトストリームとコルーチン](docs/forge-io.md#纯-byte-vocabulary) |
+| `forge::io` io_uring | `<forge/io/io_uring_context.hpp>` | [個別に選択する Linux の完了通知バックエンド](docs/forge-io.md) |
 
-正確な意味、制限、現在の状態については [ドキュメント索引](docs/README.md) を参照してください。
+macOS と BSD 向けの OS IO バックエンドはありません。個別のヘッダーをインクルードすれば、
+バイトストリームとコルーチンを使えます。拡張の保守と互換性の範囲は
+[コンポーネントの保守状況](docs/forge-utilities.md#组件维护状态)で確認できます。
 
-## クイックスタート
+## 検証
 
-```cpp
-#include <execution>
-
-auto result = std::this_thread::sync_wait(
-    std::execution::just(42)
-    | std::execution::then([](int value) { return value * 2; })
-);
-```
-
-```cpp
-#include <forge/execution.hpp>
-
-forge::static_thread_pool pool{4};
-auto work = std::execution::starts_on(
-    pool.get_scheduler(),
-    std::execution::just(1)
-    | std::execution::then([](int value) { return value + 1; })
-);
-
-auto result = std::this_thread::sync_wait(std::move(work));
-pool.shutdown();
-pool.wait();
-```
-
-より多くの例は [`example/`](example/) と [cookbook](docs/forge-cookbook.md) にあります。
-
-## CMake
-
-インストール済み package:
-
-```cmake
-set(CMAKE_CXX_STANDARD 26)
-find_package(CCForge CONFIG REQUIRED)
-target_link_libraries(myapp PRIVATE forge::forge)
-```
-
-標準ヘッダー backport と native stand-aside だけが必要で、`forge::` 拡張を使わない
-target は `forge::std` にリンクできます。
-
-```cmake
-target_link_libraries(myapp PRIVATE forge::std)
-```
-
-標準 backport と Forge 拡張は別のレイヤーです。`forge::std` は標準ヘッダーの
-レイヤーだけを提供します。Forge 拡張については
-[コンポーネントのメンテナンス区分](docs/forge-utilities.md#组件维护状态)を参照してください。
-
-ソースツリーを直接使う場合:
-
-```cmake
-set(CMAKE_CXX_STANDARD 26)
-include(/path/to/ccforge/forge.cmake)
-target_link_libraries(myapp PRIVATE forge::forge)
-```
-
-または:
-
-```cmake
-set(CMAKE_CXX_STANDARD 26)
-add_subdirectory(ccforge)
-target_link_libraries(myapp PRIVATE forge::forge)
-```
-
-GoogleTest は CC Forge 自身のトップレベル test build だけで使う依存です。
-`forge.cmake` の直接 include、subproject としての `add_subdirectory`、install 済み
-package の利用では GoogleTest を configure/install せず、`3rdparty/googletest`
-submodule の初期化も不要です。
-
-インストールされた package config は consumer project 側で native-vs-backport probes
-を再実行します。そのため、一つの install prefix を異なる compiler、standard library、
-`CMAKE_CXX_STANDARD` に適応させられます。
-
-`unique_resource` の移行を含むアップグレードでは、既存のインストール先を事前に
-クリーンアップするか、新しいインストール先を使用してください。上書きインストールでは
-旧版 Forge の `memory` と `experimental/` のヘッダーが残ります。
-[インストールとオプション](docs/install-options.md)を参照してください。
-
-一つの configure 済み build tree では、標準形 wrapper を利用する target はその
-グローバル言語モードを使う必要があります。target 単位で `CXX_STANDARD` を変える場合は、
-別の build tree を使用してください。
-
-標準形の入口は `<execution>` や `<simd>` のように拡張子なしです。一方、非標準の
-`forge::` utilities は `<forge/io.hpp>` のような `.hpp` ヘッダーを使い続けます。
-これにより、標準ライブラリヘッダーとプロジェクト拡張を明確に区別し、directory 名と
-header 名の衝突も避けられます。
-
-## 要件と検証
-
-- C++23 以上
-- CMake 3.20 以上
-- 任意: podman。提供されている native-verification containers に使用します。
-- 任意: Windows/MSVC host。Windows IOCP smoke gate に使用します。
+リポジトリのルートでプロジェクトのテストを実行します。
 
 ```bash
 git submodule update --init --depth 1 -- 3rdparty/googletest
@@ -152,45 +122,20 @@ cmake --build build/local
 ctest --test-dir build/local --output-on-failure
 ```
 
-全体の container entrypoint:
-
-```bash
-git submodule update --init --depth 1 -- 3rdparty/googletest
-scripts/verify-native.sh [gcc16|llvm|zig|local|gcc-exec|tsan|asan|all]
-```
-
-Package smoke テスト:
-
-```bash
-scripts/verify-install-package.sh
-```
-
-テストグループ、sanitizer gate、Windows smoke、install-package verification については
-[testing](docs/testing.md) を参照してください。
+Podman があれば `scripts/verify-native.sh llvm` で LLVM コンテナの検証を実行できます。
+パッケージの検証には `scripts/verify-install-package.sh` を使います。IOCP の検証には Windows と MSVC が必要です。
+その他の構成は[テストと検証](docs/testing.md)を参照してください。
 
 ## ドキュメント
 
-- [ドキュメント索引](docs/README.md)
-- [forge cookbook](docs/forge-cookbook.md)
-- [backport notes](docs/backports/)
-- [`forge::` utilities](docs/forge-utilities.md)
-- [`forge::io`](docs/forge-io.md)
-- [native handoff](docs/native-handoff.md)
-- [testing and verification](docs/testing.md)
-- [roadmap](ROADMAP.md)
+[ドキュメント索引](docs/README.md)、[バックポートの解説](docs/backports/)、
+[Forge の実践ガイド](docs/forge-cookbook.md)、[ロードマップ](ROADMAP.md)は中国語です。
+[サンプルコード](example/)には英語のコメントがあります。
 
 ## 参考
 
-Forge の backport は標準提案と既存実装を参考にしています。主な参考先は
-NVIDIA/stdexec、VcDevel/std-simd、Kokkos stdBLAS、ncnn です。
+CC Forge は標準化提案と NVIDIA/stdexec、VcDevel/std-simd、Kokkos stdBLAS、ncnn などの実装を参考にしています。
 
 ## ライセンス
 
-MIT License。[LICENSE](LICENSE) を参照してください。
-
-[インストールとオプション](docs/install-options.md)
-
-`FORGE_ENABLE_EXTENSIONS=OFF` でも `forge::std` とオプションの並列スケジューラのバックエンドを利用できます。
-拡張ヘッダーがある場合、このオプションの既定値は ON です。
-
-FORGE_ENABLE_FORGE_RUNTIME は runtime サンプルのみを制御します。Forge の検出前に CMAKE_CXX_STANDARD を設定してください。後から target に cxx_std_26 を指定すると検出時の言語モードと異なる場合があります。
+[MIT License](LICENSE)

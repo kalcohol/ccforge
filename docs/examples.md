@@ -38,7 +38,8 @@ ctest --test-dir build/smoke -R '^example_execution_example_smoke$' --output-on-
 第一列是传给 `--target` 的名字，点击可读源码。最后一列可直接用于 CTest 的 `-R`。
 
 - 标准示例链接 `forge::std`。表中的 `SENDERS`、`HIVE` 等对应[原生探测](native-handoff.md)的功能名。
-  原生完整或缺失时构建，部分原生时通常省略。诊断用的 `FORGE_FORCE_*_BACKPORT` 会覆盖此判断，
+  满足依赖后，原生实现完整或已启用对应回移时构建，部分原生时省略。
+  诊断用的 `FORGE_FORCE_*_BACKPORT` 会覆盖此判断，
   在已有原生声明时可能导致冲突。标有 `mdspan` 的目标还要能包含系统的 `<mdspan>`。
 - 所有 `forge_` 目标都链接 `forge::forge`，需要 `FORGE_ENABLE_EXTENSIONS=ON`。
   “扩展”表示无额外 CMake 开关。用到 sender 或协程的源码仍需相应的语言和库支持。
@@ -98,7 +99,7 @@ ctest --test-dir build/smoke -R '^example_execution_example_smoke$' --output-on-
 | CMake 目标与源码 | 示例做了什么 | 构建条件 | CTest 冒烟测试 |
 | --- | --- | --- | --- |
 | [`simd_example`](../example/simd_example.cpp) | 逐项相加两个四元素向量，用 `reduce_count` 统计左侧较大的两个位置 | SIMD | `example_simd_example_smoke` |
-| [`simd_complete_example`](../example/simd_complete_example.cpp) | 读写不足一个向量的尾部，转换元素类型，用掩码计数、倒序排列并拆分再拼接向量 | SIMD回移 | `example_simd_complete_example_smoke` |
+| [`simd_complete_example`](../example/simd_complete_example.cpp) | 读写不足一个向量的尾部，转换元素类型，用掩码计数、倒序排列并拆分再拼接向量 | SIMD 回移 | `example_simd_complete_example_smoke` |
 | [`linalg_simd_example`](../example/linalg_simd_example.cpp) | 用一组数和对应的倒数做点积，再验证向量 (3, 4, 0, 0) 的二范数为 5 | LINALG＋mdspan | `example_linalg_simd_example_smoke` |
 | [`linalg_level2`](../example/linalg_level2_example.cpp) | 用 `matrix_vector_product` 将 3×3 矩阵乘以列向量，得到 (8, 6, 17) | LINALG＋mdspan | `example_linalg_level2_smoke` |
 | [`linalg_level3`](../example/linalg_level3_example.cpp) | 用 `matrix_product` 将 3×3 矩阵右乘单位矩阵，逐项核对输出 | LINALG＋mdspan | `example_linalg_level3_smoke` |
@@ -123,7 +124,7 @@ ctest --test-dir build/smoke -R '^example_execution_example_smoke$' --output-on-
 
 | CMake 目标与源码 | 示例做了什么 | 构建条件 | CTest 冒烟测试 |
 | --- | --- | --- | --- |
-| [`forge_thread_pool`](../example/forge_thread_pool_example.cpp) | 把任务提交给两线程池，比较线程 ID 确认任务在工作线程运行 | 运行时 | `example_forge_thread_pool_smoke` |
+| [`forge_thread_pool`](../example/forge_thread_pool_example.cpp) | 把任务提交给双线程池，比较线程 ID 确认任务在工作线程运行 | 运行时 | `example_forge_thread_pool_smoke` |
 | [`forge_single_thread_context`](../example/forge_single_thread_context_example.cpp) | 连续调度两次，检查两次返回的线程 ID 相同 | 运行时 | `example_forge_single_thread_context_smoke` |
 | [`forge_system_context`](../example/forge_system_context_example.cpp) | 用 `system_context::get()` 取得共享上下文并在任务中查询线程数 | 运行时 | `example_forge_system_context_smoke` |
 | [`forge_timer_context`](../example/forge_timer_context_example.cpp) | 用独立定时器的 `schedule_after` 等待一次 1 毫秒的延迟 | 运行时 | `example_forge_timer_context_smoke` |
