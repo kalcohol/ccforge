@@ -89,7 +89,11 @@ struct less_only {
 
     friend less_only abs(less_only x) { return {std::abs(x.value)}; }
     friend less_only operator+(less_only x, less_only y) { return {x.value + y.value}; }
-    friend bool operator<(less_only x, less_only y) { return x.value < y.value; }
+    friend bool operator<(less_only&& x, less_only&& y) {
+        const bool result = x.value < y.value;
+        x.value = y.value = 0;
+        return result;
+    }
 };
 
 struct implicit_scalar {
@@ -299,8 +303,8 @@ TEST(LinalgAdlHelpers, ComplexMaximumUsesOneNormAndFirstTie) {
 }
 
 TEST(LinalgAdlHelpers, MaximumRequiresOnlyLessThanAndKeepsFirstTie) {
-    adl_math::less_only data[] = {{1}, {-4}, {4}};
-    std::mdspan vector(data, std::extents<short, 3>{});
+    adl_math::less_only data[] = {{1}, {-4}, {4}, {2}};
+    std::mdspan vector(data, std::extents<short, 4>{});
     static_assert(std::same_as<decltype(std::linalg::vector_idx_abs_max(vector)),
                                decltype(vector)::size_type>);
     EXPECT_EQ(std::linalg::vector_idx_abs_max(vector), 1u);

@@ -584,10 +584,20 @@ typename Extents::size_type vector_idx_abs_max(
     using value_type = typename decltype(x)::value_type;
     if (x.extent(0) == 0) return std::numeric_limits<size_type>::max();
     idx_t best = 0;
-    auto best_v = __detail::__abs_sum_term<value_type>(x[0]);
-    for (idx_t i = 1; i < x.extent(0); ++i) {
-        auto v = __detail::__abs_sum_term<value_type>(x[i]);
-        if (best_v < v) { best_v = v; best = i; }
+    const auto magnitude = [&](idx_t i) {
+        return __detail::__abs_sum_term<value_type>(x[i]);
+    };
+    if constexpr (std::is_arithmetic_v<decltype(magnitude(0))>) {
+        auto best_v = magnitude(0);
+        for (idx_t i = 1; i < x.extent(0); ++i) {
+            const auto v = magnitude(i);
+            if (best_v < v) { best_v = v; best = i; }
+        }
+    } else {
+        // The mandated comparison can consume both magnitude temporaries.
+        for (idx_t i = 1; i < x.extent(0); ++i) {
+            if (magnitude(best) < magnitude(i)) best = i;
+        }
     }
     return static_cast<size_type>(best);
 }
