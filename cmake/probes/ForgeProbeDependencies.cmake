@@ -62,7 +62,7 @@ function(_forge_probe_dependencies output source result)
             endif()
         elseif(_flag MATCHES "^[-/][DU][A-Za-z_][A-Za-z_0-9]*(=.*)?$"
                 OR _flag MATCHES "^-(std=|stdlib=|O|g|W|fsanitize=|fno-omit-frame-pointer|pthread)[a-zA-Z0-9_=+.,-]*$"
-                OR _flag MATCHES "^/(std:c[+][+]|W|EH|GR|O|Z|M|permissive)[A-Za-z0-9_:+-]*$")
+                OR _flag MATCHES "^[-/](std:c[+][+]|W|EH|GR|O|Z|M|permissive)[A-Za-z0-9_:+-]*$")
             continue()
         else()
             return()
