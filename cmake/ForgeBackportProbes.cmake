@@ -189,24 +189,12 @@ option(FORGE_FORCE_SUBMDSPAN_BACKPORT "Force the std::submdspan backport even if
 option(FORGE_FORCE_LINALG_BACKPORT "Force the std::linalg backport even if (partial) native support exists" OFF)
 option(FORGE_FORCE_HIVE_BACKPORT "Force the std::hive backport even if (partial) native support exists" OFF)
 
-include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeSimd.cmake")
-
-include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeExecution.cmake")
+_forge_backport_probe_modules(_forge_common_probes _forge_mdspan_probes)
+foreach(_forge_module IN LISTS _forge_common_probes)
+    include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbe${_forge_module}.cmake")
+endforeach()
 unset(_forge_sender_markers)
-
-include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeConstantWrapper.cmake")
-include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeFunctionRef.cmake")
-
-include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeSaturationArithmetic.cmake")
-
-include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeHive.cmake")
-
-include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeOptionalRef.cmake")
-
-include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeRangesAsInput.cmake")
-include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeRangesConcat.cmake")
-include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeInplaceVector.cmake")
-include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeMemory.cmake")
+unset(_forge_common_probes)
 
 # The mdspan-dependent backports extend a toolchain-provided base <mdspan>;
 # CC Forge does not ship the C++23 mdspan foundation itself.
@@ -222,11 +210,9 @@ check_cxx_source_compiles("
 include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeAlignment.cmake")
 
 if(FORGE_BASE_MDSPAN_AVAILABLE)
-    include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeMdspanPadded.cmake")
-
-    include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeSubmdspan.cmake")
-
-    include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeLinalg.cmake")
+    foreach(_forge_module IN LISTS _forge_mdspan_probes)
+        include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbe${_forge_module}.cmake")
+    endforeach()
 else()
     target_compile_definitions(${FORGE_BACKPORT_TARGET} INTERFACE
         FORGE_NO_BASE_MDSPAN=1)
@@ -236,5 +222,6 @@ else()
     message(STATUS "CC Forge probe: LINALG=UNAVAILABLE")
     message(WARNING "CC Forge: the configured standard library has no usable base <mdspan>; padded layouts, submdspan, and linalg backports are unavailable")
 endif()
+unset(_forge_mdspan_probes)
 
 set(CMAKE_REQUIRED_FLAGS "${_forge_saved_required_flags}")

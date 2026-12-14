@@ -107,25 +107,8 @@ function(_forge_collect_probe_flag_include_roots out_var)
                 set(_forge_expect_include_root ON)
             elseif(_forge_token MATCHES "^-I(.+)$")
                 list(APPEND _forge_include_roots "${CMAKE_MATCH_1}")
-            elseif(_forge_token MATCHES "^-isystem=?(.+)$")
-                set(_forge_include_root "${CMAKE_MATCH_1}")
-                string(REGEX REPLACE "^=" "" _forge_include_root
-                    "${_forge_include_root}")
-                list(APPEND _forge_include_roots "${_forge_include_root}")
-            elseif(_forge_token MATCHES "^-iquote=?(.+)$")
-                set(_forge_include_root "${CMAKE_MATCH_1}")
-                string(REGEX REPLACE "^=" "" _forge_include_root
-                    "${_forge_include_root}")
-                list(APPEND _forge_include_roots "${_forge_include_root}")
-            elseif(_forge_token MATCHES "^-idirafter=?(.+)$")
-                set(_forge_include_root "${CMAKE_MATCH_1}")
-                string(REGEX REPLACE "^=" "" _forge_include_root
-                    "${_forge_include_root}")
-                list(APPEND _forge_include_roots "${_forge_include_root}")
-            elseif(_forge_token MATCHES "^-imsvc=?(.+)$")
-                set(_forge_include_root "${CMAKE_MATCH_1}")
-                string(REGEX REPLACE "^=" "" _forge_include_root
-                    "${_forge_include_root}")
+            elseif(_forge_token MATCHES "^-(isystem|iquote|idirafter|imsvc)=?(.+)$")
+                string(REGEX REPLACE "^=" "" _forge_include_root "${CMAKE_MATCH_2}")
                 list(APPEND _forge_include_roots "${_forge_include_root}")
             elseif(_forge_token MATCHES "^/[Ii](.+)$")
                 list(APPEND _forge_include_roots "${CMAKE_MATCH_1}")
@@ -138,7 +121,26 @@ function(_forge_collect_probe_flag_include_roots out_var)
     set(${out_var} "${_forge_include_roots}" PARENT_SCOPE)
 endfunction()
 
-function(_forge_append_probe_header_digests out_var payload probe_file)
+# Search order depends on the configure inputs, shared by all probe files.
+function(_forge_collect_probe_include_roots out_var)
+    _forge_collect_probe_flag_include_roots(_forge_flag_include_roots)
+    set(_forge_include_roots
+        ${CMAKE_REQUIRED_INCLUDES}
+        ${CMAKE_CXX_STANDARD_INCLUDE_DIRECTORIES}
+        ${CMAKE_CXX_IMPLICIT_INCLUDE_DIRECTORIES}
+        ${CMAKE_INCLUDE_PATH}
+        ${_forge_flag_include_roots})
+    foreach(_forge_environment_path INCLUDE CPATH CPLUS_INCLUDE_PATH CXX_INCLUDE_PATH)
+        if(NOT "$ENV{${_forge_environment_path}}" STREQUAL "")
+            file(TO_CMAKE_PATH "$ENV{${_forge_environment_path}}" _forge_environment_roots)
+            list(APPEND _forge_include_roots ${_forge_environment_roots})
+        endif()
+    endforeach()
+    list(REMOVE_DUPLICATES _forge_include_roots)
+    set(${out_var} "${_forge_include_roots}" PARENT_SCOPE)
+endfunction()
+
+function(_forge_append_probe_header_digests out_var payload probe_file include_roots)
     set(_forge_payload "${payload}")
     if(NOT EXISTS "${probe_file}" OR IS_DIRECTORY "${probe_file}")
         set(${out_var} "${_forge_payload}" PARENT_SCOPE)
@@ -155,27 +157,12 @@ function(_forge_append_probe_header_digests out_var payload probe_file)
     endforeach()
     list(REMOVE_DUPLICATES _forge_headers)
 
-    _forge_collect_probe_flag_include_roots(_forge_flag_include_roots)
-    set(_forge_include_roots
-        ${CMAKE_REQUIRED_INCLUDES}
-        ${CMAKE_CXX_STANDARD_INCLUDE_DIRECTORIES}
-        ${CMAKE_CXX_IMPLICIT_INCLUDE_DIRECTORIES}
-        ${CMAKE_INCLUDE_PATH}
-        ${_forge_flag_include_roots})
-    foreach(_forge_environment_path INCLUDE CPATH CPLUS_INCLUDE_PATH CXX_INCLUDE_PATH)
-        if(NOT "$ENV{${_forge_environment_path}}" STREQUAL "")
-            file(TO_CMAKE_PATH "$ENV{${_forge_environment_path}}" _forge_environment_roots)
-            list(APPEND _forge_include_roots ${_forge_environment_roots})
-        endif()
-    endforeach()
-    list(REMOVE_DUPLICATES _forge_include_roots)
-
     foreach(_forge_header IN LISTS _forge_headers)
         # Hash every candidate: generator-specific flag ordering decides which
         # same-named header wins, and extra invalidation is safer than staleness.
         set(_forge_found_header OFF)
         set(_forge_candidate_index 0)
-        foreach(_forge_root IN LISTS _forge_include_roots)
+        foreach(_forge_root IN LISTS include_roots)
             if(_forge_root MATCHES "^\\$<")
                 continue()
             endif()
@@ -285,26 +272,22 @@ function(_forge_collect_probe_inputs out_variables out_environment language_stan
         PARENT_SCOPE)
 endfunction()
 
-# Keep the modular source list shared with the inclusion fingerprint.
+# The module order is also the probe order. Alignment runs after the base
+# mdspan check even when the check fails, so it sits between the two groups.
+function(_forge_backport_probe_modules common mdspan)
+    set(${common} Simd Execution ConstantWrapper FunctionRef SaturationArithmetic
+        Hive OptionalRef RangesAsInput RangesConcat InplaceVector Memory PARENT_SCOPE)
+    set(${mdspan} MdspanPadded Submdspan Linalg PARENT_SCOPE)
+endfunction()
+
+# Fingerprint every module, including conditional probes and shared inputs.
 function(_forge_collect_backport_probe_sources out_var)
-    set(_forge_sources
-        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/probes/ForgeProbeSimd.cmake"
-        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/probes/ForgeProbeExecution.cmake"
-        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/probes/ForgeNativeChecks.cmake"
-        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/probes/ForgeProbeAllocatorOnlyScheduler.hpp"
-        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/probes/ForgeProbeConstantWrapper.cmake"
-        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/probes/ForgeProbeFunctionRef.cmake"
-        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/probes/ForgeProbeAlignment.cmake"
-        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/probes/ForgeProbeSaturationArithmetic.cmake"
-        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/probes/ForgeProbeMdspanPadded.cmake"
-        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/probes/ForgeProbeSubmdspan.cmake"
-        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/probes/ForgeProbeLinalg.cmake"
-        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/probes/ForgeProbeHive.cmake"
-        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/probes/ForgeProbeOptionalRef.cmake"
-        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/probes/ForgeProbeRangesAsInput.cmake"
-        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/probes/ForgeProbeRangesConcat.cmake"
-        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/probes/ForgeProbeInplaceVector.cmake"
-        "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/probes/ForgeProbeMemory.cmake")
+    _forge_backport_probe_modules(_common _mdspan)
+    set(_forge_sources ${_common} Alignment ${_mdspan})
+    list(TRANSFORM _forge_sources PREPEND "ForgeProbe")
+    list(TRANSFORM _forge_sources APPEND ".cmake")
+    list(APPEND _forge_sources ForgeNativeChecks.cmake ForgeProbeAllocatorOnlyScheduler.hpp)
+    list(TRANSFORM _forge_sources PREPEND "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/probes/")
     set(${out_var} "${_forge_sources}" PARENT_SCOPE)
 endfunction()
 
@@ -335,6 +318,7 @@ function(_forge_collect_probe_content out_var probe_callsite)
     _forge_append_probe_file_digest(
         _forge_payload "${_forge_payload}" "fingerprint-module"
         "${_forge_fingerprint_module}")
+    _forge_collect_probe_include_roots(_forge_include_roots)
     set(_forge_probe_source_index 0)
     foreach(_forge_probe_source IN LISTS ARGN)
         if(IS_ABSOLUTE "${_forge_probe_source}")
@@ -348,12 +332,12 @@ function(_forge_collect_probe_content out_var probe_callsite)
             "probe-source:${_forge_probe_source_index}"
             "${_forge_probe_source_path}")
         _forge_append_probe_header_digests(
-            _forge_payload "${_forge_payload}" "${_forge_probe_source_path}")
+            _forge_payload "${_forge_payload}" "${_forge_probe_source_path}" "${_forge_include_roots}")
         math(EXPR _forge_probe_source_index
             "${_forge_probe_source_index} + 1")
     endforeach()
     _forge_append_probe_header_digests(
-        _forge_payload "${_forge_payload}" "${_forge_probe_callsite}")
+        _forge_payload "${_forge_payload}" "${_forge_probe_callsite}" "${_forge_include_roots}")
 
     set(${out_var} "${_forge_payload}" PARENT_SCOPE)
 endfunction()
