@@ -582,7 +582,7 @@ Sender attributes 的转发视图保留 `get_env(sndr)` 的确切类型（引用
   这是工厂属性的意图依据。
 - D3b.2 的工厂、D3b.3–4 的适配器和 D3c 的生产者共同决定完成位置。
   2026-11-27 暂停的 D3b.3 在六轮独立复核后归档于 `archive/d3b3-adaptor-attrs`。
-  此次按下节的整批方案重启。两个 wait 消费者保留 completion-domain fallback。
+  本次按下节的整批方案统一处理。两个 wait 消费者保留 completion-domain fallback。
 - `[exec.sched]/1` 要求 progress 查询，而 `[exec.get.fwd.progress]/2` 又要求 scheduler；
   通过不含 progress 的内部 shape 打破循环。Inline 指定查询列表缺少 progress，仍保留显式成员。
 - Schedule sender 的 parity 与 signatures 一致性等措辞问题留待后续调度工作核对。
@@ -654,6 +654,9 @@ D3b.2–D3b.4 和 D3c 的生产者部分共同决定一个组合对外报告的�
   需要等待时，最后的解除关联会启动调度。延迟提交时不能假设原来调用 `join` 的
   资源仍然是提交点。`when_all` 按最后完成的子操作或外层停止回调判断，
   单子操作也不能根据尚未构造的私有停止源猜测调度器。
+  例如 `upon_error` 将同一末次调度的值和错误都变为值后，`when_all` 和
+  `when_all_with_variant` 按合并后的交付位置检查调度器能否独立于停止令牌确定。
+  若查询依赖子环境，两者仍可报告完成域，但不提供该调度器实例。
   当某个子操作只能报错时，汇合的签名仍可能包含值或停止。
   已知无法交付的通道不提供完成位置，单输入转换和后续调度沿用该判断。
   `spawn_future` 的消费可能在启动时同步完成，也可能由生产者
