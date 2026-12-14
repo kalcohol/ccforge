@@ -27,6 +27,22 @@
 [forge runtime lifecycle contract](forge-runtime.md)。新增 `forge::` 运行时设施应先
 对齐这份契约，再扩展具体行为。
 
+## 与标准执行设施如何取舍
+
+新代码先检查所需的完成通道、任务由谁持有，以及等待后能否继续提交。下表中的标准名称属于
+`std::execution`，可用范围见[执行库回移说明](backports/execution.md)。四项扩展都保留现有实现。
+
+| 扩展 | 何时选标准设施 | 保留扩展的依据 |
+|---|---|---|
+| `forge::system_context` | 只需要提交并行工作，且程序已选择提供者时，可用 `get_parallel_scheduler()` 取得 `parallel_scheduler`。 | [共享池示例](../example/forge/forge_system_context_example.cpp)还读取线程数。扩展返回具体线程池的调度器，提供关闭和排空控制。[线程池测试](../test/forge/runtime/test_forge_thread_pool.cpp)覆盖这些操作。改用标准入口还会改变链接要求和调度的错误通道。 |
+| `forge::async_scope` | 需要显式结束一组工作时，可用 `counting_scope` 和 `spawn`，或用 `associate` 绑定关联并自行管理操作。 | [资源上下文](../include/forge/resource_context.hpp)向作用域传递内存资源，并用布尔值报告是否接收工作。[作用域测试](../test/forge/runtime/test_forge_async_scope.cpp)覆盖重复等待、收集首个异常和回收节点。`wait()` 后可继续提交，标准 `join` 完成后作用域结束。 |
+| `forge::start_detached` | 已有作用域令牌，工作只会无值成功或停止时，优先用 `spawn`。 | [串行调度示例](../example/forge/forge_strand_example.cpp)使用无令牌启动。[分离启动测试](../test/forge/runtime/test_forge_start_detached.cpp)覆盖完成处理。扩展丢弃成功值，收到错误时终止程序。临时创建作用域并等待会改变返回时点。 |
+| `forge::task<T>` | 工具链提供标准 `task` 且恢复调度和环境要求相符时，优先选标准任务。 | [协程示例](../example/forge/forge_task_example.cpp)和[有界流水线](../recipes/include/forge/recipes/execution/bounded_pipeline.hpp)使用扩展任务。[桥接测试](../test/forge/runtime/test_forge_task_bridge.cpp)覆盖它与 sender 的组合。标准任务默认采用 `affine`，可能改变恢复线程。原生 sender 核心可用时也未必提供标准任务。 |
+
+[有界流水线](../recipes/include/forge/recipes/execution/bounded_pipeline.hpp)继续用 `forge::task`
+组织生产者和消费者。[按行读写](../recipes/include/forge/recipes/io/line_protocol.hpp)调用
+`io/stream.hpp` 的同步读写函数，返回 `io_result`，不依赖任务类型。两份配方的调用方式保持不变。
+
 ## 按用途选择头文件
 
 链接 `forge::forge` 后，按需选择当前平台和工具链支持的公开头文件。路径相对 `include/forge/`，
