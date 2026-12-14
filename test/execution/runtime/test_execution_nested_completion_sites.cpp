@@ -230,6 +230,28 @@ TEST_F(NestedSites, RecoverySharesTheLastHop) {
     check(sender, channel::value, b, b);
 }
 
+TEST_F(NestedSites, SingleChildRecoveryRetainsTheDomainWithoutGuessingThePrivateToken) {
+    auto source = ex::schedule(scheduler<domain_a, E>{&a, &b});
+    auto recovered = ex::upon_error(ex::continues_on(source, B), [](int) noexcept {});
+    auto single = ex::when_all(recovered);
+    static_assert(signatures<decltype(single), V()>);
+    auto inspect = [&]<class T>(T sender) {
+        // The domain survives the join, but the scheduler query takes
+        // the child environment, whose private stop source does not yet exist.
+        static_assert(!locates<V, T> && !reports<V, T>);
+        static_assert(!locates<V, T, environment<>>);
+        static_assert(std::same_as<domain<V, T, environment<>>, domain_b>);
+        static_assert(absent<E, T> && absent<S, T>);
+        a.reject = false;
+        check(sender, channel::value, b, a, b);
+        a.reject = true;
+        state.active = &b;
+        check(sender, channel::value, b, b);
+    };
+    inspect(single);
+    inspect(ex::when_all_with_variant(recovered));
+}
+
 TEST_F(NestedSites, DynamicSuccessorDoesNotExposeAResourceInstance) {
     int calls = 0;
     auto sender = ex::let_value(ex::schedule(A), [&]() noexcept {

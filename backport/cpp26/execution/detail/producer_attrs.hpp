@@ -437,8 +437,10 @@ consteval bool __fixed_scheduler(__forge_sites::__leaf<Attrs, Envs...>,
 template<class Tag, class Attrs, class Env>
 consteval bool __without_token() {
     if constexpr (__forge_sites::__mapped<Attrs>) {
+        // Inspect the same site as the scheduler query. Several channels
+        // can reach a single stored destination after recovery.
         return __fixed_scheduler(typename Attrs::template __bottom_t<Env>{},
-                                 typename Attrs::template __from<Tag, Env>{});
+                                 typename Attrs::template __site_t<Tag, Env>{});
     } else {
         return __fixed_scheduler(__forge_sites::__leaf<Attrs, Env>{}, __forge_meta::type_list<Tag>{});
     }
