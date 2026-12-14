@@ -15,6 +15,9 @@ int main() {
 }
 ```
 
+[采样示例](../../example/inplace_vector_example.cpp)用 `try_push_back` 向容量为 2 的批次追加三次。
+前两次通过返回的引用校准读数，第三次得到空值，调用者据此记录一次拒收。
+
 ## 插入和失效
 
 - 普通追加超出容量会抛出 `std::bad_alloc`。可以先用 `capacity()` 和 `size()` 计算余量。
@@ -52,6 +55,9 @@ int main() {
 ## 可选引用
 
 `<optional>` 保留工具链的主模板。回移提供[左值引用特化](https://eel.is/c++draft/optional.optional.ref)。它不拥有对象，赋值和 `emplace` 改变引用目标，写入 `*slot` 才会修改目标。可迭代的特化是含零或一个元素的借用范围。销毁包装对象不影响目标对象的生命期。
+
+[库存查询示例](../../example/optional_ref_example.cpp)按品名查找库存，找不到时返回 `std::nullopt`。
+给 `stock` 赋值会切换到另一件商品，给 `*stock` 赋值则直接更新当前商品的库存。访问引用期间，库存表中的对应元素须保持有效。
 
 [`value_or`](https://eel.is/c++draft/optional.ref.observe) 按 [LWG 4406](https://cplusplus.github.io/LWG/issue4406) 返回去除顶层 cv 限定的值。`T&` 和后备参数都必须能隐式转换为该类型，即使当前引用为空也适用。需要保留引用时可用 `or_else`，已有值时它保留原有绑定。
 

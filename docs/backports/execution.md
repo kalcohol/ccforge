@@ -672,6 +672,12 @@ endif()
 `FORGE_HAS_STD_PARALLEL_SCHEDULER=1`。使用原生实现时按[原生探测结果](../native-handoff.md)选择工具链的入口和链接参数。
 默认目标此时只传递 `forge::std` 的使用要求。
 
+[批次求和示例](../../example/execution_parallel_scheduler_example.cpp)用 `get_parallel_scheduler()` 取得调度器，
+通过 `schedule` 提交两个独立批次，再用 `when_all` 和 `sync_wait` 等待两个结果。示例按输入顺序核对结果，
+不依赖线程数量或完成顺序。源码树启用 `FORGE_BUILD_EXAMPLES` 后，若上面的属性为真，
+可用 `cmake --build build/local --target execution_parallel_scheduler` 构建示例（假设配置目录是 `build/local`）。
+该可执行文件以 `PRIVATE` 方式直接链接 `forge::std_parallel_scheduler`。
+
 **选用默认后端**时，直接把 `forge::std_parallel_scheduler` 链接到最终目标。它编译一个独立的、支持位置无关代码的对象。
 即使开启 unity build，这个对象也单独编译。安装包只分发源码。静态中间库只链接 `forge::std`，
 由它的最终使用者选后端。若把默认目标暴露在导出接口里，CMake 会报告
@@ -692,6 +698,12 @@ CMake Error: install(EXPORT "Consumers" ...) includes target "intermediate" whic
 | 默认 | 调用方和一个 `parallel_scheduler_default.cpp` 对象 |
 | 程序对象 | `caller.o provider.o` 或 `provider.o caller.o` |
 | 程序静态库 | `caller.o libuser.a libprovider.a`，所有引用查询函数的输入都放在提供者之前 |
+
+想试用自定义后端，可以对照[内联实现](../../test/execution/parallel_scheduler_smoke/replacement.cpp)和
+[调用方](../../test/execution/parallel_scheduler_smoke/main.cpp)。
+这个实现让普通调度在调用线程上完成，两个批量入口也在该线程处理工作。
+[构建文件](../../test/execution/parallel_scheduler_smoke/CMakeLists.txt)中的 `test_execution_parallel_replacement`
+将提供者源码编入可执行文件，链接 `forge::std`，省去默认后端对象。
 
 最终程序若调用 getter 却没有提供者，会在链接时缺少 `query_parallel_scheduler_backend`。
 Forge 默认提供者是一个普通的强定义。这是与标准可替换定义机制的差异。把两种提供者放进同一程序可能造成重复定义，
@@ -941,6 +953,8 @@ COMMON-DOMAIN 检查完整的 common type 默认构造表达式，不可构造�
 
 - [execution_on_example.cpp](../../example/execution_on_example.cpp)：execution on 的接口组合与完成结果。
 
+- [execution_parallel_scheduler_example.cpp](../../example/execution_parallel_scheduler_example.cpp) 使用[默认后端](#选择并行调度后端)调度两批求和任务并等待全部完成。
+
 - [execution_schedulers_example.cpp](../../example/execution_schedulers_example.cpp)：execution schedulers 的接口组合与完成结果。
 
 - [execution_scope_example.cpp](../../example/execution_scope_example.cpp)：scope spawn 与异步 join。
@@ -948,6 +962,8 @@ COMMON-DOMAIN 检查完整的 common type 默认构造表达式，不可构造�
 - [execution_spawn_future_example.cpp](../../example/execution_spawn_future_example.cpp)：execution spawn future 的接口组合与完成结果。
 
 - [execution_stop_token_example.cpp](../../example/execution_stop_token_example.cpp)：execution stop token 的接口组合与完成结果。
+
+- [execution_task_example.cpp](../../example/execution_task_example.cpp) 在 `std::execution::task<int>` 中用 `co_await` 取得商品小计，加入运费后用 `co_return` 返回订单总额。配置需要 `FORGE_HAS_STD_TASK` 或 `FORGE_HAS_NATIVE_TASK`。
 
 - [execution_unstoppable_example.cpp](../../example/execution_unstoppable_example.cpp)：execution unstoppable 的接口组合与完成结果。
 

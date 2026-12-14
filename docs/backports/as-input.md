@@ -27,6 +27,9 @@ static_assert(example());
 引用、借用属性和可用的大小信息。包装后迭代器只能移动，后置递增返回 `void`。
 借用属性只影响迭代器能否脱离视图使用，底层数据仍须存活。
 
+[账户峰值示例](../../example/ranges_as_input_example.cpp)把一组收支金额经 `views::as_input` 传给 `peak_balance`。
+这样可以用普通数组检验算法能否处理单遍输入。算法只保存当前余额和迄今的最高余额。
+
 ## 容量估计
 
 `reserve_hint()` 对有大小的范围返回大小，否则按

@@ -7,17 +7,25 @@
 | 文件 | 演示内容 | target / 冒烟测试 | 门控 | 文档页 |
 | --- | --- | --- | --- | --- |
 | [constant_wrapper_example.cpp](../example/constant_wrapper_example.cpp) | constant wrapper 的接口组合与完成结果 | `constant_wrapper_example` / `example_constant_wrapper_example_smoke` | CONSTANT_WRAPPER：强制 OR 完整 OR 非部分 | [说明](backports/mdspan.md) |
+| [function_ref_example.cpp](../example/function_ref_example.cpp) | 借用捕获局部变量的回调，统计超过阈值的读数 | `function_ref` / `example_function_ref_smoke` | `FUNCTION_REF` 完整原生或已注入回移 | [说明](backports/function-ref.md) |
 | [hive_capacity_limits_example.cpp](../example/hive_capacity_limits_example.cpp) | hive capacity limits 的接口组合与完成结果 | `hive_capacity_limits` / `example_hive_capacity_limits_smoke` | HIVE：强制 OR 完整 OR 非部分 | [说明](backports/hive.md) |
 | [hive_example.cpp](../example/hive_example.cpp) | hive 的接口组合与完成结果 | `hive_example` / `example_hive_example_smoke` | HIVE：强制 OR 完整 OR 非部分 | [说明](backports/hive.md) |
 | [hive_get_iterator_example.cpp](../example/hive_get_iterator_example.cpp) | hive get iterator 的接口组合与完成结果 | `hive_get_iterator` / `example_hive_get_iterator_smoke` | HIVE：强制 OR 完整 OR 非部分 | [说明](backports/hive.md) |
 | [hive_sort_unique_example.cpp](../example/hive_sort_unique_example.cpp) | hive sort unique 的接口组合与完成结果 | `hive_sort_unique` / `example_hive_sort_unique_smoke` | HIVE：强制 OR 完整 OR 非部分 | [说明](backports/hive.md) |
 | [hive_splice_example.cpp](../example/hive_splice_example.cpp) | hive splice 的接口组合与完成结果 | `hive_splice` / `example_hive_splice_smoke` | HIVE：强制 OR 完整 OR 非部分 | [说明](backports/hive.md) |
 | [hive_stable_handles_example.cpp](../example/hive_stable_handles_example.cpp) | hive stable handles 的接口组合与完成结果 | `hive_stable_handles` / `example_hive_stable_handles_smoke` | HIVE：强制 OR 完整 OR 非部分 | [说明](backports/hive.md) |
+| [indirect_example.cpp](../example/indirect_example.cpp) | 复制文档后独立修改草稿的排版设置 | `indirect` / `example_indirect_smoke` | `INDIRECT` 完整原生或已注入回移 | [说明](backports/value-ownership.md) |
+| [inplace_vector_example.cpp](../example/inplace_vector_example.cpp) | 通过 `try_push_back` 的返回值校准读数并处理批次已满的情况 | `inplace_vector` / `example_inplace_vector_smoke` | `INPLACE_VECTOR` 完整原生或已注入回移 | [说明](backports/inplace-vector.md) |
 | [linalg_level2_example.cpp](../example/linalg_level2_example.cpp) | linalg level2 的接口组合与完成结果 | `linalg_level2` / `example_linalg_level2_smoke` | LINALG：强制 OR 完整 OR 非部分；需要 mdspan | [说明](backports/linalg.md) |
 | [linalg_level3_example.cpp](../example/linalg_level3_example.cpp) | linalg level3 的接口组合与完成结果 | `linalg_level3` / `example_linalg_level3_smoke` | LINALG：强制 OR 完整 OR 非部分；需要 mdspan | [说明](backports/linalg.md) |
 | [linalg_simd_example.cpp](../example/linalg_simd_example.cpp) | linalg simd 的接口组合与完成结果 | `linalg_simd_example` / `example_linalg_simd_example_smoke` | LINALG：强制 OR 完整 OR 非部分；需要 mdspan | [说明](backports/linalg.md) |
 | [linalg_views_example.cpp](../example/linalg_views_example.cpp) | linalg views 的接口组合与完成结果 | `linalg_views` / `example_linalg_views_smoke` | LINALG：强制 OR 完整 OR 非部分；需要 mdspan | [说明](backports/linalg.md) |
+| [optional_ref_example.cpp](../example/optional_ref_example.cpp) | 按品名获取库存引用，改绑到另一件商品并更新数量 | `optional_ref` / `example_optional_ref_smoke` | `OPTIONAL_REF` 完整原生或已注入回移 | [说明](backports/inplace-vector.md#可选引用) |
 | [padded_mdspan_layout_example.cpp](../example/padded_mdspan_layout_example.cpp) | padded mdspan layout 的接口组合与完成结果 | `padded_mdspan_layout_example` / `example_padded_mdspan_layout_example_smoke` | MDSPAN_PADDED_LAYOUTS：强制 OR 完整 OR 非部分；需要 mdspan | [说明](backports/mdspan.md) |
+| [polymorphic_example.cpp](../example/polymorphic_example.cpp) | 复制派生类套餐，分别按席位数计算费用 | `polymorphic` / `example_polymorphic_smoke` | `POLYMORPHIC` 完整原生或已注入回移 | [说明](backports/value-ownership.md) |
+| [ranges_as_input_example.cpp](../example/ranges_as_input_example.cpp) | 把数组视作单遍输入，逐笔计算最高余额 | `ranges_as_input` / `example_ranges_as_input_smoke` | `RANGES_AS_INPUT` 完整原生或已注入回移 | [说明](backports/as-input.md) |
+| [ranges_concat_example.cpp](../example/ranges_concat_example.cpp) | 拼接早晚两组读数，通过视图修正第二组的首个元素 | `ranges_concat` / `example_ranges_concat_smoke` | `RANGES_CONCAT` 完整原生或已注入回移 | [说明](backports/concat.md) |
+| [saturation_arithmetic_example.cpp](../example/saturation_arithmetic_example.cpp) | 调节亮度时将结果限制在通道的取值范围内 | `saturation_arithmetic` / `example_saturation_arithmetic_smoke` | `SATURATION_ARITHMETIC` 完整原生或已注入回移 | [说明](backports/saturation-arithmetic.md) |
 | [simd_complete_example.cpp](../example/simd_complete_example.cpp) | SIMD 内存、mask 与排列（backport 拼写） | `simd_complete_example` / `example_simd_complete_example_smoke` | SIMD：仅 backport 或强制注入（NATIVE_INCOMPATIBLE） | [说明](backports/simd.md) |
 | [simd_example.cpp](../example/simd_example.cpp) | simd 的接口组合与完成结果 | `simd_example` / `example_simd_example_smoke` | SIMD：强制 OR 完整 OR 非部分 | [说明](backports/simd.md) |
 | [submdspan_example.cpp](../example/submdspan_example.cpp) | 行列、步长切片与边界单元 | `submdspan_example` / `example_submdspan_example_smoke` | SUBMDSPAN：强制 OR 完整 OR 非部分；需要 mdspan | [说明](backports/mdspan.md) |
@@ -32,10 +40,12 @@
 | [execution_example.cpp](../example/execution_example.cpp) | execution 的接口组合与完成结果 | `execution_example` / `example_execution_example_smoke` | SENDERS：强制 OR 完整 OR 非部分 | [说明](backports/execution.md) |
 | [execution_let_example.cpp](../example/execution_let_example.cpp) | execution let 的接口组合与完成结果 | `execution_let` / `example_execution_let_smoke` | SENDERS：强制 OR 完整 OR 非部分 | [说明](backports/execution.md) |
 | [execution_on_example.cpp](../example/execution_on_example.cpp) | execution on 的接口组合与完成结果 | `execution_on` / `example_execution_on_smoke` | SENDERS：强制 OR 完整 OR 非部分 | [说明](backports/execution.md) |
+| [execution_parallel_scheduler_example.cpp](../example/execution_parallel_scheduler_example.cpp) | 用默认后端调度两个批次，以 `when_all` 汇合求和结果 | `execution_parallel_scheduler` / `example_execution_parallel_scheduler_smoke` | `forge::std_parallel_scheduler` 的 `FORGE_HAS_STD_PARALLEL_SCHEDULER_DEFAULT` 为真 | [说明](backports/execution.md#选择并行调度后端) |
 | [execution_schedulers_example.cpp](../example/execution_schedulers_example.cpp) | execution schedulers 的接口组合与完成结果 | `execution_schedulers` / `example_execution_schedulers_smoke` | SENDERS：强制 OR 完整 OR 非部分 | [说明](backports/execution.md) |
 | [execution_scope_example.cpp](../example/execution_scope_example.cpp) | scope spawn 与异步 join | `execution_scope` / `example_execution_scope_smoke` | SENDERS：强制 OR 完整 OR 非部分 | [说明](backports/execution.md) |
 | [execution_spawn_future_example.cpp](../example/execution_spawn_future_example.cpp) | execution spawn future 的接口组合与完成结果 | `execution_spawn_future` / `example_execution_spawn_future_smoke` | SENDERS：强制 OR 完整 OR 非部分 | [说明](backports/execution.md) |
 | [execution_stop_token_example.cpp](../example/execution_stop_token_example.cpp) | execution stop token 的接口组合与完成结果 | `execution_stop_token` / `example_execution_stop_token_smoke` | SENDERS：强制 OR 完整 OR 非部分 | [说明](backports/execution.md) |
+| [execution_task_example.cpp](../example/execution_task_example.cpp) | 在标准 `task` 中等待商品小计并返回含运费的订单总额 | `execution_task` / `example_execution_task_smoke` | `FORGE_HAS_STD_TASK` 或 `FORGE_HAS_NATIVE_TASK` | [说明](backports/execution.md#标准-task-的第一阶段说明) |
 | [execution_unstoppable_example.cpp](../example/execution_unstoppable_example.cpp) | execution unstoppable 的接口组合与完成结果 | `execution_unstoppable` / `example_execution_unstoppable_smoke` | SENDERS：强制 OR 完整 OR 非部分 | [说明](backports/execution.md) |
 
 ## Forge runtime 与擦除

@@ -17,6 +17,9 @@ constexpr bool example() {
 static_assert(example());
 ```
 
+[分段采样示例](../../example/ranges_concat_example.cpp)把早晚两组读数和中间的空段拼成一个视图。
+写入 `samples[2]` 会改动晚间数组的第一个元素，随后用 `std::ranges::equal` 核对整段数据。
+
 - 视图会引用示例中的数组。使用迭代器时还需保持拼接视图本身存活。
   多个范围的引用类型须兼容，混合类型有时会按值返回元素。
 - 仅提供单遍迭代的输入也可以参与拼接。即使所有输入都是随机访问范围，
