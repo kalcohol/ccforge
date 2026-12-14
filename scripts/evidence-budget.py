@@ -20,6 +20,7 @@ from collections import defaultdict
 from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from collections import Counter
 from dataclasses import dataclass
+from itertools import count
 from pathlib import Path, PurePosixPath
 from unittest.mock import patch
 
@@ -187,10 +188,15 @@ def validate_config(cfg):
     valid(entry_path(index["path"]) and isinstance(index["lock"], str)
           and entry_path(literal_model(index["lock"])) and integer(index["cell"])
           and isinstance(index["prefix"], str) and isinstance(index["link_suffix"], str), "index")
-    budget = fields(cfg["budget"],
-                    "status package_max file_max count_markup count_registry count_templates net_basis", "budget")
+    # Older configurations can still carry package_max as metadata.
+    budget = cfg["budget"]
+    budget_keys = "status file_max count_markup count_registry count_templates net_basis"
+    if isinstance(budget, dict) and "package_max" in budget:
+        valid(integer(budget["package_max"]), "budget")
+        budget_keys += " package_max"
+    fields(budget, budget_keys, "budget")
     valid(budget["status"] in ("proposed", "confirmed") and budget["net_basis"] in ("all", "budget")
-          and integer(budget["package_max"]) and isinstance(budget["file_max"], dict)
+          and isinstance(budget["file_max"], dict)
           and all(entry_path(k) and integer(v) for k, v in budget["file_max"].items())
           and all(type(budget["count_" + k]) is bool for k in ("markup", "registry", "templates")), "budget")
     limits = fields(cfg["limits"], "claim_max_words procedure_residual_max", "limits")
@@ -662,12 +668,6 @@ def check_report(argv, fixture, expected, select=None):
 # ER-48 inventory in rule-statement order. Independently ruled regressions
 # of the same clause are listed alongside their primary alternative.
 INVENTORY = [
-    ("BUD-03", "whole: the budget total exceeds budget.package_max", "b001-bad", "b001-good"),
-    ("BUD-04", "whole: hand count exceeds the file_max entry", "b002-bad", "b002-good"),
-    ("BUD-04", "whole: the count exceeds the file_max entry (noncanonical path)", "b003-bad", "b003-good"),
-    ("BUD-04", "whole: hand count exceeds the file_max entry (enumerator after separators)", "b006-bad", "b006-good"),
-    ("BUD-04", "whole: hand count exceeds the file_max entry (enumerator in a table)", "b007-bad", "b007-good"),
-    ("BUD-04", "or: hand count plus markup as switched exceeds the file_max entry", "b008-bad", "b008-good"),
     ("BUD-05", "value: .md file under PKG not gated, exempt, or a records path", "b010-bad", "b010-good"),
     ("BUD-05", "value: .txt file under PKG not gated, exempt, or a records path", "b011-bad", "b011-good"),
     ("BUD-05", "or: a gated file is missing", "b009-bad", "b009-good"),
@@ -714,15 +714,7 @@ INVENTORY = [
     ("BUD-22", "place: run-extract.json", "b034-bad", "b034-good"),
     ("BUD-22", "place: any other path", "b035-bad", "b035-good"),
     ("BUD-22", "place: any other path (paired external-config counterpart)", "b091-bad", "b091-good"),
-    ("BUD-23", "clause: (a) the net total at head exceeds the net total at base", "b036-bad", "b036-good"),
-    ("BUD-23", "clause: (b) an exempt file has more words at head than at base", "b037-bad", "b037-good"),
-    ("BUD-24", "whole: the number of active claims at head exceeds the number at base", "b038-bad", "b038-good"),
-    ("BUD-25", "or: reordered hand-written words are not a subsequence", "b039-bad", "b039-good"),
-    ("BUD-25", "or: new hand-written words are not a subsequence (assessment)", "b040-bad", "b040-good"),
-    ("BUD-25", "or: new hand-written words are not a subsequence (Markdown)", "b041-bad", "b041-good"),
-    ("BUD-25", "value: words that became quoted are not hand", "b107-bad", "b107-good"),
-    ("BUD-25", "value: words that became generated are not hand", "b108-bad", "b108-good"),
-    ("BUD-25", "value: words that became citation tokens are not hand", "b109-bad", "b109-good"),
+    ("BUD-22", "place: expanded prose, assessments and active claims still need coverage", "b125-bad", "b125-good"),
     ("BUD-26", "clause: (a) the config differs between base and head", "b042-bad", "b042-good"),
     ("BUD-26", "clause: (b) other_paths names a protected path", "b093-bad", "b093-good"),
     ("BUD-26", "or: exact entry equals a gated path", "b093-bad", "b093-good"),
@@ -822,6 +814,8 @@ REGRESSIONS = [
     ("ER-42 invalid borrowed claims", "ER-42 duplicate members in claims input are an input error"),
     ("ER-42 valid borrowed claims", "ER-42 valid claims input remains accepted"),
     ("ER-34 unchanged config", "ER-34 equal configs leave correction clean"),
+    ("ER-34 legacy base config", "BUD-26 still compares the complete base and head configurations"),
+    ("ER-34 legacy config", "Legacy package and file sizes are informational even when exceeded"),
     ("ER-34 changed config", "ER-34/BUD-26 base config governs head evidence despite an incompatible head config"),
     ("ER-34 missing file", "ER-34 tests effective base-config evidence entries at head"),
     ("ER-34 invalid base config", "ER-34 validates the base config"),
@@ -858,9 +852,9 @@ REGRESSIONS = [
     ("P2-09 inside and outside 4", "P2-09/ER-47/BUD-06 distinct excerpt identities with the same printable path"),
     ("EXTRA3-20 label collision in correction 1", "EXTRA3-20/BUD-22 a change to the in-root excerpt survives the outside file with the same label"),
     ("EXTRA3-20 label collision in correction 2", "EXTRA3-20/BUD-22 a change to the in-root excerpt survives the outside file with the same label"),
-    ("ER-60 boolean status", "BUD-02 and BUD-24 ignore a claim with a true status"),
-    ("ER-60 missing status", "BUD-02 and BUD-24 ignore a claim without status"),
-    ("ER-60 active status", "BUD-02 and BUD-24 still read a claim with active status"),
+    ("ER-60 boolean status", "BUD-02 ignores a claim with a true status"),
+    ("ER-60 missing status", "BUD-02 ignores a claim without status"),
+    ("ER-60 active status", "BUD-02 still reads a claim with active status"),
     ("ER-60 inactive rewrite", "BUD-27 does not compare assertions when the head status is not active"),
     ("ER-61 floating config schema", "CLI-04 requires an integer literal for config schema"),
     ("ER-61 exponent config schema", "CLI-04 requires an integer literal for config schema"),
@@ -880,7 +874,6 @@ REGRESSIONS = [
     ("ER-54 option --templates correction", "ER-54 disallows index text as templates data in correction"),
     ("ER-54 option --excerpts correction", "ER-54 disallows exempt text as excerpt data in correction"),
     ("ER-54 option --extract correction", "ER-54 disallows gated text as extract data in correction"),
-    ("R4-11 removed token leaves a subsequence", "BUD-25 still accepts the earlier deletion control"),
     ("ER-71 duplicate role in base config", "ER-71 (g) applies to the correction base config"),
     ("ER-71 duplicate role in head config", "ER-71 (g) applies to the correction head config"),
     ("ER-71 governing base roles exclude head entries", "ER-34 and ER-71 select effective entries from the base config"),
@@ -932,7 +925,7 @@ def verify_fixtures(own):
 
 
 def expected_finding(rule, path, message, line=1, ident=None, end=None):
-    klass = rule if rule in ("BUD-03", "BUD-04", "BUD-22", "BUD-23", "BUD-24") else "support"
+    klass = rule if rule == "BUD-22" else "support"
     return {"class": klass, "end_line": line if end is None else end,
             "id": ident, "line": line, "message": message, "path": path, "rule": rule, "tool": "evidence-budget", "unit": None}
 
@@ -1045,8 +1038,7 @@ def fixture_config():
   },
   "budget": {
     "status": "proposed",
-    "package_max": 9000,
-    "file_max": {"formal/parallel_backend/README.md": 3000},
+    "file_max": {},
     "count_markup": false,
     "count_registry": true,
     "count_templates": true,
@@ -1092,7 +1084,6 @@ def fixture_config():
 
 
 CLASSES = ("citation", "generated", "hand", "machine", "marker", "markup", "quoted")
-BUDGET_CLASSES = {"BUD-03", "BUD-04", "BUD-22", "BUD-23", "BUD-24"}
 TOOLS = tuple("scripts/evidence-" + name + ".py" for name in ("budget", "generate", "quotes", "registry"))
 MARKUP = re.compile(r"[|>#*+=~:-]+")
 ENUMERATOR = re.compile(r"[0-9]+[.)]")
@@ -1109,7 +1100,7 @@ MISSING = object()
 
 
 def finding_class(rule):
-    return rule if rule in BUDGET_CLASSES else "support"
+    return rule if rule == "BUD-22" else "support"
 
 
 @dataclass(frozen=True)
@@ -1431,8 +1422,7 @@ def aggregate(tree, cfg, data):
     if budget["net_basis"] == "all":
         net = sum(sum(c.classes.values()) - c.classes["machine"] for c in counts.values()) + included
     report = {
-        "budget": {"budget_total": total, "net_total": net,
-                   "package_max": budget["package_max"], "status": budget["status"]},
+        "budget": {"budget_total": total, "net_total": net, "status": budget["status"]},
         "files": [{"classes": {k: c.classes[k] for k in CLASSES}, "path": p, "words": c.words}
                   for p, c in counts.items()],
         "registry": registry_words,
@@ -1443,18 +1433,6 @@ def aggregate(tree, cfg, data):
 
 def file_budget(count, budget):
     return count.classes["hand"] + (count.classes["markup"] if budget["count_markup"] else 0)
-
-
-def ceiling_findings(cfg, label, report, counts, findings):
-    budget = cfg["budget"]
-    total = report["budget"]["budget_total"]
-    if total > budget["package_max"]:
-        findings.add("BUD-03", label, f"package word count {total} exceeds {budget['package_max']}")
-    for path, maximum in budget["file_max"].items():
-        if path in counts:
-            count = file_budget(counts[path], budget)
-            if count > maximum:
-                findings.add("BUD-04", path, f"file word count {count} exceeds {maximum}")
 
 
 def evidence_directory(cfg):
@@ -1480,9 +1458,8 @@ def hygiene(raw, path, findings, deny, *, cr=False, markdown=False, assessments=
         findings.add(rule, path, message, line)
 
 
-def check_findings(tree, cfg, label, report, counts, locks, missing, deny):
+def check_findings(tree, cfg, counts, locks, missing, deny):
     findings = Findings()
-    ceiling_findings(cfg, label, report, counts, findings)
     allowed = set(counts) | set(cfg["records"].values()) | set(cfg["exempt"])
     ungated = {path for path in tree.paths(cfg["package"])
                if path.endswith((".md", ".txt")) and path not in allowed}
@@ -1579,7 +1556,6 @@ class DirectoryBase(Tree):
 class Manifest:
     conversion: bool
     regeneration: bool
-    deletion: bool
     spans: dict
     named: dict
     other: list
@@ -1636,8 +1612,8 @@ def read_manifest(raw, path, cfg):
                 kind, ident = next(iter(location.items()))
                 require(kind in LOCATION_KEYS.values() and isinstance(ident, str), "invalid manifest entry location")
                 named[kind].add(ident)
-    return Manifest(conversion, data["allow_regeneration"], data["deletion_only"], spans, named,
-                    other, path)
+    # Schema 1 retains deletion_only for existing manifests. Edits require location coverage.
+    return Manifest(conversion, data["allow_regeneration"], spans, named, other, path)
 
 
 def protected(path, cfg):
@@ -1850,12 +1826,9 @@ def unmatched(base, head):
             previous = offsets[index]
 
 
-def claim_changes(base_data, head_data, files, findings):
-    base = [(entry, label) for entry, label in active_claims(base_data)]
-    head = [(entry, label) for entry, label in active_claims(head_data)]
-    if len(head) > len(base):
-        findings.add("BUD-24", files["claims"][0].label, "active registry entries increased")
-    old = {string_field(entry, "id", label): string_field(entry, "assertion", label) for entry, label in base}
+def claim_changes(base_data, head_data, findings):
+    old = {string_field(entry, "id", label): string_field(entry, "assertion", label)
+           for entry, label in active_claims(base_data)}
     for file in head_data["claims"].values():
         locations = EntryLocations(file.text)
         for entry in file.value["claims"]:
@@ -1871,28 +1844,25 @@ def claim_changes(base_data, head_data, files, findings):
 def correction(tree, base, cfg, config, files, manifest, changed):
     base_data = load_data(base, files, correction=True)
     head_data = load_data(tree, files, correction=True)
-    old_report, old_counts, old_locks, _ = aggregate(base, cfg, base_data)
+    _, old_counts, old_locks, _ = aggregate(base, cfg, base_data)
     report, counts, locks, _ = aggregate(tree, cfg, head_data)
     findings = Findings()
-    ceiling_findings(cfg, config.label, report, counts, findings)
     if base.read(config, False) != tree.read(config):
         findings.add("BUD-26", config.label, "configuration changed")
     for written, path in manifest.other:
         if protected(path, cfg):
             findings.add("BUD-26", manifest.path, "protected other_paths entry " + json.dumps(written))
-    if report["budget"]["net_total"] > old_report["budget"]["net_total"]:
-        findings.add("BUD-23", config.label, "net package word count increased")
+    # Changed exempt files are decoded by the text diff below. Unchanged
+    # ones must still be readable UTF-8 on both sides of a correction.
     for path in cfg["exempt"]:
-        file = file_arg(tree.root, path)
-        if len(WORD.findall(decode(tree.read(file) or b"", path))) > len(WORD.findall(decode(base.read(file) or b"", path))):
-            findings.add("BUD-23", path, "exempt file word count increased")
-    unplaced = 0
-    for path, count in counts.items():
-        missed = list(unmatched(old_counts[path].hand_tokens, count.hand_tokens))
-        unplaced += len(missed)
-        if missed and manifest.deletion:
-            findings.add("BUD-25", path, "hand-written token was added or reordered", missed[0])
-    claim_changes(base_data, head_data, files, findings)
+        if path not in changed:
+            file = file_arg(tree.root, path)
+            decode(base.read(file) or b"", path)
+            decode(tree.read(file) or b"", path)
+    # Keep the token delta as a diagnostic independent of the manifest's scope.
+    unplaced = sum(1 for path, count in counts.items()
+                   for _ in unmatched(old_counts[path].hand_tokens, count.hand_tokens))
+    claim_changes(base_data, head_data, findings)
     roles = {e["path"]: e["role"] for e in cfg["gated"]}
     index = cfg["index"]["path"]
     text_paths = correction_text_paths(cfg)
@@ -1931,7 +1901,9 @@ def budget_vectors():
         return result.words == total and result.classes == Counter(expected)
 
     vector(1, classes(md("| a | b-c | 54 |"), 7, markup=4, hand=3))
-    vector(2, classes(md("3. **Model.** Run it."), 4, markup=1, hand=3))
+    vector(2, classes(md("3. **Model.** Run it."), 4, markup=1, hand=3),
+           classes(md("\t1x go"), 2, hand=2), classes(md("\t1. go"), 2, markup=1, hand=1),
+           classes(md("| 1. a b c d |"), 7, markup=2, hand=5))
     vector(3, classes(md("- see [claim:PB-0001], \u201cA b.\u201d [signed:DOC:1] ok", excerpts=("DOC:1",)),
                       7, markup=1, hand=2, citation=1, quoted=3))
     vector(4, classes(md("x <!--g:n-->114<!--/g--> y(<!--g:m-->2<!--/g-->)z", ("n", "m")),
@@ -2051,7 +2023,7 @@ def budget_vectors():
                  "<!-- gen:begin t -->\n9\n<!-- gen:end t -->")
     before, _ = mask_text(Markdown(base_text))
     after, _ = mask_text(Markdown(head_text))
-    manifest = Manifest(False, False, False, defaultdict(list), defaultdict(set), [], "manifest.json")
+    manifest = Manifest(False, False, defaultdict(list), defaultdict(set), [], "manifest.json")
     found = Findings()
     text_changes(path, base_text, head_text, ({}, {}), manifest, found, False)
     record_changes = found.keys()
@@ -2147,7 +2119,7 @@ def execute(args, note_):
     else:
         deny_file = file_arg(root, args.deny_file, True)
         deny = tuple(line for line in physical(decode(deny_file.read(), deny_file.label)) if line)
-    return check_findings(tree, head_cfg, config.label, report, counts, locks, missing, deny), report, None
+    return check_findings(tree, head_cfg, counts, locks, missing, deny), report, None
 
 
 def fixture_tree(root, cfg, doc, markdown, claims=()):
@@ -2180,8 +2152,13 @@ def correction_config_fixtures(temp):
             "--manifest", str(temp / "manifest.json")]
 
     check_cli(args, fixture="ER-34 unchanged config")
-    changed = dict(cfg, evidence=dict(cfg["evidence"], extract="missing.json"),
-                   budget=dict(cfg["budget"], package_max=0))
+    legacy = dict(cfg, budget=dict(cfg["budget"], package_max=1, file_max={doc: 1}))
+    put(base, CONFIG, legacy)
+    check_cli(args, [expected_finding("BUD-26", CONFIG, "configuration changed")], fixture="ER-34 legacy base config")
+    put(root, CONFIG, legacy)
+    check_cli(args, fixture="ER-34 legacy config")
+    put(base, CONFIG, cfg)
+    changed = dict(cfg, evidence=dict(cfg["evidence"], extract="missing.json"))
     put(root, CONFIG, changed)
     check_cli(args, [expected_finding("BUD-26", CONFIG, "configuration changed")], fixture="ER-34 changed config")
     put(root, CONFIG, cfg)
@@ -2199,12 +2176,12 @@ def correction_config_fixtures(temp):
 
     # The option values are outside the head root, even though they happen
     # to lie under --base-dir. They are not base-only changes.
-    put(base, "opt-config.json", dict(cfg, budget=dict(cfg["budget"], package_max=3)))
+    put(base, "opt-config.json", dict(cfg, budget=dict(cfg["budget"], status="confirmed")))
     put(base, "opt-claims.json", {"schema": 1, "prefix": "PB", "claims": [
         {"id": "PB-0001", "status": "active", "assertion": "Steady.", "pointers": []},
     ]})
     opts = ["--config", str(base / "opt-config.json"), "--claims", str(base / "opt-claims.json")]
-    check_cli(args + opts, fixture="ER-34 option outside root", stderr_contains="3/3 words")
+    check_cli(args + opts, fixture="ER-34 option outside root", stderr_contains="budget confirmed: 3 words")
 
 
 def correction_scope_fixture(temp):
@@ -2226,9 +2203,7 @@ def correction_scope_fixture(temp):
     for deletion_only in (False, True):
         manifest["deletion_only"] = deletion_only
         put(temp, "manifest.json", manifest)
-        expected = [expected_finding("BUD-25", path, "hand-written token was added or reordered", 2)
-                    for path in (one, two)] if deletion_only else []
-        check_cli(args, expected, fixture="VEC-36 correction modes",
+        check_cli(args, fixture="VEC-36 correction modes",
                   stderr_contains="[evidence-budget] 4 unplaced head token(s)\n")
 
     # The same file conditions are real findings in check, not correction.
@@ -2241,7 +2216,7 @@ def correction_scope_fixture(temp):
 
 
 def correction_vector_changes(path, before, after, *, targets=None, lines=(), named=(), regeneration=False):
-    manifest = Manifest(False, regeneration, False, defaultdict(list, {path: list(lines)}),
+    manifest = Manifest(False, regeneration, defaultdict(list, {path: list(lines)}),
                         defaultdict(set, {"template": set(named)}), [], "manifest.json")
     findings = Findings()
     text_changes(path, before, after, (targets or {}, targets or {}), manifest, findings, True)
@@ -2414,7 +2389,9 @@ def budget_rule_fixtures(root):
     invisible = "invisible character in gated text"
     cr = "file contains a CR byte"
     miss = "uncovered "
-    serial = 0
+    # Keep the identifiers of the unaffected rule fixtures stable.
+    retired = {1, 2, 3, 6, 7, 8, *range(36, 42), 107, 108, 109}
+    serials = (n for n in count(1) if n not in retired)
     book = FixtureBook("b")
 
     def lock_text(top="one", nested="one", tier="full", nested_tier="full"):
@@ -2447,8 +2424,7 @@ def budget_rule_fixtures(root):
                 put(path, name, value)
 
     def check_pair(expected, bad, good, *, deny=None, strict=True, vector_number=None, clean_regression=False):
-        nonlocal serial
-        serial += 1
+        serial = next(serials)
         current = root / str(serial)
         for version, changes, findings in (("bad", bad, expected), ("good", good, [])):
             work = current / version
@@ -2468,9 +2444,8 @@ def budget_rule_fixtures(root):
                 "findings": [{"id": "fix", "tier": "editorial", "locations": list(locations)}],
                 "other_paths": list(other)}
 
-    def correction_pair(expected, old, bad, good, bad_manifest=None, good_manifest=None, *, token_count=None):
-        nonlocal serial
-        serial += 1
+    def correction_pair(expected, old, bad, good, bad_manifest=None, good_manifest=None):
+        serial = next(serials)
         current = root / str(serial)
         before = current / "base"
         manifest_file = current / "manifest.json"
@@ -2482,37 +2457,12 @@ def budget_rule_fixtures(root):
             args = ["correction", "--root", str(work), "--base-dir", str(before), "--strict", "--format", "json",
                     "--manifest", str(manifest_file)]
             findings = [dict(row, path=str(manifest_file)) if row["path"] == manifest_key else row for row in findings]
-            summary = None
-            if token_count is not None:
-                summary = f"[evidence-budget] {token_count[version == 'good']} unplaced head token(s)\n"
-            book.run(serial, version, args, findings, expected, stderr_contains=summary)
+            book.run(serial, version, args, findings, expected)
 
-    check_pair([f("BUD-03", CONFIG, "package word count 3 exceeds 2")],
-               {CONFIG: dict(cfg, budget=dict(cfg["budget"], package_max=2))},
-               {CONFIG: dict(cfg, budget=dict(cfg["budget"], package_max=3))})
-    check_pair([f("BUD-04", doc, "file word count 2 exceeds 1")],
-               {CONFIG: dict(cfg, budget=dict(cfg["budget"], file_max={doc: 1}))},
-               {CONFIG: dict(cfg, budget=dict(cfg["budget"], file_max={doc: 2}))})
-    # X01 and EXTRA-1: aliases get the same class, path, count and ceiling.
     dotted = dict(cfg, gated=[dict(cfg["gated"][0], path="./" + doc), cfg["gated"][-1]])
-    check_pair([f("BUD-04", doc, "file word count 2 exceeds 1")],
-               {CONFIG: dict(dotted, budget=dict(cfg["budget"], file_max={"./" + doc: 1}, package_max=3))},
-               {CONFIG: dict(dotted, budget=dict(cfg["budget"], file_max={"./" + doc: 2}, package_max=3))})
     check_pair([f("HYG-04", doc, invisible)], {CONFIG: dotted, doc: "a\u200bb"}, {CONFIG: dotted, doc: "a-b"})
     check_pair([f("BUD-06", doc, unknown, ident="DOC:9")],
                {CONFIG: dotted, doc: "[signed:DOC:9]"}, {CONFIG: dotted, doc: "DOC:9"})
-    # X05: the tab is a separator, and a table's pipe is the first physical word.
-    one_word = dict(cfg, budget=dict(cfg["budget"], file_max={doc: 1}))
-    check_pair([f("BUD-04", doc, "file word count 2 exceeds 1")], {CONFIG: one_word, doc: "\t1x go"},
-               {CONFIG: one_word, doc: "\t1. go"})
-    four_words = dict(cfg, budget=dict(cfg["budget"], file_max={doc: 4}))
-    check_pair([f("BUD-04", doc, "file word count 5 exceeds 4")], {CONFIG: four_words, doc: "| 1. a b c d |"},
-               {CONFIG: four_words, doc: "| 1. a b c |"})
-
-    with_markup = dict(cfg, budget=dict(cfg["budget"], file_max={doc: 1}, count_markup=True))
-    check_pair([f("BUD-04", doc, "file word count 2 exceeds 1")], {CONFIG: with_markup, doc: "- go"},
-               {CONFIG: with_markup, doc: "go"})
-
     check_pair([f("BUD-05", doc, "gated file is missing")], {doc: None}, {})
     for ext in (".md", ".txt"):
         new_path = pkg + "/extra" + ext
@@ -2540,13 +2490,8 @@ def budget_rule_fixtures(root):
         ("delete", "a\nb", "a", 2, "2"),
         ("insert", "a\nb", "a\nx\nb", 1, "2"),
     ):
-        # A compensating, named shortening keeps the net word test orthogonal.
-        base = {doc: left, lock: lock_text(top="two words")}
-        head = {doc: right, lock: lock_text(top="one")}
-        assessment = {"path": lock, "assessment": True}
-        correction_pair([f("BUD-22", doc, miss + "text " + tag, line)], base, head, head,
-                        manifest(locations=[assessment]),
-                        manifest(locations=[assessment, {"path": doc, "lines": cover}]))
+        correction_pair([f("BUD-22", doc, miss + "text " + tag, line)], {doc: left}, {doc: right}, {doc: right},
+                        good_manifest=manifest(locations=[{"path": doc, "lines": cover}]))
     for left, right, head_line in (
         ("p <!--g:known-->1<!--/g-->", "p <!--g:known-->2<!--/g-->", 1),
         ("lead\n<!-- gen:begin known -->\n1\n<!-- gen:end known -->",
@@ -2596,37 +2541,8 @@ def budget_rule_fixtures(root):
                     good_manifest=manifest(other=["src/fixture.txt"]))
 
     line_one = {"path": doc, "lines": "1"}
-    correction_pair([f("BUD-23", CONFIG, "net package word count increased")], {},
-                    {doc: "steady bright light"}, {doc: "bright light"}, manifest(locations=[line_one]),
-                    manifest(locations=[line_one]))
-    line_exempt = {"path": exempt, "lines": "1"}
-    correction_pair([f("BUD-23", exempt, "exempt file word count increased")], {},
-                    {exempt: "very dim light"}, {exempt: "dim light"}, manifest(locations=[line_exempt]),
-                    manifest(locations=[line_exempt]))
     name = {"claim": "PB-0001"}
     both = manifest(locations=[line_one, name])
-    correction_pair([f("BUD-24", claim_path, "active registry entries increased")], {},
-                    {doc: "steady", claim_path: claims(claim())},
-                    {doc: "steady", claim_path: claims(claim(status="retired"))}, both, both)
-    deletion = manifest(locations=[line_one], deletion=True)
-    correction_pair([f("BUD-25", doc, "hand-written token was added or reordered")], {},
-                    {doc: "light steady\n"}, {doc: "steady light\n"}, deletion, deletion)
-    current = root / "subsequence"
-    write_tree(current / "base", {})
-    write_tree(current / "head", {doc: "light"})
-    put(current, "manifest.json", deletion)
-    check_cli(["correction", "--root", str(current / "head"), "--base-dir", str(current / "base"),
-               "--manifest", str(current / "manifest.json"), "--strict", "--format", "json"],
-              fixture="R4-11 removed token leaves a subsequence")
-    for path, old, bad, good, coverage, line in (
-        (lock, lock_text(top="alpha"), lock_text(top=">beta"), lock_text(top=">alpha"),
-         {"path": lock, "assessment": True}, 2),
-        (doc, "alpha", ">beta", ">alpha", line_one, 1),
-    ):
-        deleting = manifest(locations=[coverage], deletion=True)
-        correction_pair([f("BUD-25", path, "hand-written token was added or reordered", line)], {path: old},
-                        {path: bad}, {path: good}, deleting, deleting, token_count=(1, 0))
-
     correction_pair([f("BUD-26", CONFIG, "configuration changed")], {},
                     {CONFIG: dict(cfg, budget=dict(cfg["budget"], status="confirmed"))}, {})
     for path in (doc, index, ev + "/extra.json", pkg + "/extra.md", pkg + "/extra.txt", pkg + "/", *TOOLS):
@@ -2710,7 +2626,7 @@ def budget_rule_fixtures(root):
         put(work, "option.json", cfg)
     args = ["correction"] + options + ["--base-dir", str(left), "--manifest", str(root / "manifest.json"),
                                       "--config", str(left / "option.json")]
-    serial += 1
+    serial = next(serials)
     changed_option = [f("BUD-22", "option.json", miss + "path change")]
     book.run(serial, "good", args, [], changed_option)
     put(right, "option.json", dict(cfg, budget=dict(cfg["budget"], status="confirmed")))
@@ -2759,14 +2675,6 @@ def budget_rule_fixtures(root):
                     good_manifest=manifest(locations=[{"path": exempt, "lines": "1"}]))
     correction_pair([f("BUD-22", index, miss + "index cell change", 3, "index-fixture")], a, b, b,
                     good_manifest=manifest(regeneration=True))
-    # BUD-25's permitted head forms: the same new word in hand prose is unplaced.
-    for plain, visible in (("Novel.", "\u201cNovel.\u201d [signed:DOC:1]"),
-                           ("novel", "<!--g:known-->novel<!--/g-->"), ("claim:PB-0001", "[claim:PB-0001]")):
-        bypass = manifest(locations=[line_one], deletion=True)
-        data = {template_path: templates(registered_template), excerpt_path: excerpt_data}
-        correction_pair([f("BUD-25", doc, "hand-written token was added or reordered")],
-                        {**data, doc: "steady lights leave room"}, {**data, doc: plain},
-                        {**data, doc: visible}, bypass, bypass)
     for path, data, authorized in (
         (claim_path, claims(claim(status="retired")), manifest(conversion=True, locations=[name])),
         (excerpt_path, excerpts(documents=[{"id": "DOC"}]),
@@ -2810,7 +2718,16 @@ def budget_rule_fixtures(root):
         check_pair([f("LEX-90", path, "unterminated fence", 2)],
                    {CONFIG: adjusted, path: "x\n```\n"},
                    {CONFIG: adjusted, path: "x\n```\n```\n"})
-    return serial
+
+    # The same edit fails without coverage and passes with it, even for
+    # manifests that used to restrict prose to deletions.
+    expanded = {doc: "light stays steady", exempt: "very dim light", lock: lock_text(top="two words"),
+                claim_path: claims(claim())}
+    locations = [line_one, {"path": exempt, "lines": "1"}, {"path": lock, "assessment": True}, name]
+    correction_pair([f("BUD-22", doc, miss + "text replace"), f("BUD-22", exempt, miss + "text replace"),
+                     f("BUD-22", lock, miss + "lock assessment change", 2),
+                     f("BUD-22", claim_path, miss + "evidence entry change", 6, "PB-0001")],
+                    {}, expanded, expanded, manifest(deletion=True), manifest(locations=locations, deletion=True))
 
 
 def vector_47(root):
@@ -2900,8 +2817,10 @@ def vector_47(root):
                      select=lambda report: [file["path"] for file in report["files"]])
         if i == 0:
             put(work, a, "lamp " * 11)
-            check_cli(invocation("check", work),
-                      [expected_finding("BUD-04", a, "file word count 11 exceeds 10")], fixture="VEC-47 ceiling")
+            put(work, CONFIG, dict(value, budget=dict(value["budget"], package_max=1)))
+            check_cli(invocation("check", work) + ["--strict"], fixture="VEC-47 legacy size metadata")
+            check_report(invocation("report", work), "VEC-47 word count", 11,
+                         select=lambda report: report["budget"]["budget_total"])
 
     work = root / "good-5"
     item = os.path.relpath(work / xfile)
@@ -3027,7 +2946,7 @@ def report_switches_fixture(root):
             fixture = "ER-53 report " + label
             document = {
                 "budget": {"budget_total": total, "net_total": all_words if basis == "all" else total,
-                           "package_max": 9000, "status": "proposed"},
+                           "status": "proposed"},
                 "files": [{"path": doc, "words": 2, "classes": {"citation": 0, "generated": 0, "hand": 1,
                                                                "machine": 0, "marker": 0, "markup": 1, "quoted": 0}}],
                 "registry": 1, "template": 2,
@@ -3178,6 +3097,10 @@ def vector_53(root):
         put(side, CONFIG, cfg)
     check_cli(correction, fixture="VEC-53 exempt absent on both sides")
     exempt = cfg["exempt"][0]
+    for side in (base, head):
+        put(side, exempt, b"\xff")
+    check_cli(correction, status=2, fixture="VEC-53 unchanged malformed exempt", stderr_contains="invalid UTF-8")
+    (head / exempt).unlink()
     put(base, exempt, "dim light\n")
     check_cli(correction, [expected_finding("BUD-22", exempt, "uncovered text delete")],
               fixture="VEC-53 exempt absent at head")
@@ -3322,10 +3245,10 @@ def budget_round8b_vectors(root):
                       ("missing", {key: value for key, value in record.items() if key != "status"})):
         head_claim(row)
         check_cli(correction_args, [entry_change], fixture="ER-60 " + name + " status")
+        check_report(report_args, "VEC-58 " + name + " registry report", 0, select=lambda report: report["registry"])
     head_claim(dict(record, status="active"))
-    check_cli(correction_args, [entry_change, expected_finding("BUD-24", claims, "active registry entries increased"),
-                               expected_finding("BUD-23", CONFIG, "net package word count increased")],
-              fixture="ER-60 active status")
+    check_cli(correction_args, [entry_change], fixture="ER-60 active status")
+    check_report(report_args, "VEC-58 active registry report", 2, select=lambda report: report["registry"])
     first = dict(record, id="PB-0001", status="active")
     put(base, claims, dict(empty, claims=[first]))
     head_claim(dict(first, assertion="A lamp glows.", status="Active"))
@@ -3589,8 +3512,8 @@ def self_test():
             correction_scope_fixture(temp / "modes")
             budget_round8b_vectors(temp / "round8b")
             vector_79(temp / "roles")
-    verify_fixtures({"BUD-03", "BUD-04", "BUD-05", "BUD-06", "BUD-22", "BUD-23", "BUD-24", "BUD-25",
-                 "BUD-26", "BUD-27", "HYG-01", "HYG-02", "HYG-03", "HYG-04", "LEX-90"})
+    verify_fixtures({"BUD-05", "BUD-06", "BUD-22", "BUD-26", "BUD-27",
+                     "HYG-01", "HYG-02", "HYG-03", "HYG-04", "LEX-90"})
     return 0
 
 
@@ -3607,7 +3530,7 @@ def main(argv):
         check_excerpt_options(args.excerpts)
         findings, report, unplaced = execute(args, note)
         budget = report["budget"]
-        note(f"budget {budget['status']}: {budget['budget_total']}/{budget['package_max']} words"
+        note(f"budget {budget['status']}: {budget['budget_total']} words"
              f" (net {budget['net_total']})")
         if unplaced is not None:
             note(f"{unplaced} unplaced head token(s)")

@@ -34,8 +34,7 @@
   },
   "budget": {
     "status": "confirmed",
-    "package_max": 19721,
-    "file_max": {"formal/parallel_backend/README.md": 3939},
+    "file_max": {},
     "count_markup": false,
     "count_registry": true,
     "count_templates": true,

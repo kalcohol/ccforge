@@ -687,12 +687,16 @@ def load_config(file, label):
         "records": "lock results sensitivity",
         "evidence": "claims excerpts templates extract",
         "index": "path link_suffix lock cell prefix",
-        "budget": "status package_max file_max count_markup count_registry count_templates net_basis",
+        "budget": "status file_max count_markup count_registry count_templates net_basis",
         "limits": "claim_max_words procedure_residual_max",
         "patterns": "quantifiers entities scope_window count_nouns count_window figure_nouns number_words",
         "pointers": "repo_targets excerpt_authorities number_authorities",
         "quotation": "quotable rule_authorities",
     }
+    # Older configurations can still carry package_max as metadata.
+    if isinstance(cfg["budget"], dict) and "package_max" in cfg["budget"]:
+        require(nonnegative(cfg["budget"]["package_max"]), "budget")
+        expected["budget"] += " package_max"
     for section, names in expected.items():
         require(keys(cfg[section], names), section)
 
@@ -707,7 +711,7 @@ def load_config(file, label):
             and all(isinstance(index[k], str) for k in ("link_suffix", "prefix")), "index")
     budget = cfg["budget"]
     require(budget["status"] in ("proposed", "confirmed") and budget["net_basis"] in ("all", "budget")
-            and nonnegative(budget["package_max"]) and isinstance(budget["file_max"], dict)
+            and isinstance(budget["file_max"], dict)
             and all(relative_path(k) and nonnegative(v) for k, v in budget["file_max"].items())
             and all(type(budget[k]) is bool for k in ("count_markup", "count_registry", "count_templates")),
             "budget")
@@ -1409,7 +1413,7 @@ def test_config(role):
         "evidence": {"claims": None, "excerpts": ["excerpts.json"], "templates": None, "extract": None},
         "index": {"path": "index.md", "link_suffix": "/README.md", "lock": "pkg/{model}/lock",
                   "cell": 2, "prefix": "{date}\uff1a{count} \u914d\u7f6e"},
-        "budget": {"status": "proposed", "package_max": 9000, "file_max": {}, "count_markup": False,
+        "budget": {"status": "proposed", "file_max": {}, "count_markup": False,
                    "count_registry": True, "count_templates": True, "net_basis": "all"},
         "limits": {"claim_max_words": 40, "procedure_residual_max": 4},
         "patterns": {

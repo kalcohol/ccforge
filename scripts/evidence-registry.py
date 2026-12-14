@@ -184,10 +184,15 @@ def validate_config(cfg):
     valid(entry_path(index["path"]) and isinstance(index["lock"], str)
           and entry_path(literal_model(index["lock"])) and integer(index["cell"])
           and isinstance(index["prefix"], str) and isinstance(index["link_suffix"], str), "index")
-    budget = fields(cfg["budget"],
-                    "status package_max file_max count_markup count_registry count_templates net_basis", "budget")
+    # Older configurations can still carry package_max as metadata.
+    budget = cfg["budget"]
+    budget_keys = "status file_max count_markup count_registry count_templates net_basis"
+    if isinstance(budget, dict) and "package_max" in budget:
+        valid(integer(budget["package_max"]), "budget")
+        budget_keys += " package_max"
+    fields(budget, budget_keys, "budget")
     valid(budget["status"] in ("proposed", "confirmed") and budget["net_basis"] in ("all", "budget")
-          and integer(budget["package_max"]) and isinstance(budget["file_max"], dict)
+          and isinstance(budget["file_max"], dict)
           and all(entry_path(k) and integer(v) for k, v in budget["file_max"].items())
           and all(type(budget["count_" + k]) is bool for k in ("markup", "registry", "templates")), "budget")
     limits = fields(cfg["limits"], "claim_max_words procedure_residual_max", "limits")
@@ -918,8 +923,7 @@ def fixture_config():
   },
   "budget": {
     "status": "proposed",
-    "package_max": 9000,
-    "file_max": {"formal/parallel_backend/README.md": 3000},
+    "file_max": {},
     "count_markup": false,
     "count_registry": true,
     "count_templates": true,

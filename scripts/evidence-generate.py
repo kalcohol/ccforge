@@ -259,8 +259,13 @@ def validate_config(config):
     need(repo_path(index["lock"].replace("{model}", "m")), "index.lock")
 
     switches = ("count_markup", "count_registry", "count_templates")
-    budget = obj(config, "budget", ("status", "package_max", "file_max", "net_basis", *switches))
-    need(enum(budget["status"], ("proposed", "confirmed")) and natural(budget["package_max"]) and
+    # Older configurations can still carry package_max as metadata.
+    budget_keys = ("status", "file_max", "net_basis", *switches)
+    if isinstance(config["budget"], dict) and "package_max" in config["budget"]:
+        need(natural(config["budget"]["package_max"]), "budget")
+        budget_keys += ("package_max",)
+    budget = obj(config, "budget", budget_keys)
+    need(enum(budget["status"], ("proposed", "confirmed")) and
          isinstance(budget["file_max"], dict) and
          all(repo_path(k) and natural(v) for k, v in budget["file_max"].items()) and
          all(type(budget[k]) is bool for k in switches) and enum(budget["net_basis"], ("all", "budget")), "budget")
@@ -2095,7 +2100,7 @@ def test_config():
         "evidence": {"claims": TEST_CLAIMS, "excerpts": None, "templates": TEST_TEMPLATES, "extract": TEST_EXTRACT},
         "index": {"path": TEST_INDEX, "link_suffix": "/README.md", "lock": "formal/{model}/source.lock",
                   "cell": 2, "prefix": TEST_PREFIX},
-        "budget": {"status": "proposed", "package_max": 9000, "file_max": {}, "net_basis": "all",
+        "budget": {"status": "proposed", "file_max": {}, "net_basis": "all",
                    "count_markup": False, "count_registry": True, "count_templates": True},
         "limits": {"claim_max_words": 40, "procedure_residual_max": 4},
         "patterns": {
