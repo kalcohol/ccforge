@@ -672,6 +672,12 @@ endif()
 `FORGE_HAS_STD_PARALLEL_SCHEDULER=1`。使用原生实现时按[原生探测结果](../native-handoff.md)选择工具链的入口和链接参数。
 默认目标此时只传递 `forge::std` 的使用要求。
 
+[批次求和示例](../../example/execution/execution_parallel_scheduler_example.cpp)用 `get_parallel_scheduler()` 取得调度器，
+通过 `schedule` 提交两个独立批次，再用 `when_all` 和 `sync_wait` 等待两个结果。示例按输入顺序核对结果，
+不依赖线程数量或完成顺序。源码树启用 `FORGE_BUILD_EXAMPLES` 后，若上面的属性为真，
+可用 `cmake --build build/local --target execution_parallel_scheduler` 构建示例（假设配置目录是 `build/local`）。
+该可执行文件以 `PRIVATE` 方式直接链接 `forge::std_parallel_scheduler`。
+
 **选用默认后端**时，直接把 `forge::std_parallel_scheduler` 链接到最终目标。它编译一个独立的、支持位置无关代码的对象。
 即使开启 unity build，这个对象也单独编译。安装包只分发源码。静态中间库只链接 `forge::std`，
 由它的最终使用者选后端。若把默认目标暴露在导出接口里，CMake 会报告
@@ -692,6 +698,12 @@ CMake Error: install(EXPORT "Consumers" ...) includes target "intermediate" whic
 | 默认 | 调用方和一个 `parallel_scheduler_default.cpp` 对象 |
 | 程序对象 | `caller.o provider.o` 或 `provider.o caller.o` |
 | 程序静态库 | `caller.o libuser.a libprovider.a`，所有引用查询函数的输入都放在提供者之前 |
+
+想试用自定义后端，可以对照[内联实现](../../test/execution/parallel_scheduler_smoke/replacement.cpp)和
+[调用方](../../test/execution/parallel_scheduler_smoke/main.cpp)。
+这个实现让普通调度在调用线程上完成，两个批量入口也在该线程处理工作。
+[构建文件](../../test/execution/parallel_scheduler_smoke/CMakeLists.txt)中的 `test_execution_parallel_replacement`
+将提供者源码编入可执行文件，链接 `forge::std`，省去默认后端对象。
 
 最终程序若调用 getter 却没有提供者，会在链接时缺少 `query_parallel_scheduler_backend`。
 Forge 默认提供者是一个普通的强定义。这是与标准可替换定义机制的差异。把两种提供者放进同一程序可能造成重复定义，
@@ -928,28 +940,32 @@ COMMON-DOMAIN 检查完整的 common type 默认构造表达式，不可构造�
 
 示例门控与所有文件见[示例索引](../examples.md)。只在注入或完整原生时构建；明确依赖扩展者另列限制。验证流程见[测试说明](../testing.md)，测试组为 `FORGE_TEST_ENABLE_EXECUTION`。
 
-- [execution_affine_example.cpp](../../example/execution_affine_example.cpp)：execution affine 的接口组合与完成结果。
+- [execution_affine_example.cpp](../../example/execution/execution_affine_example.cpp)：execution affine 的接口组合与完成结果。
 
-- [execution_combinators_example.cpp](../../example/execution_combinators_example.cpp)：用标准接口 when_all 合并结果，并在计数 scope 中 spawn。
-- [forge_execution_combinators_example.cpp](../../example/forge_execution_combinators_example.cpp)：用 Forge 扩展 split 复用结果。有原生 execution policy 对象时也演示串行 bulk。
+- [execution_combinators_example.cpp](../../example/execution/execution_combinators_example.cpp)：用标准接口 when_all 合并结果，并在计数 scope 中 spawn。
+- [forge_execution_combinators_example.cpp](../../example/forge/forge_execution_combinators_example.cpp)：用 Forge 扩展 split 复用结果。有原生 execution policy 对象时也演示串行 bulk。
 
-- [execution_coro_example.cpp](../../example/execution_coro_example.cpp)：execution coro 的接口组合与完成结果。
+- [execution_coro_example.cpp](../../example/execution/execution_coro_example.cpp)：execution coro 的接口组合与完成结果。
 
-- [execution_example.cpp](../../example/execution_example.cpp)：execution 的接口组合与完成结果。
+- [execution_example.cpp](../../example/execution/execution_example.cpp)：execution 的接口组合与完成结果。
 
-- [execution_let_example.cpp](../../example/execution_let_example.cpp)：execution let 的接口组合与完成结果。
+- [execution_let_example.cpp](../../example/execution/execution_let_example.cpp)：execution let 的接口组合与完成结果。
 
-- [execution_on_example.cpp](../../example/execution_on_example.cpp)：execution on 的接口组合与完成结果。
+- [execution_on_example.cpp](../../example/execution/execution_on_example.cpp)：execution on 的接口组合与完成结果。
 
-- [execution_schedulers_example.cpp](../../example/execution_schedulers_example.cpp)：execution schedulers 的接口组合与完成结果。
+- [execution_parallel_scheduler_example.cpp](../../example/execution/execution_parallel_scheduler_example.cpp) 使用[默认后端](#选择并行调度后端)调度两批求和任务并等待全部完成。
 
-- [execution_scope_example.cpp](../../example/execution_scope_example.cpp)：scope spawn 与异步 join。
+- [execution_schedulers_example.cpp](../../example/execution/execution_schedulers_example.cpp)：execution schedulers 的接口组合与完成结果。
 
-- [execution_spawn_future_example.cpp](../../example/execution_spawn_future_example.cpp)：execution spawn future 的接口组合与完成结果。
+- [execution_scope_example.cpp](../../example/execution/execution_scope_example.cpp)：scope spawn 与异步 join。
 
-- [execution_stop_token_example.cpp](../../example/execution_stop_token_example.cpp)：execution stop token 的接口组合与完成结果。
+- [execution_spawn_future_example.cpp](../../example/execution/execution_spawn_future_example.cpp)：execution spawn future 的接口组合与完成结果。
 
-- [execution_unstoppable_example.cpp](../../example/execution_unstoppable_example.cpp)：execution unstoppable 的接口组合与完成结果。
+- [execution_stop_token_example.cpp](../../example/execution/execution_stop_token_example.cpp)：execution stop token 的接口组合与完成结果。
+
+- [execution_task_example.cpp](../../example/execution/execution_task_example.cpp) 在 `std::execution::task<int>` 中用 `co_await` 取得商品小计，加入运费后用 `co_return` 返回订单总额。配置需要 `FORGE_HAS_STD_TASK` 或 `FORGE_HAS_NATIVE_TASK`。
+
+- [execution_unstoppable_example.cpp](../../example/execution/execution_unstoppable_example.cpp)：execution unstoppable 的接口组合与完成结果。
 
 标记类型使用 `sender_tag`、`receiver_tag`、`operation_state_tag`、`scheduler_tag`。`forge::any_stop_token` 是非标准擦除，分配不遵从 env allocator，不能用作标准 stop-token API 的替代承诺。
 

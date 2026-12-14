@@ -27,6 +27,9 @@ int total() {
 
 可从函数指针、`std::cw<&function>` 或带绑定对象的 `std::cw<&T::member>` 推导签名。普通函数指针必须非空，按值保存。使用成员指针时，将成员包装为编译期常量，绑定对象可传左值或非空指针。直接从 lambda 构造需明确写出签名。要改绑到另一个函数对象，先为它构造新的 `function_ref` 再赋值。相同参数和返回类型下，去除 `const` 或 `noexcept` 限定的兼容转换复制原目标，之后重绑源包装不会改变副本。
 
+[读数报警示例](../../example/utilities/function_ref_example.cpp)把捕获局部变量的 lambda 传给 `report_high`。
+函数逐项检查读数，只在超过阈值时调用回调。函数返回后，调用者可以直接检查报警次数和最后一次的读数。
+
 ## 原生交接
 
 链接 `forge::std`。回移通过 `<functional>` 定义 `__cpp_lib_function_ref` 为 `202604L`，不修改 `<version>`。配置中的 `FUNCTION_REF` 探测会检查常量绑定、推导和兼容赋值。已有声明或宏时使用原生实现，`202603L` 的旧接口只运行通过探测的公共子集。未提供原生接口时，回移使用工具链的 C++23 `std::invoke_r` 和原生或回移的 [`std::constant_wrapper`](mdspan.md)。依赖不满足时报告 `UNAVAILABLE`，其他回移启用的共享头目录也不会引入这个组件。

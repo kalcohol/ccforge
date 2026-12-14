@@ -179,7 +179,7 @@ protocol 和 owning async erasure：
 
 固定 vtable 和 inline operation slot 让同一构建中的 separate-TU 协议边界不需要知道
 concrete stream 类型，但这不是 plugin ABI 承诺。
-`example/forge_owned_async_stream_example.cpp` 与
+`example/forge/forge_owned_async_stream_example.cpp` 与
 `forge_owned_async_stream_protocol.cc` 分属不同 translation units：main TU 构造
 `immediate_async_stream<memory_read_stream>`，protocol TU 只通过
 `owning_any_async_read_stream&` 执行 coroutine read loop。
@@ -212,7 +212,7 @@ policy-based priority 或 owning result storage 都保持 deferred。
 已连接的 operation-state；value 路径和 sibling-stop 重入路径都有 sanitizer
 regression test。这个保证不改变 `as_sender` 的 source-sender lifetime 约束：
 source operation-state 仍必须允许在其 receiver completion callback 内销毁。
-`example/forge_coro_combinator_example.cpp` 展示了 value+EOF 和 value+error
+`example/forge/forge_coro_combinator_example.cpp` 展示了 value+EOF 和 value+error
 组合时如何检查 aggregate status，并读取保留下来的 child partial result。
 
 `when_any_results` 的 value payload 是
@@ -252,7 +252,7 @@ value 先完成时，aggregate 映射为 `std::errc::timed_out`，仍保留用�
 late partial slot；用户 task 先完成时，它的原 value/error/EOF 状态保持不变并请求停止 timer。
 对仍 pending 的 task，零或负 duration 会走 timeout；若 task 在 first-child start 中 inline
 完成，则 task 先获胜。External stop 继续交付 stopped，而不是伪装成 timeout。
-`example/forge_coro_timeout_example.cpp` 用 scripted memory read 展示 task-first 与
+`example/forge/forge_coro_timeout_example.cpp` 用 scripted memory read 展示 task-first 与
 timer-first 两条路径。
 
 `<forge/io/env.hpp>` 独立提供 `executor_ref` 和 `io_env`。
@@ -480,7 +480,7 @@ coroutine facade：
   configure 错误），保证 `forge_io|example_forge_io` 审计不变量成立。
 
 Portable source 应使用 per-backend macro 守卫 backend-specific API；参考
-`example/forge_context_await_example.cpp`。
+`example/forge/forge_context_await_example.cpp`。
 
 macOS/BSD kqueue 当前不在项目需求内，不作为本轮目标。Linux `io_uring` 的重估条件已于
 2026-08 触发（byte-stream fabric 方向确认），并已作为独立的 coroutine-native
@@ -835,24 +835,24 @@ state/record terminal release tail；仅活到 context destructor 返回并不�
 
 ## 示例
 
-- `example/forge_line_protocol_example.cpp`：`read_until` + memory streams 上的
+- `example/forge/forge_line_protocol_example.cpp`：`read_until` + memory streams 上的
   tiny line request/response。
-- `example/forge_coro_line_pipeline_example.cpp`：memory stream read -> coroutine
+- `example/forge/forge_coro_line_pipeline_example.cpp`：memory stream read -> coroutine
   parse -> strand state update -> response write 的 runtime composition smoke。
-- `example/forge_coro_timeout_example.cpp`：scripted memory read 的 task-first 与
+- `example/forge/forge_coro_timeout_example.cpp`：scripted memory read 的 task-first 与
   timer-first timeout 路径。
-- `example/forge_owned_async_stream_example.cpp`：main/protocol 两个 translation units
+- `example/forge/forge_owned_async_stream_example.cpp`：main/protocol 两个 translation units
   之间的 owning direct-awaitable stream boundary。
-- `example/forge_timer_await_example.cpp`：timer worker 上恢复 coroutine，再显式 hop 到
+- `example/forge/forge_timer_await_example.cpp`：timer worker 上恢复 coroutine，再显式 hop 到
   `io_env.executor`。
-- `example/forge_io_readiness_example.cpp`：nonblocking pipe + `readable(fd)`。
-- `example/forge_io_pipeline_example.cpp`：IO readiness -> strand continuation ->
+- `example/forge/forge_io_readiness_example.cpp`：nonblocking pipe + `readable(fd)`。
+- `example/forge/forge_io_pipeline_example.cpp`：IO readiness -> strand continuation ->
   channel message。
-- `example/forge_io_read_write_example.cpp`：borrowed span + async read/write convenience。
-- `example/forge_context_await_example.cpp`：coroutine facade over context sender；
+- `example/forge/forge_io_read_write_example.cpp`：borrowed span + async read/write convenience。
+- `example/forge/forge_context_await_example.cpp`：coroutine facade over context sender；
   Linux 下演示 await readiness 后由用户代码执行 nonblocking `read(2)`。
-- `example/forge_io_iocp_example.cpp`：Windows named pipe + IOCP async read/write。
-- `example/forge_io_uring_read_write_example.cpp`：io_uring completion backend 上的
+- `example/forge/forge_io_iocp_example.cpp`：Windows named pipe + IOCP async read/write。
+- `example/forge/forge_io_uring_read_write_example.cpp`：io_uring completion backend 上的
   coroutine-native write -> read round trip，echo coroutine 经显式 allocator 参数把
   frame 放进 pool resource；runtime 受限沙箱下打印 skip 信息退出。
 

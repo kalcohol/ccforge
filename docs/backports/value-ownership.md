@@ -28,6 +28,10 @@ int main() {
 }
 ```
 
+两个示例可以分别构建。[文档排版示例](../../example/utilities/indirect_example.cpp)复制含有 `std::indirect<layout>` 的文档，
+再把草稿改成双栏，原稿仍为单栏。[订阅报价示例](../../example/utilities/polymorphic_example.cpp)通过 `std::polymorphic<plan>`
+复制团队套餐。两份套餐沿用同一个派生类的计价规则，可以分别调整席位数。
+
 ## 对象和分配器
 
 - 两个类型的默认构造都尝试创建值。对移动后的对象，在解引用之前应检查 `valueless_after_move()`。不要假定 `polymorphic` 每次移动都会让源对象变空。
