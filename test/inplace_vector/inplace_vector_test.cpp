@@ -4,6 +4,7 @@
 #include <array>
 #include <compare>
 #include <concepts>
+#include <cstddef>
 #include <memory>
 #include <new>
 #include <optional>
@@ -203,6 +204,24 @@ TEST(InplaceVector, FailedConstructionRollsBackLifetimes) {
     EXPECT_EQ(counts.live, 2);
   }
   EXPECT_EQ(counts.live, 0);
+}
+
+struct Input {
+  using value_type = int;
+  using difference_type = std::ptrdiff_t;
+  const int* p;
+  int operator*() const { return *p; }
+  Input& operator++() { ++p; return *this; }
+  void operator++(int) { ++*this; }
+  bool operator==(const Input&) const = default;
+  friend void operator,(std::size_t, Input&) = delete;
+};
+
+TEST(InplaceVector, RangeAssignmentDoesNotRequireCommaOnInputIterator) {
+  const int source[]{7, 8, 9};
+  IntVector values{1, 2};
+  values.assign_range(std::ranges::subrange(Input{source}, Input{source + 3}));
+  EXPECT_TRUE(std::ranges::equal(values, source));
 }
 
 TEST(InplaceVector, ConstructsAppendsInsertsAndAssignsRanges) {

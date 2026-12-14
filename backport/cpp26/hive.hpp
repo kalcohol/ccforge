@@ -233,8 +233,8 @@ class hive {
           block_allocation(block_allocation),
           slot_allocation(slot_allocation),
           skip_allocation(skip_allocation),
-          slots(to_address(slot_allocation)),
-          skip(to_address(skip_allocation)),
+          slots(std::to_address(slot_allocation)),
+          skip(std::to_address(skip_allocation)),
           capacity(block_capacity) {}
 
     control_type* control;
@@ -512,7 +512,7 @@ class hive {
     control_allocator allocator_for_control(alloc_);
     const control_allocation_pointer allocation =
         control_traits::allocate(allocator_for_control, 1);
-    control_type* const control = to_address(allocation);
+    control_type* const control = std::to_address(allocation);
     try {
       control_traits::construct(allocator_for_control, control, this,
                                 allocation);
@@ -555,7 +555,7 @@ class hive {
       throw;
     }
 
-    block_type* const block = to_address(block_allocation);
+    block_type* const block = std::to_address(block_allocation);
     try {
       block_traits::construct(allocator_for_blocks, block, control,
                               block_allocation, slot_allocation,
@@ -672,13 +672,15 @@ class hive {
   static free_run_links read_free_links(const block_type* block,
                                        size_type index) noexcept {
     free_run_links links;
-    std::memcpy(&links, block->slots[index].storage, sizeof(links));
+    std::memcpy(std::addressof(links), block->slots[index].storage,
+                sizeof(links));
     return links;
   }
 
   static void write_free_links(block_type* block, size_type index,
                                free_run_links links) noexcept {
-    std::memcpy(block->slots[index].storage, &links, sizeof(links));
+    std::memcpy(block->slots[index].storage, std::addressof(links),
+                sizeof(links));
   }
 
   static void unlink_free_run(block_type* block,
@@ -1031,7 +1033,7 @@ class hive {
   ~hive() { release_storage(); }
 
   hive& operator=(const hive& other) {
-    if (this == &other) {
+    if (this == std::addressof(other)) {
       return *this;
     }
 
@@ -1056,7 +1058,7 @@ class hive {
   }
 
   hive& operator=(hive&& other) noexcept(pocma::value || always_equal::value) {
-    if (this == &other) {
+    if (this == std::addressof(other)) {
       return *this;
     }
 
@@ -1562,7 +1564,7 @@ class hive {
   }
 
   void swap(hive& other) noexcept(pocs::value || always_equal::value) {
-    if (this == &other) {
+    if (this == std::addressof(other)) {
       return;
     }
     if constexpr (pocs::value) {
@@ -1575,7 +1577,7 @@ class hive {
       control_->owner = this;
     }
     if (other.control_) {
-      other.control_->owner = &other;
+      other.control_->owner = std::addressof(other);
     }
     touch_end();
     other.touch_end();
@@ -1587,7 +1589,7 @@ class hive {
   }
 
   void splice(hive& source) {
-    if (this == &source) {
+    if (this == std::addressof(source)) {
       // Erroneous self-splice is diagnosed by a deliberate no-effect path.
       return;
     }
@@ -1877,10 +1879,10 @@ class hive {
       return block->control == control && block->capacity != 0 &&
              block->capacity <= slot_npos &&
              block->capacity <= control->capacity - total_capacity &&
-             to_address(block->block_allocation) == block &&
+             std::to_address(block->block_allocation) == block &&
              block->slots && block->skip &&
-             to_address(block->slot_allocation) == block->slots &&
-             to_address(block->skip_allocation) == block->skip;
+             std::to_address(block->slot_allocation) == block->slots &&
+             std::to_address(block->skip_allocation) == block->skip;
     };
 
     const block_type* previous_block = nullptr;
