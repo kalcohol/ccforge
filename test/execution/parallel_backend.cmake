@@ -1,5 +1,5 @@
-# Candidate I1b. No installed target and no additional include root on
-# forge::std. Only the test provider sees the engine's private source directory.
+# Keep the source include directory private to the provider and policy test.
+set(_parallel_src "${FORGE_ROOT_DIR}/src/std/parallel_scheduler")
 _forge_test_owner(_i1a_owner OWNER STD)
 set(_i1a_source "${FORGE_EXECUTION_RUNTIME_DIR}/test_execution_parallel_backend")
 # Proofs are scoped to this configure and embedded in the matching fixture
@@ -7,9 +7,10 @@ set(_i1a_source "${FORGE_EXECUTION_RUNTIME_DIR}/test_execution_parallel_backend"
 string(RANDOM LENGTH 12 _i1a_run_id)
 set(_i1a_proof_dir "${CMAKE_CURRENT_BINARY_DIR}/i1a-controls/${_i1a_run_id}/$<CONFIG>")
 function(_forge_parallel_provider target)
-    add_library(${target} OBJECT "${_i1a_source}_provider.cpp")
+    add_library(${target} OBJECT "${_i1a_source}_provider.cpp" "${_parallel_src}/default_workers.cpp")
+    set_target_properties(${target} PROPERTIES UNITY_BUILD OFF)
     target_link_libraries(${target} PRIVATE ${_i1a_owner})
-    target_include_directories(${target} PRIVATE "${FORGE_ROOT_DIR}/src/std/parallel_scheduler")
+    target_include_directories(${target} PRIVATE "${_parallel_src}")
 endfunction()
 _forge_parallel_provider(test_execution_parallel_backend_provider)
 
@@ -168,6 +169,17 @@ if(_i1a_controls)
         set_property(TEST execution_i1a_remove_control_proofs APPEND PROPERTY FIXTURES_CLEANUP "i1a_${control}")
     endforeach()
 endif()
+
+add_executable(test_execution_parallel_worker_count
+    "${FORGE_EXECUTION_RUNTIME_DIR}/test_execution_parallel_worker_count.cpp")
+target_link_libraries(test_execution_parallel_worker_count PRIVATE ${_i1a_owner})
+target_include_directories(test_execution_parallel_worker_count PRIVATE "${_parallel_src}")
+if(FORGE_TEST_TBB_LIBRARY)
+    target_link_libraries(test_execution_parallel_worker_count PRIVATE ${FORGE_TEST_TBB_LIBRARY})
+endif()
+add_test(NAME execution_parallel_worker_count COMMAND test_execution_parallel_worker_count)
+set_tests_properties(execution_parallel_worker_count PROPERTIES TIMEOUT "${_i1a_timeout}"
+    FAIL_REGULAR_EXPRESSION "${_i1a_diagnostic}" FIXTURES_REQUIRED "${_i1a_required}")
 
 function(_forge_i1a_row group row)
     if(row MATCHES "^bulk-|^protocol-")

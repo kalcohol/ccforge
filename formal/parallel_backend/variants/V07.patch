@@ -1,6 +1,6 @@
 --- a/src/std/parallel_scheduler/default_pool.cpp
 +++ b/src/std/parallel_scheduler/default_pool.cpp
-@@ -327,7 +327,16 @@
+@@ -329,7 +329,16 @@
                  __core_ = __policy_.__make_core(__core_storage_);
              }
              while (__private != __target_) {

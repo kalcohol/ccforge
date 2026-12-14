@@ -2278,19 +2278,19 @@
         {
           "kind": "repo",
           "path": "test/execution/parallel_backend.cmake",
-          "lines": "74-75",
+          "lines": "75-76",
           "digest": "f8c37a524a4aca71"
         },
         {
           "kind": "repo",
           "path": "test/execution/parallel_backend.cmake",
-          "lines": "141-142",
+          "lines": "142-143",
           "digest": "c1e1c2b4decc6de5"
         },
         {
           "kind": "repo",
           "path": "test/execution/parallel_backend.cmake",
-          "lines": "181-187",
+          "lines": "193-199",
           "digest": "d07ece9e0eaada2b"
         }
       ]
@@ -2304,7 +2304,7 @@
           "kind": "repo",
           "path": "formal/parallel_backend/variants/manifest.json",
           "lines": "5-28",
-          "digest": "4fcc4d90c46042eb"
+          "digest": "c5a7acbd74e078ba"
         }
       ]
     },
@@ -13786,6 +13786,38 @@
           "kind": "repo",
           "path": "test/execution/runtime/test_execution_parallel_backend_protocol.hpp",
           "fragment": "require(__fit(s, n) == storage + align, \"adjusted fit did not return aligned address\");"
+        }
+      ]
+    },
+    {
+      "id": "PB-0620",
+      "status": "active",
+      "assertion": "The sample_T action corresponds to the pool sampling the worker policy and applying a lower bound of two.",
+      "pointers": [
+        {
+          "kind": "repo",
+          "path": "formal/parallel_backend/model.py",
+          "fragment": "'sample_T': ('__engine::__attempt | __target_ = __sample_target(__policy_);'"
+        },
+        {
+          "kind": "repo",
+          "path": "src/std/parallel_scheduler/default_pool.cpp",
+          "fragment": "unsigned int __hc() noexcept { return __worker_count(); }"
+        },
+        {
+          "kind": "repo",
+          "path": "src/std/parallel_scheduler/default_pool.cpp",
+          "fragment": "const auto __hc = __policy.__hc();"
+        },
+        {
+          "kind": "repo",
+          "path": "src/std/parallel_scheduler/default_pool.cpp",
+          "fragment": "return __hc < 2 ? 2 : __hc;"
+        },
+        {
+          "kind": "repo",
+          "path": "src/std/parallel_scheduler/default_pool.cpp",
+          "fragment": "__target_ = __sample_target(__policy_);"
         }
       ]
     }

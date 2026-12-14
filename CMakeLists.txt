@@ -81,6 +81,7 @@ endif()
     install(FILES
         src/std/parallel_scheduler/parallel_scheduler_default.cpp
         src/std/parallel_scheduler/default_pool.cpp
+        src/std/parallel_scheduler/default_workers.cpp
         src/std/parallel_scheduler/default_query.cpp
         DESTINATION "${FORGE_INSTALL_SOURCEDIR}/std/parallel_scheduler")
     install(FILES

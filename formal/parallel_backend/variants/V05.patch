@@ -1,6 +1,6 @@
 --- a/src/std/parallel_scheduler/default_pool.cpp
 +++ b/src/std/parallel_scheduler/default_pool.cpp
-@@ -353,7 +353,7 @@
+@@ -355,7 +355,7 @@
              __phase_t __seen = __phase_.load(std::memory_order_acquire);
              if (__seen == __phase_t::__idle) {
                  _Policy::__observe(__point::__election);
