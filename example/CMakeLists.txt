@@ -46,7 +46,11 @@ endfunction()
 # This standard-header example uses the injected SIMD spelling only.
 set(FORGE_EXAMPLE_NATIVE_INCOMPATIBLE simd_complete_example)
 function(forge_example_standard_gate suffix output)
-    if(FORGE_FORCE_${suffix}_BACKPORT OR FORGE_${suffix}_FULL OR NOT FORGE_${suffix}_PARTIAL)
+    # Some probes also check prerequisites. With those probes, absence of
+    # native declarations alone does not guarantee a usable backport.
+    if(DEFINED FORGE_HAS_${suffix}_BACKPORT AND NOT FORGE_${suffix}_FULL)
+        set(${output} "${FORGE_HAS_${suffix}_BACKPORT}" PARENT_SCOPE)
+    elseif(FORGE_FORCE_${suffix}_BACKPORT OR FORGE_${suffix}_FULL OR NOT FORGE_${suffix}_PARTIAL)
         set(${output} ON PARENT_SCOPE)
     else()
         set(${output} OFF PARENT_SCOPE)
@@ -74,6 +78,14 @@ forge_add_standard_example(HIVE hive_sort_unique hive_sort_unique_example.cpp SK
 forge_add_standard_example(HIVE hive_get_iterator hive_get_iterator_example.cpp SKIP77)
 forge_add_standard_example(HIVE hive_splice hive_splice_example.cpp SKIP77)
 forge_add_standard_example(CONSTANT_WRAPPER constant_wrapper_example constant_wrapper_example.cpp SKIP77)
+forge_add_standard_example(FUNCTION_REF function_ref function_ref_example.cpp)
+forge_add_standard_example(INPLACE_VECTOR inplace_vector inplace_vector_example.cpp)
+forge_add_standard_example(OPTIONAL_REF optional_ref optional_ref_example.cpp)
+forge_add_standard_example(INDIRECT indirect indirect_example.cpp)
+forge_add_standard_example(POLYMORPHIC polymorphic polymorphic_example.cpp)
+forge_add_standard_example(RANGES_CONCAT ranges_concat ranges_concat_example.cpp)
+forge_add_standard_example(RANGES_AS_INPUT ranges_as_input ranges_as_input_example.cpp)
+forge_add_standard_example(SATURATION_ARITHMETIC saturation_arithmetic saturation_arithmetic_example.cpp)
 forge_add_standard_example(SIMD simd_example simd_example.cpp SKIP77)
 forge_add_standard_example(SIMD simd_complete_example simd_complete_example.cpp SKIP77)
 
@@ -89,6 +101,17 @@ forge_add_standard_example(SENDERS execution_on execution_on_example.cpp TBB SKI
 forge_add_standard_example(SENDERS execution_affine execution_affine_example.cpp TBB SKIP77)
 forge_add_standard_example(SENDERS execution_unstoppable execution_unstoppable_example.cpp TBB SKIP77)
 forge_add_standard_example(SENDERS execution_coro execution_coro_example.cpp TBB SKIP77)
+
+if(FORGE_HAS_STD_TASK OR FORGE_HAS_NATIVE_TASK)
+    forge_add_standard_example(SENDERS execution_task execution_task_example.cpp TBB)
+endif()
+
+get_target_property(_has_parallel_default forge::std_parallel_scheduler
+    FORGE_HAS_STD_PARALLEL_SCHEDULER_DEFAULT)
+if(_has_parallel_default)
+    forge_add_standard_example(SENDERS execution_parallel_scheduler execution_parallel_scheduler_example.cpp TBB)
+    target_link_libraries(execution_parallel_scheduler PRIVATE forge::std_parallel_scheduler)
+endif()
 
 # std::submdspan/linalg examples need <mdspan>; older libstdc++ releases do not
 # provide it, so keep them guarded.
