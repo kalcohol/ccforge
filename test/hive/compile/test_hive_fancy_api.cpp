@@ -15,6 +15,17 @@ static_assert(std::is_same_v<typename hive_type::pointer,
 static_assert(std::is_same_v<typename hive_type::const_pointer,
               forge_hive_fancy_allocator_test::fancy_ptr<const int>>);
 
+namespace forge_hive_fancy_allocator_test {
+
+// Raw address extraction uses pointer_traits, and container identity uses
+// addressof. Neither operation relies on these associated overloads.
+template<class T>
+void to_address(const fancy_ptr<T>&) = delete;
+void operator&(hive_type&) = delete;
+void operator&(const hive_type&) = delete;
+
+} // namespace forge_hive_fancy_allocator_test
+
 void instantiate_fancy_pointer_api() {
     auto state = std::make_shared<state_type>();
     hive_type hive(allocator_type(state, 1));
@@ -36,6 +47,9 @@ void instantiate_fancy_pointer_api() {
     source.emplace(4);
     moved.splice(source); // moved has allocator id 2 after the swap.
     moved.sort();
+    hive_type copy(allocator_type(state, 2));
+    copy = moved;
+    moved = std::move(copy);
     auto current = moved.begin();
     if (current != moved.end()) current = moved.erase(current);
     (void)current;
