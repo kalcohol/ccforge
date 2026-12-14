@@ -42,10 +42,21 @@ for impl in forge stdexec beman; do
     fi
 done
 
-# Compare all three to an independent expectation, including line order and count.
+# Keep the common behavior trace and the known implementation differences
+# separate. Check every result, including line order and count.
 result=0
 for impl in forge stdexec beman; do
-    if diff -u "$src/expected.txt" "$work/$impl.txt" >"$work/$impl.diff"; then
+    cat "$src/expected.txt" >"$work/$impl.expected"
+    awk -v impl="$impl" '
+        NR == 1 {
+            for (i = 2; i <= NF; ++i) if ($i == impl) column = i
+            if (!column) exit 2
+            next
+        }
+        NF != 4 { exit 2 }
+        { print $1, $column }
+    ' "$src/observations.txt" >>"$work/$impl.expected"
+    if diff -u "$work/$impl.expected" "$work/$impl.txt" >"$work/$impl.diff"; then
         echo "impl=$impl result=matched"
     else
         [[ "$?" == 1 ]] || exit 2

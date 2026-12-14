@@ -25,6 +25,8 @@ namespace ex = std::execution;
 #if defined(REFERENCE_FORGE) && !defined(FORGE_EXECUTION_BACKPORT_ACTIVE)
 int main() { return 77; }
 #else
+#include "observations.hpp"
+
 namespace {
 
 struct error_code {
@@ -71,5 +73,6 @@ int main() {
     observe("typed", ex::just_error(error_code{13}));
     observe("throw", ex::just(7) | ex::then([](int n) -> int { throw error_code{n}; }));
     observe("stop", ex::just_stopped());
+    comparison::observe();
 }
 #endif
