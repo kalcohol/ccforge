@@ -6,12 +6,12 @@ CC Forge 为 C++23 提供部分 C++26 标准库功能和异步工具。
 使用 **CMake 3.20 或更新版本**，按需选择一个纯头文件目标。
 
 - 链接 `forge::std`，直接使用 `<execution>`、`<simd>`、`<hive>` 等标准头文件。
-- 链接 `forge::forge`，还可使用[线程池](example/forge_thread_pool_example.cpp)、通道和字节流等实验性扩展。
+- 链接 `forge::forge`，还可使用[线程池](example/forge/forge_thread_pool_example.cpp)、通道和字节流等实验性扩展。
   扩展头文件采用 `<forge/*.hpp>` 形式。
 
 ## 运行示例
 
-在仓库根目录构建[给 10 加一的 sender](example/execution_example.cpp)。
+在仓库根目录构建[给 10 加一的 sender](example/execution/execution_example.cpp)。
 使用单配置生成器时，最后一条命令会打印 `11`。
 
 ```bash
@@ -21,7 +21,7 @@ cmake --build build/examples --target execution_example
 ```
 
 [示例索引](docs/examples.md)列出目标名、构建条件、多配置生成器的运行路径和 CTest 名称。
-如果标准库仅提供部分原生 sender，开启扩展后可先试 [`forge_scope_exit`](example/forge_scope_exit_example.cpp)。
+如果标准库仅提供部分原生 sender，开启扩展后可先试 [`forge_scope_exit`](example/forge/forge_scope_exit_example.cpp)。
 
 ## 接入自己的工程
 

@@ -6,22 +6,22 @@
 
 | 想解决的问题 | 先看哪个例子 | 本页说明 |
 | --- | --- | --- |
-| 修改失败时如何回滚 | [解析整数](../example/forge_scope_exit_example.cpp) | [同步清理](#同步清理和共享状态) |
-| 在后台执行一次计算 | [线程池](../example/forge_thread_pool_example.cpp) | [选择调度器](#选择调度器) |
-| 持续处理请求并有序关停 | [服务关闭](../example/forge_graceful_shutdown_example.cpp) | [管理请求和会话](#管理请求和会话) |
-| 让单个工作线程处理队列和状态更新 | [有界管线](../example/forge_bounded_pipeline_example.cpp) | [消费循环与线程预算](#消费循环与线程预算) |
-| 限制任务和结果占用的内存 | [按字节申请额度](../example/forge_async_semaphore_example.cpp) | [准入和排空](#限制在途任务并等待异步清理) · [内存资源](#给队列指定内存资源) |
-| 测试分段到达的协议数据 | [按行读取请求](../example/forge_line_protocol_example.cpp) | [协议与协程](#用内存流测试协议) · [预读](#用预读窗口处理分段输入) |
-| 从系统 IO 转到 CPU 处理 | [可读通知与串行处理](../example/forge_io_pipeline_example.cpp) | [平台和句柄](#从系统-io-转到协议处理) |
-| 隐藏调度器或操作的具体类型 | [插件接口](../example/forge_type_erased_boundary_example.cpp) | [类型擦除](#在接口处擦除类型) |
+| 修改失败时如何回滚 | [解析整数](../example/forge/forge_scope_exit_example.cpp) | [同步清理](#同步清理和共享状态) |
+| 在后台执行一次计算 | [线程池](../example/forge/forge_thread_pool_example.cpp) | [选择调度器](#选择调度器) |
+| 持续处理请求并有序关停 | [服务关闭](../example/forge/forge_graceful_shutdown_example.cpp) | [管理请求和会话](#管理请求和会话) |
+| 让单个工作线程处理队列和状态更新 | [有界管线](../example/forge/forge_bounded_pipeline_example.cpp) | [消费循环与线程预算](#消费循环与线程预算) |
+| 限制任务和结果占用的内存 | [按字节申请额度](../example/forge/forge_async_semaphore_example.cpp) | [准入和排空](#限制在途任务并等待异步清理) · [内存资源](#给队列指定内存资源) |
+| 测试分段到达的协议数据 | [按行读取请求](../example/forge/forge_line_protocol_example.cpp) | [协议与协程](#用内存流测试协议) · [预读](#用预读窗口处理分段输入) |
+| 从系统 IO 转到 CPU 处理 | [可读通知与串行处理](../example/forge/forge_io_pipeline_example.cpp) | [平台和句柄](#从系统-io-转到协议处理) |
+| 隐藏调度器或操作的具体类型 | [插件接口](../example/forge/forge_type_erased_boundary_example.cpp) | [类型擦除](#在接口处擦除类型) |
 
 ## 同步清理和共享状态
 
 - 暂时向容器追加一个元素时，用 [`scope_exit`](forge-utilities.md#scope-exit) 登记回滚。
   验证成功后调用 `release()`，提前返回或异常退出时由守卫回滚。清理函数必须不抛异常。
-- 如果资源有明确的无效值，可用 [`make_unique_resource_checked`](../example/forge_unique_resource_example.cpp)
+- 如果资源有明确的无效值，可用 [`make_unique_resource_checked`](../example/forge/forge_unique_resource_example.cpp)
   把资源和清理函数放在一起。跨异步操作借用资源时，所有者要活到最后一次使用结束。
-- 多线程更新成组字段时，用 [`synchronized`](../example/forge_synchronized_example.cpp)
+- 多线程更新成组字段时，用 [`synchronized`](../example/forge/forge_synchronized_example.cpp)
   在一次 `with_lock` 中取得独立快照，解锁后再做 IO。不要让指向受保护数据的视图逃出回调。
 
 ## 选择调度器
@@ -31,27 +31,27 @@
 可在调用线程用 `std::this_thread::sync_wait` 等待。给池设置 `queue_capacity` 后，
 队列已满时新启动的调度操作会以 stopped 完成。调用方要检查结果是否有值。
 
-- 需要固定线程时用[单线程上下文](../example/forge_single_thread_context_example.cpp)。
-  轻量工具也可以借用[进程共享的线程池](../example/forge_system_context_example.cpp)。
-- 只需延迟执行时用[定时器](../example/forge_timer_context_example.cpp)。
-  需要一起管理线程池和定时器时用 [`runtime_context`](../example/forge_runtime_context_example.cpp)。
-- 接收者需要在指定线程接收结果时，参见 [`on` 的两种形式](../example/execution_on_example.cpp)
-  和 [`affine` 的起始调度器查询](../example/execution_affine_example.cpp)。
-  需要在多处复用同一次计算时，可用 [`split`](../example/forge_execution_combinators_example.cpp)。
+- 需要固定线程时用[单线程上下文](../example/forge/forge_single_thread_context_example.cpp)。
+  轻量工具也可以借用[进程共享的线程池](../example/forge/forge_system_context_example.cpp)。
+- 只需延迟执行时用[定时器](../example/forge/forge_timer_context_example.cpp)。
+  需要一起管理线程池和定时器时用 [`runtime_context`](../example/forge/forge_runtime_context_example.cpp)。
+- 接收者需要在指定线程接收结果时，参见 [`on` 的两种形式](../example/execution/execution_on_example.cpp)
+  和 [`affine` 的起始调度器查询](../example/execution/execution_affine_example.cpp)。
+  需要在多处复用同一次计算时，可用 [`split`](../example/forge/forge_execution_combinators_example.cpp)。
 
 关闭线程池前，先让外部提交者停下并等它们退出。`pool.shutdown()` 拒绝新任务，已接受的任务继续运行。
 由外层所有者调用 `pool.wait()` 等待队列和运行中的任务清空。
 
 ## 管理请求和会话
 
-用 [`bounded_channel<T>`](../example/forge_channel_example.cpp) 传递消息。
+用 [`bounded_channel<T>`](../example/forge/forge_channel_example.cpp) 传递消息。
 容量为 0 时，发送者和接收者必须会合。需要缓冲时显式设置正容量。
 `async_send(value)` 在值交给接收者或进入缓冲区时完成。队列满时发送可以挂起，
 所以还要限制未完成的发送数。等待中的收发可以通过接收者的停止令牌取消，完成回调在通道锁外执行。
 
-把消费循环交给 [`async_scope`](../example/forge_async_scope_example.cpp) 持有。
+把消费循环交给 [`async_scope`](../example/forge/forge_async_scope_example.cpp) 持有。
 需要在一个会话里同时拥有线程池、定时器和作用域时，可用
-[`resource_context`](../example/forge_resource_context_example.cpp)。
+[`resource_context`](../example/forge/forge_resource_context_example.cpp)。
 `spawn(sender)` 立即尝试启动工作，先检查返回值。通道由调用方另外持有。
 
 | 目的 | 通道 | 会话 |
@@ -68,13 +68,13 @@
 
 服务关闭示例在工作线程里用 `sync_wait` 等待收取请求和切换调度器，为此预留了第二个线程。
 若所有线程都阻塞等待同一池里的后续工作，队列就无法前进。
-只有一个线程时，可以像有界管线那样写成 [`forge::task`](../example/forge_task_example.cpp)。
+只有一个线程时，可以像有界管线那样写成 [`forge::task`](../example/forge/forge_task_example.cpp)。
 用 `co_await commands.async_recv()` 挂起消费循环，拿到命令后再
 `co_await std::execution::schedule(serial.get_scheduler())`，让同一个线程有机会处理下一步。
 
 ### 串行更新会话状态
 
-用 [`forge::strand`](../example/forge_strand_example.cpp) 排队处理共享状态。
+用 [`forge::strand`](../example/forge/forge_strand_example.cpp) 排队处理共享状态。
 可用 `std::execution::continues_on(sender, serial.get_scheduler())` 把后续工作移到同一条队列。
 已接纳的任务按 FIFO 执行，每次只运行一个用户完成回调。回调在锁外运行，可以再次提交。
 
@@ -85,7 +85,7 @@
 
 ## 给队列指定内存资源
 
-[固定缓冲区示例](../example/forge_resource_policy_example.cpp)先在一块存储上建立
+[固定缓冲区示例](../example/forge/forge_resource_policy_example.cpp)先在一块存储上建立
 `std::pmr::monotonic_buffer_resource`，用 `null_memory_resource()` 限制上游。
 外层再用 `std::pmr::synchronized_pool_resource` 提供线程安全的分配接口。
 不要让多个线程直接共享未同步的上游。
@@ -119,8 +119,8 @@
 ### 排空后再关闭资源
 
 结果已经取完时，子工作仍可能在执行收尾动作。下面沿用
-[单线程排空示例](../example/forge_async_drain_example.cpp) 的 `scope` 和 `result`。
-这里使用标准库的 `simple_counting_scope`，通过 [`spawn_future`](../example/execution_spawn_future_example.cpp)
+[单线程排空示例](../example/forge/forge_async_drain_example.cpp) 的 `scope` 和 `result`。
+这里使用标准库的 `simple_counting_scope`，通过 [`spawn_future`](../example/execution/execution_spawn_future_example.cpp)
 拿到生产者的结果。让持有资源的调用方在 `join()` 完成后发起异步关闭，并单独保存关闭错误。
 
 ```cpp
@@ -138,7 +138,7 @@ auto finished = ex::when_all(std::move(result), ex::unstoppable(std::move(tail))
 这里的 `close_async()` 由应用提供，返回无值成功或以 `std::exception_ptr` 报错的 sender。
 调用方在启动前准备好关闭所需的资源，保证发起和连接关闭操作不会抛出异常。
 连接并启动 `finished`，等最终完成后再读 `close_error`。
-[`unstoppable`](../example/execution_unstoppable_example.cpp) 只屏蔽排空与关闭分支的外部停止请求，
+[`unstoppable`](../example/execution/execution_unstoppable_example.cpp) 只屏蔽排空与关闭分支的外部停止请求，
 生产者仍然可以停止。把关闭放到生产者的
 `then` 中会漏掉错误和停止路径。
 
@@ -149,18 +149,18 @@ auto finished = ex::when_all(std::move(result), ex::unstoppable(std::move(tail))
 
 ## 用内存流测试协议
 
-1. 用 [`scripted_read_stream`](../example/forge_memory_stream_example.cpp) 把一条消息拆成几段输入。
+1. 用 [`scripted_read_stream`](../example/forge/forge_memory_stream_example.cpp) 把一条消息拆成几段输入。
    先检查实际读到的字节数，再处理错误和 EOF。EOF 可以带数据，错误码为空时也要检查 `eof()`。
 2. 固定长度数据用 `read_exactly`，按行读取用带长度上限的 `read_until`，输出用 `write_all`。
-   [借用式接口](../example/forge_stream_erasure_example.cpp)只保存对具体流的引用。
-   [拥有式异步接口](../example/forge_owned_async_stream_example.cpp)接管流对象，底层借用的字节仍由调用方持有。
+   [借用式接口](../example/forge/forge_stream_erasure_example.cpp)只保存对具体流的引用。
+   [拥有式异步接口](../example/forge/forge_owned_async_stream_example.cpp)接管流对象，底层借用的字节仍由调用方持有。
 3. 需要切换线程时，用 `forge::io::io_task<T>` 组织流程。
-   [协程环境](../example/forge_coro_io_example.cpp)传入执行器、停止令牌和内存资源。
-   [协程与 sender 互通](../example/forge_coro_interop_example.cpp)在任务内用 `await_sender` 等待 sender，
+   [协程环境](../example/forge/forge_coro_io_example.cpp)传入执行器、停止令牌和内存资源。
+   [协程与 sender 互通](../example/forge/forge_coro_interop_example.cpp)在任务内用 `await_sender` 等待 sender，
    再用一次性的 `as_sender` 把整个任务交给调用方。
-4. [按行处理的协程](../example/forge_coro_line_pipeline_example.cpp)在内存流读到 `PING` 后，
+4. [按行处理的协程](../example/forge/forge_coro_line_pipeline_example.cpp)在内存流读到 `PING` 后，
    调度到 CPU 线程解析，再到 strand 更新共享状态并写出 `PONG`。
-   需要超时时，先看 [`with_timeout`](../example/forge_coro_timeout_example.cpp)
+   需要超时时，先看 [`with_timeout`](../example/forge/forge_coro_timeout_example.cpp)
    如何交付结果。超时会请求另一方停止，仍要等两方都完成才能释放借用的存储。
 
 ## 用预读窗口处理分段输入
@@ -203,26 +203,26 @@ auto finished = ex::when_all(std::move(result), ex::unstoppable(std::move(tail))
 按[平台支持](forge-io.md)选择后端。调用方持有文件描述符或 `HANDLE` 和缓冲区。
 发出取消请求后，要等相关操作完成或按后端契约排空，再关闭句柄和释放缓冲区。
 
-- Linux 上的 [`readable(fd)`](../example/forge_io_readiness_example.cpp) 和 `writable(fd)`
+- Linux 上的 [`readable(fd)`](../example/forge/forge_io_readiness_example.cpp) 和 `writable(fd)`
   通知描述符就绪，调用方执行实际读写。也可以交给
-  [`async_read_some` 和 `async_write_some`](../example/forge_io_read_write_example.cpp)，
+  [`async_read_some` 和 `async_write_some`](../example/forge/forge_io_read_write_example.cpp)，
   按返回的实际字节数推进位置。用 `continues_on` 把后续协议处理移交给线程池或 strand。
-- 在协程里，通过 `<forge/io/context_await.hpp>` [等待平台操作](../example/forge_context_await_example.cpp)。
-  Linux 上可以通过 [`io_env` 的停止令牌](../example/forge_context_cancel_example.cpp)取消挂起的就绪等待。
-  Linux 的 [`io_uring_context`](../example/forge_io_uring_read_write_example.cpp) 需另行选择，直接等待完成结果。
-- [Windows 命名管道](../example/forge_io_iocp_example.cpp)使用 IOCP 和重叠读写。
+- 在协程里，通过 `<forge/io/context_await.hpp>` [等待平台操作](../example/forge/forge_context_await_example.cpp)。
+  Linux 上可以通过 [`io_env` 的停止令牌](../example/forge/forge_context_cancel_example.cpp)取消挂起的就绪等待。
+  Linux 的 [`io_uring_context`](../example/forge/forge_io_uring_read_write_example.cpp) 需另行选择，直接等待完成结果。
+- [Windows 命名管道](../example/forge/forge_io_iocp_example.cpp)使用 IOCP 和重叠读写。
   该后端只提供完成通知。入队后可用 `cancel`、`request_stop` 或 `shutdown` 请求取消。
 
 ## 在接口处擦除类型
 
-只需隐藏运行时选择的调度器时，用 [`any_scheduler`](../example/forge_any_scheduler_example.cpp)。
+只需隐藏运行时选择的调度器时，用 [`any_scheduler`](../example/forge/forge_any_scheduler_example.cpp)。
 接口要返回能继续连接的 sender 时，用
 [`erased_sender<CompletionSignatures>`](forge-erased-sender-design.md) 声明允许的值、错误和停止签名。
 可以声明多种值形状。漏掉可能的错误类型时，构造会在编译期被拒绝。
 
-[类型化 IO 错误](../example/forge_io_typed_error_example.cpp)展示了如何保留 `forge::io::error`
+[类型化 IO 错误](../example/forge/forge_io_typed_error_example.cpp)展示了如何保留 `forge::io::error`
 并通过 `forge::wait_result` 区分值、错误和停止。只做同步消费或直接交付时，
-也可分别参考 [`any_sender_of`](../example/forge_any_sender_example.cpp)
-和 [`any_receiver_of`](../example/forge_any_receiver_example.cpp)。
+也可分别参考 [`any_sender_of`](../example/forge/forge_any_sender_example.cpp)
+和 [`any_receiver_of`](../example/forge/forge_any_receiver_example.cpp)。
 
 新增原语的评审要求见[贡献指南](contributing-forge-primitives.md)。

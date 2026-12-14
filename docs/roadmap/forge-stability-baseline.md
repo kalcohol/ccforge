@@ -98,10 +98,10 @@ Sanitizer gate filters 旨在捕捉 execution 和 `forge::` lifetime issues。
 | --- | --- | --- |
 | Verification 可重复 | `scripts/verify-selfhosted-floor.sh`, `scripts/verify-native.sh`, `scripts/verify-install-package.sh`, `scripts/verify-windows-msvc.ps1`, `scripts/verify-windows-msvc-ssh.sh`, `docs/testing.md` | 已就位 |
 | Feature gates 可测试 | Windows gate checks；本地 `ctest -N -R 'forge_io'` gate checks | 已就位 |
-| Resource behavior 可审计 | `docs/forge-utilities.md`, `forge_resource_policy`, `example/forge_resource_policy_example.cpp`, `example/forge_bounded_pipeline_example.cpp` | Audit table 已就位；新增 primitive 时逐项 review |
-| IO lifecycle 明确 | `docs/forge-io.md`, `forge_io_context`, `forge_io_iocp`, `example/forge_io_read_write_example.cpp` | Per-op cancellation 和 IOCP handle-cache pruning 已就位；IO 语义变更时重新审计 |
-| Typed-error boundaries 可用 | `forge_wait_result`, `forge_erased_sender`, `example/forge_io_typed_error_example.cpp` | `wait_result` helper 已就位；新增 typed surface 时 review |
-| Examples 教会组合 | `docs/forge-cookbook.md`, `example/forge_graceful_shutdown_example.cpp`, `example/forge_bounded_pipeline_example.cpp`, `^example_` smoke tests | 组合示例已就位；public helper 延后到重复 lifecycle shape 足够稳定时再冻结 |
+| Resource behavior 可审计 | `docs/forge-utilities.md`, `forge_resource_policy`, `example/forge/forge_resource_policy_example.cpp`, `example/forge/forge_bounded_pipeline_example.cpp` | Audit table 已就位；新增 primitive 时逐项 review |
+| IO lifecycle 明确 | `docs/forge-io.md`, `forge_io_context`, `forge_io_iocp`, `example/forge/forge_io_read_write_example.cpp` | Per-op cancellation 和 IOCP handle-cache pruning 已就位；IO 语义变更时重新审计 |
+| Typed-error boundaries 可用 | `forge_wait_result`, `forge_erased_sender`, `example/forge/forge_io_typed_error_example.cpp` | `wait_result` helper 已就位；新增 typed surface 时 review |
+| Examples 教会组合 | `docs/forge-cookbook.md`, `example/forge/forge_graceful_shutdown_example.cpp`, `example/forge/forge_bounded_pipeline_example.cpp`, `^example_` smoke tests | 组合示例已就位；public helper 延后到重复 lifecycle shape 足够稳定时再冻结 |
 | Deferred large backends 保持显式 | `docs/roadmap/forge-runtime-vision.md`, `docs/roadmap/forge-backend-proof-policy.md`, backend SPI sketches | 已就位 |
 
 一轮完成的条件是每个变更过的行都有具体证据：test name、example path、doc section 或刻意限制条目。

@@ -28,6 +28,9 @@ static_assert(std::saturating_cast<unsigned>(-1) == 0u);
 `saturating_cast<R>(x)` 指定目标类型 `R`。例如要把整数 `n` 限制到
 `Byte` 的范围再加一，可写 `std::saturating_add(std::saturating_cast<Byte>(n), Byte{1})`。
 
+[亮度调节示例](../../example/numerics/saturation_arithmetic_example.cpp)先用 `saturating_cast` 把负值限制到零。
+调暗和调亮时，两边的操作数都用 `unsigned char`，使 `saturating_sub` 和 `saturating_add` 在通道自身的上下界截断。
+
 ## 工具链接管
 
 [P4052R0](https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2026/p4052r0.html)

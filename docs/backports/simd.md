@@ -304,9 +304,9 @@ const V result = std::simd::select(selector, values, V(0.0f));
 
 示例门控与所有文件见[示例索引](../examples.md)。只在注入或完整原生时构建；明确依赖扩展者另列限制。验证流程见[测试说明](../testing.md)，测试组为 `FORGE_TEST_ENABLE_SIMD`。
 
-- [simd_complete_example.cpp](../../example/simd_complete_example.cpp)：SIMD 内存、mask 与排列（标准拼写）。
+- [simd_complete_example.cpp](../../example/numerics/simd_complete_example.cpp)：SIMD 内存、mask 与排列（标准拼写）。
 
-- [simd_example.cpp](../../example/simd_example.cpp)：simd 的接口组合与完成结果。
+- [simd_example.cpp](../../example/numerics/simd_example.cpp)：simd 的接口组合与完成结果。
 
 ## 验证
 

@@ -6,12 +6,12 @@ CC Forge を使うと、C++23 で C++26 標準ライブラリの一部と非同�
 **CMake 3.20 以上**で、用途に合わせてヘッダーオンリーのターゲットを選びます。
 
 - `forge::std` をリンクすると、`<execution>`、`<simd>`、`<hive>` などの標準ヘッダーを使えます。
-- `forge::forge` をリンクすると、[スレッドプール](example/forge_thread_pool_example.cpp)、
+- `forge::forge` をリンクすると、[スレッドプール](example/forge/forge_thread_pool_example.cpp)、
   チャネル、バイトストリームなどの実験的な拡張も使えます。拡張のヘッダーは `<forge/*.hpp>` の形式です。
 
 ## サンプルを実行する
 
-リポジトリのルートで、[10 に 1 を足す sender](example/execution_example.cpp) をビルドします。
+リポジトリのルートで、[10 に 1 を足す sender](example/execution/execution_example.cpp) をビルドします。
 単一構成のジェネレーターでは、最後のコマンドで `11` と表示されます。
 
 ```bash
@@ -22,7 +22,7 @@ cmake --build build/examples --target execution_example
 
 [サンプル一覧](docs/examples.md)でターゲット名、ビルド条件、複数構成での実行パス、CTest のテスト名を確認できます。
 標準ライブラリが sender に部分的に対応している場合は、拡張を有効にして
-[`forge_scope_exit`](example/forge_scope_exit_example.cpp) を試せます。
+[`forge_scope_exit`](example/forge/forge_scope_exit_example.cpp) を試せます。
 
 ## 自分のプロジェクトで使う
 

@@ -124,12 +124,12 @@ Backport 支持平面地址模型：指针到 `uintptr_t` 的映射保序，且�
 
 | 文件 | 场景 | 关键 API |
 | --- | --- | --- |
-| [hive_example.cpp](../../example/hive_example.cpp) | 快速开始 | `insert`、`erase` |
-| [hive_stable_handles_example.cpp](../../example/hive_stable_handles_example.cpp) | 粒子池与长寿命发射器 | `emplace`、`erase_if` |
-| [hive_capacity_limits_example.cpp](../../example/hive_capacity_limits_example.cpp) | 突发连接表 | `reserve`、`trim_capacity`、`reshape` |
-| [hive_sort_unique_example.cpp](../../example/hive_sort_unique_example.cpp) | 遥测排序去重 | `sort`、`unique` |
-| [hive_get_iterator_example.cpp](../../example/hive_get_iterator_example.cpp) | 回调表回收实体 | `get_iterator` 的可变及 const 重载 |
-| [hive_splice_example.cpp](../../example/hive_splice_example.cpp) | 流水线结果转移 | `splice`、`is_within_hard_limits` |
+| [hive_example.cpp](../../example/containers/hive_example.cpp) | 快速开始 | `insert`、`erase` |
+| [hive_stable_handles_example.cpp](../../example/containers/hive_stable_handles_example.cpp) | 粒子池与长寿命发射器 | `emplace`、`erase_if` |
+| [hive_capacity_limits_example.cpp](../../example/containers/hive_capacity_limits_example.cpp) | 突发连接表 | `reserve`、`trim_capacity`、`reshape` |
+| [hive_sort_unique_example.cpp](../../example/containers/hive_sort_unique_example.cpp) | 遥测排序去重 | `sort`、`unique` |
+| [hive_get_iterator_example.cpp](../../example/containers/hive_get_iterator_example.cpp) | 回调表回收实体 | `get_iterator` 的可变及 const 重载 |
+| [hive_splice_example.cpp](../../example/containers/hive_splice_example.cpp) | 流水线结果转移 | `splice`、`is_within_hard_limits` |
 
 ## 支持与验证范围
 

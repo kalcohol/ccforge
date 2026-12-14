@@ -56,9 +56,9 @@ check_all_examples_are_indexed() {
     refs="${audit_tmp}/indexed-example-refs"
     all_examples="${audit_tmp}/all-indexed-examples"
 
-    rg --no-filename -o 'example/[A-Za-z0-9_./+-]+\.(cpp|cc|cxx)' docs README*.md |
+    rg --no-filename -o 'example/[A-Za-z0-9_./+-]+\.(cpp|cc|cxx)' docs/examples.md |
         sort -u >"${refs}" || true
-    printf '%s\n' example/*.cpp example/*.cc | sort -u >"${all_examples}"
+    rg --files example -g '*.cpp' -g '*.cc' -g '*.cxx' | sort -u >"${all_examples}"
 
     while IFS= read -r src; do
         [[ -z "${src}" ]] && continue
@@ -119,29 +119,14 @@ check_example_cmake_sources() {
     registered="${audit_tmp}/registered-examples"
     all_examples="${audit_tmp}/all-examples"
 
-    sed -n -E 's/.*forge_add_(standard_)?example\((([A-Z_]+) )?[^ ]* ([^ )]*\.(cpp|cc|cxx)).*/\4/p' \
-        example/CMakeLists.txt | grep -v '[$]' >>"${registered}" || true
-
-    awk '
-        /foreach\(_forge_example_target IN ITEMS/ { in_items = 1; next }
-        in_items && /^[[:space:]]*\)/ { in_items = 0; next }
-        in_items {
-            for (i = 1; i <= NF; ++i) {
-                token = $i
-                gsub(/[()]/, "", token)
-                if (token ~ /^forge_[A-Za-z0-9_]+$/) {
-                    print token "_example.cpp"
-                }
-            }
-            if ($0 ~ /\)/) {
-                in_items = 0
-            }
-        }
-    ' example/CMakeLists.txt >>"${registered}"
-
+    # Each registration spells out its source, including its subdirectory.
+    sed -n -E \
+        -e 's/.*forge_add_(standard_)?example\((([A-Z_]+) )?[^ ]* ([^ )]*\.(cpp|cc|cxx)).*/\4/p' \
+        -e 's/.*forge_add_threaded_example\(([^ )]*\.(cpp|cc|cxx)).*/\1/p' \
+        example/CMakeLists.txt >"${registered}"
     sed -n 's/.*PRIVATE \([^ )]*\.cc\).*/\1/p' example/CMakeLists.txt >>"${registered}"
     sort -u "${registered}" -o "${registered}"
-    printf '%s\n' example/*.cpp example/*.cc | sed 's|^example/||' |
+    rg --files example -g '*.cpp' -g '*.cc' -g '*.cxx' | sed 's|^example/||' |
         sort -u >"${all_examples}"
 
     while IFS= read -r src; do
@@ -551,7 +536,9 @@ pages = {k: Path('docs/backports/'+v+'.md').read_text() for k,v in {
  'SATURATION_ARITHMETIC':'saturation-arithmetic',
  'RANGES_CONCAT':'concat',
  'RANGES_AS_INPUT':'as-input',
- 'INPLACE_VECTOR':'inplace-vector','MEMORY':'value-ownership','FUNCTION_REF':'function-ref'}.items()}
+ 'INPLACE_VECTOR':'inplace-vector','OPTIONAL_REF':'inplace-vector',
+ 'INDIRECT':'value-ownership','POLYMORPHIC':'value-ownership',
+ 'MEMORY':'value-ownership','FUNCTION_REF':'function-ref'}.items()}
 native = Path('docs/native-handoff.md').read_text()
 for suffix in re.findall(r'option\(FORGE_FORCE_(\w+)_BACKPORT', Path('cmake/ForgeBackportProbes.cmake').read_text()):
     flag='FORGE_FORCE_'+suffix+'_BACKPORT'
@@ -562,7 +549,7 @@ for p in Path('backport').rglob('*'):
         require(macro_ok(macro, pages[macro_page(macro)]), str(p)+': '+macro+' missing')
 # Example ownership comes from the public standard-example registrations.
 cmake=Path('example/CMakeLists.txt').read_text()
-for suffix, target, src in re.findall(r'forge_add_standard_example\((\w+) (\w+) ([\w.]+)', cmake):
+for suffix, target, src in re.findall(r'forge_add_standard_example\((\w+) (\w+) ([\w./]+)', cmake):
     require(example_ok(src,pages[suffix]), src+': missing backport-page link')
 for p in list(Path('docs').rglob('*.md')) + list(Path('formal').rglob('*.md')):
     require(path_ok(p.read_text(), page=str(p)), str(p)+': private/untracked path')
@@ -573,7 +560,7 @@ for p in Path('docs/roadmap').glob('*.md'):
         continue
     row=re.search(r'\]\('+re.escape(p.name)+r'\) \| [^|]+ \| (\w+) \|',index)
     require(bool(row) and status_ok(p.read_text(),row[1]),str(p)+': status/index mismatch')
-for p in Path('example').iterdir():
+for p in Path('example').rglob('*'):
     if p.suffix not in {'.cpp','.cc','.cxx'}: continue
     require(spelling_ok(p.read_text()),str(p)+': nonportable env/bulk')
     require(header_ok(p.read_text()),str(p)+': missing purpose header')

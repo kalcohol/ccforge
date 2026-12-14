@@ -71,7 +71,7 @@ return true;
 类型推导按值保存动作。构造、调用和析构都必须不抛异常，引用捕获的对象须活到动作执行完毕。
 守卫不能复制或赋值。动作可无异常移动构造时，可以移动守卫，清理职责随之转移。
 `release()` 可重复调用。需要异步等待的收尾应在执行流程中显式完成。
-完整示例见[整数解析和回滚](../example/forge_scope_exit_example.cpp)。
+完整示例见[整数解析和回滚](../example/forge/forge_scope_exit_example.cpp)。
 
 ## Synchronized
 
@@ -108,7 +108,7 @@ totals snapshot() {
 或捕获引用的闭包把受保护对象的别名带出回调。
 
 使用默认互斥量时，回调不可重入同一对象。把等待、异步挂起和 IO 放在回调外，
-只在持锁时处理共享数据。完整示例见[两个线程更新进度](../example/forge_synchronized_example.cpp)。
+只在持锁时处理共享数据。完整示例见[两个线程更新进度](../example/forge/forge_synchronized_example.cpp)。
 
 ## Unique resource
 
@@ -390,11 +390,11 @@ auto work = std::execution::continues_on(budget.acquire(4096), worker)
   归还凭证，避免把所有凭证保存在最终结果里。持续消费场景见
   [限制在途任务并等待异步清理](forge-cookbook.md#限制在途任务并等待异步清理)。
 
-完整示例见[按字节数限制三个并行任务](../example/forge_async_semaphore_example.cpp)。
+完整示例见[按字节数限制三个并行任务](../example/forge/forge_async_semaphore_example.cpp)。
 
 ## Async drain
 
-[单线程流水线示例](../example/forge_async_drain_example.cpp)把生产者和它派发的子工作
+[单线程流水线示例](../example/forge/forge_async_drain_example.cpp)把生产者和它派发的子工作
 放在同一个 `std::execution::simple_counting_scope` 中。生产者返回已提交的批次数，
 子工作稍后才会更新总量。外部调用方可以同时等待这两个条件。
 

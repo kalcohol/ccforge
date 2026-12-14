@@ -6,12 +6,12 @@ CC Forge brings selected C++26 library features and asynchronous utilities to C+
 Use **CMake 3.20 or newer** and choose a header-only target for your application.
 
 - Link `forge::std` to use standard headers such as `<execution>`, `<simd>` and `<hive>`.
-- Link `forge::forge` to add experimental utilities such as [thread pools](example/forge_thread_pool_example.cpp),
+- Link `forge::forge` to add experimental utilities such as [thread pools](example/forge/forge_thread_pool_example.cpp),
   channels and byte streams. Their headers use the `<forge/*.hpp>` spelling.
 
 ## Run an example
 
-From the repository root, build [a sender that adds one to 10](example/execution_example.cpp).
+From the repository root, build [a sender that adds one to 10](example/execution/execution_example.cpp).
 With a single-configuration generator, the last command prints `11`.
 
 ```bash
@@ -22,7 +22,7 @@ cmake --build build/examples --target execution_example
 
 The [example index](docs/examples.md) lists targets, prerequisites, multi-configuration paths
 and CTest names. If your library has partial sender support, try
-[`forge_scope_exit`](example/forge_scope_exit_example.cpp) with extensions enabled.
+[`forge_scope_exit`](example/forge/forge_scope_exit_example.cpp) with extensions enabled.
 
 ## Use CC Forge in your project
 
