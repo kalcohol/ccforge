@@ -24,7 +24,11 @@ endif()
 
 option(FORGE_ENABLE_INSTALL "Install CC Forge headers and CMake package config" ${FORGE_IS_TOP_LEVEL})
 
+option(FORGE_INSTALL_RECIPES "Install optional CC Forge recipe headers" OFF)
 if(FORGE_ENABLE_INSTALL)
+    if(FORGE_INSTALL_RECIPES AND NOT _FORGE_RECIPE_INCLUDE_DIR)
+        message(FATAL_ERROR "FORGE_INSTALL_RECIPES=ON requires Forge extensions and recipe headers")
+    endif()
     include(GNUInstallDirs)
     include(CMakePackageConfigHelpers)
 
@@ -36,6 +40,7 @@ if(FORGE_ENABLE_INSTALL)
     set(FORGE_INSTALL_SOURCEDIR "${CMAKE_INSTALL_DATADIR}/ccforge/src"
         CACHE STRING "Install directory for CC Forge optional sources")
 
+    set(FORGE_INSTALL_RECIPEDIR "${CMAKE_INSTALL_DATADIR}/ccforge/recipes/include")
     set(_forge_package_extension_check "")
     if(FORGE_ENABLE_EXTENSIONS)
         set(_forge_package_extension_check [=[
@@ -52,6 +57,7 @@ endif()
             CMAKE_INSTALL_INCLUDEDIR
             FORGE_INSTALL_BACKPORTDIR
             FORGE_INSTALL_SOURCEDIR
+            FORGE_INSTALL_RECIPEDIR
     )
 
     write_basic_package_version_file(
@@ -64,6 +70,11 @@ endif()
     if(FORGE_ENABLE_EXTENSIONS)
         install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/include/"
             DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
+    endif()
+    if(FORGE_INSTALL_RECIPES)
+        install(DIRECTORY "${_FORGE_RECIPE_INCLUDE_DIR}/forge/recipes"
+            DESTINATION "${FORGE_INSTALL_RECIPEDIR}/forge"
+            FILES_MATCHING PATTERN "*.hpp")
     endif()
     install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/backport/"
         DESTINATION "${FORGE_INSTALL_BACKPORTDIR}")
