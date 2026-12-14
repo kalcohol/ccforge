@@ -1042,13 +1042,27 @@ one allocation, one publication, and deallocation before terminal entry.
 V19 calls the handler and retries, so D16 must report
 `spill allocation attempted more than once` while D17 passes.
 
-The Linux sizing observation runs both natively and under one and two allowed CPUs
-with `taskset -c <cpu-list> <build>/test/execution/test_execution_parallel_backend exit-affinity-hc`
-inside the container. It compares the actual worker count to the host
-library's `hardware_concurrency()` and the floor of two. The Windows fixture
-also records a restricted process affinity case. The macOS fixture records
-the native value without treating the absence of a process affinity mask as
-a sizing failure.
+The `execution_parallel_worker_count` test feeds synthetic v1, v2 and hybrid
+hierarchies to the Linux worker policy. It covers finite and unlimited quotas,
+visible ancestors, delegated mounts, fractional limits and the hardware fallback.
+The `exit-native-hc` child checks the count sampled by the pool against actual
+worker starts. Windows also checks restricted process affinity. Both Windows
+and macOS keep the hardware count with a floor of two.
+
+For a live Linux check, choose one and then two CPUs from the current affinity
+mask. Run both commands in a fresh process for each list.
+
+```sh
+taskset -c "$cpus" "$build/test/execution/test_execution_parallel_worker_count" --print
+taskset -c "$cpus" "$build/test/execution/test_execution_parallel_backend" exit-affinity-hc
+```
+
+The first command must print 2. Exit code 77 means discovery was unavailable,
+so record the restriction check as skipped. Otherwise require the second command
+to report `W=2`. Where a container can enforce a CPU limit, use `--print` and
+`exit-native-hc` without `taskset` in that container. Compare both results with
+the effective affinity and the tightest visible quota, rounded up and floored
+at two. Record an unavailable quota control separately from a passing run.
 
 Run the plain object gate with the compiler/runtime pair under test.
 
