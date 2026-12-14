@@ -24,3 +24,20 @@ signals(native no_policies)
 if(COMPILER_ID STREQUAL "GNU")
     signals(no_coroutines no_coroutines)
 endif()
+
+# Also exercise the consumer diagnostics on the remote link lanes, where
+# ordinary native-handoff tests can be disabled. Reuse the relocated prefix.
+get_filename_component(root "${CMAKE_CURRENT_SOURCE_DIR}/../../../.." ABSOLUTE)
+foreach(mode subdirectory package)
+    foreach(kind static module)
+        set(name provider_${mode}_${kind})
+        add_test(NAME ${name}
+            COMMAND "${CMAKE_COMMAND}"
+                "-DSOURCE_DIR=${root}/test/native_handoff/configuration_project"
+                "-DBINARY_DIR=${CMAKE_CURRENT_BINARY_DIR}/${name}"
+                "-DFORGE_SOURCE=${root}" "-DCCFORGE_PREFIX=${CCFORGE_PREFIX}"
+                "-DPROBE_STANDARD=${STD}" -DTEST_CONFIG=Debug -DGENERATOR=Ninja
+                "-DCASE=provider_${kind}" "-DMODE=${mode}"
+                -P "${root}/test/native_handoff/verify_configuration.cmake")
+    endforeach()
+endforeach()
