@@ -253,13 +253,13 @@ dot product 路径；`layout_stride`、packed layout 和非 default accessor 保
 
 示例门控与所有文件见[示例索引](../examples.md)。只在注入或完整原生时构建；明确依赖扩展者另列限制。验证流程见[测试说明](../testing.md)，测试组为 `FORGE_TEST_ENABLE_LINALG`。
 
-- [linalg_level2_example.cpp](../../example/linalg_level2_example.cpp)：linalg level2 的接口组合与完成结果。
+- [linalg_level2_example.cpp](../../example/numerics/linalg_level2_example.cpp)：linalg level2 的接口组合与完成结果。
 
-- [linalg_level3_example.cpp](../../example/linalg_level3_example.cpp)：linalg level3 的接口组合与完成结果。
+- [linalg_level3_example.cpp](../../example/numerics/linalg_level3_example.cpp)：linalg level3 的接口组合与完成结果。
 
-- [linalg_simd_example.cpp](../../example/linalg_simd_example.cpp)：linalg simd 的接口组合与完成结果。
+- [linalg_simd_example.cpp](../../example/numerics/linalg_simd_example.cpp)：linalg simd 的接口组合与完成结果。
 
-- [linalg_views_example.cpp](../../example/linalg_views_example.cpp)：linalg views 的接口组合与完成结果。
+- [linalg_views_example.cpp](../../example/numerics/linalg_views_example.cpp)：linalg views 的接口组合与完成结果。
 
 ## 验证
 

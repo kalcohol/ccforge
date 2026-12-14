@@ -98,9 +98,9 @@ Forge 同时提供 `std::constant_wrapper`（`<utility>`）和 C++26 padded mdsp
 
 对应示例：
 
-- `example/constant_wrapper_example.cpp`：`std::constant_wrapper` / `std::cw` 的
+- `example/utilities/constant_wrapper_example.cpp`：`std::constant_wrapper` / `std::cw` 的
   mixed-wrapper algebra 与 call/subscript constant preservation；
-- `example/padded_mdspan_layout_example.cpp`：`layout_left_padded` /
+- `example/numerics/padded_mdspan_layout_example.cpp`：`layout_left_padded` /
   `layout_right_padded` 的 stride 与 full-slice layout 保留。
 
 自定义布局参与 `std::submdspan` 时，按 [切片映射要求](https://eel.is/c++draft/mdspan.sub.map)
@@ -192,11 +192,11 @@ slice stride；若后续 wording 修正该冲突，再按新的标准结果收�
 
 示例门控与所有文件见[示例索引](../examples.md)。只在注入或完整原生时构建；明确依赖扩展者另列限制。验证流程见[测试说明](../testing.md)，测试组为 `FORGE_TEST_ENABLE_SUBMDSPAN`。
 
-- [constant_wrapper_example.cpp](../../example/constant_wrapper_example.cpp)：constant wrapper 的接口组合与完成结果。
+- [constant_wrapper_example.cpp](../../example/utilities/constant_wrapper_example.cpp)：constant wrapper 的接口组合与完成结果。
 
-- [padded_mdspan_layout_example.cpp](../../example/padded_mdspan_layout_example.cpp)：padded mdspan layout 的接口组合与完成结果。
+- [padded_mdspan_layout_example.cpp](../../example/numerics/padded_mdspan_layout_example.cpp)：padded mdspan layout 的接口组合与完成结果。
 
-- [submdspan_example.cpp](../../example/submdspan_example.cpp)：行列、步长切片与边界单元。
+- [submdspan_example.cpp](../../example/numerics/submdspan_example.cpp)：行列、步长切片与边界单元。
 
 ## 验证
 

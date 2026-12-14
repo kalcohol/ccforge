@@ -18,30 +18,30 @@ lifecycle contract](forge-runtime.md)、[`forge::io`](forge-io.md) 和
 
 建议按这个顺序读：
 
-1. `example/forge_thread_pool_example.cpp`：最小 scheduler + `schedule`。
-2. `example/forge_runtime_context_example.cpp`：显式拥有 runtime，由析构执行 shutdown 与 drain。
-3. `example/forge_channel_example.cpp`：异步 send/recv 与 close/stop 语义。
-4. `example/forge_graceful_shutdown_example.cpp`：服务入口 close/drain 与 stop/cancel。
-5. `example/forge_bounded_pipeline_example.cpp`：arena、bounded channel、resource_context、strand
+1. `example/forge/forge_thread_pool_example.cpp`：最小 scheduler + `schedule`。
+2. `example/forge/forge_runtime_context_example.cpp`：显式拥有 runtime，由析构执行 shutdown 与 drain。
+3. `example/forge/forge_channel_example.cpp`：异步 send/recv 与 close/stop 语义。
+4. `example/forge/forge_graceful_shutdown_example.cpp`：服务入口 close/drain 与 stop/cancel。
+5. `example/forge/forge_bounded_pipeline_example.cpp`：arena、bounded channel、resource_context、strand
    组合成一个受控 pipeline。
-6. `example/execution_on_example.cpp`：用 `on` 显式切换起始 scheduler，或在 closure
+6. `example/execution/execution_on_example.cpp`：用 `on` 显式切换起始 scheduler，或在 closure
    内临时切换再切回原 completion scheduler。
-7. `example/execution_spawn_future_example.cpp`：对比 scope token 下的 fire-and-forget
+7. `example/execution/execution_spawn_future_example.cpp`：对比 scope token 下的 fire-and-forget
    `spawn` 与可等待的 `spawn_future`。
-8. `example/execution_affine_example.cpp`：用 `affine` 把完成切回消费方 receiver
+8. `example/execution/execution_affine_example.cpp`：用 `affine` 把完成切回消费方 receiver
    environment 的 start scheduler。
-9. `example/execution_unstoppable_example.cpp`：把内层 sender 从外部 stop-token 中隔离。
-10. `example/forge_io_read_write_example.cpp`：borrowed buffer async read/write。
-11. `example/forge_io_typed_error_example.cpp`：typed IO error 跨 erased sender 边界，
+9. `example/execution/execution_unstoppable_example.cpp`：把内层 sender 从外部 stop-token 中隔离。
+10. `example/forge/forge_io_read_write_example.cpp`：borrowed buffer async read/write。
+11. `example/forge/forge_io_typed_error_example.cpp`：typed IO error 跨 erased sender 边界，
     并用 `forge::wait_result` 消费。
-12. `example/forge_io_iocp_example.cpp`：Windows IOCP completion proof。
-13. `example/forge_io_pipeline_example.cpp`：Linux fd readiness 与 CPU runtime handoff。
-14. `example/forge_memory_stream_example.cpp`：backend-free scripted stream。
-15. `example/forge_coro_io_example.cpp`：`io_env` propagation proof。
-16. `example/forge_coro_interop_example.cpp`：`io_task` 与 sender / erased sender 互通。
-17. `example/forge_context_await_example.cpp`：现有 `forge::io::context` sender 的
+12. `example/forge/forge_io_iocp_example.cpp`：Windows IOCP completion proof。
+13. `example/forge/forge_io_pipeline_example.cpp`：Linux fd readiness 与 CPU runtime handoff。
+14. `example/forge/forge_memory_stream_example.cpp`：backend-free scripted stream。
+15. `example/forge/forge_coro_io_example.cpp`：`io_env` propagation proof。
+16. `example/forge/forge_coro_interop_example.cpp`：`io_task` 与 sender / erased sender 互通。
+17. `example/forge/forge_context_await_example.cpp`：现有 `forge::io::context` sender 的
     coroutine facade。
-18. `example/forge_coro_line_pipeline_example.cpp`：memory stream read -> coroutine parse
+18. `example/forge/forge_coro_line_pipeline_example.cpp`：memory stream read -> coroutine parse
     -> strand state update -> response write。
 
 这些例子优先展示“资源在哪里、取消如何传播、何时 drain、谁拥有谁”，不是为了把 API
@@ -51,35 +51,35 @@ lifecycle contract](forge-runtime.md)、[`forge::io`](forge-io.md) 和
 
 CPU service 或 message pipeline 建议按这个顺序读：
 
-1. `example/forge_thread_pool_example.cpp`
-2. `example/execution_on_example.cpp`
-3. `example/execution_spawn_future_example.cpp`
-4. `example/execution_affine_example.cpp`
-5. `example/execution_unstoppable_example.cpp`
-6. `example/forge_channel_example.cpp`
-7. `example/forge_graceful_shutdown_example.cpp`
-8. `example/forge_bounded_pipeline_example.cpp`
+1. `example/forge/forge_thread_pool_example.cpp`
+2. `example/execution/execution_on_example.cpp`
+3. `example/execution/execution_spawn_future_example.cpp`
+4. `example/execution/execution_affine_example.cpp`
+5. `example/execution/execution_unstoppable_example.cpp`
+6. `example/forge/forge_channel_example.cpp`
+7. `example/forge/forge_graceful_shutdown_example.cpp`
+8. `example/forge/forge_bounded_pipeline_example.cpp`
 
 OS IO handoff 建议按这个顺序读：
 
-1. `example/forge_io_readiness_example.cpp`
-2. `example/forge_io_read_write_example.cpp`
-3. `example/forge_io_pipeline_example.cpp`
-4. `example/forge_io_typed_error_example.cpp`
-5. `example/forge_io_iocp_example.cpp`：验证 Windows completion backend。
+1. `example/forge/forge_io_readiness_example.cpp`
+2. `example/forge/forge_io_read_write_example.cpp`
+3. `example/forge/forge_io_pipeline_example.cpp`
+4. `example/forge/forge_io_typed_error_example.cpp`
+5. `example/forge/forge_io_iocp_example.cpp`：验证 Windows completion backend。
 
 Coroutine-native byte IO / protocol code 建议按这个顺序读：
 
-1. `example/forge_memory_stream_example.cpp`：scripted reads 上的 length-prefixed parser。
-2. `example/forge_stream_erasure_example.cpp`：`any_read_stream` / `any_write_stream`
+1. `example/forge/forge_memory_stream_example.cpp`：scripted reads 上的 length-prefixed parser。
+2. `example/forge/forge_stream_erasure_example.cpp`：`any_read_stream` / `any_write_stream`
    上的 protocol boundary。
-3. `example/forge_line_protocol_example.cpp`：`read_until` + memory streams 上的 line
+3. `example/forge/forge_line_protocol_example.cpp`：`read_until` + memory streams 上的 line
    request/response。
-4. `example/forge_coro_io_example.cpp`：`io_env` propagation proof。
-5. `example/forge_coro_interop_example.cpp`：`io_task` 与 sender/erased sender 互通。
-6. `example/forge_context_await_example.cpp`：现有 `forge::io::context` sender 的
+4. `example/forge/forge_coro_io_example.cpp`：`io_env` propagation proof。
+5. `example/forge/forge_coro_interop_example.cpp`：`io_task` 与 sender/erased sender 互通。
+6. `example/forge/forge_context_await_example.cpp`：现有 `forge::io::context` sender 的
    coroutine facade。
-7. `example/forge_coro_line_pipeline_example.cpp`：memory stream read -> coroutine parse
+7. `example/forge/forge_coro_line_pipeline_example.cpp`：memory stream read -> coroutine parse
    -> strand state update -> response write。
 
 这些路径刻意保持 example-first。详细契约放在各 feature docs 中，因此 cookbook 只是地图，
@@ -89,20 +89,20 @@ Coroutine-native byte IO / protocol code 建议按这个顺序读：
 
 | 场景 | 示例 |
 | --- | --- |
-| execution scope work | `example/execution_scope_example.cpp`, `example/execution_spawn_future_example.cpp` |
-| execution scheduler adaptors | `example/execution_on_example.cpp`, `example/execution_affine_example.cpp`, `example/execution_unstoppable_example.cpp` |
-| CPU scheduler basics | `example/forge_thread_pool_example.cpp`, `example/forge_runtime_context_example.cpp` |
-| timer / single-thread / system context | `example/forge_timer_context_example.cpp`, `example/forge_single_thread_context_example.cpp`, `example/forge_system_context_example.cpp` |
-| channel backpressure | `example/forge_channel_example.cpp`, `example/forge_bounded_pipeline_example.cpp` |
-| graceful close vs stop | `example/forge_graceful_shutdown_example.cpp` |
-| PMR / bounded allocation | `example/forge_resource_policy_example.cpp`, `example/forge_bounded_pipeline_example.cpp` |
-| C++26 constant / padded layout foundations | `example/constant_wrapper_example.cpp`, `example/padded_mdspan_layout_example.cpp` |
-| serialized session state | `example/forge_strand_example.cpp`, `example/forge_bounded_pipeline_example.cpp` |
-| type-erased boundary | `example/forge_type_erased_boundary_example.cpp`, `example/forge_io_typed_error_example.cpp` |
-| backend-free protocol streams | `example/forge_memory_stream_example.cpp`, `example/forge_stream_erasure_example.cpp`, `example/forge_line_protocol_example.cpp` |
-| coroutine-native byte IO proofs | `example/forge_coro_io_example.cpp`, `example/forge_coro_interop_example.cpp`, `example/forge_context_await_example.cpp`, `example/forge_coro_line_pipeline_example.cpp` |
-| Linux IO readiness/read-write | `example/forge_io_readiness_example.cpp`, `example/forge_io_read_write_example.cpp`, `example/forge_io_pipeline_example.cpp` |
-| Windows IOCP proof | `example/forge_io_iocp_example.cpp` |
+| execution scope work | `example/execution/execution_scope_example.cpp`, `example/execution/execution_spawn_future_example.cpp` |
+| execution scheduler adaptors | `example/execution/execution_on_example.cpp`, `example/execution/execution_affine_example.cpp`, `example/execution/execution_unstoppable_example.cpp` |
+| CPU scheduler basics | `example/forge/forge_thread_pool_example.cpp`, `example/forge/forge_runtime_context_example.cpp` |
+| timer / single-thread / system context | `example/forge/forge_timer_context_example.cpp`, `example/forge/forge_single_thread_context_example.cpp`, `example/forge/forge_system_context_example.cpp` |
+| channel backpressure | `example/forge/forge_channel_example.cpp`, `example/forge/forge_bounded_pipeline_example.cpp` |
+| graceful close vs stop | `example/forge/forge_graceful_shutdown_example.cpp` |
+| PMR / bounded allocation | `example/forge/forge_resource_policy_example.cpp`, `example/forge/forge_bounded_pipeline_example.cpp` |
+| C++26 constant / padded layout foundations | `example/utilities/constant_wrapper_example.cpp`, `example/numerics/padded_mdspan_layout_example.cpp` |
+| serialized session state | `example/forge/forge_strand_example.cpp`, `example/forge/forge_bounded_pipeline_example.cpp` |
+| type-erased boundary | `example/forge/forge_type_erased_boundary_example.cpp`, `example/forge/forge_io_typed_error_example.cpp` |
+| backend-free protocol streams | `example/forge/forge_memory_stream_example.cpp`, `example/forge/forge_stream_erasure_example.cpp`, `example/forge/forge_line_protocol_example.cpp` |
+| coroutine-native byte IO proofs | `example/forge/forge_coro_io_example.cpp`, `example/forge/forge_coro_interop_example.cpp`, `example/forge/forge_context_await_example.cpp`, `example/forge/forge_coro_line_pipeline_example.cpp` |
+| Linux IO readiness/read-write | `example/forge/forge_io_readiness_example.cpp`, `example/forge/forge_io_read_write_example.cpp`, `example/forge/forge_io_pipeline_example.cpp` |
+| Windows IOCP proof | `example/forge/forge_io_iocp_example.cpp` |
 
 `example/CMakeLists.txt` 会把已构建的示例注册成 `example_<target>_smoke`，所以这些
 路径不是只编译不运行的文档片段；各类门控见[示例表](examples.md)，只有 target 存在时才注册 smoke test。
@@ -125,10 +125,10 @@ Coroutine-native byte IO / protocol code 建议按这个顺序读：
 
 参考：
 
-- `example/forge_thread_pool_example.cpp`
-- `example/forge_runtime_context_example.cpp`
-- `example/forge_graceful_shutdown_example.cpp`
-- `example/forge_resource_context_example.cpp`
+- `example/forge/forge_thread_pool_example.cpp`
+- `example/forge/forge_runtime_context_example.cpp`
+- `example/forge/forge_graceful_shutdown_example.cpp`
+- `example/forge/forge_resource_context_example.cpp`
 
 ## Recipe：bounded producer/consumer（有界生产消费）
 
@@ -149,9 +149,9 @@ Coroutine-native byte IO / protocol code 建议按这个顺序读：
 
 参考：
 
-- `example/forge_channel_example.cpp`
-- `example/forge_graceful_shutdown_example.cpp`
-- `example/forge_bounded_pipeline_example.cpp`
+- `example/forge/forge_channel_example.cpp`
+- `example/forge/forge_graceful_shutdown_example.cpp`
+- `example/forge/forge_bounded_pipeline_example.cpp`
 
 ## 限制在途任务并等待异步清理
 
@@ -174,7 +174,7 @@ Coroutine-native byte IO / protocol code 建议按这个顺序读：
 ### 排空后再关闭资源
 
 结果已经取完时，子工作仍可能在执行收尾动作。下面沿用
-[单线程排空示例](../example/forge_async_drain_example.cpp) 的 `scope` 和 `result`。
+[单线程排空示例](../example/forge/forge_async_drain_example.cpp) 的 `scope` 和 `result`。
 让持有资源的调用方在 `join()` 完成后发起异步关闭，并单独保存关闭错误。
 
 ```cpp
@@ -221,9 +221,9 @@ auto finished = ex::when_all(std::move(result), ex::unstoppable(std::move(tail))
 
 参考：
 
-- `example/forge_strand_example.cpp`
-- `example/forge_bounded_pipeline_example.cpp`
-- `example/forge_io_pipeline_example.cpp`
+- `example/forge/forge_strand_example.cpp`
+- `example/forge/forge_bounded_pipeline_example.cpp`
+- `example/forge/forge_io_pipeline_example.cpp`
 
 ## Recipe：own a session（拥有会话生命周期）
 
@@ -245,9 +245,9 @@ auto finished = ex::when_all(std::move(result), ex::unstoppable(std::move(tail))
 
 参考：
 
-- `example/forge_resource_context_example.cpp`
-- `example/forge_graceful_shutdown_example.cpp`
-- `example/forge_bounded_pipeline_example.cpp`
+- `example/forge/forge_resource_context_example.cpp`
+- `example/forge/forge_graceful_shutdown_example.cpp`
+- `example/forge/forge_bounded_pipeline_example.cpp`
 
 ## Recipe：bounded allocations（有界分配）
 
@@ -274,8 +274,8 @@ auto finished = ex::when_all(std::move(result), ex::unstoppable(std::move(tail))
 
 参考：
 
-- `example/forge_resource_policy_example.cpp`
-- `example/forge_bounded_pipeline_example.cpp`
+- `example/forge/forge_resource_policy_example.cpp`
+- `example/forge/forge_bounded_pipeline_example.cpp`
 
 ## Recipe：IO into protocol work（IO 转协议工作）
 
@@ -300,11 +300,11 @@ auto finished = ex::when_all(std::move(result), ex::unstoppable(std::move(tail))
 
 参考：
 
-- `example/forge_io_readiness_example.cpp`
-- `example/forge_io_read_write_example.cpp`
-- `example/forge_io_typed_error_example.cpp`
-- `example/forge_io_iocp_example.cpp`
-- `example/forge_io_pipeline_example.cpp`
+- `example/forge/forge_io_readiness_example.cpp`
+- `example/forge/forge_io_read_write_example.cpp`
+- `example/forge/forge_io_typed_error_example.cpp`
+- `example/forge/forge_io_iocp_example.cpp`
+- `example/forge/forge_io_pipeline_example.cpp`
 
 ## 用预读窗口处理分段输入
 
@@ -366,13 +366,13 @@ auto finished = ex::when_all(std::move(result), ex::unstoppable(std::move(tail))
 
 参考：
 
-- `example/forge_memory_stream_example.cpp`
-- `example/forge_stream_erasure_example.cpp`
-- `example/forge_line_protocol_example.cpp`
-- `example/forge_coro_io_example.cpp`
-- `example/forge_coro_interop_example.cpp`
-- `example/forge_context_await_example.cpp`
-- `example/forge_coro_line_pipeline_example.cpp`
+- `example/forge/forge_memory_stream_example.cpp`
+- `example/forge/forge_stream_erasure_example.cpp`
+- `example/forge/forge_line_protocol_example.cpp`
+- `example/forge/forge_coro_io_example.cpp`
+- `example/forge/forge_coro_interop_example.cpp`
+- `example/forge/forge_context_await_example.cpp`
+- `example/forge/forge_coro_line_pipeline_example.cpp`
 
 ## Recipe：type erase at boundaries（边界类型擦除）
 
@@ -394,16 +394,16 @@ auto finished = ex::when_all(std::move(result), ex::unstoppable(std::move(tail))
 
 参考：
 
-- `example/forge_any_scheduler_example.cpp`
-- `example/forge_type_erased_boundary_example.cpp`
-- `example/forge_io_typed_error_example.cpp`
-- `example/forge_any_sender_example.cpp`
-- `example/forge_any_receiver_example.cpp`
+- `example/forge/forge_any_scheduler_example.cpp`
+- `example/forge/forge_type_erased_boundary_example.cpp`
+- `example/forge/forge_io_typed_error_example.cpp`
+- `example/forge/forge_any_sender_example.cpp`
+- `example/forge/forge_any_receiver_example.cpp`
 
 新增原语的评审要求见[贡献指南](contributing-forge-primitives.md)。
 
 ## 消费循环与线程预算
 
 推荐 `forge_bounded_pipeline_example.cpp` 的 `forge::task` 消费循环：`co_await` 挂起时释放 worker，单 worker 也能处理后续 strand 工作。其他示例在 worker 内调用 `sync_wait` 会占用线程，可能因线程耗尽死锁，应为阻塞和调度跳转留足线程预算。
-阅读 sender 协程和拥有工作时，依次看 [task](../example/forge_task_example.cpp)、[async_scope](../example/forge_async_scope_example.cpp)；`forge::start_detached` 适合外部已保证寿命且不需要观察 error 的工作。
+阅读 sender 协程和拥有工作时，依次看 [task](../example/forge/forge_task_example.cpp)、[async_scope](../example/forge/forge_async_scope_example.cpp)；`forge::start_detached` 适合外部已保证寿命且不需要观察 error 的工作。
 PMR 仅控制明确接入的路径：strand 的 `any_scheduler` 和 timer/channel 的 stop-token 擦除仍走全局堆。
