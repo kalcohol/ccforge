@@ -97,37 +97,8 @@ if(DEFINED CMAKE_CXX_STANDARD AND CMAKE_CXX_STANDARD LESS 23)
     message(FATAL_ERROR "CC Forge requires C++23 or later. Please set CMAKE_CXX_STANDARD to 23 or newer.")
 endif()
 
-# Create the standard-header target first. It exposes only standard-shaped
-# headers such as <execution> and <simd>, using native stand-aside or Forge
-# backport injection according to the probes below. Installed package configs
-# create imported namespace targets directly so downstream install(EXPORT)
-# graphs do not depend on local implementation target names.
-if(_FORGE_PACKAGE_MODE)
-    set(_FORGE_STD_TARGET forge::std)
-    if(NOT TARGET forge::std)
-        add_library(forge::std INTERFACE IMPORTED GLOBAL)
-    endif()
-else()
-    set(_FORGE_STD_TARGET forge_std)
-    if(NOT TARGET forge_std)
-        add_library(forge_std INTERFACE)
-    endif()
-    if(TARGET forge::std)
-        get_target_property(
-            _forge_source_wrapper_owner forge::std _CCFORGE_SOURCE_WRAPPER)
-        if(NOT _forge_source_wrapper_owner STREQUAL "std")
-            message(FATAL_ERROR
-                "CC Forge cannot create forge::std because that target already exists")
-        endif()
-    else()
-        add_library(forge::std INTERFACE IMPORTED GLOBAL)
-        set_property(TARGET forge::std PROPERTY _CCFORGE_SOURCE_WRAPPER std)
-        set_property(TARGET forge::std PROPERTY
-            INTERFACE_LINK_LIBRARIES forge_std)
-    endif()
-    unset(_forge_source_wrapper_owner)
-endif()
-
+# Configure the standard target before any extension probes run.
+_forge_header_target(_FORGE_STD_TARGET std forge_std)
 target_compile_features(${_FORGE_STD_TARGET} INTERFACE cxx_std_23)
 
 target_compile_options(${_FORGE_STD_TARGET} INTERFACE

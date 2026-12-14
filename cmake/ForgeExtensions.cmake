@@ -155,34 +155,7 @@ else()
     message(STATUS "CC Forge: forge::io io_uring backend unavailable - skipped")
 endif()
 
-# Create the full extension target for include/forge utilities. Existing
-# consumers keep linking forge::forge; std-only consumers can link forge::std.
-if(_FORGE_PACKAGE_MODE)
-    set(_FORGE_FULL_TARGET forge::forge)
-    if(NOT TARGET forge::forge)
-        add_library(forge::forge INTERFACE IMPORTED GLOBAL)
-    endif()
-else()
-    set(_FORGE_FULL_TARGET forge)
-    if(NOT TARGET forge)
-        add_library(forge INTERFACE)
-    endif()
-    if(TARGET forge::forge)
-        get_target_property(
-            _forge_source_wrapper_owner forge::forge _CCFORGE_SOURCE_WRAPPER)
-        if(NOT _forge_source_wrapper_owner STREQUAL "forge")
-            message(FATAL_ERROR
-                "CC Forge cannot create forge::forge because that target already exists")
-        endif()
-    else()
-        add_library(forge::forge INTERFACE IMPORTED GLOBAL)
-        set_property(TARGET forge::forge PROPERTY _CCFORGE_SOURCE_WRAPPER forge)
-        set_property(TARGET forge::forge PROPERTY
-            INTERFACE_LINK_LIBRARIES forge)
-    endif()
-    unset(_forge_source_wrapper_owner)
-endif()
-
+_forge_header_target(_FORGE_FULL_TARGET forge forge)
 if(_FORGE_PACKAGE_MODE)
     target_include_directories(${_FORGE_FULL_TARGET} INTERFACE
         "${FORGE_INCLUDE_DIR}")

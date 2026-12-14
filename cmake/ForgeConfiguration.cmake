@@ -80,6 +80,26 @@ function(_forge_check_configuration out_var)
     set(${out_var} "${_previous}" PARENT_SCOPE)
 endfunction()
 
+# Imported public names survive install(EXPORT) in a downstream source
+# project. Preserve the two original local targets for source-tree consumers.
+function(_forge_header_target out name)
+    set(_public "forge::${name}")
+    if(TARGET ${_public})
+        message(FATAL_ERROR "CC Forge cannot create ${_public} because that target already exists")
+    endif()
+    add_library(${_public} INTERFACE IMPORTED GLOBAL)
+    if(_FORGE_PACKAGE_MODE OR ARGC EQUAL 2)
+        set(${out} "${_public}" PARENT_SCOPE)
+        return()
+    endif()
+    set(_local "${ARGV2}")
+    if(NOT TARGET ${_local})
+        add_library(${_local} INTERFACE)
+    endif()
+    target_link_libraries(${_public} INTERFACE ${_local})
+    set(${out} "${_local}" PARENT_SCOPE)
+endfunction()
+
 # Only CMake's compile-usage propagation determines which TUs see this guard.
 # In particular, a static library's PRIVATE dependencies are link-only for its
 # consumers and must not impose a language check on those consumers.
