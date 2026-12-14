@@ -58,8 +58,9 @@ TEST(ForgeRecipeAsyncDrain, PreservesEachOutcomeAfterChildCompletion) {
 TEST(ForgeRecipeAsyncDrain, DrainsWorkSubmittedBeforeSetupThrows) {
     std::atomic<bool> finished{};
     forge::static_thread_pool pool{1};
-    auto setup = [&](auto token) -> decltype(ex::just()) {
+    auto setup = [&](const auto& token) -> decltype(ex::just()) {
         ex::spawn(ex::schedule(pool.get_scheduler()) | ex::then([&]() noexcept {
+            [[maybe_unused]] auto copy = token;
             finished = true;
         }), token);
         throw producer_error{};

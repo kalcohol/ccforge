@@ -34,9 +34,9 @@ namespace forge::recipes {
 template<class MakeProducer>
 [[nodiscard]] auto run_with_async_drain(MakeProducer make_producer) {
     std::execution::simple_counting_scope scope;
+    auto token = scope.get_token();
     try {
         // The producer itself holds an association while it submits children.
-        auto token = scope.get_token();
         auto result = std::execution::spawn_future(make_producer(token), token);
 
         // Error or stop on the result must not cancel the drain. Preserve
