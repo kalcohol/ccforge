@@ -42,6 +42,15 @@ static_assert(!noexcept(ex::connect(a::start_sender{}, a::start_receiver{})));
 static_assert(ex::__forge_sender_to<a::adl_value_awaiter, awaitable_adl::receiver>);
 static_assert(!ex::__forge_awaitable::__is_awaitable<a::int_awaiter, a::rejecting_promise>);
 
+// LWG 4359 applies before dispatch, including the identity fallback.
+template<class T>
+concept accepts_lvalue_promise_only =
+    std::invocable<decltype(ex::as_awaitable), T, a::promise&> &&
+    !std::invocable<decltype(ex::as_awaitable), T, a::promise&&>;
+static_assert(accepts_lvalue_promise_only<a::member_adapted>);
+static_assert(accepts_lvalue_promise_only<decltype(ex::just(1))>);
+static_assert(accepts_lvalue_promise_only<a::not_awaitable>);
+
 // 7.1, 7.2, 7.3, 7.4 and identity have independent noexcept oracles.
 static_assert(noexcept(ex::as_awaitable(a::member_adapted{}, std::declval<a::promise&>())));
 static_assert(noexcept(ex::as_awaitable(a::adapted_sender<true, true>{}, std::declval<a::promise&>())));
