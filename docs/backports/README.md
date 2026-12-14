@@ -45,3 +45,16 @@
 | 高 | [维度、对齐、布局与切片](mdspan.md) · `[mdspan.sub]` | 分别检查各项依赖和原生让位，按 LWG 4588、4606 核对切片约束。单独检查自定义布局能否参与切片。保留没有基础 `mdspan` 时仍可用的独立功能 |
 | 常规 | [间接存储](value-ownership.md)、[函数引用](function-ref.md) | 分别核对 `[indirect]`、`[polymorphic]` 的分配器和移动语义，以及 `[func.wrap.ref]` 的调用与绑定。原生调用特征仍由宿主提供 |
 | 常规 | [线性代数](linalg.md) · `[linalg]` | 维持代理输出、数值尺度、策略可用性及已列明的偏差。热路径变动仍须配对测量 |
+
+## 2026-12-14 复核结果
+
+沿用上述 C++26 基线与缺陷决议。下表列出本轮新增的行为对照，原生选择仍由
+[交接表](../native-handoff.md#工具链原生进度)单独记录。覆盖的是所列操作，
+各组件文档中的其余实现边界继续适用。
+
+| 范围 | 可复查的行为 |
+| --- | --- |
+| 容器与视图 | [hive 的分配器指针](../../test/hive/compile/test_hive_fancy_api.cpp)、[固定容量序列的单遍赋值](../../test/inplace_vector/inplace_vector_test.cpp)和[拼接视图的常量求值](../../test/ranges_concat/concat_test.cpp)可与带自定义运算符的用户类型组合 |
+| 布局与切片 | [带填充布局的转换约束](../../test/submdspan/compile/test_submdspan_api.cpp)和[切片端点的值类别](../../test/submdspan/runtime/test_submdspan.cpp)分别在构造和切片时验证 |
+| 数值 | [单独包含 `<simd>`](../../test/simd/compile/test_simd_include.cpp)可获取迭代器函数。[最大绝对值索引](../../test/linalg/runtime/test_linalg_adl_helpers.cpp)只用小于比较，并列时保留首项 |
+| 执行库 | [执行库复核](../roadmap/execution-conformance-ledger.md#c26-执行库复核)记录协程适配、内联调度与子操作环境的对照 |

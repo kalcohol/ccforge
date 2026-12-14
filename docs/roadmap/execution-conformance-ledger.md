@@ -453,6 +453,20 @@ under S8, including a direct observation of non-final retirement for F5.
   并保留 `copy_constructible` 与 `equality_comparable` 两项要求。原先排除 fancy pointer
   和非 `void` deallocate 的限制是 backport 偏差。结果类型仍按下文的去 cv/ref 解释。
 
+### C++26 执行库复核
+
+2026-12-14 对照 [N5050](https://github.com/cplusplus/draft/blob/n5050/source/exec.tex)
+与 [Brno 后的文本](https://github.com/cplusplus/draft/blob/n5054/source/exec.tex)，
+另查上述 Búzios 分配器变更和[协程桥的缺陷决议](#coroutine-桥的-wd-措辞与实现边界)。
+下表记录本次抽查的接口和证据。版本方针不变。
+
+| 决议 | 复核结果 |
+| --- | --- |
+| [LWG 4359](https://cplusplus.github.io/LWG/issue4359) | [编译对照](../../test/execution/compile/test_execution_awaitable_conformance.cpp)在成员适配、sender 桥和原样返回三条路径分别检查 `as_awaitable` 接受左值 promise、拒绝右值 promise |
+| [LWG 4471](https://cplusplus.github.io/LWG/issue4471) | [内联调度器](../../backport/cpp26/execution/inline_scheduler.hpp)的 schedule sender 按值返回属性，`get_env()` 为 `noexcept` |
+| [LWG 4568](https://cplusplus.github.io/LWG/issue4568) | [spawn_future](../../backport/cpp26/execution/spawn_future.hpp) 计算上游签名时显式提供 `env<>` |
+| [LWG 4579](https://cplusplus.github.io/LWG/issue4579) | [when_all](../../backport/cpp26/execution/when_all.hpp) 的已连接子操作从外层接收者的 `env_of_t` 构造带停止查询的环境。存储类型另见下文 |
+
 ## 兼容性分类
 
 下表区分 current-draft conformance work 和 Forge convenience extensions。它是 native handoff
@@ -766,7 +780,10 @@ P0-7 移除了上文快照中 Forge bulk 对私有 backport adaptor 的依赖。
   domain 定制也须返回这一确切类型。当前未有已知的 LWG issue，后续跟随 LWG 解决方案。
   [工作草案](https://eel.is/c++draft/exec.sync.wait.var)
   [stdexec 源码](https://github.com/NVIDIA/stdexec/blob/main/include/stdexec/__detail/__sync_wait.hpp)
-- `[exec.sync.wait]/4` 与 `[exec.sync.wait.var]/1` 直接从 `get_completion_domain<set_value_t>(get_env(sndr), env)` 计算 domain 类型。当前 `just`、`just_error`、`just_stopped` 等 inline-completing sender 缺少 P3826 的 inline-attrs；直接采用该表达式将拒绝如 `sync_wait(just(42))` 的调用。E2 为两个消费者保留 `__compl_domain_t` fallback，待 D3 补齐 inline-attrs 后一并对齐。
+- `[exec.sync.wait]/4` 与 `[exec.sync.wait.var]/1` 直接从
+  `get_completion_domain<set_value_t>(get_env(sndr), env)` 计算 domain 类型。
+  D3 已为内联工厂提供属性。两个消费者继续沿用 E2 的 `__compl_domain_t` 回退。
+  移除回退会影响未提供相应查询的自定义 sender，须另行评估。
 
 ### Coroutine 桥的 WD 措辞与实现边界
 
