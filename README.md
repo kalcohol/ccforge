@@ -109,8 +109,9 @@ loaded through process exit. For a custom provider, link `forge::std` and define
 | `forge::io` io_uring | `<forge/io/io_uring_context.hpp>` | [Optional Linux completion backend](docs/forge-io.md), selected separately |
 
 On macOS and BSD, Forge provides portable streams and coroutines through individual headers.
-There is no OS IO backend on those platforms. The [component status table](docs/forge-utilities.md#组件维护状态)
-describes maintenance and compatibility limits.
+There is no OS IO backend on those platforms. Forge maintains its tasks, runtime contexts,
+execution helpers and IO layer as experimental components. See the
+[component status table](docs/forge-utilities.md#组件维护状态) for the scope of maintenance.
 
 ## Verification
 

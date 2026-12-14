@@ -1,7 +1,7 @@
 # Coroutine-native byte IO 路线图
 
 > 状态：active；最后核对：2026-11-13，基线 `5e4a9eb`；取代关系：无。状态分类不代表正文已全部重新审计。
-> 当前的维护范围和冻结决定见[组件维护状态](../forge-utilities.md#组件维护状态)。
+> 当前的维护范围见[组件维护状态](../forge-utilities.md#组件维护状态)。
 
 本文记录 Forge 如何跟踪 WG21 Network Endeavor / coroutine-native IO 的 C++29 讨论，
 并把其中对本仓库有用的 Stage One 能力吸收到 `forge::` extension layer。它不是 `std::io`、不是

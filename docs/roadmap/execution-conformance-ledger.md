@@ -19,7 +19,7 @@ Owner 已接受为了贴近当前 working draft 而做 breaking API change，因
 - M 对照 C++26 与已采纳的 LWG 决议，核对了完成签名、环境类别、`connect` 和
   D1 的 receiver 检查。[CC.1 与 CC.2 对照](#cc1-residuals)区分实现范围和保留差异。
 - 标准 `task` 的分阶段实现见 [F 至 H1 的记录](#f-task-frame-and-terminal-notes)。
-  `forge::task` 是独立的冻结扩展。普通调度和批量路由的覆盖范围也须分开看。
+  `forge::task` 是独立维护的实验性扩展。普通调度和批量路由的覆盖范围也须分开看。
 - [程序提供的后端](#i2a-parallel-frontend-with-a-supplied-backend)和[默认后端](#optional-parallel-provider)
   均已验收。每个最终映像选择一个提供者。默认后端的 G1 决策点与标准 `task` 的 G1 帧分配批次无关。
 - [D3 整体验收](#d3-整体验收)单独跟踪逐完成通道的属性。

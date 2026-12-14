@@ -111,7 +111,8 @@ Forge を読み込む前に `CMAKE_CXX_STANDARD` を設定します。ソース�
 | `forge::io` io_uring | `<forge/io/io_uring_context.hpp>` | [個別に選択する Linux の完了通知バックエンド](docs/forge-io.md) |
 
 macOS と BSD 向けの OS IO バックエンドはありません。個別のヘッダーをインクルードすれば、
-バイトストリームとコルーチンを使えます。拡張の保守と互換性の範囲は
+バイトストリームとコルーチンを使えます。Forge ではタスク、実行コンテキスト、
+実行用の補助機能、IO 層全体を実験的な機能として保守しています。詳細は
 [コンポーネントの保守状況](docs/forge-utilities.md#组件维护状态)で確認できます。
 
 ## 検証

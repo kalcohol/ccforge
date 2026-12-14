@@ -102,7 +102,7 @@ int main() {
 | `forge::io` io_uring | `<forge/io/io_uring_context.hpp>` | [单独选择的 Linux 完成通知后端](docs/forge-io.md) |
 
 macOS 和 BSD 上没有系统 IO 后端。直接包含对应头文件仍可使用可移植的字节流与协程。
-扩展的维护和兼容性范围见[组件维护状态](docs/forge-utilities.md#组件维护状态)。
+Forge 的任务、运行时上下文、执行工具和整个 IO 层均作为实验性组件维护。具体范围见[组件维护状态](docs/forge-utilities.md#组件维护状态)。
 
 ## 验证
 
