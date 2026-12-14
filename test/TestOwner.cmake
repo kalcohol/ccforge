@@ -111,3 +111,14 @@ function(_forge_prepare_test_probe)
     set(CMAKE_REQUIRED_INCLUDES "${CMAKE_REQUIRED_INCLUDES}" PARENT_SCOPE)
     set(CMAKE_REQUIRED_DEFINITIONS "${CMAKE_REQUIRED_DEFINITIONS}" PARENT_SCOPE)
 endfunction()
+
+# Exercise the production dependency cache with standard-only probe inputs.
+function(_forge_check_cached_native_declaration source result_var)
+    _forge_filter_extension_include_root()
+    _forge_check_native_declaration("${source}" ${result_var})
+endfunction()
+
+function(_forge_check_cached_native_program source result_var)
+    _forge_filter_extension_include_root()
+    _forge_check_native_program("${source}" ${result_var})
+endfunction()
