@@ -16,22 +16,25 @@ file(COPY "${FORGE_FINGERPRINT_FIXTURE}/" DESTINATION "${_forge_source_dir}")
 file(COPY "${FORGE_FINGERPRINT_MODULE}" DESTINATION "${_forge_source_dir}")
 file(COPY "${CMAKE_CURRENT_LIST_DIR}/../TestOwner.cmake" DESTINATION "${_forge_source_dir}")
 
-set(_forge_configure_command
-    "${CMAKE_COMMAND}"
-    -S "${_forge_source_dir}"
-    -B "${_forge_build_dir}"
-    "-DCMAKE_CXX_COMPILER=${FORGE_TEST_CXX_COMPILER}")
+set(_generator_args)
 if(DEFINED FORGE_TEST_GENERATOR AND NOT FORGE_TEST_GENERATOR STREQUAL "")
-    list(APPEND _forge_configure_command -G "${FORGE_TEST_GENERATOR}")
+    list(APPEND _generator_args -G "${FORGE_TEST_GENERATOR}")
 endif()
 if(DEFINED FORGE_TEST_GENERATOR_PLATFORM
         AND NOT FORGE_TEST_GENERATOR_PLATFORM STREQUAL "")
-    list(APPEND _forge_configure_command -A "${FORGE_TEST_GENERATOR_PLATFORM}")
+    list(APPEND _generator_args -A "${FORGE_TEST_GENERATOR_PLATFORM}")
 endif()
 if(DEFINED FORGE_TEST_GENERATOR_TOOLSET
         AND NOT FORGE_TEST_GENERATOR_TOOLSET STREQUAL "")
-    list(APPEND _forge_configure_command -T "${FORGE_TEST_GENERATOR_TOOLSET}")
+    list(APPEND _generator_args -T "${FORGE_TEST_GENERATOR_TOOLSET}")
 endif()
+
+set(_base_command
+    "${CMAKE_COMMAND}"
+    -S "${_forge_source_dir}"
+    ${_generator_args})
+set(_forge_configure_command ${_base_command} -B "${_forge_build_dir}"
+    "-DCMAKE_CXX_COMPILER=${FORGE_TEST_CXX_COMPILER}")
 
 function(_forge_configure_fixture out_log)
     execute_process(
@@ -257,13 +260,8 @@ endif()
 # Reuse the generator and platform parameters with an independent source
 # for retry and toolchain checks. Neither case changes the outer fingerprint.
 configure_file("${_forge_source_dir}/retry.cmake" "${_forge_source_dir}/probe.cmake" COPYONLY)
-set(_base_command ${_forge_configure_command})
 function(_forge_expect_retry tree expected)
-    set(_forge_configure_command ${_base_command})
-    list(FIND _forge_configure_command "${_forge_build_dir}" _index)
-    list(REMOVE_AT _forge_configure_command ${_index})
-    list(INSERT _forge_configure_command ${_index} "${tree}")
-    list(APPEND _forge_configure_command ${ARGN})
+    set(_forge_configure_command ${_base_command} -B "${tree}" ${ARGN})
     _forge_configure_fixture(_log)
     file(READ "${tree}/answer.txt" _answer)
     if(NOT _answer STREQUAL expected OR NOT _log MATCHES "Performing Test FORGE_RETRY")
@@ -276,7 +274,8 @@ file(MAKE_DIRECTORY "${_hidden}")
 file(WRITE "${_hidden}/hive" "#define FIXTURE_HIVE 1\n")
 set(_toolchain "${_forge_source_dir}/toolchain.cmake")
 file(WRITE "${_toolchain}" "include_directories(BEFORE SYSTEM \"${_hidden}\")\n")
-set(_toolchain_args "-DCMAKE_TOOLCHAIN_FILE=${_toolchain}" -DTEST_TOOLCHAIN=ON)
+set(_toolchain_args "-DCMAKE_TOOLCHAIN_FILE=${_toolchain}" -DTEST_TOOLCHAIN=ON
+    "-DCMAKE_CXX_COMPILER=${FORGE_TEST_CXX_COMPILER}")
 _forge_expect_retry("${_forge_build_dir}-toolchain" TRUE ${_toolchain_args})
 file(WRITE "${_hidden}/hive" "#define FIXTURE_HIVE 0\n")
 _forge_expect_retry("${_forge_build_dir}-toolchain" FALSE ${_toolchain_args})

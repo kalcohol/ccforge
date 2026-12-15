@@ -255,3 +255,24 @@ _forge_check_configuration_case(different_mode_off
     "FORGE_ENABLE_EXTENSIONS: 'defined:ON' -> 'defined:OFF'")
 _forge_check_configuration_case(different_mode_on
     "FORGE_ENABLE_EXTENSIONS: 'defined:OFF' -> 'defined:ON'")
+
+# Only positive evidence of a C++ rejection is reusable. Include diagnostics
+# for compilers that are absent on this host.
+get_filename_component(_modules "${FORGE_FINGERPRINT_MODULE}" DIRECTORY)
+include("${_modules}/probes/ForgeProbeDependencies.cmake")
+function(_forge_expect_rejection compiler expected diagnostic)
+    set(CMAKE_CXX_COMPILER_ID "${compiler}")
+    _forge_language_rejection(_answer "#error feature missing" "${diagnostic}")
+    if(NOT _answer STREQUAL expected)
+        message(FATAL_ERROR "Unexpected rejection classification for ${diagnostic}")
+    endif()
+endfunction()
+_forge_expect_rejection(GNU TRUE "src.cxx:1:1: error: #error feature missing")
+_forge_expect_rejection(Clang TRUE "src.cxx:1:2: error: feature missing")
+_forge_expect_rejection(Clang TRUE "src.cxx:9:1: error: no matching function for call to 'wait'")
+_forge_expect_rejection(MSVC TRUE "src.cxx(4): error C2039: no such member")
+_forge_expect_rejection(GNU FALSE "src.cxx:1:1: fatal error: error writing temporary file")
+_forge_expect_rejection(Clang FALSE "src.cxx:1:2: error: cannot open output file")
+_forge_expect_rejection(MSVC FALSE "src.cxx(2): fatal error C1083: cannot open file")
+_forge_expect_rejection(GNU FALSE "src.cxx:1:1: error: #error another diagnostic")
+_forge_expect_rejection(GNU FALSE "other.hpp:7:8: error: static assertion failed")
