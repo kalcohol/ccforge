@@ -9,8 +9,9 @@
 
 ## 组件维护状态
 
-所有 Forge 扩展仍处于实验阶段。维护中的组件可继续改进，保留既有测试、消毒器和平台覆盖。
-维护状态不承诺 API 或 ABI 稳定。共享实现与聚合头沿用所服务组件的维护要求。
+所有 Forge 扩展和配方仍处于实验阶段。维护中的组件可继续改进，保留既有测试、消毒器和平台覆盖。
+共享实现与聚合头沿用所服务组件的维护要求。两档均不承诺 API 或 ABI 稳定。
+公开接口发生不兼容改动时，须提供迁移说明，并在批次报告中列出改动。
 新增公开能力需要明确的调用场景、测试和文档，决策规则见[贡献指南](contributing-forge-primitives.md)。
 
 | 状态 | 组件 |
@@ -22,6 +23,7 @@
 | **Experimental · maintained** | 类型擦除，包括 `any_sender`、`erased_sender`、`any_receiver`、`any_scheduler`、`any_stop_token` |
 | **Experimental · maintained** | 整个 IO 层，包括字节流、协程适配、IO 类型擦除和系统后端 |
 | **Experimental · maintained** | SIMD 别名（`simd_abi`、`simd_native_abi`）、`empty_env`、`sync_wait`、`transfer_just`、`bulk*` |
+| **Experimental · maintained** | 可选[配方](../recipes/README.md)（`forge::recipes`），包括 `run_with_async_drain`、`bounded_pipeline`、`read_line` 和 `write_line` |
 
 运行时对象的 `close()` / `request_stop()` / `shutdown()` / `wait()` 语义见
 [forge runtime lifecycle contract](forge-runtime.md)。新增 `forge::` 运行时设施应先
@@ -34,14 +36,18 @@
 
 | 扩展 | 何时选标准设施 | 保留扩展的依据 |
 |---|---|---|
-| `forge::system_context` | 只需要提交并行工作，且程序已选择提供者时，可用 `get_parallel_scheduler()` 取得 `parallel_scheduler`。 | [共享池示例](../example/forge/forge_system_context_example.cpp)还读取线程数。扩展返回具体线程池的调度器，提供关闭和排空控制。[线程池测试](../test/forge/runtime/test_forge_thread_pool.cpp)覆盖这些操作。改用标准入口还会改变链接要求和调度的错误通道。 |
+| `forge::system_context` | 只需提交并行工作且已选定提供者时，可用 `get_parallel_scheduler()` 取得 `parallel_scheduler`。[回移默认后端](backports/execution.md#选择并行调度后端)在 Linux 上按 CPU 亲和性和可见的 cgroup 配额确定目标线程数，其他系统用 `std::thread::hardware_concurrency()`，目标下限为 2。 | [扩展的共享池](../example/forge/forge_system_context_example.cpp)取 `std::thread::hardware_concurrency()` 个线程，返回 0 时用 1 个。扩展提供具体线程池的调度器，允许查询线程数、关闭池和[等待排空](../test/forge/runtime/test_forge_thread_pool.cpp)。同时向共享池和回移默认后端提交工作会启动两个独立的进程级线程池。切换入口还需核对链接要求和调度错误通道。 |
 | `forge::async_scope` | 需要显式结束一组工作时，可用 `counting_scope` 和 `spawn`，或用 `associate` 绑定关联并自行管理操作。 | [资源上下文](../include/forge/resource_context.hpp)向作用域传递内存资源，并用布尔值报告是否接收工作。[作用域测试](../test/forge/runtime/test_forge_async_scope.cpp)覆盖重复等待、收集首个异常和回收节点。`wait()` 后可继续提交，标准 `join` 完成后作用域结束。 |
-| `forge::start_detached` | 已有作用域令牌，工作只会无值成功或停止时，优先用 `spawn`。 | [串行调度示例](../example/forge/forge_strand_example.cpp)使用无令牌启动。[分离启动测试](../test/forge/runtime/test_forge_start_detached.cpp)覆盖完成处理。扩展丢弃成功值，收到错误时终止程序。临时创建作用域并等待会改变返回时点。 |
-| `forge::task<T>` | 工具链提供标准 `task` 且恢复调度和环境要求相符时，优先选标准任务。 | [协程示例](../example/forge/forge_task_example.cpp)和[有界流水线](../recipes/include/forge/recipes/execution/bounded_pipeline.hpp)使用扩展任务。[桥接测试](../test/forge/runtime/test_forge_task_bridge.cpp)覆盖它与 sender 的组合。标准任务默认采用 `affine`，可能改变恢复线程。原生 sender 核心可用时也未必提供标准任务。 |
+| `forge::start_detached` | 已有作用域令牌，工作只会无值成功或停止时，优先用 `spawn`。 | [串行调度示例](../example/forge/forge_strand_example.cpp)无需令牌。扩展在空环境中连接，丢弃成功值，[收到错误时终止程序](../test/forge/runtime/test_forge_start_detached.cpp)。用 `spawn` 实现同一接口时，等待临时作用域会推迟返回。即使共享进程级作用域以省去等待，仍须管理关联、适配值和错误通道，而且 `spawn` 会采用 sender 提供的分配器并传入子操作的环境。 |
+| `forge::task<T>` | 工具链提供标准 `task` 且恢复调度和环境要求相符时，优先选标准任务。 | [协程示例](../example/forge/forge_task_example.cpp)使用扩展任务。[桥接测试](../test/forge/runtime/test_forge_task_bridge.cpp)覆盖它与 sender 的组合。标准任务默认采用 `affine`，可能把协程调回启动调度器。原生 sender 核心可用时也未必提供标准任务。 |
 
-[有界流水线](../recipes/include/forge/recipes/execution/bounded_pipeline.hpp)继续用 `forge::task`
-组织生产者和消费者。[按行读写](../recipes/include/forge/recipes/io/line_protocol.hpp)调用
-`io/stream.hpp` 的同步读写函数，返回 `io_result`，不依赖任务类型。两份配方的调用方式保持不变。
+[有界流水线](../recipes/include/forge/recipes/execution/bounded_pipeline.hpp)保留 `forge::task`，
+让消费者在 `co_await schedule(serial.get_scheduler())` 完成时直接恢复。
+用 `static_thread_pool` 驱动 `serial` 时，[流水线测试](../test/forge/runtime/test_forge_recipe_bounded_pipeline.cpp)
+验证每次 `sink` 调用都在这个 strand 内执行。同步完成调度时有[额外限制](../recipes/README.md#有界流水线)。
+
+[按行读写](../recipes/include/forge/recipes/io/line_protocol.hpp)调用 `io/stream.hpp`
+的同步读写函数，返回 `io_result`，不依赖任务类型。
 
 ## 按用途选择头文件
 
