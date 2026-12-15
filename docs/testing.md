@@ -10,6 +10,8 @@ ctest --test-dir build/local --output-on-failure
 
 如果 host 没有可用 C++ 编译器，使用 podman 验证镜像和 `scripts/verify-native.sh`，不要猜测工具链配置。
 
+在有 Ninja 和 C++23 编译器的环境中，运行 `scripts/verify-cmake-minimum.sh <cmake-3.20-可执行文件>` 检查最低版本。脚本核对 3.20.x 版本，用同一程序配置源码和安装包消费者，再构建并运行标准层消费者。
+
 Unix 验证辅助脚本需要 GNU `realpath -m` 或 Python 3.6+ 来解析临时工作目录；
 macOS 自带的 `realpath` 不支持该选项时会使用 Python。此要求不影响 header-only 消费者。
 
