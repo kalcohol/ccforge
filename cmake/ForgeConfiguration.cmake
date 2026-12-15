@@ -42,7 +42,8 @@ function(_forge_check_configuration out_var)
     _forge_collect_backport_probe_sources(_probe_sources)
     _forge_collect_probe_content(_runtime_content
         "${_FORGE_CURRENT_LIST_DIR}/forge.cmake"
-        "${FORGE_CMAKE_DIR}/ForgeExtensions.cmake")
+        "${FORGE_CMAKE_DIR}/ForgeExtensions.cmake"
+        "${FORGE_CMAKE_DIR}/probes/ForgeProbeDependencies.cmake")
     _forge_collect_probe_content(_backport_content
         "${FORGE_CMAKE_DIR}/ForgeBackportProbes.cmake" ${_probe_sources})
     # Keep diagnostics compact while retaining all resolved paths and digests.

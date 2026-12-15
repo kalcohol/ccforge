@@ -4,7 +4,7 @@
 function(_forge_probe_dependencies output source result)
     set(${output} "" PARENT_SCOPE)
     set(${output}_missing FALSE PARENT_SCOPE)
-    if(NOT CMAKE_GENERATOR MATCHES "^(Ninja|Unix Makefiles|NMake Makefiles)$"
+    if(CMAKE_TOOLCHAIN_FILE OR NOT CMAKE_GENERATOR MATCHES "^(Ninja|Unix Makefiles|NMake Makefiles)$"
             OR NOT CMAKE_CXX_COMPILE_OBJECT MATCHES "<DEFINES> +<INCLUDES> +<FLAGS>"
             OR CMAKE_CXX_COMPILER_LAUNCHER OR CMAKE_CXX_COMPILER_ARG1 OR CMAKE_CROSSCOMPILING
             OR CMAKE_CXX_COMPILER_TARGET OR CMAKE_CXX_COMPILER_EXTERNAL_TOOLCHAIN
@@ -210,6 +210,82 @@ function(_forge_probe_dependencies output source result)
     set(${output} "${_expanded}${_hash}" PARENT_SCOPE)
 endfunction()
 
+# A location alone does not distinguish a language error from a failed
+# compiler, assembler or filesystem. Recognize a small set of diagnostics
+# on the probe itself. Other formats (including translations) simply retry.
+function(_forge_language_rejection output source log)
+    set(${output} FALSE PARENT_SCOPE)
+    if(log MATCHES "internal compiler error|fatal error|[Kk]illed|unable to execute command")
+        return()
+    endif()
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
+        # Unknown name/member, no viable overload, failed static_assert.
+        if(log MATCHES "src[.]cxx\\([0-9]+(,[0-9]+)?\\): error C(2039|2065|2653|2672|2338|3861):")
+            set(${output} TRUE PARENT_SCOPE)
+        endif()
+        return()
+    endif()
+    if(NOT log MATCHES "src[.]cxx:[0-9]+(:[0-9]+)?: error: ([^\r\n]+)")
+        return()
+    endif()
+    set(_reason "${CMAKE_MATCH_2}")
+    if(_reason MATCHES "^(static assertion failed|no (matching function|match for call|viable overloaded|member named|type named|template named)|use of (undeclared identifier|deleted function)|unknown type name|invalid reference to)"
+            OR _reason MATCHES "^['‘][^'’]+['’] (is not a member of|was not declared|has not been declared|in namespace .* does not name)")
+        set(${output} TRUE PARENT_SCOPE)
+        return()
+    endif()
+    # GCC retains '#error' in the diagnostic, Clang prints the payload.
+    string(REGEX REPLACE "^#error +" "" _message "${_reason}")
+    string(FIND "${source}\n" "#error ${_message}\n" _directive)
+    if(NOT _directive EQUAL -1)
+        set(${output} TRUE PARENT_SCOPE)
+    endif()
+endfunction()
+
+# Use the documented source-file signature shared by CMake 3.20 and newer.
+# Preserve the inputs and cache convention of CheckCXXSourceCompiles.
+function(_forge_try_probe source result output)
+    set(_dir "${CMAKE_CURRENT_BINARY_DIR}${CMAKE_FILES_DIRECTORY}/ForgeProbe")
+    file(MAKE_DIRECTORY "${_dir}")
+    file(WRITE "${_dir}/src.cxx" "${source}\n")
+    set(_link "")
+    if(CMAKE_REQUIRED_LINK_OPTIONS)
+        list(APPEND _link LINK_OPTIONS ${CMAKE_REQUIRED_LINK_OPTIONS})
+    endif()
+    if(CMAKE_REQUIRED_LIBRARIES)
+        list(APPEND _link LINK_LIBRARIES ${CMAKE_REQUIRED_LIBRARIES})
+    endif()
+    set(_includes "")
+    set(_directories "")
+    if(CMAKE_REQUIRED_INCLUDES)
+        set(_includes "-DINCLUDE_DIRECTORIES:STRING=${CMAKE_REQUIRED_INCLUDES}")
+    endif()
+    if(CMAKE_REQUIRED_LINK_DIRECTORIES)
+        set(_directories "-DLINK_DIRECTORIES:STRING=${CMAKE_REQUIRED_LINK_DIRECTORIES}")
+    endif()
+    if(NOT CMAKE_REQUIRED_QUIET)
+        message(CHECK_START "Performing Test ${result}")
+    endif()
+    try_compile(${result} "${_dir}" "${_dir}/src.cxx"
+        COMPILE_DEFINITIONS "-D${result}" ${CMAKE_REQUIRED_DEFINITIONS}
+        ${_link}
+        CMAKE_FLAGS "-DCOMPILE_DEFINITIONS:STRING=${CMAKE_REQUIRED_FLAGS}"
+            "${_includes}" "${_directories}"
+        OUTPUT_VARIABLE _log)
+    set(${output} "${_log}" PARENT_SCOPE)
+    if(${result})
+        set(${result} 1 CACHE INTERNAL "Test ${result}")
+        if(NOT CMAKE_REQUIRED_QUIET)
+            message(CHECK_PASS "Success")
+        endif()
+    else()
+        set(${result} "" CACHE INTERNAL "Test ${result}")
+        if(NOT CMAKE_REQUIRED_QUIET)
+            message(CHECK_FAIL "Failed")
+        endif()
+    endif()
+endfunction()
+
 function(_forge_probe_compile source result)
     # The same temporary variable can be used for distinct source strings.
     # Bind a rejection to the source as well as to both configuration keys.
@@ -230,14 +306,7 @@ function(_forge_probe_compile source result)
         set(${result} "" CACHE INTERNAL "Test ${result}")
         return()
     endif()
-    if(CMAKE_VERSION VERSION_LESS 3.23)
-        # No diagnostic output parameter yet. Retry failures instead of
-        # inferring their cause from a shared configure log.
-        set(_log "")
-        check_cxx_source_compiles("${source}" ${result})
-    else()
-        check_cxx_source_compiles("${source}" ${result} OUTPUT_VARIABLE _log)
-    endif()
+    _forge_try_probe("${source}" ${result} _log)
     if(NOT _headers)
         return()
     endif()
@@ -245,8 +314,10 @@ function(_forge_probe_compile source result)
     # launch, resource failure, or link error into a feature decision.
     if(${result})
         set(${_key} "accept:${_current}" CACHE INTERNAL "CC Forge dependencies for ${result}")
-    elseif(_log MATCHES "src\\.cxx(:[0-9]+(:[0-9]+)?: (fatal )?error:|\\([0-9]+(,[0-9]+)?\\): (fatal )?error C[0-9]+:)"
-            AND NOT _log MATCHES "internal compiler error|out of memory|Killed|Permission denied|C1060|C1001|C1076")
-        set(${_key} "reject:${_current}" CACHE INTERNAL "CC Forge dependencies for ${result}")
+    else()
+        _forge_language_rejection(_rejected "${source}" "${_log}")
+        if(_rejected)
+            set(${_key} "reject:${_current}" CACHE INTERNAL "CC Forge dependencies for ${result}")
+        endif()
     endif()
 endfunction()

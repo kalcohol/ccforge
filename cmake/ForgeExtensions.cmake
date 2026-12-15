@@ -28,7 +28,8 @@ endif()
 
 include("${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeDependencies.cmake")
 _forge_compute_probe_fingerprint(
-    _forge_runtime_probe_fingerprint "${CMAKE_CXX_STANDARD}")
+    _forge_runtime_probe_fingerprint "${CMAKE_CXX_STANDARD}"
+    "${CMAKE_CURRENT_LIST_DIR}/probes/ForgeProbeDependencies.cmake")
 _forge_refresh_probe_cache(
     FORGE_RUNTIME_PROBE_FINGERPRINT "${_forge_runtime_probe_fingerprint}" WITH_DEPENDENCIES
     FORGE_PROBE_LINUX_EPOLL_EVENTFD
