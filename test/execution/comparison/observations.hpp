@@ -6,6 +6,8 @@
 #include <exception>
 #include <memory>
 #include <optional>
+#include <string>
+#include <string_view>
 #include <tuple>
 #include <type_traits>
 #include <utility>
@@ -146,6 +148,62 @@ void examine(const char* name) {
     record(name, "guarded-variant", outcome<S>(guarded{consumer::sync_wait_with_variant}));
 }
 
+// Record the outer call before delegating. A variant wait can dispatch a
+// second time, with the ordinary wait tag and the adapted sender.
+std::string calls;
+
+template<class Attrs, char Id>
+struct counting_domain {
+    template<class Tag, class S>
+    static auto apply_sender(Tag tag, S&& sender)
+        -> decltype(tag.apply_sender(std::forward<S>(sender))) {
+        using original = inline_sender<Attrs, int>;
+        using wrapped = decltype(ex::into_variant(original{}));
+        if (!calls.empty()) calls += ',';
+        calls += Id;
+        if constexpr (std::same_as<Tag, consumer::sync_wait_t>) calls += ":W:";
+        else if constexpr (std::same_as<Tag, consumer::sync_wait_with_variant_t>) calls += ":V:";
+        else calls += ":?:";
+        if constexpr (std::same_as<std::remove_cvref_t<S>, original>) calls += "orig";
+        else if constexpr (std::same_as<std::remove_cvref_t<S>, wrapped>) calls += "iv";
+        else calls += "other";
+        return tag.apply_sender(std::forward<S>(sender));
+    }
+};
+
+template<bool Untagged, bool Value>
+struct custom {
+    using D = counting_domain<custom, 'D'>;
+    using E = counting_domain<custom, 'E'>;
+    D query(ex::get_completion_domain_t<>) const noexcept requires Untagged { return {}; }
+    E query(ex::get_completion_domain_t<ex::set_value_t>) const noexcept requires Value { return {}; }
+};
+
+template<class... Ds>
+const char* domain_name(ex::indeterminate_domain<Ds...>) { return "indeterminate"; }
+
+template<class Attrs, char Id>
+const char* domain_name(counting_domain<Attrs, Id>) { return Id == 'D' ? "D" : "E"; }
+
+template<class Attrs>
+void dispatch(const char* name) {
+    using S = inline_sender<Attrs, int>;
+    auto run = [&](const char* field, auto wait, std::string_view expected) {
+        calls.clear();
+        if (outcome<S>(wait) != expected) calls = "unexpected";
+        record(name, field, calls.empty() ? "none" : calls.c_str());
+    };
+    run("wait-calls", consumer::sync_wait, "tuple(42)");
+    run("variant-calls", consumer::sync_wait_with_variant, "variant(42)");
+    if constexpr (std::same_as<Attrs, custom<true, false>>) {
+        record(name, "iv-domain", domain_name(ex::get_completion_domain<ex::set_value_t>(
+            ex::get_env(ex::into_variant(S{})), ex::env<>{})));
+    } else if constexpr (std::same_as<Attrs, custom<true, true>>) {
+        record(name, "iv-tagless", domain_name(ex::get_completion_domain<>(
+            ex::get_env(ex::into_variant(S{})), ex::env<>{})));
+    }
+}
+
 struct task {
     struct promise_type : ex::with_awaitable_senders<promise_type> {
         task get_return_object() noexcept { return {}; }
@@ -192,6 +250,9 @@ void observe() {
     examine<with_scheduler<true>>("scheduler-domain");
     examine<with_domain<ex::set_value_t>>("direct");
     examine<with_domain<void>>("tagless-only");
+    dispatch<custom<true, false>>("tagless-custom");
+    dispatch<custom<true, true>>("both-custom");
+    dispatch<custom<false, true>>("value-custom");
 }
 
 } // namespace comparison

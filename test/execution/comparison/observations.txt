@@ -44,3 +44,11 @@ tagless-only.wait                 tuple(42)        tuple(42)        tuple(42)
 tagless-only.variant              variant(42)      variant(42)      variant(42)
 tagless-only.guarded-wait         deferred         tuple(42)        deferred
 tagless-only.guarded-variant      deferred         variant(42)      deferred
+tagless-custom.wait-calls         none             none             none
+tagless-custom.variant-calls      none             D:W:iv           none
+tagless-custom.iv-domain          indeterminate    D                indeterminate
+both-custom.wait-calls            E:W:orig         E:W:orig         E:W:orig
+both-custom.variant-calls         E:V:orig,E:W:iv  E:V:orig,E:W:iv  E:V:orig,E:W:iv
+both-custom.iv-tagless            D                E                D
+value-custom.wait-calls           E:W:orig         E:W:orig         E:W:orig
+value-custom.variant-calls        E:V:orig,E:W:iv  E:V:orig,E:W:iv  E:V:orig,E:W:iv
