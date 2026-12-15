@@ -266,7 +266,10 @@ function(_forge_try_probe source result output)
     if(NOT CMAKE_REQUIRED_QUIET)
         message(CHECK_START "Performing Test ${result}")
     endif()
-    try_compile(${result} "${_dir}" "${_dir}/src.cxx"
+    # Keep probe inputs local, but let the source-file signature build in
+    # the top-level CMakeFiles/CMakeTmp. Nesting its generated files under
+    # a consumer subdirectory can break MSVC resource compilation.
+    try_compile(${result} "${CMAKE_BINARY_DIR}" "${_dir}/src.cxx"
         COMPILE_DEFINITIONS "-D${result}" ${CMAKE_REQUIRED_DEFINITIONS}
         ${_link}
         CMAKE_FLAGS "-DCOMPILE_DEFINITIONS:STRING=${CMAKE_REQUIRED_FLAGS}"
