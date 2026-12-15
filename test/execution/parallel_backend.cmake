@@ -174,6 +174,21 @@ add_executable(test_execution_parallel_worker_count
     "${FORGE_EXECUTION_RUNTIME_DIR}/test_execution_parallel_worker_count.cpp")
 target_link_libraries(test_execution_parallel_worker_count PRIVATE ${_i1a_owner})
 target_include_directories(test_execution_parallel_worker_count PRIVATE "${_parallel_src}")
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang"
+        AND FORGE_TEST_NATIVE_LIBCPP AND "tsan-thread-leak" IN_LIST _i1a_controls
+        AND "gcc_s" IN_LIST CMAKE_CXX_IMPLICIT_LINK_LIBRARIES)
+    unset(FORGE_TEST_WORKER_GLIBC CACHE)
+    _forge_check_native_cxx_source_compiles([=[
+        #include <pthread.h>
+        static_assert(__GLIBC__ > 0);
+        int main() {}
+    ]=] FORGE_TEST_WORKER_GLIBC)
+    if(FORGE_TEST_WORKER_GLIBC)
+        # glibc starts pthread cancellation with libgcc_s. Resolve the TSan
+        # cleanup's _Unwind_Resume there too, before libc++ brings in libunwind.
+        target_link_libraries(test_execution_parallel_worker_count PRIVATE "$<${tsan}:gcc_s>")
+    endif()
+endif()
 if(FORGE_TEST_TBB_LIBRARY)
     target_link_libraries(test_execution_parallel_worker_count PRIVATE ${FORGE_TEST_TBB_LIBRARY})
 endif()
