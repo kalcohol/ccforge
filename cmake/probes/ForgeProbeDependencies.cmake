@@ -311,7 +311,13 @@ function(_forge_probe_compile source result)
     # Without a scanner, retain the original positive-only policy. The key
     # still binds the outer fingerprint, target type, source and result name.
     # Program probes force a new link by clearing the named result first.
-    if((_headers OR _headers_outer_only) AND "${${_key}}" STREQUAL "accept:${_current}" AND ${result})
+    # Keep accept: reserved for proof that a dependency scan succeeded.
+    if(_headers_outer_only)
+        set(_positive "fallback:${_current}")
+    else()
+        set(_positive "accept:${_current}")
+    endif()
+    if((_headers OR _headers_outer_only) AND "${${_key}}" STREQUAL _positive AND ${result})
         return()
     endif()
     unset(${_key} CACHE)
@@ -324,7 +330,7 @@ function(_forge_probe_compile source result)
     # Only remember a source-level compiler rejection. Never turn a failed
     # launch, resource failure, or link error into a feature decision.
     if(${result} AND (_headers OR _headers_outer_only))
-        set(${_key} "accept:${_current}" CACHE INTERNAL "CC Forge dependencies for ${result}")
+        set(${_key} "${_positive}" CACHE INTERNAL "CC Forge dependencies for ${result}")
     elseif(_headers AND NOT ${result})
         _forge_language_rejection(_rejected "${source}" "${_log}")
         if(_rejected)
