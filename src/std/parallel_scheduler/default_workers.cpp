@@ -8,11 +8,15 @@
 #if defined(__linux__)
 #include <cerrno>
 #include <charconv>
-#include <cstdio>
+#include <climits>
+#include <cstdlib>
+#include <fcntl.h>
 #include <memory>
 #include <optional>
 #include <sched.h>
 #include <string_view>
+#include <sys/syscall.h>
+#include <unistd.h>
 #include <vector>
 #endif
 
@@ -23,21 +27,29 @@ namespace {
 
 struct __unavailable {};
 
-// Distinguish an absent controller file from a failed read.
+// The sampling path is noexcept. Use Linux system calls for the whole file
+// lifetime so deferred pthread cancellation cannot unwind through it.
 std::optional<std::vector<char>> __read_cpu_file(const char* __path) {
-    auto __close_file = [](std::FILE* __f) { std::fclose(__f); };
-    std::unique_ptr<std::FILE, decltype(__close_file)> __file(std::fopen(__path, "re"));
-    if (!__file) {
+    const auto __fd = ::syscall(SYS_openat, AT_FDCWD, __path, O_RDONLY | O_CLOEXEC, 0);
+    if (__fd < 0) {
         if (errno == ENOENT) return std::nullopt;
         throw __unavailable{};
     }
+    struct __file_guard {
+        long __descriptor;
+        ~__file_guard() { ::syscall(SYS_close, __descriptor); }
+    } __file{__fd};
     std::vector<char> __data;
     char __buf[4096];
-    while (auto __n = std::fread(__buf, 1, sizeof(__buf), __file.get())) {
+    for (;;) {
+        auto __n = ::syscall(SYS_read, __fd, __buf, sizeof(__buf));
+        if (__n == 0) return __data;
+        if (__n < 0) {
+            if (errno == EINTR) continue;
+            throw __unavailable{};
+        }
         __data.insert(__data.end(), __buf, __buf + __n);
     }
-    if (std::ferror(__file.get())) throw __unavailable{};
-    return __data;
 }
 
 std::string_view __take_field(std::string_view& __s, char __delimiter) {
@@ -148,9 +160,10 @@ unsigned int __apply_quota(unsigned int __cpus, bool __v2, std::string_view __qu
     return __limit < __cpus ? static_cast<unsigned int>(__limit) : __cpus;
 }
 
-// Zero selects the hardware fallback. Never keep a partial result on error.
-unsigned int __linux_workers(unsigned int __cpus, auto __read) noexcept {
-    if (!__cpus) return 0;
+// Only an unavailable affinity mask selects the hardware fallback.
+unsigned int __linux_workers(unsigned int __affinity, auto __read) noexcept {
+    if (!__affinity) return 0;
+    auto __cpus = __affinity;
     try {
         auto __groups = __read("/proc/self/cgroup").value();
         auto __mounts = __read("/proc/self/mountinfo").value();
@@ -163,7 +176,7 @@ unsigned int __linux_workers(unsigned int __cpus, auto __read) noexcept {
                     __cpus = __apply_quota(__cpus, true, __quota, __period);
                 } else if (!__tree.__file(__read, "/cgroup.controllers")) {
                     // A real v2 root or a group without CPU control has no cpu.max.
-                    return 0;
+                    throw __unavailable{};
                 }
             } else {
                 auto __quota = __tree.__file(__read, "/cpu.cfs_quota_us").value();
@@ -173,16 +186,32 @@ unsigned int __linux_workers(unsigned int __cpus, auto __read) noexcept {
             if (__tree.__relative.empty()) break;
             __tree.__relative = __tree.__relative.substr(0, __tree.__relative.rfind('/'));
         }
-        return (std::max)(2u, __cpus);
     } catch (...) {
-        return 0;
+        __cpus = __affinity; // Discard an incomplete quota walk.
     }
+    return (std::max)(2u, __cpus);
+}
+
+unsigned int __affinity_count(auto __get_affinity) noexcept {
+    cpu_set_t __mask{};
+    if (__get_affinity(0, sizeof(__mask), &__mask) == 0) return CPU_COUNT(&__mask);
+    if (errno != EINVAL) return 0;
+
+    // Linux requires space for every possible CPU, even for a pinned thread.
+    // CPU_COUNT_S returns int. Keep both its result and the doubling in range.
+    auto __release = [](cpu_set_t* __p) { CPU_FREE(__p); };
+    for (size_t __n = 2u * CPU_SETSIZE; __n <= INT_MAX; __n *= 2) {
+        const auto __size = CPU_ALLOC_SIZE(__n);
+        std::unique_ptr<cpu_set_t, decltype(__release)> __large(CPU_ALLOC(__n));
+        if (!__large) return 0;
+        if (__get_affinity(0, __size, __large.get()) == 0) return CPU_COUNT_S(__size, __large.get());
+        if (errno != EINVAL) return 0;
+    }
+    return 0;
 }
 
 unsigned int __detected_workers() noexcept {
-    cpu_set_t __mask{};
-    if (sched_getaffinity(0, sizeof(__mask), &__mask) != 0) return 0;
-    return __linux_workers(CPU_COUNT(&__mask), __read_cpu_file);
+    return __linux_workers(__affinity_count(::sched_getaffinity), __read_cpu_file);
 }
 
 } // namespace

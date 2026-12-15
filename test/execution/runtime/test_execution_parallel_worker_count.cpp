@@ -7,13 +7,17 @@
 #include <string_view>
 #include <utility>
 
+#if defined(__linux__)
+#include <pthread.h>
+#endif
+
 #if defined(FORGE_EXECUTION_BACKPORT_ACTIVE)
 namespace {
 namespace backend = std::execution::__forge_parallel_default;
 
 void expect(unsigned actual, unsigned expected, const char* test) {
     if (actual != expected) {
-        std::fprintf(stderr, "%s expected %u workers, got %u\n", test, expected, actual);
+        std::fprintf(stderr, "%s expected %u, got %u\n", test, expected, actual);
         std::exit(1);
     }
 }
@@ -34,7 +38,55 @@ unsigned workers(std::string_view groups, std::string_view mounts, std::initiali
     });
 }
 
+void check_affinity() {
+    const auto allowed = backend::__affinity_count([](int pid, std::size_t bytes, cpu_set_t* mask) {
+        expect(pid, 0, "sample calling thread");
+        if (bytes < CPU_ALLOC_SIZE(4 * CPU_SETSIZE)) {
+            errno = EINVAL;
+            return -1;
+        }
+        CPU_ZERO_S(bytes, mask);
+        constexpr std::size_t cpus[] = {1, CPU_SETSIZE, 2 * CPU_SETSIZE, 4 * CPU_SETSIZE - 1};
+        for (auto cpu : cpus) {
+            CPU_SET_S(cpu, bytes, mask);
+        }
+        return 0;
+    });
+    expect(allowed, 4, "sparse large affinity");
+    expect(workers("0::/\n", "11 1 0:1 / /cg ro - cgroup2 none rw\n",
+                   {{"/cg/cpu.max", "250000 100000\n"}}, allowed), 3, "quota with large affinity");
+
+    unsigned calls = 0;
+    expect(backend::__affinity_count([&](int, std::size_t, cpu_set_t*) {
+        errno = ++calls == 1 ? EINVAL : EPERM;
+        return -1;
+    }), 0, "affinity read failure");
+    expect(calls, 2, "retry only on EINVAL");
+}
+
+#if defined(PTHREAD_CANCELED)
+void check_deferred_cancellation() {
+    bool sampled = false;
+    pthread_t thread;
+    auto sample = [](void* arg) -> void* {
+        if (pthread_cancel(pthread_self()) != 0) return nullptr;
+        *static_cast<bool*>(arg) = backend::__worker_count() >= 2;
+        pthread_testcancel(); // The request must still be pending here.
+        return nullptr;
+    };
+    expect(pthread_create(&thread, nullptr, sample, &sampled), 0, "create sampling thread");
+    void* result = nullptr;
+    expect(pthread_join(thread, &result), 0, "join sampling thread");
+    expect(sampled, true, "sampling completed before cancellation");
+    expect(result == PTHREAD_CANCELED, true, "explicit cancellation point");
+}
+#endif
+
 void check_linux() {
+    check_affinity();
+#if defined(PTHREAD_CANCELED)
+    check_deferred_cancellation();
+#endif
     constexpr auto v2 = "11 1 0:1 / /cg ro shared:4 - cgroup2 none rw\n"sv;
     constexpr auto root = "0::/\n"sv;
     expect(workers(root, v2, {{"/cg/cpu.max", "max 100000\n"}}), 12, "unlimited");
@@ -63,21 +115,23 @@ void check_linux() {
     expect(workers("2:cpuacct:/team\n", v1, {}), 12, "no CPU controller");
     expect(workers(root, v2, {{"/cg/cpu.max", "18446744073709551615 2\n"}}), 12, "overflow-free ceiling");
 
-    // Zero is the private fallback signal.
+    // Only failed affinity detection signals a hardware fallback. Even a
+    // partially successful quota walk must preserve the original affinity.
     expect(workers(root, v2, {}, 0), 0, "affinity failure");
-    expect(workers(root, v2, {}), 0, "missing group");
-    expect(workers("0::/a\n", v2, {{"/cg/a/cpu.max", "10000 100000\n"}}), 0, "unreadable parent");
-    expect(workers("2:cpu:/team\n", v1, {{"/cpu/cpu.cfs_quota_us", "400000\n"}}), 0, "missing period");
-    expect(workers("2:cpu:/teams\n", v1, {}), 0, "root prefix mismatch");
-    expect(workers("0::/../out\n", v2, {}), 0, "outside namespace");
-    expect(workers("malformed", v2, {}), 0, "bad membership");
-    expect(workers(root, "malformed", {}), 0, "bad mount");
+    expect(workers(root, v2, {}), 12, "missing group");
+    expect(workers("0::/a\n", v2, {{"/cg/a/cpu.max", "10000 100000\n"}}), 12, "unreadable parent");
+    expect(workers("2:cpu:/team\n", v1, {{"/cpu/cpu.cfs_quota_us", "400000\n"}}), 12, "missing period");
+    expect(workers("2:cpu:/teams\n", v1, {}), 12, "root prefix mismatch");
+    expect(workers("0::/../out\n", v2, {}), 12, "outside namespace");
+    expect(workers("malformed", v2, {}), 12, "bad membership");
+    expect(workers(root, "malformed", {}), 12, "bad mount");
+    expect(workers(root, "", {}, 1), 2, "affinity floor without a visible hierarchy");
     for (auto invalid : {"0 10", "max 0", "-1 100", "10", "10 100x", "18446744073709551616 1"}) {
-        expect(workers(root, v2, {{"/cg/cpu.max", invalid}}), 0, invalid);
+        expect(workers(root, v2, {{"/cg/cpu.max", invalid}}), 12, invalid);
     }
     expect(backend::__linux_workers(4, [](const char*) -> std::optional<std::vector<char>> {
         throw std::bad_alloc{};
-    }), 0, "read exception");
+    }), 4, "read exception");
 }
 #endif
 } // namespace
