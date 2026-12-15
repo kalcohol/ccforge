@@ -73,7 +73,7 @@ foreach(simd_case IN ITEMS partial cpp26)
 endforeach()
 
 if(NOT MSVC)
-    foreach(senders_case IN ITEMS complete missing_scheduler_allocator
+    foreach(senders_case IN ITEMS complete literal_wait missing_wait missing_scheduler_allocator
             legacy_signatures runtime_signatures missing_fallback missing_dependency)
         add_test(
             NAME native_handoff_senders_${senders_case}_configure

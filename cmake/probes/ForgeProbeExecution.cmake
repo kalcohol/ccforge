@@ -623,6 +623,91 @@ elseif(FORGE_SENDERS_PARTIAL)
     target_compile_definitions(${FORGE_BACKPORT_TARGET} INTERFACE FORGE_NATIVE_SENDERS_COMPLETE=0)
 endif()
 
+# Observations only. A literal wait implementation can reject a sender
+# without a value completion domain even when the native core is complete.
+function(_forge_observe_plain_waits)
+    set(senders UNKNOWN)
+    set(task UNKNOWN)
+    set(program [=[
+        #include <execution>
+        #include <utility>
+        namespace ex = std::execution;
+        struct sample {
+            using sender_concept = ex::sender_tag;
+            template<class Self, class... Env>
+            static consteval ex::completion_signatures<ex::set_value_t(int)>
+            get_completion_signatures() noexcept { return {}; }
+
+            template<class Receiver>
+            struct operation {
+                using operation_state_concept = ex::operation_state_tag;
+                Receiver receiver;
+                void start() & noexcept { ex::set_value(std::move(receiver), 42); }
+            };
+            template<class Receiver>
+            operation<Receiver> connect(Receiver receiver) const {
+                return {std::move(receiver)};
+            }
+            @attributes@
+        };
+
+        int main() {
+            auto first = std::this_thread::sync_wait(sample{});
+            auto second = std::this_thread::sync_wait_with_variant(sample{});
+            return first && second ? 0 : 1;
+        }
+    ]=])
+    set(attributes [=[
+        struct attributes {
+            template<class... Env>
+            ex::default_domain query(
+                const ex::get_completion_domain_t<ex::set_value_t>&,
+                const Env&...) const noexcept { return {}; }
+        };
+        attributes get_env() const noexcept { return {}; }
+    ]=])
+    string(CONFIGURE "${program}" control @ONLY)
+    _forge_check_native_program("${control}" _forge_wait_control)
+    if(_forge_wait_control)
+        set(attributes "")
+        string(CONFIGURE "${program}" plain @ONLY)
+        _forge_check_native_program("${plain}" _forge_wait_plain)
+        if(_forge_wait_plain)
+            set(senders ACCEPTED)
+        else()
+            set(senders REJECTED)
+        endif()
+        if(_forge_task_full)
+            _forge_check_native_program([=[
+                #include <execution>
+                #include <coroutine>
+                std::execution::task<int> answer() { co_return 42; }
+                int main() {
+                    auto first = std::this_thread::sync_wait(answer());
+                    auto second = std::this_thread::sync_wait_with_variant(answer());
+                    return first && second ? 0 : 1;
+                }
+            ]=] _forge_wait_task)
+            if(_forge_wait_task)
+                set(task ACCEPTED)
+            else()
+                set(task REJECTED)
+            endif()
+        endif()
+    endif()
+    foreach(kind IN ITEMS senders task)
+        string(TOUPPER "${kind}" label)
+        message(STATUS "CC Forge probe: ${label}_PLAIN_WAIT=${${kind}}")
+        if(${kind} STREQUAL "REJECTED")
+            message(WARNING "CC Forge: ${label}_PLAIN_WAIT=REJECTED. Native waits may require a value completion domain under [exec.sync.wait]/4. See docs/backports/execution.md. Native handoff is unchanged.")
+        endif()
+    endforeach()
+endfunction()
+
+if(FORGE_SENDERS_FULL)
+    _forge_observe_plain_waits()
+endif()
+
 function(_forge_check_task_coroutines result_var)
     # Match the task header's gate with the active single-config build flags.
     # Leave every other probe's try-compile configuration unchanged.

@@ -205,6 +205,15 @@ start scheduler 实例化 `start`（[task.state]/4）；该 scheduler 与它的 
 completion scheduler 的回答一致。只有 scheduler 与默认构造两级的旧 task 在第二步失败，诊断会指出
 这一点。
 
+原生 core 完整时，配置还会报告 `SENDERS_PLAIN_WAIT` 和 `TASK_PLAIN_WAIT`。
+两项观察都实际编译并链接 `sync_wait` 和 `sync_wait_with_variant` 的调用。对照 sender
+明确回答 `set_value_t` 的完成域。对照通过后，第一项去掉这个 sender 的属性，第二项在
+原生 task 完整时等待协程返回的 `task<int>`。两个调用均通过记为 `ACCEPTED`，否则记为
+`REJECTED` 并告警。对照失败时两项均为 `UNKNOWN`，缺少完整 task 时第二项也为
+`UNKNOWN`。观察结果只说明这次编译和链接能否使用这两种等待，不改变 `SENDERS`、
+`TASK` 或 `FORGE_NATIVE_SENDERS_COMPLETE`，也不会触发注入。按 [exec.sync.wait]/4
+字面实现的库可能拒绝无值完成域的 sender，见 [等待的可移植性](backports/execution.md)。
+
 完整 core 旁一旦出现并行调度的名字或宏，探测会独立于 task 检查调度器、代理、三个
 虚函数、两个查询入口以及原生策略可用时的两种 bulk 调用。声明完整时会报告
 `PARALLEL_SURFACE=DECLARED`，再用调用方的链接配置实际引用两个查询入口。
@@ -244,21 +253,8 @@ property 的逻辑或。
 包含 `<execution>` 后，同名的 `FORGE_HAS_STD_TASK` 能力宏只由启用了 coroutine 的 task backport
 头文件定义。Forge 对完整或部分原生实现让位时都不定义它，也不改动工具链的特性宏。
 
-探针指纹跟踪的输入是：编译器与其标志、语言模式、各 include 根的路径，以及探针源码里直接
-`#include` 的那些头文件（在每个 include 根下的同名文件）的内容。这些输入变化时，所有缓存的探针
-结果（包括上述各项）都会重新求值。指纹不跟踪间接包含的头文件和链接到的库：标准库在原路径上被
-就地替换或升级，而 `<execution>` 这个文件本身的内容没变时，指纹不变。这是所有 Forge 探针共有的
-既有限制，不是 task cohort 特有的。在这个限制之下：
-
-- 否定的探针结果每次 configure 都会重新求值，所以新出现的原生声明总会被看到，Forge 不会因为缓存
-  而在工具链的名字上注入；
-- “完整”类的结论（sender core 的完整探针和完整 task 的两个探针）每次 configure 都重新编译并链接，
-  不使用缓存，所以就地更新后不会留下过期的 `SENDERS=COMPLETE` 或 `TASK=COMPLETE`；
-- 各个痕迹探针的肯定结果仍然会被缓存。就地更新去掉了某个原生声明之后，Forge 可能继续按“不完整”
-  让位并给出警告，直到缓存被清除。这个方向是保守的：不会注入，但也不会恢复注入。
-
-因此，就地更新或替换标准库之后，应使用新的 build tree，或删除 `CMakeCache.txt` 中的
-`FORGE_BACKPORT_PROBE_FINGERPRINT` 一项后重新 configure，使全部探针重新求值。
+同一构建目录重新配置时，原生 core、task 和两个等待观察沿用[探针缓存规则](#重新配置与探针缓存)。
+程序检查不复用成功链接的结论。就地更新标准库或链接依赖后应主动重新配置。
 
 **同一链接映像内的归属必须一致。** 这组设施包含带虚函数的 replacement 接口和类型擦除的
 scheduler。原生实现与 Forge backport 的同名类型布局和 vtable 不保证相同，内联函数的符号也可能
@@ -332,4 +328,4 @@ extensionless 头只模拟标准库入口，项目扩展不伪装成标准库头
 
 依赖副本用条件包含和标记代替会提前中断扫描的指令。对需要 `<hive>`、`<mdspan>`、`<simd>`、`<linalg>` 或 `<inplace_vector>` 的探针，若活跃分支中必需的头文件缺失，本次配置可以直接判定该探针失败。仅查 `<version>` 或兼容空头的声明检查仍独立执行。实际编译检查沿用原有源码和编译选项。
 
-稳定的编译结果和能归因于探针源码的编译拒绝可以复用。使用 `_forge_check_native_program` 的程序可用性检查仍重新链接，以发现库文件在原路径被替换的情况。链接失败、无法归类的错误和缺少完整依赖记录的检查会重试。依赖扫描限于可还原编译规则的单配置 Ninja、Unix Makefiles 和 NMake Makefiles。相对搜索根、强制包含、其他未识别的编译参数、交叉编译、编译启动器和无法还原的导入目标要求均回到实际编译检查。以上规则同时适用于源码和安装包消费者。指纹在 CMake 配置时检查，替换系统头文件后应主动重新运行配置。
+稳定的编译结果和能归因于探针源码的编译拒绝可以复用。CMake 3.20 至 3.22 不提供独立的检查日志，编译失败会在下次配置重试。使用 `_forge_check_native_program` 的程序可用性检查仍重新链接，以发现库文件在原路径被替换的情况。链接失败、无法归类的错误和缺少完整依赖记录的检查会重试。依赖扫描限于可还原编译规则的单配置 Ninja、Unix Makefiles 和 NMake Makefiles。相对搜索根、强制包含、其他未识别的编译参数、交叉编译、编译启动器和无法还原的导入目标要求均回到实际编译检查。以上规则同时适用于源码和安装包消费者。指纹在 CMake 配置时检查，替换系统头文件后应主动重新运行配置。

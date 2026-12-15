@@ -12,7 +12,7 @@ endif()
 if(NOT DEFINED SENDERS_CASE)
     set(SENDERS_CASE complete)
 endif()
-if(SENDERS_CASE STREQUAL "complete")
+if(SENDERS_CASE MATCHES "^(complete|literal_wait|missing_wait)$")
     set(expected_probe COMPLETE)
 elseif(SENDERS_CASE MATCHES "^(missing_scheduler_allocator|legacy_signatures|runtime_signatures|missing_fallback|missing_dependency)$")
     set(expected_probe PARTIAL)
@@ -26,7 +26,6 @@ set(configure_args
     -S "${SOURCE_DIR}"
     -B "${BINARY_DIR}"
     -DCMAKE_CXX_STANDARD=${CXX_STANDARD}
-    -DSENDERS_CASE=${SENDERS_CASE}
     -DFORGE_ROOT_DIR=${FORGE_ROOT_DIR})
 if(DEFINED CXX_COMPILER AND NOT CXX_COMPILER STREQUAL "")
     list(APPEND configure_args "-DCMAKE_CXX_COMPILER=${CXX_COMPILER}")
@@ -36,19 +35,51 @@ if(DEFINED MAKE_PROGRAM AND NOT MAKE_PROGRAM STREQUAL "")
 endif()
 
 file(REMOVE_RECURSE "${BINARY_DIR}")
-execute_process(
-    COMMAND ${configure_args}
-    RESULT_VARIABLE configure_result
-    OUTPUT_VARIABLE configure_output
-    ERROR_VARIABLE configure_error)
-set(configure_log "${configure_output}\n${configure_error}")
-if(NOT configure_result EQUAL 0)
-    message(FATAL_ERROR
-        "${SENDERS_CASE} senders fixture configure failed:\n${configure_log}")
-endif()
-if(NOT configure_log MATCHES "CC Forge probe: SENDERS=${expected_probe}")
-    message(FATAL_ERROR
-        "${SENDERS_CASE} senders fixture was not classified ${expected_probe}:\n${configure_log}")
+function(check_fixture fixture expected_wait)
+    execute_process(
+        COMMAND ${configure_args} -DSENDERS_CASE=${fixture}
+        RESULT_VARIABLE configure_result
+        OUTPUT_VARIABLE configure_output
+        ERROR_VARIABLE configure_error)
+    set(configure_log "${configure_output}\n${configure_error}")
+    if(NOT configure_result EQUAL 0)
+        message(FATAL_ERROR
+            "${fixture} senders fixture configure failed:\n${configure_log}")
+    endif()
+    if(NOT configure_log MATCHES "CC Forge probe: SENDERS=${expected_probe}")
+        message(FATAL_ERROR
+            "${fixture} senders fixture was not classified ${expected_probe}:\n${configure_log}")
+    endif()
+
+    if(expected_wait)
+        if(NOT configure_output MATCHES "CC Forge probe: SENDERS_PLAIN_WAIT=${expected_wait}\n"
+                OR NOT configure_output MATCHES "CC Forge probe: TASK_PLAIN_WAIT=UNKNOWN\n")
+            message(FATAL_ERROR "${fixture}: unexpected wait observations:\n${configure_log}")
+        endif()
+        string(REGEX REPLACE "[ \t\r\n]+" " " warnings "${configure_error}")
+        if(expected_wait STREQUAL "REJECTED")
+            foreach(text IN ITEMS "CMake Warning" "SENDERS_PLAIN_WAIT=REJECTED"
+                    "[exec.sync.wait]/4" "docs/backports/execution.md")
+                string(FIND "${warnings}" "${text}" found)
+                if(found EQUAL -1)
+                    message(FATAL_ERROR "${fixture}: missing warning ${text}:\n${configure_log}")
+                endif()
+            endforeach()
+        elseif(warnings MATCHES "PLAIN_WAIT=REJECTED")
+            message(FATAL_ERROR "${fixture}: unexpected warning:\n${configure_log}")
+        endif()
+    endif()
+endfunction()
+
+if(SENDERS_CASE STREQUAL "literal_wait")
+    check_fixture(literal_wait REJECTED)
+    check_fixture(complete ACCEPTED)
+elseif(SENDERS_CASE STREQUAL "missing_wait")
+    check_fixture(missing_wait UNKNOWN)
+elseif(SENDERS_CASE STREQUAL "complete")
+    check_fixture(complete ACCEPTED)
+else()
+    check_fixture("${SENDERS_CASE}" "")
 endif()
 
 execute_process(

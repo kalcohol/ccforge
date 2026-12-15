@@ -8,6 +8,7 @@
 #include <tuple>
 #include <type_traits>
 #include <utility>
+#include <variant>
 
 #define __cpp_lib_senders 202506L
 
@@ -463,7 +464,16 @@ inline constexpr when_all_t when_all{};
 
 namespace std::this_thread {
 
+template<class Sender>
+inline constexpr bool wait_available = true;
+
 struct sync_wait_t {
+    template<class Sender>
+    [[nodiscard]] optional<tuple<int>> operator()(Sender) const {
+        static_assert(wait_available<Sender>);
+        return tuple{42};
+    }
+
     [[nodiscard]] optional<tuple<int>> operator()(
         execution::synthetic_sender<1> sender) const {
         return tuple{sender.value};
@@ -476,5 +486,15 @@ struct sync_wait_t {
 };
 
 inline constexpr sync_wait_t sync_wait{};
+
+struct sync_wait_with_variant_t {
+    template<class Sender>
+    [[nodiscard]] optional<variant<tuple<int>>> operator()(Sender) const {
+        static_assert(wait_available<Sender>);
+        return variant<tuple<int>>{tuple{42}};
+    }
+};
+
+inline constexpr sync_wait_with_variant_t sync_wait_with_variant{};
 
 } // namespace std::this_thread
