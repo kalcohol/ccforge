@@ -109,6 +109,9 @@
 //     The counting_scope stop wrapper takes the query tag by value and
 //     forwards it as a non-const lvalue. See the counting_scope entry under
 //     actual query classification.
+//   - starts_on and continues_on can connect a const sender through a
+//     mutable scheduler copy even when the draft rejects that connection.
+//     See "Const hop connections" in the ledger.
 //   - Per-channel attributes describe the sender as written. Dynamic
 //     successors, category disagreement and a missing scheduler identity
 //     can leave a query unanswered. See the D3 boundaries in the ledger.

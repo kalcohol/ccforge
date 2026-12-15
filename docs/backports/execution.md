@@ -868,6 +868,14 @@ child `connect` 抛出时，已构造的 children 随 tuple 构造展开而析�
 自定义 stop token 的 callback 构造若自行分配，须单独计入。intrusive 协议见
 [`inplace_stop_callback` 设计记录](../roadmap/inplace-stop-callback-design.md)。
 
+直接把 const `task_scheduler` 传给 `starts_on` 或 `continues_on` 不成立。
+若以可变的 `task_scheduler sch` 构造 sender，当前回移实现允许再通过 const
+左值连接该 sender。这两条路径在草案中有更严格的要求，详见
+[执行台账](../roadmap/execution-conformance-ledger.md)的 Const hop connections。
+为便于切换原生库，可将 `const auto s = starts_on(sch, just(41));` 改成
+`auto s = starts_on(sch, just(41));` 再使用 `std::this_thread::sync_wait(s)`。
+`continues_on(just(41), sch)` 同理。可变的 `then(s, f)` 组合仍可按左值重复连接。
+
 `starts_on` 与 `continues_on` 的调度签名、连接约束、operation 类型及实际调用统一采用
 保存的非 const scheduler 左值。ref-qualified `schedule` 可返回不同 sender；affine 的
 infallible 检查仍按草案调度 prvalue，实际 hop 则调度 wrapper 的非 const 左值。措辞冲突见台账。
