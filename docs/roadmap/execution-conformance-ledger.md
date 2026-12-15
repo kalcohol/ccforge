@@ -886,19 +886,30 @@ Forge 在两处都选用 [COMPL-DOMAIN /9](https://eel.is/c++draft/exec.snd.expo
 
 **已知边界。** 2026-12-15 在 GCC 16.2 和 Clang 19.1 上分别记录两个 wait 的分派，
 [三方对照](../testing.md#execution-多实现对照)在两套工具链上逐项相同。
-本组接受性检查没有出现仅 Forge 接受的表达式。以下定制都先记录调用，再委托默认实现。
+本组接受性检查没有出现仅 Forge 接受的表达式。三方记录的是等待定制的调用序列和适配后的域查询，
+每次进入 `apply_sender` 都先记录调用，再委托默认实现。
 
 - **只答无标签域 D。** Forge 和 Beman 92752700 的两个 wait 都走默认实现。
-  D 在 `connect` 时仍变换原 sender，两个 wait 都不调用 D 的 `apply_sender`。
+  两个 wait 都不调用 D 的 `apply_sender`。
   stdexec 225947df 的 `sync_wait` 也不调用 D。但 `sync_wait_with_variant` 默认执行
   `sync_wait(into_variant(sndr))`，内层分派以 `sync_wait_t` 和 `into_variant(sndr)` 调用 D 一次。
 - **无标签域 D 和值完成域 E 同时存在。** 三方都按字面选择 E。普通等待以原 sender 调用 E，
   变体等待先以 `sync_wait_with_variant_t` 和原 sender 调用 E，再以 `sync_wait_t` 和
   `into_variant(sndr)` 调用 E，和只答值完成域 E 的对照相同。不过 `into_variant(sndr)` 的
-  无标签查询在 Forge 和 Beman 中转发 D，在 stdexec 中回答 E，因而 `connect` 时变换
-  `into_variant(sndr)` 的域也不同。
+  无标签查询在 Forge 和 Beman 中转发 D，在 stdexec 中回答 E。
 
-**源码依据与未实测的推断。** stdexec 的 `into_variant` 自
+**Forge 单独实测的变换。** [运行时测试](../../test/execution/runtime/test_execution_sync_wait_domain.cpp)
+还记录了 `connect` 时的 `transform_sender`。在 Forge 中，只答无标签域 D 或同时答无标签域 D
+和值域 E 时，D 都会变换原 sender。变体等待中，D 先变换 `into_variant(sndr)`，再变换原 sender。
+三方对照没有跟踪变换定制。
+
+**源码依据与未实测的推断。** 根据
+[Beman](https://github.com/bemanproject/execution/blob/9275270055b34aa9e319632128d89e8ea401858b/include/beman/execution/detail/transform_sender.hpp#L101-L107)
+和 [stdexec](https://github.com/NVIDIA/stdexec/blob/225947df8188fe48ebf04f5fd5084cf4bf76f7df/include/stdexec/__detail/__transform_sender.hpp#L247-L254)
+的变换规则，若相应的变换定制可用，无标签域 D 与值域 E 并存时，适配后无标签查询的差异会影响
+`connect` 对 `into_variant(sndr)` 的变换选择。预计 Beman 选 D，stdexec 选 E。
+
+stdexec 的 `into_variant` 自
 [2026-11-24 的 PR #2509](https://github.com/NVIDIA/stdexec/pull/2509) 起使用 sender facade。
 子 sender 未声明值通道的域时，样本中的[属性解析](https://github.com/NVIDIA/stdexec/blob/225947df8188fe48ebf04f5fd5084cf4bf76f7df/include/stdexec/__detail/__facade_resolve.hpp#L397-L408)
 用子 sender 的无标签域回答值完成域。
