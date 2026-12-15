@@ -1139,21 +1139,23 @@ witnesses, and checks the source variants on ten configurations. The
 even after a quick refresh.
 
 For a comment-only edit to `default_pool.cpp`, start with a clean, qualified
-commit and run `python3 -B formal/parallel_backend/check.py --check-source`.
-After editing, use the following checks before updating the lock.
+commit. Save its ID with `BASE=$(git rev-parse --verify HEAD)` and run
+`python3 -B formal/parallel_backend/check.py --check-source`. After editing,
+use the following checks before updating the lock.
 
 ```bash
-python3 -B scripts/check-parallel-backend-comments.py --base HEAD --sync-variants
-python3 -B scripts/check-parallel-backend-comments.py --base HEAD
+python3 -B scripts/check-parallel-backend-comments.py --base "$BASE" --sync-variants
+python3 -B scripts/check-parallel-backend-comments.py --base "$BASE"
 python3 -B scripts/replay-parallel-backend-variants.py prepare
 ```
 
 The shortcut requires the same code spelling and exact patch contexts, with
-line offsets allowed. Follow the procedure for the quick comparison, written
-assessment, lock verification and evidence checks. For manual repairs, repeat
-both checks with `--rebased ID` per affected variant. Replay those variants
-with V00. Use full qualification for other
-changes or an inconclusive comparison.
+line offsets allowed. For manual repairs, repeat both checks with `--rebased ID`
+per affected variant and replay those variants with V00. Follow the procedure
+for the quick comparison, written assessment, lock verification and evidence
+checks. Repeat the read-only `--base "$BASE"` command on the finished tree
+with the original ID and the same repair list. Use full qualification for
+other changes or an inconclusive comparison.
 
 The [signed kind table](../formal/parallel_backend/KIND-TABLE.md) defines the
 evidence for each requirement. Its [frozen designation list](../formal/parallel_backend/KIND-TABLE.md#6-frozen-designation-list)

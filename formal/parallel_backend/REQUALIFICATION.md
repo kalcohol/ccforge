@@ -65,7 +65,8 @@ be qualified. The model, engine, expected data, pins and test policies stay
 unchanged. The only expected discrepancy at this point is the pool digest.
 
 Before refreshing the lock, run the checker's self-test and compare with the
-saved commit. Keep the output from both comparison passes.
+saved commit. Keep its full ID and the output from both comparison passes
+so a reviewer can repeat the proof on the finished tree.
 
 ```bash
 python3 -B scripts/check-parallel-backend-comments.py --self-test
@@ -75,11 +76,12 @@ python3 -B scripts/replay-parallel-backend-variants.py prepare
 ```
 
 The checker must prove equality of the token streams after removing comments.
-It compares source spelling conservatively, including whitespace between
-tokens, literal contents and preprocessing directives. If the checker cannot
-establish equality, including for unsupported raw strings or continued lines,
-use the full procedure. The same applies to an ambiguous patch location or
-any doubt about the effect of an edit.
+It compares source spelling conservatively, including spacing between tokens,
+literal contents and preprocessing directives. It rejects raw strings,
+continued lines and location-sensitive spellings such as `__builtin_COLUMN`,
+`source_location` and `assert`. It does not expand macros. Use the full
+procedure if a macro could observe a changed location, the checker cannot
+establish equality, a patch location is ambiguous or the effect is uncertain.
 
 Synchronization updates the pristine mirror, patch line offsets and hashes in
 the manifest. The verification pass must reproduce those changes. A hunk may
@@ -255,6 +257,22 @@ python3 -I -B scripts/evidence-generate.py write --root . --strict
 python3 -B formal/parallel_backend/check.py --check-source
 bash scripts/audit-docs-and-examples.sh
 ```
+
+For the comment route, repeat the read-only proof on the final tree using
+the original qualified commit. Include the same `--rebased ID` arguments
+for manual repairs. A reviewer can run this command after checkout of the
+candidate commit, with the original commit available locally.
+
+```bash
+python3 -B scripts/check-parallel-backend-comments.py --base "$BASE"
+```
+
+The checker reads the baseline pool, lock and variants from Git. It verifies
+that the refreshed quick lock matches the edited pool and retains the last
+full qualification. In the source assessment and claim registry, it permits
+only the generated source digest and PB-0123 manifest digest to change.
+Use `--sync-variants` only before refresh. The proof complements the source
+and evidence checks above.
 
 Inspect the final diff and have an independent reviewer check the affected
 rows, the assessment and the replay results. A narrower claim, a change of
