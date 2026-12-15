@@ -501,6 +501,29 @@ Forge 消费者只链接 `forge::std` 和线程库，两个参考程序各自只
 | 2 | 参考头或版本不符，或配置、编译、运行未成功，无法比较 |
 | 77 | 任一参考根目录变量未设置，或工具链已接管 `<execution>` 中的 sender 接口 |
 
+### 可选的组合观察
+
+[组合程序](../test/execution/comparison/composition.cpp)的目标从默认构建排除。
+使用上面脚本输出的 `logs` 目录作为构建目录，在相同环境下逐项执行。
+例如在 Bash 中将该目录赋给 `dir` 后运行以下命令。
+
+```bash
+for impl in forge stdexec beman; do
+  for case_name in when_all bulk bulk_default; do
+    target="observe_${case_name}_${impl}"
+    if cmake --build "$dir" --target "$target"; then
+      "$dir/$target"
+    fi
+  done
+done
+```
+
+`when_all` 记录默认等待和自定义域的选择。`bulk` 显式指定 task 的起始调度器类型，
+`bulk_default` 使用默认 task。后两项需要并行调度器和 execution policy。Forge 使用
+`forge::std_parallel_scheduler`，后端不可用时省略这两个目标。使用需要实验库的 libc++
+时，先把 `-fexperimental-library` 追加到原有 `CXXFLAGS` 再运行对照脚本。
+这三组只记录可用性和运行结果，未参与脚本退出码或预期表的判定。
+
 ## Native handoff 与 partial-native guards
 
 改 wrapper、probe 或 feature-test macro 时，优先使用 lane-specific evidence，不要只看
