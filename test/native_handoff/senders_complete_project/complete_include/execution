@@ -73,6 +73,12 @@ struct env {
 
 struct get_env_t {
     template<class Receiver>
+        requires (!requires(const Receiver& receiver) { receiver.get_env(); })
+    constexpr env<> operator()(const Receiver&) const noexcept {
+        return {};
+    }
+
+    template<class Receiver>
     constexpr auto operator()(const Receiver& receiver) const
         noexcept(noexcept(receiver.get_env()))
         -> decltype(receiver.get_env()) {
@@ -470,6 +476,7 @@ inline constexpr bool wait_available = true;
 struct sync_wait_t {
     template<class Sender>
     [[nodiscard]] optional<tuple<int>> operator()(Sender) const {
+        static_assert(requires(const Sender& s) { execution::get_env(s); });
         static_assert(wait_available<Sender>);
         return tuple{42};
     }
@@ -490,6 +497,7 @@ inline constexpr sync_wait_t sync_wait{};
 struct sync_wait_with_variant_t {
     template<class Sender>
     [[nodiscard]] optional<variant<tuple<int>>> operator()(Sender) const {
+        static_assert(requires(const Sender& s) { execution::get_env(s); });
         static_assert(wait_available<Sender>);
         return variant<tuple<int>>{tuple{42}};
     }

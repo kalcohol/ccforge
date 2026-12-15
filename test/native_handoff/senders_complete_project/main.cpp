@@ -13,6 +13,11 @@
 static_assert(FORGE_NATIVE_SENDERS_COMPLETE == 0);
 #else
 static_assert(FORGE_NATIVE_SENDERS_COMPLETE == 1);
+struct plain_sender {
+    using sender_concept = std::execution::sender_tag;
+};
+static_assert(std::same_as<decltype(std::execution::get_env(plain_sender{})),
+                           std::execution::env<>>);
 static_assert(std::same_as<decltype(std::execution::get_completion_signatures<
                                decltype(std::execution::just(1))>()),
                            std::execution::completion_signatures<std::execution::set_value_t(int)>>);

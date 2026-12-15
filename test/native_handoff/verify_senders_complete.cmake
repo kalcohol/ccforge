@@ -69,6 +69,25 @@ function(check_fixture fixture expected_wait)
             message(FATAL_ERROR "${fixture}: unexpected warning:\n${configure_log}")
         endif()
     endif()
+
+    execute_process(
+        COMMAND "${CMAKE_COMMAND}" --build "${BINARY_DIR}"
+        RESULT_VARIABLE build_result
+        OUTPUT_VARIABLE build_output
+        ERROR_VARIABLE build_error)
+    if(NOT build_result EQUAL 0)
+        message(FATAL_ERROR
+            "${fixture} senders fixture build failed:\n${build_output}\n${build_error}")
+    endif()
+    if(NOT CROSSCOMPILING)
+        execute_process(
+            COMMAND "${CMAKE_COMMAND}" --build "${BINARY_DIR}" --target run_senders_consumer
+            RESULT_VARIABLE run_result OUTPUT_VARIABLE run_output ERROR_VARIABLE run_error)
+        if(NOT run_result EQUAL 0)
+            message(FATAL_ERROR
+                "${fixture} senders fixture run failed:\n${run_output}\n${run_error}")
+        endif()
+    endif()
 endfunction()
 
 if(SENDERS_CASE STREQUAL "literal_wait")
@@ -80,23 +99,4 @@ elseif(SENDERS_CASE STREQUAL "complete")
     check_fixture(complete ACCEPTED)
 else()
     check_fixture("${SENDERS_CASE}" "")
-endif()
-
-execute_process(
-    COMMAND "${CMAKE_COMMAND}" --build "${BINARY_DIR}"
-    RESULT_VARIABLE build_result
-    OUTPUT_VARIABLE build_output
-    ERROR_VARIABLE build_error)
-if(NOT build_result EQUAL 0)
-    message(FATAL_ERROR
-        "${SENDERS_CASE} senders fixture build failed:\n${build_output}\n${build_error}")
-endif()
-if(NOT CROSSCOMPILING)
-    execute_process(
-        COMMAND "${CMAKE_COMMAND}" --build "${BINARY_DIR}" --target run_senders_consumer
-        RESULT_VARIABLE run_result OUTPUT_VARIABLE run_output ERROR_VARIABLE run_error)
-    if(NOT run_result EQUAL 0)
-        message(FATAL_ERROR
-            "${SENDERS_CASE} senders fixture run failed:\n${run_output}\n${run_error}")
-    endif()
 endif()
