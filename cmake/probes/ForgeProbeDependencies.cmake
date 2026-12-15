@@ -1,10 +1,16 @@
 # Track the compiler's actual header selection, including implicit headers
 # and the *absence* of a file. A fresh dependency pass runs on every configure.
-# Unrecognized toolchains or usage requirements keep the retry path.
+# Distinguish a configuration without a scanner from a failed dependency pass.
 function(_forge_probe_dependencies output source result)
     set(${output} "" PARENT_SCOPE)
     set(${output}_missing FALSE PARENT_SCOPE)
-    if(CMAKE_TOOLCHAIN_FILE OR NOT CMAKE_GENERATOR MATCHES "^(Ninja|Unix Makefiles|NMake Makefiles)$"
+    set(${output}_outer_only FALSE PARENT_SCOPE)
+    # Directory properties from a toolchain file can hide even direct headers.
+    if(CMAKE_TOOLCHAIN_FILE)
+        return()
+    endif()
+    set(${output}_outer_only TRUE PARENT_SCOPE)
+    if(NOT CMAKE_GENERATOR MATCHES "^(Ninja|Unix Makefiles|NMake Makefiles)$"
             OR NOT CMAKE_CXX_COMPILE_OBJECT MATCHES "<DEFINES> +<INCLUDES> +<FLAGS>"
             OR CMAKE_CXX_COMPILER_LAUNCHER OR CMAKE_CXX_COMPILER_ARG1 OR CMAKE_CROSSCOMPILING
             OR CMAKE_CXX_COMPILER_TARGET OR CMAKE_CXX_COMPILER_EXTERNAL_TOOLCHAIN
@@ -141,6 +147,8 @@ function(_forge_probe_dependencies output source result)
     else()
         set(_scan -E -MD -MF "${_deps}" -MT forge -o "${_text}")
     endif()
+    # A failed or incomplete scan must not downgrade to a weaker cache key.
+    set(${output}_outer_only FALSE PARENT_SCOPE)
     execute_process(COMMAND "${CMAKE_CXX_COMPILER}" ${_options} ${_scan} "${_file}"
         RESULT_VARIABLE _rc OUTPUT_QUIET ERROR_QUIET)
     if(NOT _rc STREQUAL "0" OR NOT EXISTS "${_deps}" OR NOT EXISTS "${_text}")
@@ -300,7 +308,10 @@ function(_forge_probe_compile source result)
         set(${result} "" CACHE INTERNAL "Test ${result}")
         return()
     endif()
-    if(_headers AND "${${_key}}" STREQUAL "accept:${_current}" AND ${result})
+    # Without a scanner, retain the original positive-only policy. The key
+    # still binds the outer fingerprint, target type, source and result name.
+    # Program probes force a new link by clearing the named result first.
+    if((_headers OR _headers_outer_only) AND "${${_key}}" STREQUAL "accept:${_current}" AND ${result})
         return()
     endif()
     unset(${_key} CACHE)
@@ -310,14 +321,11 @@ function(_forge_probe_compile source result)
         return()
     endif()
     _forge_try_probe("${source}" ${result} _log)
-    if(NOT _headers)
-        return()
-    endif()
     # Only remember a source-level compiler rejection. Never turn a failed
     # launch, resource failure, or link error into a feature decision.
-    if(${result})
+    if(${result} AND (_headers OR _headers_outer_only))
         set(${_key} "accept:${_current}" CACHE INTERNAL "CC Forge dependencies for ${result}")
-    else()
+    elseif(_headers AND NOT ${result})
         _forge_language_rejection(_rejected "${source}" "${_log}")
         if(_rejected)
             set(${_key} "reject:${_current}" CACHE INTERNAL "CC Forge dependencies for ${result}")

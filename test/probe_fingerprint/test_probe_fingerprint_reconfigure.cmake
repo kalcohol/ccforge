@@ -312,3 +312,29 @@ _forge_configure_fixture(_log)
 if(NOT _log MATCHES "Performing Test FORGE_NESTED_PROGRAM - Success")
     message(FATAL_ERROR "Missing successful nested program probe:\n${_log}")
 endif()
+
+# Without a dependency scan, only a positive result with a stable outer
+# fingerprint can survive. Link checks still clear their own result.
+configure_file("${_forge_source_dir}/fallback.cmake" "${_forge_source_dir}/probe.cmake" COPYONLY)
+set(_tree "${_forge_build_dir}-fallback")
+set(_forge_configure_command ${_base_command} -B "${_tree}"
+    "-DCMAKE_CXX_COMPILER=${FORGE_TEST_CXX_COMPILER}")
+function(_forge_expect_fallback value expected check)
+    file(WRITE "${_headers}/fallback.hpp" "#define FALLBACK ${value}\n")
+    _forge_configure_fixture(_log)
+    file(READ "${_tree}/answer.txt" _actual)
+    set(_ran FALSE)
+    if(_log MATCHES "Performing Test FORGE_FALLBACK_OK")
+        set(_ran TRUE)
+    endif()
+    if(NOT _actual STREQUAL expected OR NOT _ran STREQUAL check
+            OR NOT _log MATCHES "Performing Test FORGE_FALLBACK_NO"
+            OR NOT _log MATCHES "Performing Test FORGE_FALLBACK_LINK")
+        message(FATAL_ERROR "Unexpected fallback reconfigure for ${value}:\n${_log}")
+    endif()
+endfunction()
+_forge_expect_fallback(1 TRUE TRUE)
+_forge_expect_fallback(1 TRUE FALSE)
+_forge_expect_fallback(0 FALSE TRUE)
+_forge_expect_fallback(0 FALSE TRUE)
+_forge_expect_fallback(1 TRUE TRUE)
