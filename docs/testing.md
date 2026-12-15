@@ -10,7 +10,31 @@ ctest --test-dir build/local --output-on-failure
 
 如果 host 没有可用 C++ 编译器，使用 podman 验证镜像和 `scripts/verify-native.sh`，不要猜测工具链配置。
 
-在有 Ninja 和 C++23 编译器的环境中，运行 `scripts/verify-cmake-minimum.sh <cmake-3.20-可执行文件>` 检查最低版本。脚本核对 3.20.x 版本，用同一程序配置源码和安装包消费者，再构建并运行标准层消费者。
+### 最低 CMake 版本
+
+修改消费者配置经过的 `forge.cmake`、`cmake/`、顶层 `CMakeLists.txt` 或安装包配置文件时，
+合入前必须用官方 CMake 3.20 运行 `scripts/verify-cmake-minimum.sh`。
+容器的默认 CMake 都更新，常规通道不能验证这个下限。脚本用同一份程序配置源码和安装包消费者，
+再构建并运行标准层消费者。运行环境需要 Ninja 和 C++23 编译器。
+
+以 Linux x86-64 为例，从 [Kitware 的 3.20.0 发布页](https://github.com/Kitware/CMake/releases/tag/v3.20.0)
+取得便携归档和官方校验表，校验成功后解压。在仓库根目录运行以下命令即可，无需安装或替换系统 CMake。
+
+```bash
+(
+  set -euo pipefail
+  mkdir -p build/cmake-minimum
+  cd build/cmake-minimum
+  url=https://github.com/Kitware/CMake/releases/download/v3.20.0
+  pkg=cmake-3.20.0-linux-x86_64.tar.gz
+  curl -fLO "$url/$pkg"
+  curl -fLO "$url/cmake-3.20.0-SHA-256.txt"
+  grep "  $pkg$" cmake-3.20.0-SHA-256.txt | sha256sum --check -
+  tar -xzf "$pkg"
+  cd ../..
+  scripts/verify-cmake-minimum.sh build/cmake-minimum/cmake-3.20.0-linux-x86_64/bin/cmake
+)
+```
 
 Unix 验证辅助脚本需要 GNU `realpath -m` 或 Python 3.6+ 来解析临时工作目录；
 macOS 自带的 `realpath` 不支持该选项时会使用 Python。此要求不影响 header-only 消费者。

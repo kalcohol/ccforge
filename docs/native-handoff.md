@@ -205,14 +205,18 @@ start scheduler 实例化 `start`（[task.state]/4）；该 scheduler 与它的 
 completion scheduler 的回答一致。只有 scheduler 与默认构造两级的旧 task 在第二步失败，诊断会指出
 这一点。
 
-原生 core 完整时，配置还会报告 `SENDERS_PLAIN_WAIT` 和 `TASK_PLAIN_WAIT`。
-两项观察都实际编译并链接 `sync_wait` 和 `sync_wait_with_variant` 的调用。对照 sender
-明确回答 `set_value_t` 的完成域。对照通过后，第一项去掉这个 sender 的属性，第二项在
-原生 task 完整时等待协程返回的 `task<int>`。两个调用均通过记为 `ACCEPTED`，否则记为
-`REJECTED` 并告警。对照失败时两项均为 `UNKNOWN`，缺少完整 task 时第二项也为
-`UNKNOWN`。观察结果只说明这次编译和链接能否使用这两种等待，不改变 `SENDERS`、
-`TASK` 或 `FORGE_NATIVE_SENDERS_COMPLETE`，也不会触发注入。按 [exec.sync.wait]/4
-字面实现的库可能拒绝无值完成域的 sender，见 [等待的可移植性](backports/execution.md)。
+原生 core 完整时，配置分别报告 `SENDERS_PLAIN_WAIT` 和 `TASK_PLAIN_WAIT`。
+两组都编译并链接 `sync_wait` 和 `sync_wait_with_variant` 的实际调用，各有独立对照。
+
+- sender 对照明确回答 `set_value_t` 的完成域，被测程序去掉同一 sender 的属性。
+- 原生 task 完整时，task 对照把协程返回的 `task<int>` 放进适配器。适配器转发完成签名和连接，
+  补充值完成域。被测程序直接等待同一个协程的返回值。
+
+每组对照通过后，原样调用两个 wait 都通过记为 `ACCEPTED`，否则记为 `REJECTED` 并告警。
+某组对照不通过则该组为 `UNKNOWN`。缺少完整 task 时第二组也为 `UNKNOWN`。
+结果只说明这次调用能否编译并链接，不能单独证明拒绝的原因。观察不改变 `SENDERS`、`TASK`
+或 `FORGE_NATIVE_SENDERS_COMPLETE`，也不会触发注入。按 [exec.sync.wait]/4 字面实现的库
+可能拒绝无值完成域的 sender，详见 [Wait portability](backports/execution.md#wait-portability)。
 
 完整 core 旁一旦出现并行调度的名字或宏，探测会独立于 task 检查调度器、代理、三个
 虚函数、两个查询入口以及原生策略可用时的两种 bulk 调用。声明完整时会报告
@@ -328,4 +332,13 @@ extensionless 头只模拟标准库入口，项目扩展不伪装成标准库头
 
 依赖副本用条件包含和标记代替会提前中断扫描的指令。对需要 `<hive>`、`<mdspan>`、`<simd>`、`<linalg>` 或 `<inplace_vector>` 的探针，若活跃分支中必需的头文件缺失，本次配置可以直接判定该探针失败。仅查 `<version>` 或兼容空头的声明检查仍独立执行。实际编译检查沿用原有源码和编译选项。
 
-稳定的编译结果和能归因于探针源码的编译拒绝可以复用。CMake 3.20 至 3.22 不提供独立的检查日志，编译失败会在下次配置重试。使用 `_forge_check_native_program` 的程序可用性检查仍重新链接，以发现库文件在原路径被替换的情况。链接失败、无法归类的错误和缺少完整依赖记录的检查会重试。依赖扫描限于可还原编译规则的单配置 Ninja、Unix Makefiles 和 NMake Makefiles。相对搜索根、强制包含、其他未识别的编译参数、交叉编译、编译启动器和无法还原的导入目标要求均回到实际编译检查。以上规则同时适用于源码和安装包消费者。指纹在 CMake 配置时检查，替换系统头文件后应主动重新运行配置。
+源码和安装包使用相同的失效规则。探针通过 [`try_compile` 的 `OUTPUT_VARIABLE`](https://cmake.org/cmake/help/v3.20/command/try_compile.html)
+取得当次编译日志。只有依赖记录齐全且诊断明确指向探针源码中的语言拒绝时才复用否定结论，
+例如静态断言失败、找不到成员或没有匹配的重载。无法识别的诊断、临时资源错误和链接失败会重试。
+程序可用性检查会重新链接，避免忽略原路径上的库文件更新。
+
+依赖扫描限于能够还原编译规则的单配置 Ninja、Unix Makefiles 和 NMake Makefiles。
+设置 `CMAKE_TOOLCHAIN_FILE` 时，工具链脚本可以在试编译工程里通过目录属性改变头文件搜索和编译选项。
+此时跳过依赖扫描、缺头短路和拒绝复用，直接用试编译工程检查。相对搜索根、强制包含、
+未识别的编译参数、交叉编译、编译启动器和无法还原的导入目标要求也会回退。
+依赖扫描在每次适用的配置中运行。替换标准库头文件后应主动重新配置。
