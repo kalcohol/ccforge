@@ -19,8 +19,8 @@ ties the shared and bulk references to the [current pins](source_pins.py)
 [claim:PB-0003] [claim:PB-0130]. For CL-04 follow `__old` from the credit
 decrement to the comparison with one. For CL-07 distinguish election and
 mark clearing from claim and cancellation. For CL-10 and CL-13 inspect the
-[common error path](../../src/std/parallel_scheduler/default_pool.cpp#L424)
-in `__enqueue`, which both submission forms reach.
+catch handler in [`__engine::__enqueue`](../../src/std/parallel_scheduler/default_pool.cpp).
+Both submission forms reach this error path.
 
 ## Start, wait and retry
 
