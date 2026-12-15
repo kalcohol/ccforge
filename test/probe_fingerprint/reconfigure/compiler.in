@@ -1,0 +1,11 @@
+#!/bin/sh
+# The dependency pass also defines the result macro but uses inputs.cpp.
+case " $* " in
+    *" -DFORGE_RETRY "*"src.cxx "*)
+        if test -f "$0.fail"; then
+            echo "src.cxx:1:1: fatal error: error writing output: No space left on device" >&2
+            exit 1
+        fi
+        ;;
+esac
+exec "@FORGE_TEST_CXX_COMPILER@" "$@"
