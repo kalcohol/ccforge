@@ -189,7 +189,7 @@ evidence without changing the bulk implementation or the generic transform.
 
 - **TS-07, guarded mixed comparison (found in batch F) and erasing constructor.** The draft's `operator==(const task_scheduler&, const Sch&)` checks `scheduler<Sch>`. Checking `scheduler<X>` looks up `X == X`, which can find the same operator when `task_scheduler` is an associated class of `X`. GCC 16 rejects that self-dependency. The backport retains the non-template left parameter and recognizes the exact `affine` wrapper around `task_scheduler` before checking `scheduler<Sch>`. That keeps default-task awaits out of the recursive check and makes the wrapper obtained from the lowered `continues_on` value completion attributes comparable with an eraser in both orders. For other types, the comparison skips `scheduler<Sch>` when the right operand is `task_scheduler` itself or a non-volatile, public, unambiguous class derived from it (a user-defined conversion to `const task_scheduler&` is not covered by the guard). A non-volatile public derived eraser therefore uses the eraser-to-eraser comparison (the retained deviation). A volatile-qualified derived scheduler stays a concrete operand and compares unequal, as in the draft. The single erasing constructor, with or without an explicit allocator, stays viable for `derived_from<remove_cvref_t<Sch>, task_scheduler>` without evaluating `scheduler<Sch>` in its constraint. This breaks the GCC 16 cycle when checking a derived scheduler's copyability through the inherited template. The inherited-constructor rule in `[over.match.funcs]` excludes the template from copying the derived type itself. Construction of a `task_scheduler` from a valid derived scheduler erases the concrete type in both allocator forms, as in the draft. For a derived argument admitted by the guard that does not satisfy `scheduler<Sch>`, the selected constructor produces a hard `static_assert` when instantiated rather than being removed from overload resolution as in the draft.
 
-- **A const `task_scheduler` is not a scheduler; kept literal.** The pinned draft declares `task_scheduler::schedule()` without `const` (exec.tex line 7462, `see below schedule();`). Therefore `scheduler<const task_scheduler&>` is false, and scheduler CPOs on a const lvalue eraser are ill-formed, `get_forward_progress_guarantee` among them. The other standard schedulers expose a const `schedule()`. This only makes the backport stricter, so it follows the draft literally. It is recorded as a possible wording issue; no LWG issue is known. Found during follow-up #20, where a test fixture queried const erasers.
+- **A const `task_scheduler` is not a scheduler; kept literal.** The pinned draft declares `task_scheduler::schedule()` without `const` (exec.tex line 7462, `see below schedule();`). Therefore `scheduler<const task_scheduler&>` is false, and scheduler CPOs on a const lvalue eraser are ill-formed, `get_forward_progress_guarantee` among them. The other standard schedulers expose a const `schedule()`. The literal rule stands under the 2026-12-15 policy. No adopted paper shows this use, and it has been ill-formed since [N5014](https://github.com/cplusplus/draft/blob/n5014/source/exec.tex#L7005). It is recorded as a possible wording issue; no LWG issue is known. Found during follow-up #20, where a test fixture queried const erasers.
 
 ### F task frame and terminal notes
 
@@ -736,6 +736,21 @@ stdexec 属于可选参考实现探测，不代表 native handoff 完成。流�
 若明显的起草错误改变返回类型或语义，使按字面措辞编写的代码无法在遵循参考实现的原生库上编译，
 则采用参考实现与草案的明确意图，并在台账与 DEVIATIONS 中记录该例外，直至 LWG 解决
 （负责人决议，2026-11-19）。仅使 backport 更严格的措辞问题仍按字面实现。
+例外只限负责人在此逐条列出并注明日期的情形，实施方和复核方可以提名，不得自行适用。
+只有回归才能列入，即同时满足：
+
+- 已采纳论文中只用标准库实体写出的某个用法，在某一版已发布的工作草案下良构，在现行条文下 ill-formed；
+- 所跟踪的参考实现都以相同的结果类型接受这个用法；
+- 修补只用草案自己的措辞，且不改变现行条文已接受的任何输入的结果。
+
+已列入的情形（2026-12-15，待 WG21 决议，决议通过后以决议取代）：
+两个 wait 用 COMPL-DOMAIN(`set_value_t`, sndr, 等待环境) 取分派域，
+代替 [exec.sync.wait]/4 与 [exec.sync.wait.var]/1 中的裸查询，
+使 P3552R3 所示的 `sync_wait(task)` 保持良构。公开查询和 wait 的其余 Mandates 仍按字面。
+
+“所跟踪的参考实现”指[多实现对照](../testing.md#execution-多实现对照)中固定提交的 stdexec 和 Beman。
+详见[两个 wait 的完成域](#两个-wait-的完成域)。
+
 成员定制及已移除的名称与调用形式列于
 [执行库迁移表](../backports/execution.md#已移除扩展与迁移)。
 `get_completion_signatures_t` 与按值调用的签名查询已移除，替换方式见同一迁移表。
@@ -785,15 +800,17 @@ P0-7 移除了上文快照中 Forge bulk 对私有 backport adaptor 的依赖。
 
 ### 两个 wait 的完成域
 
-**起草错误例外。** 当自定义 sender 在等待环境中没有值完成域时，Forge 允许两种
-wait 走默认分派。这个范围比草案字面更宽。保留回退的依据是泛型调用方能观察到的
-结果类型和启动行为，以及两个参考实现对同一输入的处理。公开的完成域查询仍可不成立。
+**负责人列举的例外（2026-12-15，待 WG21 决议）。** 两个 wait 都对原 sender 使用草案的
+[COMPL-DOMAIN](https://eel.is/c++draft/exec.snd.expos#9)。
+在等待环境中查不到值完成域时，Forge 允许默认分派，范围比字面草案更宽。
+这包括标准 `std::execution::task`、经 awaitable 桥成为 sender 的无域类型和下表中缺少值完成域的自定义 sender。
+公开查询不变，仍可不成立。wait 的其余 Mandates 仍按字面。
 
 [普通等待 /4](https://eel.is/c++draft/exec.sync.wait#4)和
 [变体等待 /1](https://eel.is/c++draft/exec.sync.wait.var#1)都直接从原 sender 的
 `get_env(sndr)` 和一个 `sync-wait-env{}` 求 `set_value_t` 的完成域。变体等待中
 `into_variant` 参与结果类型计算，不能代替原 sender 回答这个查询。
-[工厂及适配器的属性规则](https://eel.is/c++draft/exec.snd.general#1)限定了算法结果，
+[工厂及适配器的属性规则](https://eel.is/c++draft/exec.snd.general#3)限定了算法结果，
 [自定义 sender 的概念](https://eel.is/c++draft/exec.snd.concepts#1)没有要求提供域。
 没有 `get_env` 成员时，[查询得到空属性](https://eel.is/c++draft/exec.get.env#1.2)。
 
@@ -825,8 +842,7 @@ wait 走默认分派。这个范围比草案字面更宽。保留回退的依据
 **分派依据。** 直接求域失败时，传给 `apply_sender` 的域类型无法形成。
 但在这几个输入上，[普通等待的默认实现 /10](https://eel.is/c++draft/exec.sync.wait#10)
 仍能连接、启动和收取结果，[变体等待 /3](https://eel.is/c++draft/exec.sync.wait.var#3)
-也能通过 `into_variant` 完成同样的工作。缺少域定制本应允许算法使用这个默认实现。
-据此将两处遗漏回退视为起草错误，保留原有的 sender、签名和结果类型检查。
+也能通过 `into_variant` 完成同样的工作。原有的 sender、签名和结果类型检查均保留。
 Forge 在两处都选用 [COMPL-DOMAIN /9](https://eel.is/c++draft/exec.snd.expos#9)。
 带环境且查询不成立时取得 [`indeterminate_domain<>`](https://eel.is/c++draft/exec.domain.indeterminate#1)，
 它没有 `apply_sender` 成员，因而由[默认分派](https://eel.is/c++draft/exec.snd.apply#1)
@@ -841,18 +857,70 @@ Forge 在两处都选用 [COMPL-DOMAIN /9](https://eel.is/c++draft/exec.snd.expo
 和 Forge 的公开值完成域查询在这三个输入上都不成立，两者在消费者内部回退。
 三方最终都能执行默认等待。
 
-**为什么保留。** 若按 [CPO 参与规则 /4](https://eel.is/c++draft/customization.point.object#4)
-把直接求域列作调用参与条件，泛型代码切换到采用上述参考行为的原生库时可能改变含义。
-[对照程序](../../test/execution/comparison/observations.hpp)的 `wait_or_defer` 在
-`std::invocable` 成立时等待，否则把未启动的 sender 交回调用者。程序分别传入实际
-wait 和仅增加值完成域查询条件的 `guarded` 包装。在这三类输入上，Forge 和 Beman 的
-包装路径返回 sender，启动次数为零。实际 wait 则立即启动并返回 `optional`，
-依赖返回 sender 以便稍后连接的代码会失效。stdexec 的两个路径都立即启动。
-若某实现把求域失败处理成硬诊断，这个检测本身可能无法编译，不能假定所有错误都可
-通过 `requires` 检测。这里的包装只模拟参与条件，没有改动实际 wait。
+**为什么保留。**
 
-[可复现对照](../testing.md#execution-多实现对照)在 GCC 16 和 Clang 19 上结果相同。
-本组接受性检查没有出现仅 Forge 接受的表达式。后续按标准决议重核这项例外。
+- [P3552R3](https://wg21.link/P3552R3) 的开篇示例直接等待标准 task。
+  [task 类概要](https://eel.is/c++draft/task.class)没有 `get_env`，其属性为 `env<>{}`。
+  据[完成域 /2.5](https://eel.is/c++draft/exec.get.compl.domain#2.5)，按字面连 `sync_wait(task)` 都不成立。
+- [N5014](https://github.com/cplusplus/draft/blob/n5014/source/exec.tex#L5638) 和
+  [N5032](https://github.com/cplusplus/draft/blob/n5032/source/exec.tex#L5676) 中这个调用良构。
+  两个 wait 都经 [`get-domain-early`](https://github.com/cplusplus/draft/blob/n5032/source/exec.tex#L1514-L1530)
+  回退到 `default_domain()`。[P3826R2](https://wg21.link/P3826R2) 删除了查询层的通用回退，
+  没有为 wait 补上回退，也没有解释这项变更。[P3826R5](https://wg21.link/P3826R5) 保留了这个缺口。
+- 其他求域处如 [`get_domain`](https://eel.is/c++draft/exec.get.domain) 和
+  [`transform_sender` /2](https://eel.is/c++draft/exec.snd.transform#2) 都有回退。
+  草案为带环境的查询定义了 COMPL-DOMAIN，却没有条文使用它，亦见 [P4223R1](https://wg21.link/P4223R1)。
+  用它替换两处裸查询，已有答案的输入仍按原域分派。
+- 已核对的实现都没有按字面拒绝这些输入。
+  [stdexec](https://github.com/NVIDIA/stdexec/blob/225947df8188fe48ebf04f5fd5084cf4bf76f7df/test/stdexec/types/test_task.cpp#L79-L91)
+  和 [Beman](https://github.com/bemanproject/execution/blob/9275270055b34aa9e319632128d89e8ea401858b/tests/beman/execution/exec-task.test.cpp#L170-L183)
+  的测试都直接等待 task，`task<int>` 的结果均为 `optional<tuple<int>>`。
+- 只答完成调度器且调度器没有域成员时，/2.4 能为调度器本身给出默认域，却不能为只返回它的属性给出默认域。
+  若 `schedule(sch)` 的属性也只返回这个调度器，就与[调度器 /6](https://eel.is/c++draft/exec.sched#6)
+  要求的查询一致性冲突。[LWG 4657](https://cplusplus.github.io/LWG/issue4657) 讨论了同一条款下
+  完成调度器查询的类似问题。[对照程序](../../test/execution/comparison/observations.hpp)
+  让 `schedule(sch)` 直接用调度器自身作属性，满足该要求。
+
+2026-12-15 撤回以 `wait_or_defer` 为保留理由的论证。
+[观察表](../../test/execution/comparison/observations.txt)的 `guarded-` 行只记录公开查询层的差异。
+
+**已知边界。** 2026-12-15 在 GCC 16.2 和 Clang 19.1 上分别记录两个 wait 的分派，
+[三方对照](../testing.md#execution-多实现对照)在两套工具链上逐项相同。
+本组接受性检查没有出现仅 Forge 接受的表达式。以下定制都先记录调用，再委托默认实现。
+
+- **只答无标签域 D。** Forge 和 Beman 92752700 的两个 wait 都走默认实现。
+  D 在 `connect` 时仍变换原 sender，两个 wait 都不调用 D 的 `apply_sender`。
+  stdexec 225947df 的 `sync_wait` 也不调用 D。但 `sync_wait_with_variant` 默认执行
+  `sync_wait(into_variant(sndr))`，内层分派以 `sync_wait_t` 和 `into_variant(sndr)` 调用 D 一次。
+- **无标签域 D 和值完成域 E 同时存在。** 三方都按字面选择 E。普通等待以原 sender 调用 E，
+  变体等待先以 `sync_wait_with_variant_t` 和原 sender 调用 E，再以 `sync_wait_t` 和
+  `into_variant(sndr)` 调用 E，和只答值完成域 E 的对照相同。不过 `into_variant(sndr)` 的
+  无标签查询在 Forge 和 Beman 中转发 D，在 stdexec 中回答 E，因而 `connect` 时变换
+  `into_variant(sndr)` 的域也不同。
+
+**源码依据与未实测的推断。** stdexec 的 `into_variant` 自
+[2026-11-24 的 PR #2509](https://github.com/NVIDIA/stdexec/pull/2509) 起使用 sender facade。
+子 sender 未声明值通道的域时，样本中的[属性解析](https://github.com/NVIDIA/stdexec/blob/225947df8188fe48ebf04f5fd5084cf4bf76f7df/include/stdexec/__detail/__facade_resolve.hpp#L397-L408)
+用子 sender 的无标签域回答值完成域。
+[维护说明](https://github.com/NVIDIA/stdexec/blob/225947df8188fe48ebf04f5fd5084cf4bf76f7df/MAINTAINERS.md#L306-L312)
+明确了这项策略，固定版本上游未见对应测试，
+[变体等待定制用例](https://github.com/NVIDIA/stdexec/blob/225947df8188fe48ebf04f5fd5084cf4bf76f7df/test/stdexec/algos/consumers/test_sync_wait.cpp#L277-L291)也未启用。
+按源码推断，[then](https://github.com/NVIDIA/stdexec/blob/225947df8188fe48ebf04f5fd5084cf4bf76f7df/include/stdexec/__detail/__then.hpp#L176-L180)
+等使用 facade 的适配器也可能这样回答，未实测。
+另据 spwn02 的 libc++ 分支 3c0db28d2f 源码，
+[两个 wait](https://github.com/spwn02/clang-cxx26/blob/3c0db28d2fe5f1f63759bee4989c43715992a887/libcxx/include/__execution/sync_wait.h#L113-L145)
+均对原 sender 作[无标签查询](https://github.com/spwn02/clang-cxx26/blob/3c0db28d2fe5f1f63759bee4989c43715992a887/libcxx/include/__execution/domain.h#L267-L273)，
+即使另有值完成域 E 也会选 D。该分支未实测。
+
+这里保留各适配器现有的属性答案。草案中的通用 `get-attrs` 已无定义，
+见[查询与 domain 的 WD 措辞问题](#查询与-domain-的-wd-措辞问题)。
+在 Forge 中，标准 task、无域 awaitable、[`forge::task`](../../include/forge/task.hpp)、
+[`forge::bounded_channel` 的收发 sender](../../include/forge/channel.hpp) 和
+[`forge::split` 的结果](../../include/forge/split.hpp)直接等待时都依赖回退。
+域要定制两个 wait，属性就应如实回答 `set_value_t` 的域，见[等待的可移植性](../backports/execution.md#wait-portability)。
+
+本问题取得 LWG issue 编号、WG21 作出决议、首个原生实现出现或 DIS 14882.2 相关条文改动时，
+任一项都触发重新裁决。WG21 决议通过后以决议取代本例外。
 
 ### Coroutine 桥的 WD 措辞与实现边界
 

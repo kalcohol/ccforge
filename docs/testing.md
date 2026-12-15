@@ -456,9 +456,16 @@ Forge 消费者只链接 `forge::std` 和线程库，两个参考程序各自只
   以及在 `with_awaitable_senders` 协程中对单值和多参数值执行 `co_await` 的结果类型。
   `tuple(42)` 和 `variant(42)` 同时验证返回类型、启动次数为一和交付的值。
 - 等待对照使用只提供单参数成员查询的样本。公开查询传一个 `env<>{}`，
-  实际等待调用由各实现提供自身的等待环境。`guarded-` 行给调用增加值完成域查询条件，
-  `deferred` 表示直接返回原 sender 且没有启动。GCC 16/libstdc++ 与 Clang 19/libc++
-  的结果和[判定依据](roadmap/execution-conformance-ledger.md#两个-wait-的完成域)一致。
+  实际等待调用由各实现提供自身的等待环境。`guarded-` 行只记录公开查询层的差异，
+  `deferred` 表示加上值完成域查询条件后直接返回原 sender，未启动。
+- `tagless-custom`、`both-custom` 和 `value-custom` 分别提供无标签域 D、D 与值完成域 E、
+  仅值完成域 E。`wait-calls` 和 `variant-calls` 按调用顺序记录域的 `apply_sender` 定制。
+  每项写成 `域:标签:sender`，`W` 和 `V` 分别表示普通和变体等待，`orig` 是原 sender，
+  `iv` 是 `into_variant(sndr)`，`none` 表示未调用定制。`iv-domain` 和 `iv-tagless`
+  分别查询适配后的值完成域和无标签域。stdexec 的 `into_variant` 会把子 sender 仅有的
+  无标签域 D 当作值完成域，所以 `tagless-custom.variant-calls` 记录了内层的 `D:W:iv`。
+  GCC 16.2/libstdc++ 与 Clang 19.1/libc++ 的实测结果见
+  [两个 wait 的完成域](roadmap/execution-conformance-ledger.md#两个-wait-的完成域)。
 
 脚本输出日志目录，`<实现>.txt` 是实测记录，`<实现>.expected` 是预期记录，
 `<实现>.diff` 给出偏差。匹配表示符合登记的观察结果，已知实现差异保留在表中。

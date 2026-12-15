@@ -119,11 +119,14 @@
 //     sender with multiple value signatures falls back to the original
 //     expression. See the coroutine bridge entries.
 //   - spawn_future allocates a consumer record at connect. See "Other Residuals".
-//   - As a drafting-error exception to [exec.sync.wait]/4 and
-//     [exec.sync.wait.var]/1, both waits use COMPL-DOMAIN on the original
-//     sender. A missing value completion domain in the wait environment
-//     selects indeterminate_domain<> and hence default dispatch. See the
-//     wait comparison in the ledger.
+//   - Owner-listed exception (2026-12-15, pending WG21) to [exec.sync.wait]/4
+//     and [exec.sync.wait.var]/1: both waits take the dispatch domain from
+//     COMPL-DOMAIN on the original sender. For a sender without a value
+//     completion domain (std::execution::task, awaitables, plain senders)
+//     the waits use indeterminate_domain<> and hence default dispatch. A
+//     domain reported only through the untagged query still transforms the
+//     sender at connect but does not customize either wait. Public queries
+//     are unchanged. See the wait completion-domain entry in the ledger.
 //   - sync_wait_with_variant returns the reference implementation's flat
 //     optional as a drafting-error exception. See the [exec.sync.wait.var] entry.
 //   - The default bulk lowering probes noexcept with the actual prvalue index,

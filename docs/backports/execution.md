@@ -457,10 +457,8 @@ static_assert(ex::sender_in<Read, Context>);
   会先包装进 `std::exception_ptr` 再 rethrow，因此调用方需要按原 error 类型捕获。若需要同步消费
   value / stopped / closed-set typed error 而不抛异常，使用 Forge 扩展层的
   `forge::wait_result(sender)`。
-- `std::this_thread::sync_wait` 与 `std::this_thread::sync_wait_with_variant`
-  都先查询原 sender 的值完成域。若自定义 sender 在等待环境中没有相应答案，
-  Forge 仍可走默认等待路径。此处采用[起草错误例外](../roadmap/execution-conformance-ledger.md#两个-wait-的完成域)。
-  需要兼容直接按草案求域的实现时，可为自定义 sender 显式提供与实际执行资源一致的值完成域。
+- 两种 wait 的分派取决于原 sender 的值完成域。无域 sender 和标准 task 的兼容性见
+  [Wait portability](#wait-portability)。
 - `spawn_future` 当前返回 move-only single-consumer future sender；其 shared-state 和
   consumer record 分配会使用 `env` 中的 `get_allocator`。下游 stop-token callback
   直接按 receiver env 返回的具体 token 类型注册，不要求 native execution 提供额外的
@@ -558,6 +556,37 @@ Completion-domain 的 scheduler 回退经过这条完整 CPO；domain 查询仍�
 holder 删除拷贝与移动赋值，即使 tag 自身支持 const 赋值也保持不可赋值，空 tag 不增加大小。
 新代码建议优先使用成员式定制。原生 P2300 senders 被检测到时让位，详见 [native handoff](../native-handoff.md)。
 
+### Wait portability
+
+`std::this_thread::sync_wait` 和 `std::this_thread::sync_wait_with_variant` 都按原 sender
+在等待环境中的值完成域选择等待定制。查不到值完成域时，Forge 会使用默认等待实现。
+这是[负责人于 2026-12-15 列举的例外](../roadmap/execution-conformance-ledger.md#两个-wait-的完成域)，
+待 WG21 决议。公开查询的规则和两种等待对完成签名的要求不变。
+
+按[普通等待 /4](https://eel.is/c++draft/exec.sync.wait#4)和
+[变体等待 /1](https://eel.is/c++draft/exec.sync.wait.var#1)字面实现的库会拒绝这类直接等待。
+标准 `std::execution::task`、无域 awaitable、`forge::task`、`forge::bounded_channel` 的收发 sender
+和 `forge::split` 返回的 sender 都依赖回退。自定义 sender 若没有属性、只答无标签域，
+或只答值完成调度器且该调度器没有域查询成员，也依赖回退。
+标准 task 的用户需等待标准修正。原生库的接受情况见[原生交接探测](../native-handoff.md)。
+
+如果你能控制 sender，可以让它的属性如实回答 `get_completion_domain<set_value_t>`，
+或让值完成调度器提供相应的域查询成员。只有值完成确实发生在域 D 的执行资源上时才能声明 D。
+为通过编译而声明与实际完成位置不符的域，会导致[未定义行为](https://eel.is/c++draft/exec.get.compl.domain#4)。
+
+下表假设 D 和 E 都提供变换和等待定制，且没有其他域来源。Forge 在 `connect` 时
+按无标签域变换原 sender，在两个 wait 中按值完成域分派。
+
+| sender 属性的 `query` 所答标签与域 | 变换原 sender | 普通等待 | 变体等待 |
+| --- | --- | --- | --- |
+| 只答 `get_completion_domain_t<>` 为 D | D | 默认 | 默认 |
+| 改为如实答 `get_completion_domain_t<set_value_t>` 为 D | D | D | D |
+| 答 `get_completion_domain_t<>` 为 D，另答 `get_completion_domain_t<set_value_t>` 为 E | D | E | E |
+
+只答无标签域 D 时，[对照版本](../testing.md#execution-多实现对照)中 stdexec 的 `into_variant` 会把 D 当作值完成域。
+因此 `sync_wait_with_variant` 经内层的 `sync_wait(into_variant(sndr))` 仍可能调用 D 的定制。
+直接等待 `into_variant` 的结果也有这一差异。按源码推断，`then` 等适配器也可能如此。
+要让各实现按同一个值完成域等待，应如实回答 `get_completion_domain<set_value_t>`。
 
 ### 标准 task 的第一阶段说明
 
