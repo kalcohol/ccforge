@@ -657,7 +657,7 @@ function(_forge_observe_plain_waits)
             return first && second ? 0 : 1;
         }
     ]=])
-    set(attributes [=[
+    set(domain [=[
         struct attributes {
             template<class... Env>
             ex::default_domain query(
@@ -666,6 +666,7 @@ function(_forge_observe_plain_waits)
         };
         attributes get_env() const noexcept { return {}; }
     ]=])
+    set(attributes "${domain}")
     string(CONFIGURE "${program}" control @ONLY)
     _forge_check_native_program("${control}" _forge_wait_control)
     if(_forge_wait_control)
@@ -677,17 +678,49 @@ function(_forge_observe_plain_waits)
         else()
             set(senders REJECTED)
         endif()
-        if(_forge_task_full)
-            _forge_check_native_program([=[
-                #include <execution>
-                #include <coroutine>
-                std::execution::task<int> answer() { co_return 42; }
-                int main() {
-                    auto first = std::this_thread::sync_wait(answer());
-                    auto second = std::this_thread::sync_wait_with_variant(answer());
-                    return first && second ? 0 : 1;
+    endif()
+
+    if(_forge_task_full)
+        # Exercise the same coroutine and waits with and without the value
+        # domain. A successful sample sender alone says nothing about task.
+        set(program [=[
+            #include <execution>
+            #include <coroutine>
+            #include <utility>
+            namespace ex = std::execution;
+            ex::task<int> answer() { co_return 42; }
+            @adapter@
+            int main() {
+                auto first = std::this_thread::sync_wait(@source@);
+                auto second = std::this_thread::sync_wait_with_variant(@source@);
+                return first && second ? 0 : 1;
+            }
+        ]=])
+        set(adapter "
+            struct with_domain {
+                using sender_concept = ex::sender_tag;
+                ex::task<int> child;
+                ${domain}
+
+                template<class Self, class... Env>
+                static consteval auto get_completion_signatures() {
+                    return ex::get_completion_signatures<ex::task<int>, Env...>();
                 }
-            ]=] _forge_wait_task)
+
+                template<class Receiver>
+                decltype(auto) connect(Receiver&& receiver) && {
+                    return ex::connect(std::move(child), std::forward<Receiver>(receiver));
+                }
+            };
+        ")
+        set(source "with_domain{answer()}")
+        string(CONFIGURE "${program}" control @ONLY)
+        _forge_check_native_program("${control}" _forge_wait_task_control)
+        if(_forge_wait_task_control)
+            set(adapter "")
+            set(source "answer()")
+            string(CONFIGURE "${program}" plain @ONLY)
+            _forge_check_native_program("${plain}" _forge_wait_task)
             if(_forge_wait_task)
                 set(task ACCEPTED)
             else()
@@ -699,7 +732,7 @@ function(_forge_observe_plain_waits)
         string(TOUPPER "${kind}" label)
         message(STATUS "CC Forge probe: ${label}_PLAIN_WAIT=${${kind}}")
         if(${kind} STREQUAL "REJECTED")
-            message(WARNING "CC Forge: ${label}_PLAIN_WAIT=REJECTED. Native waits may require a value completion domain under [exec.sync.wait]/4. See docs/backports/execution.md. Native handoff is unchanged.")
+            message(WARNING "CC Forge: ${label}_PLAIN_WAIT=REJECTED. Native waits may require a value completion domain under [exec.sync.wait]/4. See docs/backports/execution.md#wait-portability. Native handoff is unchanged.")
         endif()
     endforeach()
 endfunction()
