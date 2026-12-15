@@ -302,3 +302,20 @@ private:
 };
 
 } // namespace std::execution
+
+#if defined(FORGE_TEST_MISSING_TASK_WAIT) || defined(FORGE_TEST_LITERAL_TASK_WAIT)
+namespace std::this_thread {
+
+// Identify the task by its signatures so that the domain adapter exercises
+// the same wait support. The value-only sample is accepted in both cases.
+template<class Sender>
+    requires same_as<execution::completion_signatures_of_t<Sender, execution::env<>>,
+                     execution::completion_signatures_of_t<execution::task<int>, execution::env<>>>
+#ifdef FORGE_TEST_MISSING_TASK_WAIT
+inline constexpr bool wait_available<Sender> = false;
+#else
+inline constexpr bool wait_available<Sender> = has_value_domain<Sender>;
+#endif
+
+} // namespace std::this_thread
+#endif

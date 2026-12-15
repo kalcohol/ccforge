@@ -471,13 +471,25 @@ inline constexpr when_all_t when_all{};
 namespace std::this_thread {
 
 template<class Sender>
+concept has_value_domain = requires(const Sender& s) {
+    execution::get_completion_domain<execution::set_value_t>(
+        execution::get_env(s), execution::env<>{});
+};
+
+template<class Sender>
+#if defined(FORGE_TEST_LITERAL_WAIT)
+inline constexpr bool wait_available = has_value_domain<Sender>;
+#elif defined(FORGE_TEST_MISSING_WAIT)
+inline constexpr bool wait_available = false;
+#else
 inline constexpr bool wait_available = true;
+#endif
 
 struct sync_wait_t {
     template<class Sender>
+        requires wait_available<Sender>
     [[nodiscard]] optional<tuple<int>> operator()(Sender) const {
         static_assert(requires(const Sender& s) { execution::get_env(s); });
-        static_assert(wait_available<Sender>);
         return tuple{42};
     }
 
@@ -496,9 +508,9 @@ inline constexpr sync_wait_t sync_wait{};
 
 struct sync_wait_with_variant_t {
     template<class Sender>
+        requires wait_available<Sender>
     [[nodiscard]] optional<variant<tuple<int>>> operator()(Sender) const {
         static_assert(requires(const Sender& s) { execution::get_env(s); });
-        static_assert(wait_available<Sender>);
         return variant<tuple<int>>{tuple{42}};
     }
 };

@@ -13,22 +13,16 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # that would make the probe prove itself.
 set(surface_include "${CMAKE_CURRENT_SOURCE_DIR}/complete_include")
 if(SENDERS_CASE MATCHES "^(complete|literal_wait|missing_wait)$")
-    # Change only the body-level requirement, in place at a fixed include path.
-    file(READ "${surface_include}/execution" header)
-    if(SENDERS_CASE STREQUAL "literal_wait")
-        string(REPLACE "wait_available = true" [=[wait_available = requires(const Sender& s) {
-            execution::get_completion_domain<execution::set_value_t>(
-                execution::get_env(s), execution::env<>{});
-        }]=] header "${header}")
-    elseif(SENDERS_CASE STREQUAL "missing_wait")
-        string(REPLACE "wait_available = true" "wait_available = false" header "${header}")
-    endif()
+    # Only the indirect header changes. The outer probe fingerprint sees
+    # an identical <execution> at an identical path on every configure.
     set(vendor "${CMAKE_CURRENT_BINARY_DIR}/vendor")
     file(MAKE_DIRECTORY "${vendor}")
     foreach(name IN ITEMS stop_token version)
         configure_file("${surface_include}/${name}" "${vendor}/${name}" COPYONLY)
     endforeach()
-    file(WRITE "${vendor}/execution" "${header}")
+    file(WRITE "${vendor}/execution" "#include \"wait_config.h\"\n#include \"${surface_include}/execution\"\n")
+    string(TOUPPER "${SENDERS_CASE}" wait_case)
+    file(WRITE "${vendor}/wait_config.h" "#define FORGE_TEST_${wait_case} 1\n")
     set(surface_include "${vendor}")
 endif()
 set(CMAKE_REQUIRED_INCLUDES "${surface_include}")
@@ -42,6 +36,28 @@ if(fixture_variant)
 endif()
 set(FORGE_ENABLE_FORGE_IO OFF CACHE STRING "" FORCE)
 include("${FORGE_ROOT_DIR}/forge.cmake")
+
+if(SENDERS_CASE STREQUAL "literal_wait" AND CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$")
+    # A cached positive control distinguishes a working dependency scan
+    # from configurations which deliberately retry all failures.
+    get_cmake_property(keys CACHE_VARIABLES)
+    foreach(key IN LISTS keys)
+        if(key MATCHES "^_FORGE_PROBE_DEPS_")
+            get_property(description CACHE "${key}" PROPERTY HELPSTRING)
+            if(description STREQUAL "CC Forge dependencies for _forge_wait_control" AND "${${key}}" MATCHES "^accept:")
+                set(cache_supported TRUE)
+            elseif(description STREQUAL "CC Forge dependencies for _forge_wait_plain" AND "${${key}}" MATCHES "^reject:")
+                set(rejection "${key}")
+            endif()
+        endif()
+    endforeach()
+    if(cache_supported)
+        if(NOT rejection)
+            message(FATAL_ERROR "The literal wait rejection was not cached")
+        endif()
+        message(STATUS "Cached literal wait rejection: ${rejection}")
+    endif()
+endif()
 
 add_executable(senders_complete_consumer main.cpp)
 target_link_libraries(senders_complete_consumer PRIVATE forge::std)

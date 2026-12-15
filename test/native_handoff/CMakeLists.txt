@@ -230,6 +230,7 @@ if(NOT MSVC)
         foreach(_task_family_case IN ITEMS
                 "toolchain_sequence|include|none,${_task_family_no_coroutines}partial_core,none,task_macro,spi_name,none"
                 "synthetic_sequence|include|partial_core,task_macro,spi_name,spi_name_unlinked,partial_core,partial_core_unlinked"
+                "wait_sequence|include|missing_task_wait,literal_task_wait"
                 "task_sequence|include|updated_task,old_task,updated_task,unsigned_task,unlinked_task,unlinked_core"
                 "schedule_signatures|include|always_stopped,never_stopped,unlinked_schedule"
                 "control_sequence|include|inplace_updated_task,inplace_old_task,inplace_updated_task,spi_name_link_option,spi_name_imported_target,threaded_task"

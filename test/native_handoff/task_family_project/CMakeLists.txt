@@ -112,6 +112,10 @@ elseif(TASK_FIXTURE STREQUAL "old_task")
     # 7. The complete core with a task that has the earlier start ladder.
     set(fixture_roots ${native_task})
     set(fixture_definitions -DFORGE_TEST_TASK_OLD_LADDER)
+elseif(TASK_FIXTURE MATCHES "^(missing|literal)_task_wait$")
+    set(fixture_roots ${native_task})
+    string(TOUPPER "FORGE_TEST_${TASK_FIXTURE}" wait_case)
+    set(fixture_definitions -D${wait_case})
 elseif(TASK_FIXTURE STREQUAL "updated_task")
     # 7, control. The same task with the current start ladder.
     set(fixture_roots ${native_task})
