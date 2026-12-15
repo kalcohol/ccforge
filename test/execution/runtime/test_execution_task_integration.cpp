@@ -25,6 +25,7 @@
 #include <tuple>
 #include <type_traits>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace {
@@ -1524,6 +1525,22 @@ TEST(ExecutionTaskIntegration, H102_DefaultTaskUnderSyncWait) {
         auto result = std::this_thread::sync_wait(default_stopped_task());
         EXPECT_FALSE(result);
     }
+    EXPECT_EQ(live_frames, 0);
+}
+
+TEST(ExecutionTaskIntegration, DefaultTaskUnderSyncWaitWithVariant) {
+    live_frames = 0;
+    decltype(auto) value = std::this_thread::sync_wait_with_variant(default_value_task());
+    static_assert(std::same_as<decltype(value), std::optional<std::variant<std::tuple<int>>>>);
+    ASSERT_TRUE(value);
+    EXPECT_EQ(std::get<0>(*value), std::tuple{61});
+
+    int ran = 0;
+    decltype(auto) done = std::this_thread::sync_wait_with_variant(default_void_task(&ran));
+    static_assert(std::same_as<decltype(done), std::optional<std::variant<std::tuple<>>>>);
+    ASSERT_TRUE(done);
+    EXPECT_EQ(std::get<0>(*done), std::tuple{});
+    EXPECT_EQ(ran, 1);
     EXPECT_EQ(live_frames, 0);
 }
 

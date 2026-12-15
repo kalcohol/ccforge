@@ -1,13 +1,16 @@
 #include "owned_awaiters.hpp"
 #include <gtest/gtest.h>
 #include <array>
+#include <concepts>
 #include <cstddef>
 #include <execution>
 #include <initializer_list>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <thread>
 #include <tuple>
+#include <variant>
 
 namespace bridge_intermediate_adl {
 struct transformed {
@@ -247,6 +250,10 @@ TEST(AwaitableSender, LockedAlgorithmsComposeThroughUnchangedCpos) {
     auto standard = std::this_thread::sync_wait(a::int_awaiter{});
     ASSERT_TRUE(standard);
     EXPECT_EQ(std::get<0>(*standard), 17);
+    decltype(auto) variant = std::this_thread::sync_wait_with_variant(a::int_awaiter{});
+    static_assert(std::same_as<decltype(variant), std::optional<std::variant<std::tuple<int>>>>);
+    ASSERT_TRUE(variant);
+    EXPECT_EQ(std::get<0>(*variant), std::tuple{17});
     auto associated = std::this_thread::sync_wait(ex::associate(a::int_awaiter{}, scope.get_token()));
     ASSERT_TRUE(associated);
     EXPECT_EQ(std::get<0>(*associated), 17);

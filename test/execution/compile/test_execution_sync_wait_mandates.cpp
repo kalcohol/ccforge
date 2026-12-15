@@ -41,6 +41,10 @@ struct value_sender {
     auto connect(R r) const -> operation<R> { return operation<R>(std::move(r)); }
 };
 
+struct domainless_multi_sender : value_sender<ex::set_value_t(int), ex::set_value_t(double)> {
+    auto get_env() const noexcept -> ex::env<> { return {}; }
+};
+
 using wait_result = std::optional<std::tuple<int>>;
 using variant_value = std::variant<std::tuple<int>>;
 using variant_wait_result = std::optional<variant_value>;
@@ -103,6 +107,8 @@ int main() {
     std::this_thread::sync_wait_with_variant(custom_wait_sender<result_kind::wrong>{});
 #elif FORGE_SYNC_WAIT_CASE == 8
     std::this_thread::sync_wait_with_variant(custom_wait_sender<result_kind::nested>{});
+#elif FORGE_SYNC_WAIT_CASE == 9
+    std::this_thread::sync_wait(domainless_multi_sender{});
 #else
     auto result = std::this_thread::sync_wait(value_sender<ex::set_value_t(int)>{});
     auto customized = std::this_thread::sync_wait(custom_wait_sender<result_kind::flat>{});
@@ -110,6 +116,8 @@ int main() {
     auto custom_variant = std::this_thread::sync_wait_with_variant(custom_wait_sender<result_kind::flat>{});
     using multi_sender = value_sender<ex::set_value_t(int), ex::set_value_t(double)>;
     using multi_value = std::variant<std::tuple<int>, std::tuple<double>>;
+    auto domainless = std::this_thread::sync_wait_with_variant(domainless_multi_sender{});
+    static_assert(std::same_as<decltype(domainless), std::optional<multi_value>>);
     using multi_result = decltype(std::this_thread::sync_wait_with_variant(multi_sender{}));
     static_assert(std::same_as<decltype(result), wait_result>);
     static_assert(std::same_as<decltype(customized), wait_result>);

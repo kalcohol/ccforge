@@ -843,16 +843,19 @@ if(MSVC)
     target_compile_options(test_execution_spawn_future PRIVATE /bigobj)
 endif()
 
+forge_add_execution_runtime_test(test_execution_sync_wait_domain
+    test_execution_sync_wait_domain.cpp execution_sync_wait_domain OWNER STD)
+
 # Call the consumer in its body so the Mandates are instantiated.
 set(_forge_sync_wait_defs "${CMAKE_REQUIRED_DEFINITIONS}")
 forge_expect_execution_cxx_source_compiles(
     FORGE_EXECUTION_ACCEPTS_SINGLE_VALUE_SYNC_WAIT
-    test_execution_sync_wait_mandates.cpp ON "The wait consumers must accept the prescribed forms")
-foreach(_case RANGE 1 8)
+    test_execution_sync_wait_mandates.cpp ON "The wait consumers must accept the prescribed forms" OWNER STD)
+foreach(_case RANGE 1 9)
     set(CMAKE_REQUIRED_DEFINITIONS ${_forge_sync_wait_defs} -DFORGE_SYNC_WAIT_CASE=${_case})
     forge_expect_execution_cxx_source_compiles(
         FORGE_EXECUTION_SYNC_WAIT_MANDATE_${_case}
-        test_execution_sync_wait_mandates.cpp OFF "The wait consumer must diagnose Mandate case ${_case}")
+        test_execution_sync_wait_mandates.cpp OFF "The wait consumer must diagnose Mandate case ${_case}" OWNER STD)
 endforeach()
 set(CMAKE_REQUIRED_DEFINITIONS "${_forge_sync_wait_defs}")
 unset(_forge_sync_wait_defs)
