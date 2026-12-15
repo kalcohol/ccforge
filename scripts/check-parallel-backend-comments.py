@@ -13,6 +13,8 @@ ROOT = REPLAY["ROOT"]
 SOURCE = REPLAY["SOURCE"]
 VARIANTS = REPLAY["VARIANTS"].relative_to(ROOT).as_posix()
 LOCK = "formal/parallel_backend/source.lock"
+FIDELITY = "formal/parallel_backend/FIDELITY-I1A-L.md"
+CLAIMS = "formal/evidence/parallel_backend/claims.json"
 MIRROR = VARIANTS + "/input/default_pool.orig.cpp"
 MANIFEST = VARIANTS + "/manifest.json"
 require = REPLAY["require"]
@@ -25,6 +27,9 @@ HUNK = REPLAY["HUNK"]
 # contributes a space. A line comment never consumes its terminating newline.
 DIRECTIVE = re.compile(rb"#(?:include <[a-zA-Z0-9_]+>|if defined\(FORGE_EXECUTION_BACKPORT_ACTIVE\)|endif)")
 LITERAL = re.compile(rb'''"(?:[^"\\\n]|\\[^\n])*"|'(?:[^'\\\n]|\\[^\n])*' '''.rstrip())
+# Treat assertion macros conservatively, including vendor spellings like
+# _ASSERTE. The language keyword static_assert is used in the pool.
+LOCATION = re.compile(rb"%:|__LINE__|__builtin_(?:LINE|COLUMN)|source_location|\b(?!static_assert\b)\w*(?i:assert)")
 
 
 def spelling(data):
@@ -62,8 +67,7 @@ def spelling(data):
             continue
         if b"#" in line:
             require(DIRECTIVE.fullmatch(line), "unsupported directive")
-        require(not re.search(rb"%:|__LINE__|__builtin_LINE|source_location", line),
-                "line-sensitive or unsupported spelling")
+        require(not LOCATION.search(line), "location-sensitive or unsupported spelling")
         lines.append(line)
     return lines
 
@@ -100,8 +104,8 @@ def shifted(patch, old, new):
     return result
 
 
-def git(*args):
-    return subprocess.check_output(["git", *args], cwd=ROOT)
+def git(root, *args):
+    return subprocess.check_output(["git", *args], cwd=root)
 
 
 def checked_patch(patch, old, new, rebase):
@@ -115,28 +119,71 @@ def checked_patch(patch, old, new, rebase):
     return result
 
 
-def check(base, sync, rebased):
-    rev = git("rev-parse", "--verify", "--end-of-options", base + "^{commit}").decode().strip()
+def check_refresh(previous, read, changed, base_lock, new):
+    """Permit only quick-run metadata and the two derived digest updates."""
+    lock = json.loads(read(LOCK))
+    require(lock["tier"] == "quick" and lock["source_digest"] == sha(new)
+            and isinstance(lock["assessment"], str) and lock["assessment"].strip(),
+            "expected an assessed quick lock for the edited pool")
+    fields = ("source_digest", "tier", "date", "python", "assessment", "configuration_count", "outcome_summary")
+    require(lock == {**base_lock, **{k: lock[k] for k in fields}}, "quick lock changed protected fields")
+
+    def check_digest(path, before, after):
+        original = previous(path)
+        require(original.count(before) == 1 and read(path) == original.replace(before, after),
+                path + ": expected only the derived digest update")
+
+    if FIDELITY in changed:
+        marker = b"<!--g:source-digest-->`%s`<!--/g-->"
+        check_digest(FIDELITY, marker % base_lock["source_digest"].encode(), marker % sha(new).encode())
+    if CLAIMS in changed:
+        pointers = [p for c in json.loads(previous(CLAIMS))["claims"] if c["id"] == "PB-0123"
+                    for p in c["pointers"] if p.get("path") == MANIFEST]
+        require(len(pointers) == 1, "missing or ambiguous manifest pointer")
+        start, end = map(int, pointers[0]["lines"].split("-"))
+
+        def digest(data):
+            lines = REPLAY["lf_lines"](data)
+            require(1 <= start <= end <= len(lines), "invalid manifest pointer")
+            return sha(b"".join(lines[start - 1:end]))[:16].encode()
+
+        old = digest(previous(MANIFEST))
+        require(old == pointers[0]["digest"].encode(), "base manifest pointer mismatch")
+        check_digest(CLAIMS, old, digest(read(MANIFEST)))
+
+
+def check(base, sync, rebased, *, root=ROOT):
+    rev = git(root, "rev-parse", "--verify", "--end-of-options", base + "^{commit}").decode().strip()
 
     def previous(path):
-        return git("show", rev + ":" + path)
+        return git(root, "show", rev + ":" + path)
+
+    def read(path):
+        dest = root / path
+        require(not dest.is_symlink(), "unexpected symlink")
+        return dest.read_bytes()
 
     old = previous(SOURCE)
-    new = (ROOT / SOURCE).read_bytes()
-    require(sha(old) == json.loads(previous(LOCK))["source_digest"], "base source lock mismatch")
+    new = read(SOURCE)
+    base_lock = json.loads(previous(LOCK))
+    require(base_lock["source"] == SOURCE and sha(old) == base_lock["source_digest"], "base source lock mismatch")
     manifest = json.loads(previous(MANIFEST))
     require(manifest["schema"] == 1 and manifest["source"] == SOURCE, "unexpected manifest")
     require(previous(MIRROR) == old and manifest["original_sha256"] == sha(old), "base V00 mismatch")
     prove(old, new)
     paths = {name: VARIANTS + "/" + name + ".patch" for name in manifest["variants"] if name != "V00"}
     require(paths and set(paths.values()) ==
-            {p.relative_to(ROOT).as_posix() for p in (ROOT / VARIANTS).glob("*.patch")},
+            {p.relative_to(root).as_posix() for p in (root / VARIANTS).glob("*.patch")},
             "patch set differs")
     require(set(rebased) <= paths.keys() and len(rebased) == len(set(rebased)),
             "unknown or repeated --rebased variant")
-    changed = set(git("diff", "--no-renames", "--name-only", "-z", rev, "--").decode().split("\0"))
-    changed.update(git("ls-files", "--others", "--exclude-standard", "-z").decode().split("\0"))
-    require(changed <= {"", SOURCE, MIRROR, MANIFEST, *paths.values()}, "unrelated changes in tree")
+    changed = set(git(root, "diff", "--no-renames", "--name-only", "-z", rev, "--").decode().split("\0"))
+    changed.update(git(root, "ls-files", "--others", "--exclude-standard", "-z").decode().split("\0"))
+    allowed = {"", SOURCE, MIRROR, MANIFEST, *paths.values()}
+    if not sync and LOCK in changed:
+        check_refresh(previous, read, changed, base_lock, new)
+        allowed.update((LOCK, FIDELITY, CLAIMS))
+    require(changed <= allowed, "unrelated changes in tree")
     expected = {MIRROR: new}
     hashes = {"V00": sha(new)}
     failures = []
@@ -144,7 +191,7 @@ def check(base, sync, rebased):
         patch = previous(path)
         require(sha(apply_diff(old, patch)) == manifest["variants"][name], name + ": base mismatch")
         try:
-            manual = (ROOT / path).read_bytes() if name in rebased else None
+            manual = read(path) if name in rebased else None
             expected[path] = checked_patch(patch, old, new, manual)
             hashes[name] = sha(apply_diff(new, expected[path]))
         except ValueError as exc:
@@ -155,12 +202,10 @@ def check(base, sync, rebased):
     expected[MANIFEST] = (json.dumps(manifest, indent=2) + "\n").encode()
     pending = {}
     for path, data in expected.items():
-        dest = ROOT / path
-        require(not dest.is_symlink(), "unexpected symlink")
-        current = dest.read_bytes()
+        current = read(path)
         if current != data:
             require(sync and current == previous(path), path + ": not synchronized or edited separately")
-            pending[dest] = data
+            pending[root / path] = data
     for dest, data in pending.items():
         REPLAY["write_atomic"](dest, data, 0o644)
     if rebased:
@@ -168,7 +213,134 @@ def check(base, sync, rebased):
     print(f"{rev}: spelling verified for V00 and {len(paths)} variants, {len(pending)} files synchronized")
 
 
+def test_checkout(root, diff):
+    """Exercise the repository guards with a tiny qualified tree and one variant."""
+    from contextlib import redirect_stdout
+    from io import StringIO
+
+    def put(path, data):
+        dest = root / path
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(data if isinstance(data, bytes) else (json.dumps(data, indent=2) + "\n").encode())
+
+    def commit():
+        git(root, "add", ".")
+        git(root, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "fixture")
+        return git(root, "rev-parse", "HEAD").decode().strip()
+
+    def run(*rebased, sync=False):
+        with redirect_stdout(StringIO()) as out:
+            check(base, sync, rebased, root=root)
+        return out.getvalue()
+
+    def refuse(reason, *rebased, sync=False):
+        try:
+            run(*rebased, sync=sync)
+        except ValueError as exc:
+            if reason in str(exc):
+                return
+            raise
+        raise AssertionError("missing rejection: " + reason)
+
+    git(root, "init", "-q", "--template=")
+    old = b"x;\n"
+    new = b"// title\n" + old
+    patch = VARIANTS + "/V01.patch"
+    lock = dict(source=SOURCE, tier="full", source_digest=sha(old), last_full_qualification={"tier": "full"})
+    manifest = dict(schema=1, source=SOURCE, original_sha256=sha(old),
+                    variants={"V00": sha(old), "V01": sha(b"y;\n")})
+    put(SOURCE, old)
+    put(MIRROR, old)
+    put(patch, diff)
+    put(LOCK, dict(lock, source_digest=sha(new)))
+    put(MANIFEST, manifest)
+    base = commit()
+    refuse("base source lock mismatch")
+    put(LOCK, lock)
+    put(MIRROR, new)
+    base = commit()
+    refuse("base V00 mismatch")
+    put(MIRROR, old)
+    put(MANIFEST, dict(manifest, original_sha256=sha(new)))
+    base = commit()
+    refuse("base V00 mismatch")
+    for name, reason in (("V00", "base hash mismatch"), ("V01", "V01: base mismatch")):
+        put(MANIFEST, dict(manifest, variants={**manifest["variants"], name: sha(new)}))
+        base = commit()
+        refuse(reason)
+    put(MANIFEST, manifest)
+
+    def evidence(source):
+        lines = (root / MANIFEST).read_bytes().splitlines(keepends=True)
+        pointer = dict(path=MANIFEST, lines="5-6", digest=sha(b"".join(lines[4:6]))[:16])
+        put(CLAIMS, {"claims": [{"id": "PB-0123", "pointers": [pointer]}]})
+        put(FIDELITY, b"<!--g:source-digest-->`" + sha(source).encode() + b"`<!--/g-->\n")
+
+    evidence(old)
+    base = commit()
+    run()
+    for path, reason in (("untracked", "unrelated changes"), (VARIANTS + "/V02.patch", "patch set differs")):
+        put(path, diff)
+        refuse(reason, sync=True)
+        (root / path).unlink()
+    put(CLAIMS, b"{}\n")
+    refuse("unrelated changes")
+    evidence(old)
+    put(SOURCE, b"z;\n")
+    refuse("non-comment spelling changed", sync=True)
+    put(SOURCE, b"x; // context\n")
+    put(patch, diff.replace(b"-x;", b"-x; // context"))
+    refuse("missing context", sync=True)
+    require("--variants V01" in run("V01", sync=True), "manual repair omitted from replay list")
+    run("V01")
+    for path in (MIRROR, MANIFEST, patch):
+        put(path, git(root, "show", base + ":" + path))
+    put(SOURCE, new)
+    refuse("unknown or repeated", "V02")
+    refuse("unknown or repeated", "V01", "V01")
+    refuse("unnecessary manual rebase", "V01")
+    refuse("not synchronized")
+    put(patch, diff.replace(b"+y;", b"+z;"))
+    refuse("edited separately", sync=True)
+    require((root / MIRROR).read_bytes() == old, "failed sync wrote the mirror")
+    put(patch, diff)
+    require("3 files synchronized" in run(sync=True), "initial sync")
+    require("0 files synchronized" in run(sync=True), "sync not idempotent")
+    run()
+
+    # Simulate the runner and evidence tools, first locally and then at a
+    # committed candidate. The reference stays at the qualified commit.
+    quick = dict(lock, tier="quick", source_digest=sha(new), assessment="Comments only", date="2026-01-01",
+                 python="3.9", configuration_count=1, outcome_summary={"pass": 1})
+    put(LOCK, quick)
+    run()
+    refuse("unrelated changes", sync=True)
+    evidence(new)
+    run()
+    commit()
+    run()
+    put(LOCK, dict(quick, source_digest=sha(old)))
+    refuse("assessed quick lock")
+    put(LOCK, dict(quick, tier="full"))
+    refuse("assessed quick lock")
+    put(LOCK, dict(quick, assessment=""))
+    refuse("assessed quick lock")
+    put(LOCK, dict(quick, last_full_qualification={}))
+    refuse("protected fields")
+    put(LOCK, quick)
+    for path in (CLAIMS, FIDELITY):
+        put(path, (root / path).read_bytes() + b"\n")
+        refuse("derived digest update")
+        evidence(new)
+    put(SOURCE, b"// title\nz;\n")
+    refuse("non-comment spelling changed")
+
+
 def self_test():
+    import os
+    import tempfile
+    from unittest.mock import patch
+
     def reject(fn, *args):
         try:
             fn(*args)
@@ -184,11 +356,14 @@ def self_test():
         reject(prove, program, program.replace(old, new))
     reject(prove, b"#include <mutex>\n#include <new>\n",
            b"#include <mutex>/*\n*/#include <new>\n")
+    reject(prove, b"#endif\nx;\n", b"#endif/*\n*/x;\n")
     prove(b"#include <mutex>\n", b"/*multi\nline*/\n#include <mutex>\n")
     reject(prove, b"x + +y;\n", b"x ++y;\n")
     reject(prove, b"x/**/y;\n", b"xy;\n")
-    for data in (b"//x\\ \nx;\n", b"//x??/\nx;\n", b'R"(x)"\n', b"/*\n",
-                 b"#include <a//b>\n", b"%:line 1\n", b"__LINE__\n", b"1'000\n"):
+    spelling(b"static_assert(true); // assert(x)\n")
+    for data in (b"//x\\ \nx;\n", b"//x??/\nx;\n", b'R"(x)"\n', b'u8R"(x)"\n', b"L'x'\n", b"/*\n",
+                 b"#include <a//b>\n", b"%:line 1\n", b"__LINE__\n", b"1'000\n", b"__builtin_LINE()\n",
+                 b"__builtin_COLUMN()\n", b"std::source_location::current()\n", b"assert(x);\n", b"_ASSERTE(x);\n"):
         reject(spelling, data)
     src = SOURCE.encode()
     diff = b"--- a/" + src + b"\n+++ b/" + src + b"\n@@ -1 +1 @@\n-x;\n+y;\n"
@@ -203,13 +378,18 @@ def self_test():
     reject(checked_patch, diff, b"x;\n", change, replacement.replace(b"+y", b"+z"))
     reject(checked_patch, diff, b"x;\n", b"x;\n", diff)
     reject(checked_patch, diff, b"x;\n", b"x;\nx;\n", diff)
+    # Never inherit an outer checkout's index, worktree or Git configuration.
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+    with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, env, clear=True):
+        test_checkout(Path(tmp), diff)
     print("parallel backend comment checks passed")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     action = parser.add_mutually_exclusive_group(required=True)
-    action.add_argument("--base", help="qualified Git commit before the comment edit")
+    action.add_argument("--base", help="qualified Git commit before the edit, also used to recheck after refresh")
     action.add_argument("--self-test", action="store_true")
     parser.add_argument("--sync-variants", action="store_true",
                         help="update V00, exact offsets and hashes after proof, before lock refresh")
