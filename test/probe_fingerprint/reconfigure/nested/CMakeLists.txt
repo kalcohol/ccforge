@@ -1,0 +1,8 @@
+include("${CMAKE_CURRENT_LIST_DIR}/../ForgeProbeDependencies.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/../ForgeNativeChecks.cmake")
+set(CMAKE_CXX_STANDARD 17)
+_forge_refresh_probe_cache(FORGE_NESTED_FINGERPRINT nested WITH_DEPENDENCIES FORGE_NESTED_PROGRAM)
+_forge_check_cached_native_program("int main() { return 0; }" FORGE_NESTED_PROGRAM)
+if(NOT FORGE_NESTED_PROGRAM)
+    message(FATAL_ERROR "Native program probe failed in a nested binary directory")
+endif()

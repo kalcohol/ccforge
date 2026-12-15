@@ -294,3 +294,21 @@ if(UNIX)
     _forge_expect_retry("${_retry}" TRUE "${_compiler_arg}")
     _forge_expect_retry("${_retry}-clean" TRUE "${_compiler_arg}")
 endif()
+
+# Match the child binary directory length of a relocated MSVC consumer.
+# A probe must still link when a parent assigns a deep build directory.
+set(_nested_tree "${_forge_build_dir}-nested")
+set(_child "nested build")
+string(LENGTH "${_nested_tree}/${_child}" _length)
+if(_length LESS 164)
+    math(EXPR _padding "164 - ${_length}")
+    string(REPEAT x ${_padding} _suffix)
+    string(APPEND _child "${_suffix}")
+endif()
+file(WRITE "${_forge_source_dir}/probe.cmake" "add_subdirectory(nested \"${_child}\")\n")
+set(_forge_configure_command ${_base_command} -B "${_nested_tree}"
+    "-DCMAKE_CXX_COMPILER=${FORGE_TEST_CXX_COMPILER}")
+_forge_configure_fixture(_log)
+if(NOT _log MATCHES "Performing Test FORGE_NESTED_PROGRAM - Success")
+    message(FATAL_ERROR "Missing successful nested program probe:\n${_log}")
+endif()
