@@ -177,7 +177,8 @@ def check(base, sync, rebased, *, root=ROOT):
             "patch set differs")
     require(set(rebased) <= paths.keys() and len(rebased) == len(set(rebased)),
             "unknown or repeated --rebased variant")
-    changed = set(git(root, "diff", "--no-renames", "--name-only", "-z", rev, "--").decode().split("\0"))
+    tracked = git(root, "diff", "--ignore-submodules=none", "--no-renames", "--name-only", "-z", rev, "--")
+    changed = set(tracked.decode().split("\0"))
     changed.update(git(root, "ls-files", "--others", "--exclude-standard", "-z").decode().split("\0"))
     allowed = {"", SOURCE, MIRROR, MANIFEST, *paths.values()}
     if not sync and LOCK in changed:
@@ -246,7 +247,8 @@ def test_checkout(root, diff):
     old = b"x;\n"
     new = b"// title\n" + old
     patch = VARIANTS + "/V01.patch"
-    lock = dict(source=SOURCE, tier="full", source_digest=sha(old), last_full_qualification={"tier": "full"})
+    lock = dict(source=SOURCE, tier="full", source_digest=sha(old), last_full_qualification={"tier": "full"},
+                checker_digest=sha(b"checker"), expected_digest=sha(b"expected"), source_digest_mode="bytes")
     manifest = dict(schema=1, source=SOURCE, original_sha256=sha(old),
                     variants={"V00": sha(old), "V01": sha(b"y;\n")})
     put(SOURCE, old)
@@ -276,6 +278,22 @@ def test_checkout(root, diff):
         put(CLAIMS, {"claims": [{"id": "PB-0123", "pointers": [pointer]}]})
         put(FIDELITY, b"<!--g:source-digest-->`" + sha(source).encode() + b"`<!--/g-->\n")
 
+    # Prepare independent baseline errors for the post-refresh checks.
+    def duplicate_pointer():
+        record = json.loads((root / CLAIMS).read_bytes())
+        record["claims"].append(dict(record["claims"][0], id="PB-0124"))
+        put(CLAIMS, record)
+
+    put("tracked", old)
+    evidence(old)
+    put(LOCK, dict(lock, source="another.cpp"))
+    wrong_source = commit()
+    put(LOCK, lock)
+    put(FIDELITY, (root / FIDELITY).read_bytes() * 2)
+    two_markers = commit()
+    evidence(old)
+    duplicate_pointer()
+    two_pointers = commit()
     evidence(old)
     base = commit()
     run()
@@ -317,7 +335,36 @@ def test_checkout(root, diff):
     refuse("unrelated changes", sync=True)
     evidence(new)
     run()
+    put("tracked", new)
+    refuse("unrelated changes")
+    put("tracked", old)
+    for key in ("checker_digest", "expected_digest", "source", "source_digest_mode", "extra"):
+        put(LOCK, {**quick, key: "changed"})
+        refuse("protected fields")
+    put(LOCK, quick)
+
+    qualified = base
+    base = wrong_source
+    refuse("base source lock mismatch")
+    # Duplicate the derived bytes on both sides so a blind replace would pass.
+    base = two_markers
+    put(FIDELITY, (root / FIDELITY).read_bytes() * 2)
+    refuse("derived digest update")
+    evidence(new)
+    base = two_pointers
+    duplicate_pointer()
+    refuse("derived digest update")
+    evidence(new)
+    base = qualified
     commit()
+    run()
+
+    # A staged gitlink needs neither a checkout nor a network connection.
+    (root / "dependency").mkdir()
+    git(root, "update-index", "--add", "--cacheinfo", "160000", base, "dependency")
+    git(root, "config", "diff.ignoreSubmodules", "all")
+    refuse("unrelated changes")
+    git(root, "update-index", "--force-remove", "dependency")
     run()
     put(LOCK, dict(quick, source_digest=sha(old)))
     refuse("assessed quick lock")
