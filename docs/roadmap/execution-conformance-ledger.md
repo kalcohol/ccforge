@@ -950,26 +950,31 @@ Forge 在两处都选用 [COMPL-DOMAIN /9](https://eel.is/c++draft/exec.snd.expo
 
 **子 sender 未报告域时的组合观察。** [独立程序](../../test/execution/comparison/composition.cpp)
 使用相同的三个实现和两套工具链，结果只作记录。表中线程数为一次运行中进入 bulk 函数的
-不同线程 ID 数量。可运行的组合每次调用 8192 次，各运行三次。
+不同线程 ID 数量。每个编译通过的组合都运行三次，每次 bulk 都调用 `g` 8192 次。
+未注明工具链的行在 GCC 16.2 / libstdc++ 和 Clang 19.1 / libc++ 上结果相同。
 
 | 观察 | Forge | stdexec 225947df | Beman 92752700 |
 |---|---|---|---|
 | `sync_wait(d)` 的对照 | D | D | D |
 | `sync_wait(when_all(t, d))` | D | 默认 | D |
-| 默认 `task<int>` 的 then 和 bulk | 未编译通过 | 未编译通过 | 未编译通过 |
-| 指定起始调度器，GCC 16.2 / libstdc++ | 1 | 32 | 1 |
-| 指定起始调度器，Clang 19.1 / libc++ | 不适用 | 32 | 1 |
+| 默认 `task<int>`，管道和直接调用 | 均编译失败 | 均编译失败 | 均编译失败 |
+| 指定起始调度器，GCC 16.2，管道 | 1 | 32 | 1 |
+| 指定起始调度器，GCC 16.2，直接调用 | 1 | 32 | 1 |
+| 指定起始调度器，Clang 19.1，管道 | 管道写法编译失败 | 32 | 1 |
+| 指定起始调度器，Clang 19.1，直接调用 | 1 | 32 | 1 |
 
 第一组的 `t` 没有属性，`d` 只回答值完成域 D。两者都同步交付 42。
 D 的定制记录调用后委托默认实现。D 获选只说明等待分派使用了 D，不能据此推断
 `t` 的完成位置。把未知域与 D 合并时，[exec.domain.indeterminate](https://eel.is/c++draft/exec.domain.indeterminate)
 的 `common_type` 备注与 [P3826R5](https://wg21.link/P3826R5) §5.6 的说明给出的结果不同。
 
-第二组用 `starts_on` 在并行调度器上启动 `then(task, f) | bulk(par, n, g)`。
-只对这条完整表达式记录能否编译。另一项对照用标准 task 的环境参数把
-`start_scheduler_type` 指定为 `parallel_scheduler`。Clang 下启用 libc++ 实验库，
-其 `par` 不能按 Forge 的 bulk 闭包要求复制，两项 Forge 组合都在构造闭包时停止。
-这组数据无法判断该工具链上 Forge 的 task 调度或 bulk 运行行为。
+第二组用 `starts_on` 在并行调度器上启动 `then(task, f) | bulk(par, n, g)`
+或 `bulk(then(task, f), par, n, g)`。每种写法各用一次默认的 `task<int>`，
+再用环境参数将 `start_scheduler_type` 指定为 `parallel_scheduler`。每个目标单独编译。
+Clang 下启用 libc++ 实验库，它的 `par` 不可复制。Forge 的管道写法需要按
+[exec.adapt.obj](https://eel.is/c++draft/exec.adapt.obj) 把 policy 以 decay-copy
+绑定到闭包中，两种 task 环境都无法构造这个闭包。直接调用绕过了绑定步骤，
+在指定起始调度器时可以运行，默认 task 的组合仍未编译通过。
 线程数受可用资源和实现调度影响，单线程结果无法证明采用了哪种变换。这里没有为任一实现
 规定预期，也不据此调整适配器的分派规则。
 
