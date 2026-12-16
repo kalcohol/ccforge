@@ -222,6 +222,24 @@ struct category_scheduler {
     bool operator==(const category_scheduler&) const noexcept = default;
 };
 template<class S> concept connects = requires(S&& s) { ex::connect(static_cast<S&&>(s), receiver{}); };
+
+// The attribute types associate task_scheduler with equality lookup on GCC 16.
+template<class S>
+concept has_error_scheduler = requires(const S& s) {
+    ex::get_completion_scheduler<ex::set_error_t>(ex::get_env(s), empty{});
+};
+using start_value = decltype(ex::starts_on(std::declval<ex::task_scheduler&>(), ex::just()));
+using start_error = decltype(ex::starts_on(std::declval<ex::task_scheduler&>(), ex::just_error(1)));
+static_assert(!has_error_scheduler<start_value>);
+static_assert(has_error_scheduler<start_error>);
+
+using no_return = decltype(ex::on(ex::just(1), std::declval<ex::task_scheduler&>(),
+                                  ex::then([](int i) noexcept { return i; })));
+using with_return = decltype(ex::on(ex::schedule(ex::inline_scheduler{}), std::declval<ex::task_scheduler&>(),
+                                    ex::then([]() noexcept { return 1; })));
+static_assert(!connects<no_return> && !connects<no_return&> && !connects<const no_return&>);
+static_assert(connects<with_return> && !connects<with_return&> && !connects<const with_return&>);
+
 using lvalue_only = category_scheduler<true, false>;
 using rvalue_only = category_scheduler<false, true>;
 using category_start = decltype(ex::starts_on(lvalue_only{}, ex::just(1)));

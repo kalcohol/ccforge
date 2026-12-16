@@ -443,11 +443,15 @@ public:
     // associated class of X, that lookup finds this operator with Sch = X and
     // asks scheduler<X> again while it is being decided, which GCC rejects.
     // Let affine's exact wrapper participate without checking it again.
+    // Unmarked attributes can also associate this class through a template
+    // argument. Exclude them before re-entering the scheduler constraint.
     // A derived eraser stays a concrete right operand only if it cannot
     // bind to the eraser-to-eraser overload, as when volatile-qualified.
     template<class Sch>
         requires __forge_task_scheduler::__known_scheduler<Sch> ||
-                 ((!__forge_task_scheduler::__binds_eraser_base<Sch>) && scheduler<Sch>)
+                 ((!__forge_task_scheduler::__binds_eraser_base<Sch>) &&
+                  requires { typename std::remove_cvref_t<Sch>::scheduler_concept; } &&
+                  scheduler<Sch>)
     friend bool operator==(const task_scheduler& __lhs, const Sch& __rhs) noexcept {
         if constexpr (std::is_volatile_v<Sch>) {
             return false; // The stored concrete type is always cv-unqualified.
