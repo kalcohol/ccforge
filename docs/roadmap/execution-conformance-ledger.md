@@ -1,6 +1,6 @@
 # `std::execution` 一致性台账
 
-> 状态：active；最后核对：2026-12-14，基线 `f30fc1bd`；取代关系：无。状态分类不代表正文已全部重新审计。
+> 状态：active；最后核对：2026-12-16，基线 `88ad2563`；取代关系：无。状态分类不代表正文已全部重新审计。
 
 
 这份台账记录最近几轮 runtime hardening 后，Forge execution backport 的当前状态。它刻意与
@@ -11,6 +11,16 @@ future native handoff 和 conformance work 保留的工程审计记录。
 [`execution-wd-convergence-checklist.md`](execution-wd-convergence-checklist.md)。
 Owner 已接受为了贴近当前 working draft 而做 breaking API change，因此下表的
 "native-handoff action" 优先标准收敛，而不是保留旧 extension spelling。
+
+## 引用约定
+
+执行库的 C++26 条文段号以 [N5054](https://github.com/cplusplus/draft/blob/n5054/source/exec.tex)
+为定位底本。明确标注版本或决议的地方按所引文本读取。适用范围仍按
+[Búzios 决议](#búzios-决议与批次-d3a)区分 re-DIS、缺陷报告和 C++29 论文。
+例如 [`[exec.let]/8–10`](https://github.com/cplusplus/draft/blob/n5054/source/exec.tex#L4170-L4322)
+在 N5070 已因 P4354R0 重排，`basic-sender` 也从
+[N5054 的 `[exec.snd.expos]/43`](https://github.com/cplusplus/draft/blob/n5054/source/exec.tex#L2263)
+移到 [N5070 的 /44](https://github.com/cplusplus/draft/blob/n5070/source/exec.tex#L2301)。
 
 ## 本次核对范围
 
@@ -191,7 +201,10 @@ evidence without changing the bulk implementation or the generic transform.
 
 - **Const schedulers.** [N5014](https://github.com/cplusplus/draft/blob/n5014/source/exec.tex#L7005) and subsequent drafts declare a non-const `task_scheduler::schedule()`. No adopted paper demonstrates scheduling a const eraser. Forge follows this declaration. A const eraser fails `scheduler<const task_scheduler&>`, so neither hop factory accepts it directly. The reference snapshots stdexec `225947df` and Beman `92752700` allow scheduling a const eraser. They also expose a static `inline_scheduler::schedule`. Forge's current `inline_scheduler::schedule() const` accepts const calls beyond the declaration in [exec.inline.scheduler](https://eel.is/c++draft/exec.inline.scheduler).
 - **Const hop connections (accepted beyond the draft).** A separate question arises when a mutable scheduler is stored in a sender and that sender is later connected as a const lvalue. [exec.starts.on/4](https://eel.is/c++draft/exec.starts.on#4) passes a const scheduler lvalue to the nested `continues_on` factory. [exec.continues.on/5–6](https://eel.is/c++draft/exec.continues.on#5) uses the bound scheduler in the connection's `noexcept` operand and checks the signatures of the qualified schedule result. The backport copies the scheduler and connects through the mutable copy without these const checks. Both const connections can therefore succeed with `task_scheduler` when the draft would reject them. A mutable lvalue composition such as `then(hop, f)` currently relies on a const child connection. Tightening the hops alone would reject that reusable composition. See [portable usage](../backports/execution.md).
-- **Related category differences.** Some const outer compositions using `let_*`, `stopped_as_error`, `stopped_as_optional`, `associate` and the hop adaptors can materialize a mutable child and accept a connection that would fail on a const child. In particular `continues_on` copies the departure from an lvalue sender and connects the copy as an rvalue. The `starts_on` lowering also has its own specified move of the successor. Treat each expression separately. The two `on` forms lack a dedicated mutable lvalue path, so a scheduler requiring mutable access can in turn make those connections stricter.
+- **Const outer sender, child category.** In N5054 [`continues_on`](https://github.com/cplusplus/draft/blob/n5054/source/exec.tex#L3697-L3737), the departure is checked as `child-type<Sndr>` and [connected with the outer category](https://github.com/cplusplus/draft/blob/n5054/source/exec.tex#L2112-L2125). Forge checks the stored type and connects a copy as an rvalue. It can accept a copyable departure that cannot connect as a const lvalue.
+- **Signature checks before copying.** [`stopped_as_optional`](https://github.com/cplusplus/draft/blob/n5054/source/exec.tex#L5093-L5132) needs a valid single non-void value type from the const child in the forwarded environment before lowering to `then` and `let_stopped`. Forge checks the unqualified source instead. Thus a source with suitable rvalue signatures alone can pass. Failure of const *connection* alone would not establish this difference.
+- **`let_*` predecessor.** Reading [`[exec.let]/9, /11–12`](https://github.com/cplusplus/draft/blob/n5054/source/exec.tex#L4225-L4352) on the original sender, the checks use its qualified child and `forward_like<Sndr>` preserves const. Forge checks the stored type and connects a copy as an rvalue. This can admit a predecessor lacking the const signatures or connection under that reading. The baseline transformation changes the sender's shape, so this conclusion depends on the interpretation [documented below](#查询与-domain-的-wd-措辞问题).
+- **`starts_on` successor.** [The lowering](https://github.com/cplusplus/draft/blob/n5054/source/exec.tex#L3627-L3644) copies the const child into a mutable capture and moves it out. The wider acceptance here concerns the scheduler described above. Separately, the two `on` forms lack a dedicated mutable lvalue path and can be stricter for schedulers requiring mutable access.
 
 ### F task frame and terminal notes
 
@@ -581,6 +594,27 @@ Sender attributes 的转发视图保留 `get_env(sndr)` 的确切类型（引用
 
 ### 查询与 domain 的 WD 措辞问题
 
+- **变换标签（参见 TS-14）。** [默认域](https://github.com/cplusplus/draft/blob/n5054/source/exec.tex#L2852-L2858)
+  传入前导标签，[affine /5](https://github.com/cplusplus/draft/blob/n5054/source/exec.tex#L7335-L7349)
+  和 [let /6](https://github.com/cplusplus/draft/blob/n5054/source/exec.tex#L4145-L4151)
+  却省略了它。Forge 直接在各自的 sender 中实现相应操作。`let` 若只补标签，变换后的
+  `let-data` 已收纳前驱和函数，/9、/12 却仍按原结构取 `data-type` 和 `child-type`。
+  因此上文的类别比较沿用原结构。P4354R0 在 C++29 中删除了这一步变换。
+- **affine 的绑定与目标。** [降级和末段](https://github.com/cplusplus/draft/blob/n5054/source/exec.tex#L7335-L7378)
+  用 `auto&` 分解可能为右值的子表达式，又引用了该处未引入的 `sch`。
+  [实现](../../backport/cpp26/execution/affine.hpp)按原类别调用 child 的 `affine()`，
+  没有该成员时用 `get_start_scheduler(ev)` 构造不可停止的调度器并交给 `continues_on`。
+- **let 的前驱操作。** [let-state](https://github.com/cplusplus/draft/blob/n5054/source/exec.tex#L4316-L4322)
+  直接把 sender 和 receiver 传给 `connect_result_t` 的构造函数，操作状态没有这种通用构造要求。
+  [实现](../../backport/cpp26/execution/let.hpp)经 `connect` 原位构造前驱操作。
+- **task 的返回值。** [return_value](https://github.com/cplusplus/draft/blob/n5054/source/exec.tex#L8202-L8204)
+  直接引用 `result`，该成员属于[操作状态](https://github.com/cplusplus/draft/blob/n5054/source/exec.tex#L7932)。
+  [promise](../../backport/cpp26/execution/task.hpp)经关联状态写入结果。
+- **task 的协程状态。** [完成路径](https://github.com/cplusplus/draft/blob/n5054/source/exec.tex#L8093-L8179)
+  规定先销毁协程状态，却没有清空句柄，[析构函数](https://github.com/cplusplus/draft/blob/n5054/source/exec.tex#L7969-L7978)
+  又要销毁非空句柄。[实现](../../backport/cpp26/execution/detail/task_terminal.hpp)
+  在值、错误和停止完成前先移出并清空所持句柄，再销毁协程状态。析构只处理仍持有的句柄。
+
 - 结果类型 Mandates 按 `remove_cvref_t` 解释；字面要求 allocator / token 的引用或 const
   类型满足 copyable 等约束会否定草案自身的 prop 示例。
 - 批次 D3b.1 已解决：`std::get_allocator`、`std::get_stop_token`、`get_scheduler`、
@@ -748,7 +782,9 @@ stdexec 属于可选参考实现探测，不代表 native handoff 完成。流�
 已列入的情形（2026-12-15，待 WG21 决议，决议通过后以决议取代）：
 两个 wait 用 COMPL-DOMAIN(`set_value_t`, sndr, 等待环境) 取分派域，
 代替 [exec.sync.wait]/4 与 [exec.sync.wait.var]/1 中的裸查询，
-使 P3552R3 所示的 `sync_wait(task)` 保持良构。公开查询和 wait 的其余 Mandates 仍按字面。
+依据是 [P3149R11 §3.1](https://wg21.link/P3149R11) 的 `sync_wait(scope.join())`
+在取域步骤上的回归。2026-12-16 核对的解释前提见[保留理由](#两个-wait-的完成域)。
+公开查询和 wait 的其余 Mandates 仍按字面。
 
 “所跟踪的参考实现”指[多实现对照](../testing.md#execution-多实现对照)中固定提交的 stdexec 和 Beman。
 详见[两个 wait 的完成域](#两个-wait-的完成域)。
@@ -861,14 +897,23 @@ Forge 在两处都选用 [COMPL-DOMAIN /9](https://eel.is/c++draft/exec.snd.expo
 
 **为什么保留。**
 
-- [P3552R3](https://wg21.link/P3552R3) 的开篇示例直接等待标准 task。
-  [task 类概要](https://eel.is/c++draft/task.class)没有 `get_env`，其属性为 `env<>{}`。
-  据[完成域 /2.5](https://eel.is/c++draft/exec.get.compl.domain#2.5)，按字面连 `sync_wait(task)` 都不成立。
 - [N5014](https://github.com/cplusplus/draft/blob/n5014/source/exec.tex#L5638) 和
-  [N5032](https://github.com/cplusplus/draft/blob/n5032/source/exec.tex#L5676) 中这个调用良构。
-  两个 wait 都经 [`get-domain-early`](https://github.com/cplusplus/draft/blob/n5032/source/exec.tex#L1514-L1530)
-  回退到 `default_domain()`。[P3826R2](https://wg21.link/P3826R2) 删除了查询层的通用回退，
-  没有为 wait 补上回退，也没有解释这项变更。[P3826R5](https://wg21.link/P3826R5) 保留了这个缺口。
+  [N5032](https://github.com/cplusplus/draft/blob/n5032/source/exec.tex#L5676) 的两个 wait
+  都经 `get-domain-early` 取域，无域时回退到 `default_domain()`
+  （[N5014](https://github.com/cplusplus/draft/blob/n5014/source/exec.tex#L1503-L1522)、
+  [N5032](https://github.com/cplusplus/draft/blob/n5032/source/exec.tex#L1514-L1530)）。
+  [P3826R5](https://wg21.link/P3826R5) 后，N5046 起的两个 wait 直接查询完成域。
+- [P3149R11 §3.1](https://wg21.link/P3149R11) 中等待 `scope.join()` 的表达式只用标准库实体。
+  早两版的 join sender 属性为 `env<>`，可通过取域步骤。N5046 起属性不再有规定，
+  没有条文为它提供这一步的答案。stdexec 和 Beman 都接受该调用并返回 `optional<tuple<>>`。
+  这里仅判定取域步骤的回归。前后版本的 join sender 说明代码都有两处空白：
+  无环境时未说明它是 dependent sender，`get-state` 的 `noexcept` 又只给双参数
+  `state` 传了一个模板实参。两处均按意图解读，不能据此证明整个程序前后的字面良构性。
+- [P3552R3](https://wg21.link/P3552R3) 的 `sync_wait(task)` 也依赖这项回退。
+  N5014 缺少默认模板实参（[LWG 4343](https://cplusplus.github.io/LWG/issue4343)），
+  N5014 和 N5032 的 task 都只有完成签名别名，缺少 `sender_in` 所需的成员
+  （[LWG 4528](https://cplusplus.github.io/LWG/issue4528)）。修正之前没有已发布草案
+  可以等待该 task，故该例只说明预期用法。
 - 其他求域处如 [`get_domain`](https://eel.is/c++draft/exec.get.domain) 和
   [`transform_sender` /2](https://eel.is/c++draft/exec.snd.transform#2) 都有回退。
   草案为带环境的查询定义了 COMPL-DOMAIN，却没有条文使用它，亦见 [P4223R1](https://wg21.link/P4223R1)。
@@ -958,7 +1003,9 @@ stdexec 的 `into_variant` 自
 域要定制两个 wait，属性就应如实回答 `set_value_t` 的域，见[等待的可移植性](../backports/execution.md#wait-portability)。
 
 本问题取得 LWG issue 编号、WG21 作出决议、首个原生实现出现或 DIS 14882.2 相关条文改动时，
-任一项都触发重新裁决。WG21 决议通过后以决议取代本例外。
+任一项都触发重新裁决。DIS 14882.2 已于 2026-12-09 登记。负责人核对了 N5050、
+N5054 与 N5070，两个 wait 的条文逐字相同，本次登记未触发重新裁决。
+WG21 决议通过后以决议取代本例外。
 
 ### Coroutine 桥的 WD 措辞与实现边界
 

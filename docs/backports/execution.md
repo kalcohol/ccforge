@@ -3,6 +3,9 @@
 当前为 P2300 senders/receivers 的实用 current-draft subset；精确覆盖与偏差见下文及
 [`execution-conformance-ledger.md`](../roadmap/execution-conformance-ledger.md)。
 
+下文执行库段号按 [N5054](https://github.com/cplusplus/draft/blob/n5054/source/exec.tex)
+定位，另注版本的引用除外。新版草案中 `[exec.let]` 等条款已有重排，见[台账的引用约定](../roadmap/execution-conformance-ledger.md#引用约定)。
+
 ## 如何使用
 
 包含 `<execution>` 并链接 `forge::std`（需要扩展时使用 `forge::forge`），采用 C++23 或更新模式。
