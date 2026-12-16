@@ -971,9 +971,16 @@ D 的定制记录调用后委托默认实现。D 获选只说明等待分派使�
 第二组用 `starts_on` 在并行调度器上启动 `then(task, f) | bulk(par, n, g)`
 或 `bulk(then(task, f), par, n, g)`。每种写法各用一次默认的 `task<int>`，
 再用环境参数将 `start_scheduler_type` 指定为 `parallel_scheduler`。每个目标单独编译。
-Clang 下启用 libc++ 实验库，它的 `par` 不可复制。Forge 的管道写法需要按
+
+三列的 `par` 取自各实现的命名空间。GCC 16.2 下三家使用同一个 libstdc++ 策略对象。
+Clang 19.1 下，libc++ 19 即使启用实验库也没有定义 `__cpp_lib_execution`。
+只有 Forge 收到 libc++ 不可复制的 `std::execution::par`。stdexec 225947df 和
+Beman 92752700 各用自己的可复制策略类型，因此这两列的管道结果不能说明它们能否接受
+不可复制的策略。
+
+Forge 的管道写法需要按
 [exec.adapt.obj](https://eel.is/c++draft/exec.adapt.obj) 把 policy 以 decay-copy
-绑定到闭包中，两种 task 环境都无法构造这个闭包。直接调用绕过了绑定步骤，
+绑定到闭包中。在 Clang 19.1 的两种 task 环境中都无法构造这个闭包。直接调用绕过了绑定步骤，
 在指定起始调度器时可以运行，默认 task 的组合仍未编译通过。
 线程数受可用资源和实现调度影响，单线程结果无法证明采用了哪种变换。这里没有为任一实现
 规定预期，也不据此调整适配器的分派规则。

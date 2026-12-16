@@ -530,6 +530,10 @@ done
 可以在 policy 无法复制进闭包时独立观察另一种写法。四个 bulk 目标都需要并行调度器和
 execution policy。Forge 使用 `forge::std_parallel_scheduler`，后端不可用时省略这四个目标。
 使用需要实验库的 libc++ 时，先把 `-fexperimental-library` 追加到原有 `CXXFLAGS` 再运行对照脚本。
+对比管道和直接调用时，需核对各自的 `ex::par`。GCC 16.2 下三家都使用 libstdc++ 的
+同一对象。Clang 19.1 下，libc++ 19 启用实验库后仍未定义 `__cpp_lib_execution`，
+只有 Forge 使用 libc++ 的不可复制策略。固定版本的 stdexec 和 Beman 各用自己的
+可复制策略，管道能编译不代表它们接受不可复制策略。
 组合观察只记录可用性和运行结果，未参与脚本退出码或预期表的判定。
 
 ## Native handoff 与 partial-native guards
