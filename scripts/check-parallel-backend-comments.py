@@ -272,13 +272,24 @@ def test_checkout(root, diff):
         refuse(reason)
     put(MANIFEST, manifest)
 
-    def evidence(source):
+    def evidence(source, fault=None):
         lines = (root / MANIFEST).read_bytes().splitlines(keepends=True)
         pointer = dict(path=MANIFEST, lines="5-6", digest=sha(b"".join(lines[4:6]))[:16])
         # A second claim can cite stable lines of the same manifest.
-        stable = dict(path=MANIFEST, lines="2-3", digest=sha(b"".join(lines[1:3]))[:16])
-        put(CLAIMS, {"claims": [{"id": "PB-0123", "pointers": [pointer]},
-                                {"id": "PB-0124", "pointers": [stable]}]})
+        other = dict(path=MANIFEST, lines="2-3", digest=sha(b"".join(lines[1:3]))[:16])
+        pointers = [pointer]
+        if fault == "ambiguous":
+            # The extra pointer has a different, unchanged digest.
+            pointers.append(other)
+        elif fault == "range":
+            # Slicing past EOF would otherwise reproduce the expected digest.
+            pointer.update(lines=f"5-{len(lines) + 1}", digest=sha(b"".join(lines[4:]))[:16])
+        elif fault == "digest":
+            # Keep the expected replacement unique, but in the wrong claim.
+            pointers = [dict(pointer, digest=sha(b"stale")[:16])]
+            other = pointer
+        put(CLAIMS, {"claims": [{"id": "PB-0123", "pointers": pointers},
+                                {"id": "PB-0124", "pointers": [other]}]})
         put(FIDELITY, b"<!--g:source-digest-->`" + sha(source).encode() + b"`<!--/g-->\n")
 
     # Prepare independent baseline errors for the post-refresh checks.
@@ -298,6 +309,12 @@ def test_checkout(root, diff):
     evidence(old)
     duplicate_pointer()
     two_pointers = commit()
+    invalid = {}
+    for fault, reason in (("ambiguous", "missing or ambiguous manifest pointer"),
+                          ("range", "invalid manifest pointer"),
+                          ("digest", "base manifest pointer mismatch")):
+        evidence(old, fault)
+        invalid[fault] = (commit(), reason)
     evidence(old)
     base = commit()
     run()
@@ -341,7 +358,6 @@ def test_checkout(root, diff):
     run()
     put("tracked", new)
     refuse("unrelated changes")
-    put(".gitmodules", b'[submodule "sample"]\n    path = dependency\n    url = ./dependency\n')
     put("tracked", old)
     for key in ("checker_digest", "expected_digest", "source", "source_digest_mode", "extra"):
         put(LOCK, {**quick, key: "changed"})
@@ -362,8 +378,12 @@ def test_checkout(root, diff):
     base = two_pointers
     duplicate_pointer()
     refuse("derived digest update")
+    for fault, (base, reason) in invalid.items():
+        evidence(new, fault)
+        refuse(reason)
     evidence(new)
     base = qualified
+    run()
     commit()
     run()
 
@@ -392,6 +412,22 @@ def test_checkout(root, diff):
         evidence(new)
     put(SOURCE, b"// title\nz;\n")
     refuse("non-comment spelling changed")
+
+    # A clean gitlink with only an untracked file in its checkout distinguishes
+    # --ignore-submodules=none from both dirty and untracked.
+    put(SOURCE, new)
+    dependency = root / "dependency"
+    git(dependency, "init", "-q", "--template=")
+    git(dependency, "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+        "commit", "--allow-empty", "-qm", "dependency")
+    head = git(dependency, "rev-parse", "HEAD").decode().strip()
+    git(root, "update-index", "--add", "--cacheinfo", "160000", head, "dependency")
+    base = commit()
+    run()
+    put("dependency/untracked", new)
+    refuse("unrelated changes")
+    (dependency / "untracked").unlink()
+    run()
 
 
 def self_test():

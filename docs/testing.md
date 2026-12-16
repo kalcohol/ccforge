@@ -1180,7 +1180,10 @@ witnesses, and checks the source variants on ten configurations. The
 even after a quick refresh.
 
 For a comment-only edit to `default_pool.cpp`, start with a clean, qualified
-commit. Save its ID with `BASE=$(git rev-parse --verify HEAD)` and run
+commit. Keep checked-out submodules clean as well. The shortcut uses
+`git diff --ignore-submodules=none`, so even untracked files in a submodule
+count as unrelated changes regardless of local Git settings.
+Save the commit ID with `BASE=$(git rev-parse --verify HEAD)` and run
 `python3 -B formal/parallel_backend/check.py --check-source`. After editing,
 use the following checks before updating the lock.
 
