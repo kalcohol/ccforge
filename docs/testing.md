@@ -512,7 +512,9 @@ for impl in forge stdexec beman; do
   for case_name in when_all bulk bulk_default; do
     target="observe_${case_name}_${impl}"
     if cmake --build "$dir" --target "$target"; then
-      "$dir/$target"
+      "$dir/$target" || echo "$target status=$?"
+    else
+      echo "$target unavailable"
     fi
   done
 done

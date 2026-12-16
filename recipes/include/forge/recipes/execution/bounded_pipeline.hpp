@@ -64,7 +64,9 @@ auto consume(forge::bounded_channel<std::optional<T>>& queue,
 } // namespace pipeline_detail
 
 // next() returns std::optional<T> by value. It may run on the starting thread
-// or a worker. Only sink(T) is strand-bound. Both callbacks are synchronous.
+// or a worker. Both callbacks are synchronous. When the strand's scheduler
+// completes asynchronously (e.g. static_thread_pool), sink(T) runs inside the
+// strand's turn. For synchronous completion, see recipes/README.md.
 // Keep the strand, its scheduler and all borrowed data alive through completion.
 // Capacity limits queued items, excluding a pending send and the active item.
 template<class Next, class Sink>
