@@ -8,7 +8,7 @@ on the [revised replay](variants/OUTCOMES.md#i1b-bulk-replay).
 For the following OBS rows the [protocol fixture](../../test/execution/runtime/test_execution_parallel_backend_protocol.hpp)
 must pass on V00 and report the named assertion on the paired edit wherever the row runs.
 Check that both runs reach the distinguishing branch. A pin failure, timeout or crash cannot
-discharge either row. Line numbers refer to the [I1b variant input](variants/input/default_pool.orig.cpp).
+discharge either row. Line numbers in this section refer to `variants/input/default_pool.orig.cpp` at `975fb21d`.
 
 | Finding | Discriminator | Required failure |
 |---|---|---|
