@@ -509,7 +509,7 @@ Forge 消费者只链接 `forge::std` 和线程库，两个参考程序各自只
 
 ```bash
 for impl in forge stdexec beman; do
-  for case_name in when_all bulk bulk_default; do
+  for case_name in when_all bulk bulk_default bulk_direct bulk_default_direct; do
     target="observe_${case_name}_${impl}"
     if cmake --build "$dir" --target "$target"; then
       "$dir/$target" || echo "$target status=$?"
@@ -521,10 +521,11 @@ done
 ```
 
 `when_all` 记录默认等待和自定义域的选择。`bulk` 显式指定 task 的起始调度器类型，
-`bulk_default` 使用默认 task。后两项需要并行调度器和 execution policy。Forge 使用
-`forge::std_parallel_scheduler`，后端不可用时省略这两个目标。使用需要实验库的 libc++
-时，先把 `-fexperimental-library` 追加到原有 `CXXFLAGS` 再运行对照脚本。
-这三组只记录可用性和运行结果，未参与脚本退出码或预期表的判定。
+`bulk_default` 使用默认 task。这两项使用管道写法，分别加上 `_direct` 后改成直接调用，
+可以在 policy 无法复制进闭包时独立观察另一种写法。四个 bulk 目标都需要并行调度器和
+execution policy。Forge 使用 `forge::std_parallel_scheduler`，后端不可用时省略这四个目标。
+使用需要实验库的 libc++ 时，先把 `-fexperimental-library` 追加到原有 `CXXFLAGS` 再运行对照脚本。
+组合观察只记录可用性和运行结果，未参与脚本退出码或预期表的判定。
 
 ## Native handoff 与 partial-native guards
 

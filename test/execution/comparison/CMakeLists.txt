@@ -48,9 +48,9 @@ foreach(impl IN ITEMS forge stdexec beman)
     add_executable(probe_${impl} behavior.cpp)
     comparison_target(probe_${impl} ${impl})
 
-    # These observations have no expected table. Keep even the two task
-    # environments separate so an unsupported combination cannot hide another.
-    foreach(case IN ITEMS when_all bulk bulk_default)
+    # Keep the call forms and task environments independent. A policy
+    # that cannot be bound in a closure may still work in a direct call.
+    foreach(case IN ITEMS when_all bulk bulk_default bulk_direct bulk_default_direct)
         if(impl STREQUAL "forge" AND NOT case STREQUAL "when_all" AND NOT has_backend)
             continue()
         endif()
@@ -61,7 +61,10 @@ foreach(impl IN ITEMS forge stdexec beman)
             continue()
         endif()
         target_compile_definitions(${target} PRIVATE OBSERVE_BULK)
-        if(case STREQUAL "bulk")
+        if(case MATCHES "_direct$")
+            target_compile_definitions(${target} PRIVATE DIRECT_BULK)
+        endif()
+        if(case STREQUAL "bulk" OR case STREQUAL "bulk_direct")
             target_compile_definitions(${target} PRIVATE EXPLICIT_SCHEDULER)
         endif()
         if(impl STREQUAL "forge")

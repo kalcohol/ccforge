@@ -48,8 +48,13 @@ int main() {
         ++visits;
     };
     auto body = ex::then(source(), [](int) noexcept {});
+#if defined(DIRECT_BULK)
+    auto sndr = ex::starts_on(ex::get_parallel_scheduler(),
+                              ex::bulk(std::move(body), ex::par, 8192, g));
+#else
     auto sndr = ex::starts_on(ex::get_parallel_scheduler(),
                               std::move(body) | ex::bulk(ex::par, 8192, g));
+#endif
     auto result = comparison::consumer::sync_wait(std::move(sndr));
     std::printf("bulk.completed=%d visits=%d threads=%zu\n", int(bool(result)), visits, threads.size());
 }
