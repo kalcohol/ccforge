@@ -275,15 +275,19 @@ def test_checkout(root, diff):
     def evidence(source):
         lines = (root / MANIFEST).read_bytes().splitlines(keepends=True)
         pointer = dict(path=MANIFEST, lines="5-6", digest=sha(b"".join(lines[4:6]))[:16])
-        put(CLAIMS, {"claims": [{"id": "PB-0123", "pointers": [pointer]}]})
+        # A second claim can cite stable lines of the same manifest.
+        stable = dict(path=MANIFEST, lines="2-3", digest=sha(b"".join(lines[1:3]))[:16])
+        put(CLAIMS, {"claims": [{"id": "PB-0123", "pointers": [pointer]},
+                                {"id": "PB-0124", "pointers": [stable]}]})
         put(FIDELITY, b"<!--g:source-digest-->`" + sha(source).encode() + b"`<!--/g-->\n")
 
     # Prepare independent baseline errors for the post-refresh checks.
     def duplicate_pointer():
         record = json.loads((root / CLAIMS).read_bytes())
-        record["claims"].append(dict(record["claims"][0], id="PB-0124"))
+        record["claims"].append(dict(record["claims"][0], id="PB-0125"))
         put(CLAIMS, record)
 
+    put(".gitmodules", b'[submodule "sample"]\n    path = dependency\n    url = ./dependency\n')
     put("tracked", old)
     evidence(old)
     put(LOCK, dict(lock, source="another.cpp"))
@@ -337,6 +341,7 @@ def test_checkout(root, diff):
     run()
     put("tracked", new)
     refuse("unrelated changes")
+    put(".gitmodules", b'[submodule "sample"]\n    path = dependency\n    url = ./dependency\n')
     put("tracked", old)
     for key in ("checker_digest", "expected_digest", "source", "source_digest_mode", "extra"):
         put(LOCK, {**quick, key: "changed"})
@@ -345,7 +350,10 @@ def test_checkout(root, diff):
 
     qualified = base
     base = wrong_source
+    # Match the base field so the protected-field check cannot mask this case.
+    put(LOCK, dict(quick, source="another.cpp"))
     refuse("base source lock mismatch")
+    put(LOCK, quick)
     # Duplicate the derived bytes on both sides so a blind replace would pass.
     base = two_markers
     put(FIDELITY, (root / FIDELITY).read_bytes() * 2)
@@ -363,6 +371,9 @@ def test_checkout(root, diff):
     (root / "dependency").mkdir()
     git(root, "update-index", "--add", "--cacheinfo", "160000", base, "dependency")
     git(root, "config", "diff.ignoreSubmodules", "all")
+    refuse("unrelated changes")
+    git(root, "config", "--unset", "diff.ignoreSubmodules")
+    git(root, "config", "submodule.sample.ignore", "all")
     refuse("unrelated changes")
     git(root, "update-index", "--force-remove", "dependency")
     run()
