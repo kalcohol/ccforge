@@ -268,7 +268,7 @@ function(_forge_collect_probe_inputs out_variables out_environment language_stan
     list(SORT _forge_scalar_inputs)
     set(${out_variables} "${_forge_scalar_inputs}" PARENT_SCOPE)
     set(${out_environment}
-        INCLUDE CPATH CPLUS_INCLUDE_PATH CXX_INCLUDE_PATH LIB LIBPATH LIBRARY_PATH
+        CL _CL_ INCLUDE CPATH CPLUS_INCLUDE_PATH CXX_INCLUDE_PATH LIB LIBPATH LIBRARY_PATH
         PARENT_SCOPE)
 endfunction()
 

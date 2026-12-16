@@ -338,3 +338,11 @@ _forge_expect_fallback(1 TRUE FALSE)
 _forge_expect_fallback(0 FALSE TRUE)
 _forge_expect_fallback(0 FALSE TRUE)
 _forge_expect_fallback(1 TRUE TRUE)
+
+# Change one MSVC option variable at a time. The PIC fixture stays on
+# the fallback path even with compilers that ignore both variables.
+set(ENV{CL} "$ENV{CL} /DFORGE_FIXTURE_PREFIX")
+_forge_expect_fallback(1 TRUE TRUE)
+set(ENV{_CL_} "$ENV{_CL_} /DFORGE_FIXTURE_SUFFIX")
+_forge_expect_fallback(1 TRUE TRUE)
+_forge_expect_fallback(1 TRUE FALSE)
