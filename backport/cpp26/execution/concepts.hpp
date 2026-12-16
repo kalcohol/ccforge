@@ -1462,14 +1462,20 @@ inline constexpr schedule_t schedule{};
 
 namespace __forge_env_detail {
 
+// Keep the marker first in a constraint conjunction. A plain boolean return
+// expression can instantiate equality lookup even for unmarked attributes,
+// re-entering scheduler through a comparison or an erasing constructor.
+template<class S>
+concept __scheduler_requirements =
+    requires { typename std::remove_cvref_t<S>::scheduler_concept; } &&
+    std::derived_from<typename std::remove_cvref_t<S>::scheduler_concept, scheduler_tag> &&
+    __forge_queryable<S> && std::copyable<std::remove_cvref_t<S>> &&
+    std::equality_comparable<std::remove_cvref_t<S>> &&
+    requires(S&& s) { { std::execution::schedule(static_cast<S&&>(s)) } -> sender; };
+
 template<class S>
 consteval bool __scheduler_shape() {
-    return requires { typename std::remove_cvref_t<S>::scheduler_concept; } &&
-        requires { requires std::derived_from<
-            typename std::remove_cvref_t<S>::scheduler_concept, scheduler_tag>; } &&
-        __forge_queryable<S> && std::copyable<std::remove_cvref_t<S>> &&
-        std::equality_comparable<std::remove_cvref_t<S>> &&
-        requires(S&& s) { { std::execution::schedule(static_cast<S&&>(s)) } -> sender; };
+    return __scheduler_requirements<S>;
 }
 
 } // namespace __forge_env_detail

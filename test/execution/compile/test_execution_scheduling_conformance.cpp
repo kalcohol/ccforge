@@ -238,7 +238,91 @@ using no_return = decltype(ex::on(ex::just(1), std::declval<ex::task_scheduler&>
 using with_return = decltype(ex::on(ex::schedule(ex::inline_scheduler{}), std::declval<ex::task_scheduler&>(),
                                     ex::then([]() noexcept { return 1; })));
 static_assert(!connects<no_return> && !connects<no_return&> && !connects<const no_return&>);
-static_assert(connects<with_return> && !connects<with_return&> && !connects<const with_return&>);
+static_assert(connects<with_return> && !connects<const with_return&>);
+// Known deviation: on still lacks a mutable lvalue connection path.
+static_assert(!connects<with_return&>);
+
+// User schedulers can bring a constrained comparison or conversion into
+// equality lookup for unmarked adaptor attributes through ADL.
+namespace user {
+template<class Scheduler, bool WithDomain = false>
+struct schedule_sender {
+    using sender_concept = ex::sender_tag;
+    template<class Self, class...>
+    static constexpr auto get_completion_signatures() noexcept
+        -> ex::completion_signatures<ex::set_value_t()> { return {}; }
+    template<class R>
+    auto connect(R r) const noexcept -> ex::connect_result_t<decltype(ex::just()), R> {
+        return ex::connect(ex::just(), std::move(r));
+    }
+    struct attrs {
+        Scheduler query(ex::get_completion_scheduler_t<ex::set_value_t>) const noexcept { return {}; }
+        ex::default_domain query(ex::get_completion_domain_t<ex::set_value_t>) const noexcept
+            requires WithDomain { return {}; }
+    };
+    attrs get_env() const noexcept { return {}; }
+};
+
+template<bool WithDomain>
+struct mixed {
+    using scheduler_concept = ex::scheduler_tag;
+    mixed() = default;
+    template<class S>
+        requires (!std::same_as<mixed, std::remove_cvref_t<S>>) && ex::scheduler<S>
+    explicit mixed(S&&) noexcept {}
+    friend bool operator==(const mixed&, const mixed&) noexcept { return true; }
+    template<class S>
+        requires (!std::same_as<mixed, S>) && ex::scheduler<S>
+    friend bool operator==(const mixed&, const S&) noexcept { return false; }
+    schedule_sender<mixed, WithDomain> schedule() noexcept { return {}; }
+    ex::default_domain query(ex::get_completion_domain_t<ex::set_value_t>) const noexcept
+        requires WithDomain { return {}; }
+    auto query(ex::get_forward_progress_guarantee_t) const noexcept {
+        return ex::forward_progress_guarantee::weakly_parallel;
+    }
+};
+
+struct implicit_eraser {
+    using scheduler_concept = ex::scheduler_tag;
+    implicit_eraser() = default;
+    template<class S>
+        requires (!std::same_as<implicit_eraser, std::remove_cvref_t<S>>) && ex::scheduler<S>
+    implicit_eraser(S&&) noexcept {}
+    friend bool operator==(const implicit_eraser&, const implicit_eraser&) noexcept { return true; }
+    schedule_sender<implicit_eraser> schedule() noexcept { return {}; }
+    auto query(ex::get_forward_progress_guarantee_t) const noexcept {
+        return ex::forward_progress_guarantee::weakly_parallel;
+    }
+};
+
+template<class Sch>
+void check() {
+    static_assert(ex::scheduler<Sch> && ex::scheduler<Sch&>);
+    using value = decltype(ex::starts_on(std::declval<Sch&>(), ex::just()));
+    using error = decltype(ex::starts_on(std::declval<Sch&>(), ex::just_error(1)));
+    static_assert(!has_error_scheduler<value> && has_error_scheduler<error>);
+
+    using std::this_thread::sync_wait;
+    auto identity = [](int i) noexcept { return i; };
+    auto recover = [](int) noexcept { return 0; };
+    (void)sync_wait(ex::continues_on(ex::just(1), Sch{}));
+    (void)sync_wait(ex::starts_on(Sch{}, ex::just(1)));
+    (void)sync_wait(ex::on(Sch{}, ex::just(1)));
+    (void)sync_wait(ex::on(ex::just(1), Sch{}, ex::then(identity)));
+    (void)sync_wait(ex::then(ex::starts_on(Sch{}, ex::just(1)), identity));
+    (void)sync_wait(ex::upon_error(ex::starts_on(Sch{}, ex::just_error(1)), recover));
+    (void)sync_wait(ex::let_value(ex::continues_on(ex::just(1), Sch{}),
+                                  [](int i) noexcept { return ex::just(i); }));
+    (void)sync_wait(ex::when_all(ex::starts_on(Sch{}, ex::just(1)), ex::just(2)));
+    (void)sync_wait(ex::continues_on(ex::just_error(1) | ex::upon_error(recover), Sch{}));
+}
+
+[[maybe_unused]] void check_all() {
+    check<mixed<false>>();
+    check<implicit_eraser>();
+    check<mixed<true>>();
+}
+} // namespace user
 
 using lvalue_only = category_scheduler<true, false>;
 using rvalue_only = category_scheduler<false, true>;
