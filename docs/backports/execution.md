@@ -3,8 +3,8 @@
 当前为 P2300 senders/receivers 的实用 current-draft subset；精确覆盖与偏差见下文及
 [`execution-conformance-ledger.md`](../roadmap/execution-conformance-ledger.md)。
 
-下文执行库段号按 [N5054](https://github.com/cplusplus/draft/blob/n5054/source/exec.tex)
-定位，另注版本的引用除外。新版草案中 `[exec.let]` 等条款已有重排，见[台账的引用约定](../roadmap/execution-conformance-ledger.md#引用约定)。
+下文执行库段号遵循[台账的引用约定](../roadmap/execution-conformance-ledger.md#引用约定)。
+一般以 N5054 定位，已吸收决议新增或重排的子条款按 N5070 定位，另注版本的引用除外。
 
 ## 如何使用
 

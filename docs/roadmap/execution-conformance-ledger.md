@@ -1,6 +1,6 @@
 # `std::execution` 一致性台账
 
-> 状态：active；最后核对：2026-12-16，基线 `88ad2563`；取代关系：无。状态分类不代表正文已全部重新审计。
+> 状态：active；最后核对：2026-12-17，基线 `e4a09e73`；取代关系：无。状态分类不代表正文已全部重新审计。
 
 
 这份台账记录最近几轮 runtime hardening 后，Forge execution backport 的当前状态。它刻意与
@@ -1000,7 +1000,7 @@ stdexec 的 `into_variant` 自
 [2026-11-24 的 PR #2509](https://github.com/NVIDIA/stdexec/pull/2509) 起使用 sender facade。
 子 sender 未声明值通道的域时，样本中的[属性解析](https://github.com/NVIDIA/stdexec/blob/225947df8188fe48ebf04f5fd5084cf4bf76f7df/include/stdexec/__detail/__facade_resolve.hpp#L397-L408)
 用子 sender 的无标签域回答值完成域。
-[维护说明](https://github.com/NVIDIA/stdexec/blob/225947df8188fe48ebf04f5fd5084cf4bf76f7df/MAINTAINERS.md#L306-L312)
+[维护说明](https://github.com/NVIDIA/stdexec/blob/225947df8188fe48ebf04f5fd5084cf4bf76f7df/MAINTAINERS.md?plain=1#L306-L312)
 明确了这项策略，固定版本上游未见对应测试，
 [变体等待定制用例](https://github.com/NVIDIA/stdexec/blob/225947df8188fe48ebf04f5fd5084cf4bf76f7df/test/stdexec/algos/consumers/test_sync_wait.cpp#L277-L291)也未启用。
 按源码推断，[then](https://github.com/NVIDIA/stdexec/blob/225947df8188fe48ebf04f5fd5084cf4bf76f7df/include/stdexec/__detail/__then.hpp#L176-L180)
@@ -1020,8 +1020,10 @@ stdexec 的 `into_variant` 自
 本问题取得 LWG issue 编号、WG21 作出决议、首个原生实现出现或 DIS 14882.2 相关条文改动时，
 任一项都触发重新裁决。WG21 决议通过后以决议取代本例外。
 
-DIS 14882.2 已于 2026-12-09 登记。据 [N5071](https://github.com/cplusplus/draft/blob/n5070/papers/n5071.md#L26-L60)，
-第 2 版在第 1 版（底本 N5050）上纳入 CWG Poll 1–3 和 LWG Poll 1–2
+[ISO 项目页](https://www.iso.org/standard/91179.html)记录的 DIS 14882.2 登记日期为 2026-12-09。
+据 [N5051](https://github.com/cplusplus/draft/blob/n5050/papers/n5051.md?plain=1#L21-L26)，
+第 1 版以 N5050 为底本。[N5071](https://github.com/cplusplus/draft/blob/n5070/papers/n5071.md?plain=1#L26-L60)
+说明第 2 版在第 1 版上纳入 CWG Poll 1–3 和 LWG Poll 1–2
 （P4453R1、P3861R1），另有编辑性修订。五项投票均未涉及两个 wait。
 `[exec.sync.wait]` 和 `[exec.sync.wait.var]` 在 N5050、N5054 和 N5070 中也逐字相同。
 据此推断第 2 版未改动相关条文，暂不触发重新裁决，待 DIS 正文可读时再核对。
