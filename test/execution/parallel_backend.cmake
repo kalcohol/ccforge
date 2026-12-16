@@ -175,8 +175,7 @@ add_executable(test_execution_parallel_worker_count
 target_link_libraries(test_execution_parallel_worker_count PRIVATE ${_i1a_owner})
 target_include_directories(test_execution_parallel_worker_count PRIVATE "${_parallel_src}")
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang"
-        AND FORGE_TEST_NATIVE_LIBCPP AND "tsan-thread-leak" IN_LIST _i1a_controls
-        AND "gcc_s" IN_LIST CMAKE_CXX_IMPLICIT_LINK_LIBRARIES)
+        AND FORGE_TEST_NATIVE_LIBCPP AND "tsan-thread-leak" IN_LIST _i1a_controls)
     unset(FORGE_TEST_WORKER_GLIBC CACHE)
     _forge_check_native_cxx_source_compiles([=[
         #include <pthread.h>
@@ -184,9 +183,17 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang"
         int main() {}
     ]=] FORGE_TEST_WORKER_GLIBC)
     if(FORGE_TEST_WORKER_GLIBC)
-        # glibc starts pthread cancellation with libgcc_s. Resolve the TSan
-        # cleanup's _Unwind_Resume there too, before libc++ brings in libunwind.
-        target_link_libraries(test_execution_parallel_worker_count PRIVATE "$<${tsan}:gcc_s>")
+        # glibc starts cancellation in libgcc_s even when Clang selects
+        # compiler-rt and LLVM libunwind. Resolve the TSan cleanup there too,
+        # before libc++ or the driver brings in another unwinder.
+        find_library(FORGE_TEST_WORKER_GCC_S NAMES gcc_s libgcc_s.so.1
+            HINTS ${CMAKE_CXX_IMPLICIT_LINK_DIRECTORIES})
+        if(FORGE_TEST_WORKER_GCC_S)
+            target_link_libraries(test_execution_parallel_worker_count PRIVATE
+                "$<${tsan}:${FORGE_TEST_WORKER_GCC_S}>")
+        else()
+            message(WARNING "Worker cancellation under Clang TSan and libc++ on glibc requires libgcc_s")
+        endif()
     endif()
 endif()
 if(FORGE_TEST_TBB_LIBRARY)

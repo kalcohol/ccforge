@@ -1104,6 +1104,12 @@ V19 calls the handler and retries, so D16 must report
 The `execution_parallel_worker_count` test feeds synthetic v1, v2 and hybrid
 hierarchies to the Linux worker policy. It covers finite and unlimited quotas,
 visible ancestors, delegated mounts, fractional limits and the hardware fallback.
+It also checks that sampling leaves a deferred pthread cancellation pending.
+On glibc with Clang TSan and libc++, this test requires a linkable libgcc_s,
+even with compiler-rt and LLVM libunwind. CMake links libgcc_s first for this
+test so glibc and the TSan cleanup use the same unwinder. If CMake cannot
+find it, this combination is unsupported and the check still runs.
+
 The `exit-native-hc` child checks the count sampled by the pool against actual
 worker starts. Windows also checks restricted process affinity. Both Windows
 and macOS keep the hardware count with a floor of two.
