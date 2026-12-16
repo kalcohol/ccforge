@@ -15,7 +15,10 @@ Owner 已接受为了贴近当前 working draft 而做 breaking API change，因
 ## 引用约定
 
 执行库的 C++26 条文段号以 [N5054](https://github.com/cplusplus/draft/blob/n5054/source/exec.tex)
-为定位底本。明确标注版本或决议的地方按所引文本读取。适用范围仍按
+为定位底本。已吸收决议新增或重排的子条款按 N5070 定位，包括 P4453R1 修改的
+[`[task.state]`](https://github.com/cplusplus/draft/blob/n5070/source/exec.tex#L7917-L8066)
+和新增的 [`[exec.get.scheduler.allocator]`](https://github.com/cplusplus/draft/blob/n5070/source/exec.tex#L897-L920)。
+明确标注版本或决议的地方按所引文本读取。适用范围仍按
 [Búzios 决议](#búzios-决议与批次-d3a)区分 re-DIS、缺陷报告和 C++29 论文。
 例如 [`[exec.let]/8–10`](https://github.com/cplusplus/draft/blob/n5054/source/exec.tex#L4170-L4322)
 在 N5070 已因 P4354R0 重排，`basic-sender` 也从
@@ -1003,9 +1006,13 @@ stdexec 的 `into_variant` 自
 域要定制两个 wait，属性就应如实回答 `set_value_t` 的域，见[等待的可移植性](../backports/execution.md#wait-portability)。
 
 本问题取得 LWG issue 编号、WG21 作出决议、首个原生实现出现或 DIS 14882.2 相关条文改动时，
-任一项都触发重新裁决。DIS 14882.2 已于 2026-12-09 登记。负责人核对了 N5050、
-N5054 与 N5070，两个 wait 的条文逐字相同，本次登记未触发重新裁决。
-WG21 决议通过后以决议取代本例外。
+任一项都触发重新裁决。WG21 决议通过后以决议取代本例外。
+
+DIS 14882.2 已于 2026-12-09 登记。据 [N5071](https://github.com/cplusplus/draft/blob/n5070/papers/n5071.md#L26-L60)，
+第 2 版在第 1 版（底本 N5050）上纳入 CWG Poll 1–3 和 LWG Poll 1–2
+（P4453R1、P3861R1），另有编辑性修订。五项投票均未涉及两个 wait。
+`[exec.sync.wait]` 和 `[exec.sync.wait.var]` 在 N5050、N5054 和 N5070 中也逐字相同。
+据此推断第 2 版未改动相关条文，暂不触发重新裁决，待 DIS 正文可读时再核对。
 
 ### Coroutine 桥的 WD 措辞与实现边界
 
