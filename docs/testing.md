@@ -505,14 +505,19 @@ Forge 消费者只链接 `forge::std` 和线程库，两个参考程序各自只
 
 [组合程序](../test/execution/comparison/composition.cpp)的目标从默认构建排除。
 使用上面脚本输出的 `logs` 目录作为构建目录，在相同环境下逐项执行。
-例如在 Bash 中将该目录赋给 `dir` 后运行以下命令。
+在带有 `timeout` 的 Linux 环境中，用 Bash 将该目录赋给 `dir`，再运行以下命令。
+每个可构建的组合运行三次，每次限时 25 秒。构建日志、标准输出和标准错误分别记录。
 
 ```bash
 for impl in forge stdexec beman; do
   for case_name in when_all bulk bulk_default bulk_direct bulk_default_direct; do
     target="observe_${case_name}_${impl}"
-    if cmake --build "$dir" --target "$target"; then
-      "$dir/$target" || echo "$target status=$?"
+    if cmake --build "$dir" --target "$target" >"$dir/$target.build" 2>&1; then
+      echo "$target"
+      for run in 1 2 3; do
+        timeout 25 "$dir/$target" || echo "$target status=$?"
+      done >"$dir/$target.txt" 2>"$dir/$target.stderr"
+      cat "$dir/$target.txt"
     else
       echo "$target unavailable"
     fi
