@@ -293,6 +293,23 @@ if(UNIX)
     file(REMOVE "${_compiler}.fail")
     _forge_expect_retry("${_retry}" TRUE "${_compiler_arg}")
     _forge_expect_retry("${_retry}-clean" TRUE "${_compiler_arg}")
+
+    # A scanner that actually ran and failed must not create a fallback
+    # cache entry, even when the subsequent compilation succeeds.
+    if(EXISTS "${_forge_build_dir}/expect-hit")
+        file(WRITE "${_compiler}.fail-scan" "")
+        foreach(_pass RANGE 1 2)
+            file(REMOVE "${_compiler}.scanned")
+            _forge_expect_retry("${_retry}-scan" TRUE "${_compiler_arg}")
+            if(NOT EXISTS "${_compiler}.scanned")
+                message(FATAL_ERROR "The dependency scan did not run on pass ${_pass}")
+            endif()
+        endforeach()
+        file(STRINGS "${_retry}-scan/CMakeCache.txt" _keys REGEX "^_FORGE_PROBE_DEPS_.*:INTERNAL=.+")
+        if(_keys)
+            message(FATAL_ERROR "Cached a positive result after a failed scan: ${_keys}")
+        endif()
+    endif()
 endif()
 
 # Match the child binary directory length of a relocated MSVC consumer.

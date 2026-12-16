@@ -1,6 +1,12 @@
 #!/bin/sh
 # The dependency pass also defines the result macro but uses inputs.cpp.
 case " $* " in
+    *"/inputs.cpp "*)
+        if test -f "$0.fail-scan"; then
+            : > "$0.scanned"
+            exit 1
+        fi
+        ;;
     *" -DFORGE_RETRY "*"src.cxx "*)
         if test -f "$0.fail"; then
             echo "src.cxx:1:1: fatal error: error writing output: No space left on device" >&2
