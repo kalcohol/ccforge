@@ -524,11 +524,11 @@ inline constexpr bool enable_sender = __forge_concepts::__enable_sender<S>;
 template<class S>
 concept sender =
     enable_sender<std::remove_cvref_t<S>> &&
-    std::move_constructible<std::remove_cvref_t<S>> &&
-    std::constructible_from<std::remove_cvref_t<S>, S> &&
     requires(const std::remove_cvref_t<S>& s) {
         { std::execution::get_env(s) } -> __forge_queryable;
-    };
+    } &&
+    std::move_constructible<std::remove_cvref_t<S>> &&
+    std::constructible_from<std::remove_cvref_t<S>, S>;
 
 // ──────────────────────────────────────────────────────────────────────────
 // default_domain / get_domain — [exec.domain.default], [exec.get.domain]

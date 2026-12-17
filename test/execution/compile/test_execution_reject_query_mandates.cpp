@@ -238,5 +238,26 @@ int main() {
         }
     }(env);
 #endif
+#elif FORGE_QUERY_CASE == 40 || FORGE_QUERY_CASE == 41
+    // [exec.snd.concepts] Check get_env before either construction
+    // requirement can make sender false without a diagnostic.
+    using attributes = env_holder<ex::env<>, FORGE_QUERY_POSITIVE>;
+    struct pinned : attributes {
+        using sender_concept = ex::sender_tag;
+        pinned() = default;
+        pinned(pinned&&) = delete;
+    };
+    struct move_only : attributes {
+        using sender_concept = ex::sender_tag;
+        move_only() = default;
+        move_only(move_only&&) = default;
+        move_only(const move_only&) = delete;
+    };
+    using candidate = std::conditional_t<FORGE_QUERY_CASE == 40, pinned, move_only&>;
+    [[maybe_unused]] constexpr bool evaluated = ex::sender<candidate>;
+#if FORGE_QUERY_POSITIVE
+    static_assert(!evaluated);
+    static_assert(ex::sender<move_only> && ex::sender<decltype(ex::just())>);
+#endif
 #endif
 }
