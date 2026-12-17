@@ -442,9 +442,9 @@ public:
     // Checking scheduler<X> looks up X == X. If task_scheduler is an
     // associated class of X, that lookup finds this operator with Sch = X and
     // asks scheduler<X> again while it is being decided, which GCC rejects.
-    // Let affine's exact wrapper participate without checking it again.
-    // Unmarked attributes can also associate this class through a template
-    // argument. Exclude them before re-entering the scheduler constraint.
+    // Affine's wrapper hides this class from ADL. Its exact-type check
+    // remains a redundant guard. Likewise, scheduler checks the marker
+    // first, so the local marker guard is redundant for unmarked attributes.
     // A derived eraser stays a concrete right operand only if it cannot
     // bind to the eraser-to-eraser overload, as when volatile-qualified.
     template<class Sch>

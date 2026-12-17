@@ -35,49 +35,55 @@ namespace std::execution {
 
 namespace __forge_affine {
 
+// A member class keeps Scheduler out of the wrapper's ADL associated
+// classes. In particular, its comparisons cannot re-enter scheduler via
+// a mixed comparison or an implicit erasing constructor of Scheduler.
 template<class Scheduler>
-struct __unstoppable_scheduler {
-    using scheduler_concept = scheduler_tag;
+struct __unstoppable_scheduler_box {
+    struct type {
+        using scheduler_concept = scheduler_tag;
 
-    Scheduler __scheduler;
+        Scheduler __scheduler;
 
-    // The supplied query keeps its qualification.
-    template<class Query, class... As>
-        requires __forge_env_detail::__raw_queryable<Query, Scheduler, As...>
-    constexpr decltype(auto) query(Query&& q, As&&... as) const
-        noexcept(__forge_env_detail::__nothrow_raw_queryable<Query, Scheduler, As...>) {
-        return __scheduler.query(static_cast<Query&&>(q), static_cast<As&&>(as)...);
-    }
+        // The supplied query keeps its qualification.
+        template<class Query, class... As>
+            requires __forge_env_detail::__raw_queryable<Query, Scheduler, As...>
+        constexpr decltype(auto) query(Query&& q, As&&... as) const
+            noexcept(__forge_env_detail::__nothrow_raw_queryable<Query, Scheduler, As...>) {
+            return __scheduler.query(static_cast<Query&&>(q), static_cast<As&&>(as)...);
+        }
 
-    template<class Sch = Scheduler>
-        requires std::same_as<Sch, Scheduler>
-    [[nodiscard]] auto schedule() &
-        noexcept(noexcept(std::execution::unstoppable(std::execution::schedule(__scheduler))))
-        -> decltype(std::execution::unstoppable(std::execution::schedule(std::declval<Sch&>())))
-        requires requires(Scheduler& sch) { std::execution::schedule(sch); } {
-        return std::execution::unstoppable(std::execution::schedule(__scheduler));
-    }
-    template<class Sch = Scheduler>
-        requires std::same_as<Sch, Scheduler>
-    [[nodiscard]] auto schedule() const&
-        noexcept(noexcept(std::execution::unstoppable(std::execution::schedule(__scheduler))))
-        -> decltype(std::execution::unstoppable(std::execution::schedule(std::declval<const Sch&>())))
-        requires requires(const Scheduler& sch) { std::execution::schedule(sch); } {
-        return std::execution::unstoppable(std::execution::schedule(__scheduler));
-    }
-    template<class Sch = Scheduler>
-        requires std::same_as<Sch, Scheduler>
-    [[nodiscard]] auto schedule() &&
-        noexcept(noexcept(std::execution::unstoppable(std::execution::schedule(std::move(__scheduler)))))
-        -> decltype(std::execution::unstoppable(std::execution::schedule(std::declval<Sch&&>())))
-        requires requires(Scheduler&& sch) { std::execution::schedule(std::move(sch)); } {
-        return std::execution::unstoppable(std::execution::schedule(std::move(__scheduler)));
-    }
+        template<class Sch = Scheduler>
+            requires std::same_as<Sch, Scheduler>
+        [[nodiscard]] auto schedule() &
+            noexcept(noexcept(std::execution::unstoppable(std::execution::schedule(__scheduler))))
+            -> decltype(std::execution::unstoppable(std::execution::schedule(std::declval<Sch&>())))
+            requires requires(Scheduler& sch) { std::execution::schedule(sch); } {
+            return std::execution::unstoppable(std::execution::schedule(__scheduler));
+        }
+        template<class Sch = Scheduler>
+            requires std::same_as<Sch, Scheduler>
+        [[nodiscard]] auto schedule() const&
+            noexcept(noexcept(std::execution::unstoppable(std::execution::schedule(__scheduler))))
+            -> decltype(std::execution::unstoppable(std::execution::schedule(std::declval<const Sch&>())))
+            requires requires(const Scheduler& sch) { std::execution::schedule(sch); } {
+            return std::execution::unstoppable(std::execution::schedule(__scheduler));
+        }
+        template<class Sch = Scheduler>
+            requires std::same_as<Sch, Scheduler>
+        [[nodiscard]] auto schedule() &&
+            noexcept(noexcept(std::execution::unstoppable(std::execution::schedule(std::move(__scheduler)))))
+            -> decltype(std::execution::unstoppable(std::execution::schedule(std::declval<Sch&&>())))
+            requires requires(Scheduler&& sch) { std::execution::schedule(std::move(sch)); } {
+            return std::execution::unstoppable(std::execution::schedule(std::move(__scheduler)));
+        }
 
-    friend bool operator==(
-        const __unstoppable_scheduler&,
-        const __unstoppable_scheduler&) noexcept = default;
+        friend bool operator==(const type&, const type&) noexcept = default;
+    };
 };
+
+template<class Scheduler>
+using __unstoppable_scheduler = typename __unstoppable_scheduler_box<Scheduler>::type;
 
 template<class Sch, class Env>
 concept __infallible_scheduler = scheduler<Sch> && sender_in<schedule_result_t<Sch>, Env> &&
