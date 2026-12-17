@@ -278,7 +278,14 @@ def test_checkout(root, diff):
         # A second claim can cite stable lines of the same manifest.
         other = dict(path=MANIFEST, lines="2-3", digest=sha(b"".join(lines[1:3]))[:16])
         pointers = [pointer]
-        if fault == "ambiguous":
+        if fault == "zero":
+            # Keep the digest update visible, but remove the manifest reference.
+            pointer["path"] = MIRROR
+        elif fault == "start0":
+            pointer["lines"] = "0-6"
+        elif fault == "reversed":
+            pointer["lines"] = "6-5"
+        elif fault == "ambiguous":
             # The extra pointer has a different, unchanged digest.
             pointers.append(other)
         elif fault == "range":
@@ -310,7 +317,10 @@ def test_checkout(root, diff):
     duplicate_pointer()
     two_pointers = commit()
     invalid = {}
-    for fault, reason in (("ambiguous", "missing or ambiguous manifest pointer"),
+    for fault, reason in (("zero", "missing or ambiguous manifest pointer"),
+                          ("ambiguous", "missing or ambiguous manifest pointer"),
+                          ("start0", "invalid manifest pointer"),
+                          ("reversed", "invalid manifest pointer"),
                           ("range", "invalid manifest pointer"),
                           ("digest", "base manifest pointer mismatch")):
         evidence(old, fault)
