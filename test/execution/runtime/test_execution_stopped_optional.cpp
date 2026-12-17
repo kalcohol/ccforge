@@ -578,6 +578,27 @@ TEST(ExecutionStoppedOptional, MutableHopRemainsWaitable) {
 
 struct conversion_failure {};
 
+struct checked_value {
+    explicit checked_value(int) { throw conversion_failure{}; }
+};
+
+TEST(ExecutionStoppedOptional, LvalueConversionDoesNotAddAnErrorToTheOwnedSender) {
+    auto sender = ex::stopped_as_optional(category_sender<checked_value, int>{});
+    using outer = decltype(sender);
+    using error = ex::set_error_t;
+    using errors = ex::completion_signatures<ex::set_value_t(std::optional<checked_value>),
+                                             error(std::exception_ptr)>;
+    static_assert(std::same_as<ex::completion_signatures_of_t<outer&>, errors>);
+    static_assert(std::same_as<ex::completion_signatures_of_t<outer>, optional_value<int>>);
+    using attrs = ex::env_of_t<outer>;
+    static_assert(!std::invocable<ex::get_completion_domain_t<error>, attrs, ex::env<>>);
+    static_assert(!std::invocable<ex::get_completion_scheduler_t<error>, attrs, ex::env<>>);
+    EXPECT_THROW((void)std::this_thread::sync_wait(sender), conversion_failure);
+    auto result = std::this_thread::sync_wait(std::move(sender));
+    ASSERT_TRUE(result);
+    EXPECT_EQ(std::get<0>(*result), 42);
+}
+
 struct payload {
     int n;
     explicit payload(int value) noexcept : n(value) {}

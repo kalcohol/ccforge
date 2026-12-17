@@ -101,12 +101,11 @@ struct __optional_sig {
     static constexpr bool may_throw = false;
 };
 
-template<class OptionalT, class... Vs>
-struct __optional_sig<OptionalT, set_value_t(Vs...)> {
-    using type = set_value_t(OptionalT);
-    using value = typename OptionalT::value_type;
-    static constexpr bool valid = std::is_constructible_v<value, Vs...>;
-    static constexpr bool may_throw = !std::is_nothrow_constructible_v<value, Vs...>;
+template<class V, class... Vs>
+struct __optional_sig<std::optional<V>, set_value_t(Vs...)> {
+    using type = set_value_t(std::optional<V>);
+    static constexpr bool valid = std::is_constructible_v<V, Vs...>;
+    static constexpr bool may_throw = !std::is_nothrow_constructible_v<V, Vs...>;
 };
 
 template<class OptionalT>
@@ -233,7 +232,7 @@ template<class Child, class R>
 using __optional_for = typename __selection<Child, __forge_detail::__fwd_env_t<env_of_t<R>>>::optional_t;
 
 template<class Child, class R>
-concept __optional_connectable = requires {
+concept __optional_connectable = std::constructible_from<std::remove_cvref_t<Child>, Child> && requires {
     typename __optional_for<Child, R>;
     typename connect_result_t<std::remove_cvref_t<Child>, __optional_recv<R, __optional_for<Child, R>>>;
 };

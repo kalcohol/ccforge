@@ -454,14 +454,9 @@ struct __attrs {
 
     template<class Tag, class... Env>
     static consteval bool __possible() {
-        using none = __forge_meta::type_list<>;
-        if constexpr (__selects) {
-            return !std::same_as<decltype(__paths<Tag, false, Env...>()), none> ||
-                   !std::same_as<decltype(__origins<Tag>(__selected_rows<Source&, Env...>())), none> ||
-                   !std::same_as<decltype(__paths<Tag, true, Env...>()), none>;
-        } else {
-            return !std::same_as<decltype(__paths<Tag, false, Env...>()), none>;
-        }
+        // Producers inspect the decayed sender. A conversion required
+        // only for a borrowed wrapper cannot add a channel to its copy.
+        return !std::same_as<decltype(__paths<Tag, false, Env...>()), __forge_meta::type_list<>>;
     }
 
     template<class A, class B>
