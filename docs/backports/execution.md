@@ -130,7 +130,10 @@ closure 的隐式转换参与 pipe。按 [`[exec.adapt.obj]/2`](https://eel.is/c
   必须能用副本实际发送的参数构造。构造可能抛出时，签名包含
   `set_error_t(std::exception_ptr)`。停止则交付空的 `optional<V>`。
   `stopped_as_error` 从外层相应类别构造 child 和错误值，仍按右值连接 child 副本。
-  对这两种适配器，可变左值路径都允许仅能从可变左值复制的成员。
+  两种适配器都要求能从相应类别隐式复制成员。若成员只能用 `T(T&)` 复制，
+  可变左值路径仍然可用，前提是外层本身也能复制。省略 `T(const T&)`
+  和显式将其声明为删除会影响外层隐式复制构造函数的签名。若成员删除了
+  `T(T&)`，但可从 const 左值隐式复制，可用 `std::as_const(s)` 明确选择该路径。
 - 调度器：`inline_scheduler`、`run_loop`（mutex+cv，跨工具链可移植）
 - Stop tokens：`inplace_stop_source/token/callback`、`never_stop_token`、stoppable concepts
 - Allocator 查询：`std::get_allocator`、`std::get_scheduler_allocator`
