@@ -209,17 +209,22 @@ evidence without changing the bulk implementation or the generic transform.
   `task_scheduler` (`3d3f365d`) and `forge::any_scheduler` (`__scheduler_candidate`)
   remain as redundant guards.
 
-- **TS-07, marked user wrappers (found in batch F).** Once scheduling and
-  progress succeed for a marked user wrapper, the draft's equality check
-  can still re-enter `scheduler<S>` by argument-dependent lookup in two cases.
+- **TS-07, marked user wrappers (found in batch F).** The first equality
+  check occurs inside the [progress CPO prerequisite](#scheduler-progress),
+  after the scheduling expression and the member query have been checked.
+  For a marked user wrapper, argument-dependent lookup can reach a candidate
+  that requires the very scheduler constraint under evaluation.
 
-  1. GCC 16 diagnoses the mixed comparison of an associated `task_scheduler`
-     with the wrapper. For example, a `W = wrap<task_scheduler>` with mutable
-     scheduling reaches this comparison for `W`, `W&` and `W&&`.
-  2. Both GCC 16 and Clang 19 diagnose a conversion through an implicit
-     erasing constructor constrained by `scheduler<S>`. A wrapper that can
-     schedule on const objects and answers the progress query can reach
-     this case even for a const lvalue.
+  1. A mixed comparison takes a fixed left operand and a right operand
+     constrained by `scheduler<S>`. GCC 16 diagnoses this cycle when the
+     left operand's class is associated with the wrapper. For example,
+     `W = wrap<task_scheduler>` with mutable scheduling reaches it for
+     `W`, `W&` and `W&&`.
+  2. An implicit erasing constructor requires `scheduler<S>`. Both GCC 16
+     and Clang 19 can diagnose the cycle if the wrapper supports scheduling
+     in the category deduced for `S`. For a const lvalue in an equality
+     expression, a forwarding constructor deduces `const W&`. A by-value
+     constructor deduces `W`, so even mutable-only scheduling can suffice.
 
   Default tasks can await ordinary senders because the nested scheduler type
   in `affine` keeps the starting scheduler out of the wrapper's associated
@@ -227,13 +232,11 @@ evidence without changing the bulk implementation or the generic transform.
   guard. The value completion scheduler of the lowered `continues_on` remains
   comparable with the eraser in both orders.
 
-- **Derived erasers.**
-
-  The mixed comparison skips the scheduler check for `task_scheduler` itself
-  and for a non-volatile, public, unambiguous derived eraser. User-defined
-  conversions to `const task_scheduler&` are outside this guard. A non-volatile
-  public derived eraser therefore uses eraser-to-eraser comparison (the retained
-  deviation). A volatile-qualified derived scheduler remains a concrete operand
+- **TS-07, derived erasers.** The mixed comparison skips the scheduler check
+  for `task_scheduler` itself and for a non-volatile, public, unambiguous
+  derived eraser. User-defined conversions to `const task_scheduler&` are
+  outside this guard. A non-volatile public derived eraser therefore uses
+  eraser-to-eraser comparison (the retained deviation). A volatile-qualified derived scheduler remains a concrete operand
   and compares unequal, as in the draft.
 
   The erasing constructor, with or without an explicit allocator, remains
@@ -701,7 +704,7 @@ Sender attributes 的转发视图保留 `get_env(sndr)` 的确切类型（引用
   `inline_scheduler` 的指定查询列表缺少进度查询，Forge 仍保留显式成员。
 
   **理由。** 字面递归无法判定任何调度器，因而没有可照搬的字面实现，也没有可据此
-  判定为更严的有效结果。只在造成循环的前提里检查成员表达式，保留公开概念的原有
+  判定为更严的有效结果。只在造成循环的前提里检查成员表达式，保留草案对公开概念的
   要求与顺序。此处没有按参考库改变结果，按措辞问题记在本节。
 
   **参考实现。** stdexec `225947df` 的
@@ -709,7 +712,7 @@ Sender attributes 的转发视图保留 `get_env(sndr)` 的确切类型（引用
   不要求进度，[CPO](https://github.com/NVIDIA/stdexec/blob/225947df8188fe48ebf04f5fd5084cf4bf76f7df/include/stdexec/__detail/__schedulers.hpp#L533-L549)
   提供 `weakly_parallel` 默认值。Beman `92752700` 的
   [CPO](https://github.com/bemanproject/execution/blob/9275270055b34aa9e319632128d89e8ea401858b/include/beman/execution/detail/get_forward_progress_guarantee.hpp#L26-L36)
-  用辅助概念 [`almost_scheduler`](https://github.com/bemanproject/execution/blob/9275270055b34aa9e319632128d89e8ea401858b/include/beman/execution/detail/almost_scheduler.hpp#L35-L43)
+  用辅助概念 [`almost_scheduler`](https://github.com/bemanproject/execution/blob/9275270055b34aa9e319632128d89e8ea401858b/include/beman/execution/detail/almost_scheduler.hpp#L35-L44)
   打破循环。
 
 - Schedule sender 的 parity 与 signatures 一致性等措辞问题留待后续调度工作核对。
