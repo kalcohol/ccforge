@@ -576,6 +576,37 @@ TEST(ExecutionStoppedOptional, MutableHopRemainsWaitable) {
     EXPECT_EQ(std::get<0>(*result), 1);
 }
 
+struct list_value {
+    int n;
+    explicit list_value(std::initializer_list<int>& values) : n(*values.begin()) {}
+};
+
+TEST(ExecutionStoppedOptional, ChecksTheActualInPlaceConstruction) {
+    using list = std::initializer_list<int>;
+    static_assert(!std::is_constructible_v<list_value, list>);
+    static_assert(std::is_constructible_v<std::optional<list_value>, std::in_place_t, list>);
+    auto sender = ex::stopped_as_optional(category_sender<list_value, void, list>{});
+    using cs = ex::completion_signatures<ex::set_value_t(std::optional<list_value>),
+                                        ex::set_error_t(std::exception_ptr)>;
+    static_assert(std::same_as<ex::completion_signatures_of_t<decltype(sender)&>, cs>);
+    auto result = std::this_thread::sync_wait(sender);
+    ASSERT_TRUE(result);
+    ASSERT_TRUE(std::get<0>(*result));
+    EXPECT_EQ(std::get<0>(*result)->n, 42);
+}
+
+TEST(ExecutionStoppedOptional, TheEliminatedChannelDoesNotInstantiateTheValueCallback) {
+    auto child = ex::then(ex::just(), []<class... Args>(Args...) {
+        static_assert(sizeof...(Args) != 0);
+        return 1;
+    });
+    auto sender = ex::stopped_as_optional(std::move(child));
+    using attrs = ex::env_of_t<decltype(sender)>;
+    using stop = ex::set_stopped_t;
+    static_assert(!std::invocable<ex::get_completion_scheduler_t<stop>, attrs, ex::env<>>);
+    static_assert(!std::invocable<ex::get_completion_domain_t<stop>, attrs, ex::env<>>);
+}
+
 struct conversion_failure {};
 
 struct checked_value {

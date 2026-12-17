@@ -104,7 +104,12 @@ struct __optional_sig {
 template<class V, class... Vs>
 struct __optional_sig<std::optional<V>, set_value_t(Vs...)> {
     using type = set_value_t(std::optional<V>);
-    static constexpr bool valid = std::is_constructible_v<V, Vs...>;
+    // The in-place expression can also select optional's initializer-list
+    // overload. The noexcept operand in [exec.stopped.opt] tests V directly.
+    static constexpr bool valid = [] {
+        if constexpr (std::same_as<V, std::nullopt_t> || std::same_as<V, std::in_place_t>) return false;
+        else return std::is_constructible_v<std::optional<V>, std::in_place_t, Vs...>;
+    }();
     static constexpr bool may_throw = !std::is_nothrow_constructible_v<V, Vs...>;
 };
 

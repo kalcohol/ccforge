@@ -426,9 +426,7 @@ struct __attrs {
     template<class Tag, bool Borrow, class... Env>
     static consteval auto __paths() {
         using recovered = typename Policy::recovered;
-        if constexpr (__selects) {
-            return decltype(__origins<Tag>(__rows<Borrow, Env...>())){};
-        } else if constexpr (std::same_as<Tag, set_stopped_t> &&
+        if constexpr (std::same_as<Tag, set_stopped_t> &&
                       (std::same_as<recovered, set_stopped_t> || Policy::stops_as_error)) {
             return __forge_meta::type_list<>{};
         } else if constexpr (std::same_as<Tag, set_value_t> &&
@@ -468,7 +466,9 @@ struct __attrs {
     template<class Tag, class... Env>
     static consteval auto __agreed() {
         using moved = decltype(__paths<Tag, false, Env...>());
-        if constexpr (__selects) {
+        // Only the conversion error depends on the selected value type.
+        // Keep the structural value and stopped queries lazy.
+        if constexpr (__selects && std::same_as<Tag, set_error_t>) {
             using mut = decltype(__candidate<Tag, Source&, Env...>());
             using borrowed = decltype(__candidate<Tag, const Source&, Env...>());
             using value = decltype(__candidate<Tag, Source, Env...>());
