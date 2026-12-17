@@ -1,4 +1,5 @@
 #include <execution>
+#include "scheduler_erasure.hpp"
 #include <type_traits>
 #include <utility>
 namespace ex = std::execution;
@@ -245,56 +246,6 @@ static_assert(!connects<with_return&>);
 // User schedulers can bring a constrained comparison or conversion into
 // equality lookup for unmarked adaptor attributes through ADL.
 namespace user {
-template<class Scheduler, bool WithDomain = false>
-struct schedule_sender {
-    using sender_concept = ex::sender_tag;
-    template<class Self, class...>
-    static constexpr auto get_completion_signatures() noexcept
-        -> ex::completion_signatures<ex::set_value_t()> { return {}; }
-    template<class R>
-    auto connect(R r) const noexcept -> ex::connect_result_t<decltype(ex::just()), R> {
-        return ex::connect(ex::just(), std::move(r));
-    }
-    struct attrs {
-        Scheduler query(ex::get_completion_scheduler_t<ex::set_value_t>) const noexcept { return {}; }
-        ex::default_domain query(ex::get_completion_domain_t<ex::set_value_t>) const noexcept
-            requires WithDomain { return {}; }
-    };
-    attrs get_env() const noexcept { return {}; }
-};
-
-template<bool WithDomain>
-struct mixed {
-    using scheduler_concept = ex::scheduler_tag;
-    mixed() = default;
-    template<class S>
-        requires (!std::same_as<mixed, std::remove_cvref_t<S>>) && ex::scheduler<S>
-    explicit mixed(S&&) noexcept {}
-    friend bool operator==(const mixed&, const mixed&) noexcept { return true; }
-    template<class S>
-        requires (!std::same_as<mixed, S>) && ex::scheduler<S>
-    friend bool operator==(const mixed&, const S&) noexcept { return false; }
-    schedule_sender<mixed, WithDomain> schedule() noexcept { return {}; }
-    ex::default_domain query(ex::get_completion_domain_t<ex::set_value_t>) const noexcept
-        requires WithDomain { return {}; }
-    auto query(ex::get_forward_progress_guarantee_t) const noexcept {
-        return ex::forward_progress_guarantee::weakly_parallel;
-    }
-};
-
-struct implicit_eraser {
-    using scheduler_concept = ex::scheduler_tag;
-    implicit_eraser() = default;
-    template<class S>
-        requires (!std::same_as<implicit_eraser, std::remove_cvref_t<S>>) && ex::scheduler<S>
-    implicit_eraser(S&&) noexcept {}
-    friend bool operator==(const implicit_eraser&, const implicit_eraser&) noexcept { return true; }
-    schedule_sender<implicit_eraser> schedule() noexcept { return {}; }
-    auto query(ex::get_forward_progress_guarantee_t) const noexcept {
-        return ex::forward_progress_guarantee::weakly_parallel;
-    }
-};
-
 template<class Sch>
 void check() {
     static_assert(ex::scheduler<Sch> && ex::scheduler<Sch&>);

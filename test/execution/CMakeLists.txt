@@ -924,6 +924,22 @@ if(MSVC)
     target_compile_options(test_execution_scheduling_conformance_runtime PRIVATE /bigobj)
 endif()
 
+# Keep the scheduler constraints and ADL cases in separate translation units.
+forge_add_execution_compile_probe(test_execution_scheduler_wrapper_erasure
+    test_execution_scheduler_wrapper_erasure.cpp execution_scheduler_wrapper_erasure_compile OWNER STD)
+forge_add_execution_compile_probe(test_execution_scheduler_wrapper_no_progress
+    test_execution_scheduler_wrapper_no_progress.cpp execution_scheduler_wrapper_no_progress_compile OWNER STD)
+forge_add_execution_compile_probe(test_execution_scheduler_wrapper_const_no_progress
+    test_execution_scheduler_wrapper_const_no_progress.cpp execution_scheduler_wrapper_const_no_progress_compile OWNER STD)
+forge_add_execution_compile_probe(test_execution_scheduler_wrapper_task_scheduler
+    test_execution_scheduler_wrapper_task_scheduler.cpp execution_scheduler_wrapper_task_scheduler_compile OWNER STD)
+forge_add_execution_runtime_test(test_execution_affine_implicit_eraser
+    test_execution_affine_implicit_eraser.cpp execution_affine_implicit_eraser OWNER STD)
+forge_add_execution_runtime_test(test_execution_affine_mixed_eraser
+    test_execution_affine_mixed_eraser.cpp execution_affine_mixed_eraser OWNER STD)
+forge_add_execution_runtime_test(test_execution_affine_const_eraser
+    test_execution_affine_const_eraser.cpp execution_affine_const_eraser OWNER STD)
+
 # Awaitable signatures, coroutine ownership and Mandates.
 # The execution prefix includes the frame self-destruction tests in both sanitizer lanes.
 set(_forge_awaitable_saved_defs "${CMAKE_REQUIRED_DEFINITIONS}")
