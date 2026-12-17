@@ -371,23 +371,44 @@ struct __error_sender {
     S __sndr;
     Err __err;
 
+    template<class Child, class Error>
+    explicit __error_sender(std::in_place_t, Child&& s, Error&& err)
+        : __sndr(std::forward<Child>(s)), __err(std::forward<Error>(err)) {}
+
+    // sender<S&> checks construction of the wrapper itself. A deleted
+    // const copy of either member must not hide its mutable copy.
+    __error_sender(__error_sender&) = default;
+    __error_sender(const __error_sender&) = default;
+    __error_sender(__error_sender&&) = default;
+    __error_sender& operator=(const __error_sender&) = default;
+    __error_sender& operator=(__error_sender&&) = default;
+
     template<receiver R>
         requires sender_in<S, env_of_t<R>> &&
                  requires { typename connect_result_t<S, __error_recv<Err, R>>; }
-    auto connect(R r) && -> __error_op<S, Err, R>
-    {
+    auto connect(R r) && -> __error_op<S, Err, R> {
         return __error_op<S, Err, R>(
             std::move(__sndr), std::move(__err), std::move(r));
     }
 
     template<receiver R>
-        requires std::copy_constructible<S> && std::copy_constructible<Err> && sender_in<S, env_of_t<R>> &&
+        requires std::constructible_from<S, S&> && std::constructible_from<Err, Err&> &&
+                 sender_in<S, env_of_t<R>> &&
                  requires { typename connect_result_t<S, __error_recv<Err, R>>; }
-    auto connect(R r) const& -> __error_op<S, Err, R>
-    {
-        return __error_op<S, Err, R>(
-            __sndr, __err, std::move(r));
+    auto connect(R r) & -> __error_op<S, Err, R> {
+        return __error_op<S, Err, R>(S(__sndr), Err(__err), std::move(r));
     }
+
+    template<receiver R>
+        requires std::constructible_from<S, const S&> && std::constructible_from<Err, const Err&> &&
+                 sender_in<S, env_of_t<R>> &&
+                 requires { typename connect_result_t<S, __error_recv<Err, R>>; }
+    auto connect(R r) const& -> __error_op<S, Err, R> {
+        return __error_op<S, Err, R>(S(__sndr), Err(__err), std::move(r));
+    }
+
+    template<class R> void connect(R) & = delete;
+    template<class R> void connect(R) && = delete;
 
     template<class... Env>
     using __cs = typename __error_cs<completion_signatures_of_t<S, Env...>, Err>::type;
@@ -426,14 +447,14 @@ struct __error_closure : sender_adaptor_closure<__error_closure<Err>> {
         requires std::copy_constructible<Err>
     [[nodiscard]] auto operator()(S&& sndr) const& {
         return __error_sender<std::decay_t<S>, Err>{
-            __forge_detail::__forward_as_given(std::forward<S>(sndr)), __err};
+            std::in_place, __forge_detail::__forward_as_given(std::forward<S>(sndr)), __err};
     }
 
     template<sender S>
         requires std::move_constructible<Err>
     [[nodiscard]] auto operator()(S&& sndr) && {
         return __error_sender<std::decay_t<S>, Err>{
-            __forge_detail::__forward_as_given(std::forward<S>(sndr)),
+            std::in_place, __forge_detail::__forward_as_given(std::forward<S>(sndr)),
             std::move(__err)};
     }
 };
@@ -443,7 +464,7 @@ struct __error_t {
         requires __forge_detail::__movable_value<Err>
     [[nodiscard]] auto operator()(S&& sndr, Err&& err) const {
         return __error_sender<std::decay_t<S>, std::decay_t<Err>>{
-            __forge_detail::__forward_as_given(std::forward<S>(sndr)),
+            std::in_place, __forge_detail::__forward_as_given(std::forward<S>(sndr)),
             std::forward<Err>(err)};
     }
 

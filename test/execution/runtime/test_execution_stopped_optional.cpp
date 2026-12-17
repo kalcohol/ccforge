@@ -340,3 +340,80 @@ TEST(ExecutionStoppedOptional, EmptyEnvironmentVoidDoesNotRejectActualIntValue) 
     verify(ex::stopped_as_optional(ex::read_env(empty_void_query{})));
     verify(ex::read_env(empty_void_query{}) | ex::stopped_as_optional);
 }
+
+namespace {
+
+enum class copied_from { none, mutable_source, const_source };
+
+template<bool AllowConst>
+struct copy_probe {
+    copied_from* source;
+    explicit copy_probe(copied_from& origin) : source(&origin) {}
+    copy_probe(copy_probe&&) = default;
+    copy_probe(copy_probe& other) : source(other.source) { *source = copied_from::mutable_source; }
+    copy_probe(const copy_probe& other) requires AllowConst
+        : source(other.source) { *source = copied_from::const_source; }
+    copy_probe(const copy_probe&) requires (!AllowConst) = delete;
+};
+
+// Both stopped adaptors connect a fresh copy as an rvalue.
+template<bool AllowConst, bool Stopped>
+struct copy_sender : copy_probe<AllowConst> {
+    using sender_concept = ex::sender_tag;
+    using copy_probe<AllowConst>::copy_probe;
+    copy_sender(copy_sender&) = default;
+    copy_sender(const copy_sender&) = default;
+    copy_sender(copy_sender&&) = default;
+
+    template<class Self, class... Env>
+    static consteval auto get_completion_signatures() {
+        if constexpr (Stopped) return ex::completion_signatures<ex::set_stopped_t()>{};
+        else return ex::completion_signatures<ex::set_value_t(int)>{};
+    }
+
+    template<class R>
+    auto connect(R r) && {
+        if constexpr (Stopped) return ex::connect(ex::just_stopped(), std::move(r));
+        else return ex::connect(ex::just(42), std::move(r));
+    }
+};
+
+struct probe_error_receiver {
+    using receiver_concept = ex::receiver_tag;
+    copied_from** result;
+    template<bool AllowConst>
+    void set_error(copy_probe<AllowConst>&& e) && noexcept { *result = e.source; }
+};
+
+template<class S, class R>
+concept connects_to = requires(S&& s, R r) { ex::connect(std::forward<S>(s), std::move(r)); };
+
+template<bool ChildConst, bool ErrorConst>
+void check_error_copies() {
+    copied_from child{}, error{};
+    auto sender = ex::stopped_as_error(copy_sender<ChildConst, true>{child}, copy_probe<ErrorConst>{error});
+    using outer = decltype(sender);
+    static_assert(connects_to<outer&, probe_error_receiver>);
+    static_assert(connects_to<const outer&, probe_error_receiver> == (ChildConst && ErrorConst));
+    auto check = [&](auto&& source, copied_from expected) {
+        child = error = copied_from::none;
+        copied_from* delivered = nullptr;
+        auto op = ex::connect(std::forward<decltype(source)>(source), probe_error_receiver{&delivered});
+        ex::start(op);
+        EXPECT_EQ(&error, delivered);
+        EXPECT_EQ(expected, child);
+        EXPECT_EQ(expected, error);
+    };
+    check(sender, copied_from::mutable_source);
+    if constexpr (ChildConst && ErrorConst) check(std::as_const(sender), copied_from::const_source);
+    check(std::move(sender), copied_from::none);
+}
+
+TEST(ExecutionStoppedAsError, CopiesBothOperandsFromTheOuterCategory) {
+    check_error_copies<true, true>();
+    check_error_copies<true, false>();
+    check_error_copies<false, true>();
+    check_error_copies<false, false>();
+}
+
+} // namespace
