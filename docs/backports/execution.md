@@ -124,6 +124,13 @@ closure 的隐式转换参与 pipe。按 [`[exec.adapt.obj]/2`](https://eel.is/c
   不满足该约束。当前实现将 shape 验证延迟到实际环境下的 completion-signature
   查询或 `connect`；创建 adaptor 时不猜测 `empty_env`。这是一项已接受的 creation
   Mandate 延迟偏差。创建该 adaptor 时尚未使用通用 `make-sender` 的分类规则。
+  例如 `auto s = stopped_as_optional(child);`，对 `s`、`std::as_const(s)` 和
+  `std::move(s)` 分别按 `Child&`、`const Child&` 和 `Child` 的签名选取值类型 `V`。
+  连接时从对应类别复制或移动 child，再以右值连接副本。因此选出的 `V`
+  必须能用副本实际发送的参数构造。构造可能抛出时，签名包含
+  `set_error_t(std::exception_ptr)`。停止则交付空的 `optional<V>`。
+  `stopped_as_error` 从外层相应类别构造 child 和错误值，仍按右值连接 child 副本。
+  对这两种适配器，可变左值路径都允许仅能从可变左值复制的成员。
 - 调度器：`inline_scheduler`、`run_loop`（mutex+cv，跨工具链可移植）
 - Stop tokens：`inplace_stop_source/token/callback`、`never_stop_token`、stoppable concepts
 - Allocator 查询：`std::get_allocator`、`std::get_scheduler_allocator`
@@ -1105,6 +1112,8 @@ P3682 将 `split` 从工作草案移除；该接口现由 Forge 头文件提供�
 | 用 `unstoppable` 组合 closures | 在自定义 `sender_adaptor_closure` 内调用 `unstoppable(sndr)` |
 | `into_variant()` | `into_variant(sndr)` 或 `sndr \| into_variant` |
 | `stopped_as_optional()` | `stopped_as_optional(sndr)` 或 `sndr \| stopped_as_optional` |
+| `s = stopped_as_optional(child)` 后用 `sync_wait(s)` 取得仅右值类别支持的值类型 | 若只使用一次，改用 `sync_wait(std::move(s))`。需要复用时让左值签名给出可从右值交付参数构造的值类型 |
+| 对缺少 const 签名的 child 使用 `sync_wait(std::as_const(s))` | 若可变签名有效且可从可变左值复制，使用 `sync_wait(s)` |
 | `on(sch, closure)` 的非 pipeable closure 实参 | 使用 `then(f)` 等库 closure，或派生自 `sender_adaptor_closure` 的用户 closure |
 | `on(sndr, sch, closure)` 的非 pipeable closure 实参 | 使用 `then(f)` 等库 closure，或派生自 `sender_adaptor_closure` 的用户 closure |
 | `std::execution::bulk(sndr, shape, f)` | `forge::bulk(sndr, shape, f)` 或传入执行策略 |
