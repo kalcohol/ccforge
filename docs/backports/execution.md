@@ -186,9 +186,12 @@ static_assert(ex::sender_in<Read, Context>);
 没有匹配的静态成员时才尝试从 awaitable 合成签名。选中的成员必须能在常量求值中
 返回有效的 `completion_signatures`，其结果无效时不会再试下一种形式。
 
-无环境查询既找不到成员又不能合成签名时，以 `dependent_sender_error` 标记环境依赖。
-`dependent_sender<S>` 不保证在任意环境都能得到签名。缺少常量求值异常支持的工具链
-只能识别上述缺少无环境查询的情形，不能识别自定义成员主动抛出的该异常。
+对满足 `sender<S>` 的类型，无环境查询既找不到成员又不能合成签名时，`dependent_sender<S>` 为真。
+支持常量求值异常的工具链还能识别自定义成员主动抛出的 `dependent_sender_error`，
+包括 `auto` 返回类型的无环境分支只抛出该异常、因而推导为 `void` 的情形。
+查询会先调用成员，即使结果类型无效，成员抛出的异常也会原样传播。
+缺少常量求值异常支持时，回移只能识别前一种缺少无环境查询的情形。
+`dependent_sender<S>` 不保证在任意环境都能得到签名。
 [迁移表](#已移除扩展与迁移)给出了旧调用和旧成员的替换方式。
 
 ## 限制与偏差
@@ -209,6 +212,10 @@ static_assert(ex::sender_in<Read, Context>);
   会等待 invocation 返回。source 必须活过全部注册和 `request_stop()`，包括 callback
   返回后的 source 访问。协议见
   [`inplace-stop-callback-design.md`](../roadmap/inplace-stop-callback-design.md)。
+- 回移的 `std::stoppable_token<Token>` 先检查 `callback_type` 模板是否存在，随后检查
+  `stop_requested()` 和 `stop_possible()` 均不抛异常且返回 `bool`，以及拷贝和移动构造均不抛异常。
+  最后检查 `std::copyable<Token>` 和 `std::equality_comparable<Token>`。
+  概念检查不会用假定的回调类型实例化 `callback_type`。
 - `std::unstoppable_token` 保留对静态 `constexpr stop_possible()` 返回 `false` 的判断，
   并在 GCC ≥ 16、AppleClang ≥ 21 和 MSVC ≥ 19.52（不含 clang-cl）上启用实测通过的
   [`[stoptoken.concepts]`](https://eel.is/c++draft/stoptoken.concepts#4) 草案判断。它在未知的
@@ -250,7 +257,8 @@ static_assert(ex::sender_in<Read, Context>);
   `env_of_t<R>` 检查 `sender_in`，并要求 receiver 接收声明的每一种完成。
   `connect_result_t`、`noexcept(connect(...))` 或 `requires` 只查询表达式，
   不会触发连接函数体中的这些断言。成员自身的约束仍会参与检查。
-  协程路径还要能按值传入变换后的 sender 与 receiver，并能接收协程实际交付的完成。
+  协程路径还要能按值传入变换后的 sender 与 receiver。检测这条路径时，按顺序检查
+  receiver 能否接收值、`std::exception_ptr` 和停止信号，遇到第一个不匹配的签名即停止。
 - `bulk` / `bulk_unchunked` / `bulk_chunked` 只在原生 `<execution>` 提供 policy 对象时
   声明 current-WD 的 policy 重载。仅有头文件或 policy trait 不足以开启重载。
   Backport wrapper 按翻译单元读取 libc++ 的 PSTL 配置或 libstdc++ / MSVC STL 的
@@ -992,6 +1000,8 @@ stop token、scheduler、queryable 或 progress 结果要求。类型 Mandates �
 随后对具名左值 `sch` 调用 `get_forward_progress_guarantee(sch)`，结果必须
 恰为 `forward_progress_guarantee`。最后检查去除 cv/ref 后的类型依次满足
 `equality_comparable` 和 `copyable`。
+在重载决议中，`scheduler<Sch>` 已包含 `std::copyable<std::remove_cvref_t<Sch>>`
+和标记的 `std::derived_from` 约束。重复添加这些约束不会使重载更受约束。
 
 调度器应提供 `query(get_forward_progress_guarantee) const noexcept`。
 进度 CPO 在自己的进度检查处只要求 const 成员查询良构，随后检查相等与复制。
@@ -1082,6 +1092,8 @@ P3682 将 `split` 从工作草案移除；该接口现由 Forge 头文件提供�
 | `std::execution::make_env(envs...)` | `std::execution::env{envs...}`；需要保留转发的值类别时显式传入相应的左值或右值引用表达式 |
 | `std::execution::queryable<E>` | `std::destructible<E>` |
 | `std::execution::sender_to<S, R>` | 用 `receiver<R>`、`sender_in<S, env_of_t<R>>`、各 completion signature 的接收要求与 `connect(s, r)` 的有效性表达所需约束 |
+| 带 sender 标记的类型提供可能抛出的 `Env get_env() const`，依赖 `sender<Immovable>` 或 `sender<MoveOnly&>` 先因构造要求而得到 `false` | 改用 `Env get_env() const noexcept` 并返回可查询的环境。无属性时可省略该成员。现在先检查 `get_env`，满足要求后这两个概念判断仍为 `false` |
+| 自定义 stop token 声明 `Token& operator=(const Token&) = delete` | 提供拷贝赋值，例如成员均可赋值时用 `Token& operator=(const Token&) = default`，使类型满足 `std::copyable` |
 | `std::stoppable_token_for<Token, Callback>` | 用 `std::stoppable_token<Token>`、`std::invocable<Callback>` 与 `std::stop_callback_for_t<Token, Callback>` 的所需构造约束表达兼容性 |
 | `std::execution::sync_wait_with_variant(s)` | `std::this_thread::sync_wait_with_variant(s)` |
 | `std::execution::empty_env` | `std::execution::env<>` 或 `forge::empty_env`（同一类型） |
@@ -1112,6 +1124,7 @@ P3682 将 `split` 从工作草案移除；该接口现由 Forge 头文件提供�
 | `sends_stopped_v<S, Env>` | `sends_stopped<S, Env>` |
 | `receiver_of` | 用 `receiver` 和各 completion signature 的调用要求表达约束。 |
 | `get_forward_progress_guarantee(sch)` 的 `weakly_parallel` 默认分支 | 提供 `sch.query(get_forward_progress_guarantee) const noexcept`。 |
+| 两个形参相同、返回类型不同的重载分别要求 `scheduler<S>` 和 `scheduler<S> && std::copyable<std::remove_cvref_t<S>>`，依赖后者优先 | 两者现在会产生歧义。若第二个重载需要默认构造调度器，改用 `scheduler<S> && std::default_initializable<std::remove_cvref_t<S>>`。若没有额外要求，合并两个重载 |
 | `sndr \| continues_on(sch)` | `continues_on(sndr, sch)` |
 | `tag_invoke(get_env_t, const R&)` | `R::get_env() const noexcept` |
 | `tag_invoke(std::get_stop_token_t, const E&)`（其他环境查询同样迁移） | `E::query(std::get_stop_token_t) const noexcept` |
