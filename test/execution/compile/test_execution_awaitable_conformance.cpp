@@ -42,6 +42,21 @@ static_assert(!noexcept(ex::connect(a::start_sender{}, a::start_receiver{})));
 static_assert(ex::__forge_sender_to<a::adl_value_awaiter, awaitable_adl::receiver>);
 static_assert(!ex::__forge_awaitable::__is_awaitable<a::int_awaiter, a::rejecting_promise>);
 
+// The awaitable's value signature fails first. Deducing the return type
+// of set_error for exception_ptr would instantiate an invalid body.
+struct void_value_receiver {
+    using receiver_concept = ex::receiver_tag;
+    void set_value() && noexcept {}
+    template<class E>
+    auto set_error(E&& error) && noexcept { return static_cast<void>(error.what()); }
+    void set_stopped() && noexcept {}
+};
+template<class R>
+concept accepts_int_awaiter = requires { ex::connect(a::int_awaiter{}, std::declval<R>()); };
+static_assert(ex::receiver<void_value_receiver>);
+static_assert(!accepts_int_awaiter<void_value_receiver>);
+static_assert(accepts_int_awaiter<a::receiver>);
+
 // LWG 4359 applies before dispatch, including the identity fallback.
 template<class T>
 concept accepts_lvalue_promise_only =

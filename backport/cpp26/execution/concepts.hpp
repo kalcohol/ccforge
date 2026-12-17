@@ -865,20 +865,19 @@ struct receiver_accepts<R, set_stopped_t()>
     : std::bool_constant<
           __forge_cpo_detail::__nothrow_member_set_stopped<R>> {};
 
-template<class R, class Sig>
-inline constexpr bool receiver_accepts_v = receiver_accepts<R, Sig>::value;
-
 template<class R, class Completions>
-struct receiver_of_impl : std::false_type {};
+struct has_completions : std::false_type {};
 
+// [exec.recv.concepts] Stop at the first rejected signature, including
+// in C++23 where a fold would instantiate the later checks too.
 template<class R, class... Sigs>
-struct receiver_of_impl<R, completion_signatures<Sigs...>>
-    : std::bool_constant<receiver<R> && (receiver_accepts_v<std::remove_cvref_t<R>, Sigs> && ...)> {};
+struct has_completions<R, completion_signatures<Sigs...>>
+    : std::conjunction<receiver_accepts<std::remove_cvref_t<R>, Sigs>...> {};
 
 } // namespace __forge_concepts
 
 template<class R, class Completions>
-concept __forge_receiver_of = __forge_concepts::receiver_of_impl<R, Completions>::value;
+concept __forge_receiver_of = receiver<R> && __forge_concepts::has_completions<R, Completions>::value;
 
 template<sender Sndr>
 using tag_of_t = __forge_domain::__tag_of_t<Sndr>;
