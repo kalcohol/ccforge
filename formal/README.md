@@ -36,7 +36,7 @@ python3 -B formal/stop_token/check.py --steps
 
 [source.lock](stop_token/source.lock) 同时保存最近资格运行和上次 full 的日期、配置数、结果摘要及指纹。头文件的每次编辑（包括注释和空白）都要求刷新 lock；source digest 是仅将 CRLF 转成 LF 后的头文件字节的 SHA-256，不删除注释或空白。C++ 变化不需要修改模型时可用 quick 重新确认；纯注释或纯空白改动也可用 quick，assessment 必须明确改动类型并说明模型为何不变。任何 checker 文件（包括 CLI）或 expected 数据变化都要求 full；quick 只可沿用上次 full 锁定的 checker 和 expected-data digests。Python 不变时 full 会重现相同结果，因此 C++ 单独变化的真正保障是 assessment 中的对应关系审查，tier 本身不能证明 fidelity。
 
-默认并行调度器有[专门的再鉴定流程](parallel_backend/REQUALIFICATION.md)。只有 `default_pool.cpp` 的纯注释改动可以走快速档。先在已鉴定的提交上检查源码锁，保存完整提交号。编辑后运行 `python3 -B scripts/check-parallel-backend-comments.py --base <commit> --sync-variants`，再去掉 `--sync-variants` 复查。脚本核对原版和每个变体的字面量、预处理指令和记号间隔。补丁整段精确匹配时只调整行号，可免十组配置重放。如需手工变基，每次比较都用 `--rebased ID` 逐个列出修订的补丁，并在各配置重放相应变体及 V00。
+默认并行调度器有[专门的再鉴定流程](parallel_backend/REQUALIFICATION.md)。只有 `default_pool.cpp` 的纯注释改动可以走快速档。已检出的子模块也须保持干净，包括清理未跟踪文件。先在已鉴定的提交上检查源码锁，保存完整提交号。编辑后运行 `python3 -B scripts/check-parallel-backend-comments.py --base <commit> --sync-variants`，再去掉 `--sync-variants` 复查。脚本核对原版和每个变体的字面量、预处理指令和记号间隔。补丁整段精确匹配时只调整行号，可免十组配置重放。如需手工变基，每次比较都用 `--rebased ID` 逐个列出修订的补丁，并在各配置重放相应变体及 V00。
 
 证明和必要的重放通过后，运行 quick，附书面评估刷新锁，复查 `--check-source` 并更新证据。在最终提交上再次用原基准提交号执行只读比较。脚本从 Git 读取基准源码和锁，并核对刷新后的锁与证据摘要。无法证明等价、改变实现或改动模型时走完整流程。
 

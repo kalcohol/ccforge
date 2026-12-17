@@ -62,7 +62,8 @@ replay the paired variant and obtain independent review of that decision.
 This route is available only when the proposed edit changes comments in
 `src/std/parallel_scheduler/default_pool.cpp` alone. The baseline must already
 be qualified. The model, engine, expected data, pins and test policies stay
-unchanged. The only expected discrepancy at this point is the pool digest.
+unchanged. Keep checked-out submodules clean, including untracked files.
+The only expected discrepancy at this point is the pool digest.
 
 Before refreshing the lock, run the checker's self-test and compare with the
 saved commit. Keep its full ID and the output from both comparison passes
