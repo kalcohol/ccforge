@@ -1,4 +1,5 @@
 #include <execution>
+#include <exception>
 #include <type_traits>
 
 static_assert(std::execution::sender<decltype(std::execution::just(42))>);
@@ -93,6 +94,41 @@ template<ex::scheduler S> requires ex::sender<ex::schedule_result_t<S>>
 std::true_type by_sender(S&&);
 static_assert(decltype(by_sender(scheduler{}))::value);
 } // namespace scheduler_order
+
+namespace signature_queries {
+namespace ex = std::execution;
+using signatures = ex::completion_signatures<ex::set_value_t(int)>;
+
+template<bool Typed, class Error = ex::dependent_sender_error>
+struct needs_env {
+    using sender_concept = ex::sender_tag;
+
+    template<class Self, class... Env>
+    static consteval auto get_completion_signatures() {
+        if constexpr (sizeof...(Env) == 0) throw Error{};
+        // Without an environment, the return type is void unless Typed.
+        if constexpr (sizeof...(Env) != 0 || Typed) return signatures{};
+    }
+};
+static_assert(!ex::sender_in<needs_env<false>> && !ex::sender_in<needs_env<true>>);
+static_assert(std::same_as<ex::completion_signatures_of_t<needs_env<false>, ex::env<>>, signatures>);
+static_assert(std::same_as<ex::completion_signatures_of_t<needs_env<true>, ex::env<>>, signatures>);
+
+#if defined(__cpp_constexpr_exceptions) && __cpp_constexpr_exceptions >= 202411L && \
+    defined(__cpp_lib_constexpr_exceptions) && __cpp_lib_constexpr_exceptions >= 202502L
+static_assert(ex::dependent_sender<needs_env<false>> && ex::dependent_sender<needs_env<true>>);
+
+struct other_error : std::exception {};
+static_assert([]() consteval {
+    try {
+        (void)ex::get_completion_signatures<needs_env<false, other_error>>();
+    } catch (const other_error&) {
+        return true;
+    }
+    return false;
+}());
+#endif
+} // namespace signature_queries
 
 struct value_only_receiver {
     using receiver_concept = std::execution::receiver_tag;

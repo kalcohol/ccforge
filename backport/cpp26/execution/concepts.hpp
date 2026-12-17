@@ -1213,8 +1213,11 @@ consteval auto __checked_signatures() {
     if constexpr (__valid_completion_signatures<std::remove_cvref_t<result_t>>) {
         return std::remove_reference_t<S>::template get_completion_signatures<S, Env...>();
     } else {
-        throw std::exception{};
-        return completion_signatures<>{};
+        // [exec.getcomplsigs] CHECKED-COMPLSIGS evaluates even a void
+        // customization first, so its own exception can reach the caller.
+        return (static_cast<void>(
+                    std::remove_reference_t<S>::template get_completion_signatures<S, Env...>()),
+                throw std::exception{}, completion_signatures<>{});
     }
 }
 
