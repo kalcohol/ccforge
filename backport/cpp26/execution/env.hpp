@@ -76,7 +76,7 @@ struct get_domain_t;
 
 namespace __forge_env_detail {
 template<class S>
-consteval bool __scheduler_shape();
+consteval bool __progress_query_enabled();
 template<class S>
 consteval bool __scheduler();
 template<class Env>
@@ -285,9 +285,7 @@ enum class forward_progress_guarantee {
 
 struct get_forward_progress_guarantee_t {
     template<class Scheduler>
-        requires (__forge_env_detail::__scheduler_shape<Scheduler>()) &&
-                 __forge_env_detail::__queryable<
-            get_forward_progress_guarantee_t, Scheduler>
+        requires (__forge_env_detail::__progress_query_enabled<Scheduler>())
     constexpr decltype(auto) operator()(Scheduler&& scheduler) const noexcept;
 
     constexpr bool query(std::forwarding_query_t) const noexcept {
@@ -297,8 +295,7 @@ struct get_forward_progress_guarantee_t {
 inline constexpr get_forward_progress_guarantee_t get_forward_progress_guarantee{};
 
 template<class Scheduler>
-    requires (__forge_env_detail::__scheduler_shape<Scheduler>()) &&
-             __forge_env_detail::__queryable<get_forward_progress_guarantee_t, Scheduler>
+    requires (__forge_env_detail::__progress_query_enabled<Scheduler>())
 constexpr decltype(auto) get_forward_progress_guarantee_t::operator()(Scheduler&& scheduler) const noexcept {
     static_assert(__forge_env_detail::__nothrow_query<get_forward_progress_guarantee_t, Scheduler>,
                   "query must be noexcept");

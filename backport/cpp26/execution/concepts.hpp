@@ -1462,28 +1462,41 @@ inline constexpr schedule_t schedule{};
 
 namespace __forge_env_detail {
 
-// Keep the marker first in a constraint conjunction. A plain boolean return
-// expression can instantiate equality lookup even for unmarked attributes,
-// re-entering scheduler through a comparison or an erasing constructor.
+// Both checks follow [exec.sched]. Defer equality lookup until scheduling
+// and progress are known to work: ADL can find comparisons and conversions
+// that themselves require a scheduler.
 template<class S>
-concept __scheduler_requirements =
+concept __scheduler_prefix =
     requires { typename std::remove_cvref_t<S>::scheduler_concept; } &&
     std::derived_from<typename std::remove_cvref_t<S>::scheduler_concept, scheduler_tag> &&
-    __forge_queryable<S> && std::copyable<std::remove_cvref_t<S>> &&
-    std::equality_comparable<std::remove_cvref_t<S>> &&
+    __forge_queryable<S> &&
     requires(S&& s) { { std::execution::schedule(static_cast<S&&>(s)) } -> sender; };
 
 template<class S>
-consteval bool __scheduler_shape() {
-    return __scheduler_requirements<S>;
+concept __scheduler_value =
+    std::equality_comparable<std::remove_cvref_t<S>> && std::copyable<std::remove_cvref_t<S>>;
+
+// Break the cycle only in the progress CPO's own prerequisite. The member
+// must be queryable here. Its result and noexcept remain Mandates in the CPO.
+template<class S>
+concept __progress_requirements =
+    __scheduler_prefix<S> && __queryable<get_forward_progress_guarantee_t, S> &&
+    __scheduler_value<S>;
+
+template<class S>
+consteval bool __progress_query_enabled() {
+    return __progress_requirements<S>;
 }
 
 } // namespace __forge_env_detail
 
 template<class S>
-concept scheduler = __forge_env_detail::__scheduler_shape<S>() && requires(S&& s) {
-    { std::execution::get_forward_progress_guarantee(s) } -> std::same_as<forward_progress_guarantee>;
-};
+concept scheduler =
+    __forge_env_detail::__scheduler_prefix<S> &&
+    requires(S&& s) {
+        { std::execution::get_forward_progress_guarantee(s) } -> std::same_as<forward_progress_guarantee>;
+    } &&
+    __forge_env_detail::__scheduler_value<S>;
 
 namespace __forge_env_detail {
 template<class S>
