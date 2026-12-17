@@ -1,6 +1,6 @@
 # `std::execution` 一致性台账
 
-> 状态：active；最后核对：2026-12-17，基线 `e4a09e73`；取代关系：无。状态分类不代表正文已全部重新审计。
+> 状态：active；最后核对：2026-12-17，基线 `2f4ed78e`；取代关系：无。状态分类不代表正文已全部重新审计。
 
 
 这份台账记录最近几轮 runtime hardening 后，Forge execution backport 的当前状态。它刻意与
@@ -107,7 +107,7 @@ correctness issue，否则不作为下一轮默认目标。符合标准的原生
 | Ordinary awaitable as sender | Implemented current-WD-shaped subset | marker-first private enable-sender concept 保留 user specialization；domain transform / member signatures 后按 await-result 合成 value、exception_ptr 与 stopped signatures（无环境时无 await_transform）。connect 的 direct / transformed / noexcept 路径均支持 awaitable fallback，frame 全局分配，operation noexcept move 转移 handle 并清空源；完成在挂起 frame 的 await_suspend 内交付并允许 receiver 自毁。GET-AWAITER 为受约束的 member / ADL emulation，竞争候选保守拒绝；不是编译器内建 await-expression 反射。内部 completion awaiter 为局部类，排除 user receiver/value ADL。若类型兼具有效 awaiter 方法与 deleted/inaccessible/ambiguous 的 co_await operator，probe 将 operator 视作缺失，类型可满足 sender，但实际 await/connect 为 ill-formed（已接受 emulation 边界）。 |
 | `schedule_from` | Implemented current-WD-shaped subset | 单参数 CPO 构造 departure marker，product access 暴露 schedule_from_t；普通 attributes、child receiver 与 signatures 采用 FWD-ENV，保留引用身份与值所有权，const-lvalue 直接连接同类别 child；无独立结果缓冲。continues_on 经该 marker 允许 source domain 定制 departure；generic child operation immovability 仍依赖 child connect 契约。 |
 | `transform_sender`, `apply_sender` | Implemented current-WD-shaped subset | 公开入口为受约束函数模板，支持显式模板实参与 ADL；default_domain 标准成员限制 sender / queryable，默认左值结果保留引用；`connect` 对原始 source 类别应用相同的 `sender` 约束。transform 仍依次递归应用 completion / start domain；apply 采用 explicit-domain-first、algorithm-tag fallback。两个阶段均只识别带 tag 的 domain transform；缺失时调用默认变换。 |
-| `affine` | Implemented subset | `affine.hpp`；签名与 connect 要求环境提供 infallible start scheduler。有效时按 child 值类别优先选择 .affine()，否则以 continues_on 和转发全部 scheduler queries 的 unstoppable wrapper 保留多 value shapes；connect 仍 potentially throwing。未为 library senders 添加可选 .affine() 成员。Forge pool/strand 在所有环境声明 value/stopped；仅 stoppable token 环境满足 infallible-scheduler，env<>（无 start scheduler）及无 stop token / never_stop_token 的 start 环境均不满足 sender_in。Wrapper 按 &、const&、&& 转发 schedule 类别，mutable-only schedule 可用；签名与 connect 对四种 child cv/ref 选择相同定制。 |
+| `affine` | Implemented subset | `affine.hpp`；签名与 connect 要求环境提供 infallible start scheduler。有效时按 child 值类别优先选择 .affine()，否则以 continues_on 和转发全部 scheduler queries 的 unstoppable wrapper 保留多 value shapes；connect 仍 potentially throwing。未为 library senders 添加可选 .affine() 成员。Forge pool/strand 在所有环境声明 value/stopped；仅 stoppable token 环境满足 infallible-scheduler，env<>（无 start scheduler）及无 stop token / never_stop_token 的 start 环境均不满足 sender_in。Wrapper 按 &、const&、&& 转发 schedule 类别，mutable-only schedule 可用；签名与 connect 对四种 child cv/ref 选择相同定制。[N5054 的 `[exec.affine]/4`](https://github.com/cplusplus/draft/blob/n5054/source/exec.tex#L7318-L7334) 未指定包装类型，Forge 选用嵌套类隔离 ADL。现有包装仅定义同型 `==`，且恒为 `noexcept`。按底层 `sch == other` 转发则可能允许异类比较，也可能抛出。 |
 | `env`, `prop` | Implemented query surface subset | `prop` 的 const variadic query、tag holder 与 value 两元素 aggregate 形状及花括号/圆括号两参数 CTAD 保留，含函数模板内非依赖表达式与 reference_wrapper 解包；holder 删除拷贝/移动赋值，对 const 可赋值 tag 也生效，空 tag 不增加大小。callable Mandate 因 schedule attributes 使用 prop 时递归触发 scheduler concept 而暂缓；两模板均不可赋值，保留所需的拷贝/移动构造。`env` 参数使用等价于 `std::destructible` 的内部 queryable 约束；显式 guide 使用 `template<__forge_queryable... Envs>` 以保证 Clang 的 reference_wrapper 解包，WD 的 `template<class... Envs>` 与此写法无可观察差异，非 queryable 类型本就不能形成 env。借用 referent 的 cv/ref、查询返回引用及底层条件 noexcept 保留。子环境按声明顺序选首个能回答具名 query 的成员。 |
 | `get_env` | Implemented subset | 通过 AS-CONST 调用 `get_env()` 成员并检查 noexcept 与 queryable Mandates。成员不可用或实参为 volatile 右值时返回 `env<>`。`env_of_t<T>` 取 `decltype(get_env(declval<T>()))`。 |
 | `sender_tag`, `receiver_tag`, `operation_state_tag`, `scheduler_tag`, `tag_of_t` | Implemented subset | `schedule_from` 与三个 `bulk` 产品提供结构化访问。缺少该接口的 sender 无法通过 `tag_of_t` 匹配定制 domain。标记类型使用工作草案的 `*_tag` 拼写。 |
@@ -123,7 +123,7 @@ correctness issue，否则不作为下一轮默认目标。符合标准的原生
 | `task_scheduler` | Stage 1 ordinary scheduling (E1) | [`[exec.task.scheduler]`](https://eel.is/c++draft/exec.task.scheduler) TS-S, TS-01–08, TS-10, TS-13 and subrows. Explicit non-self erasure mandates an infallible scheduler in `env<>`. Copies, including construction from an erased rvalue, share the resource. Equality compares concrete values of the same type across allocator types, and forward progress follows the wrapped scheduler. The sender attributes report the eraser and its distinct domain for value and for stopped in a supplied stoppable environment, never for error. The sender advertises value, plus stopped only in a stoppable environment. Ordinary dispatch calls `schedule(sched_)` on the stored lvalue. The wrapper offers an in-place stop token when that sender can be used infallibly with it, otherwise it connects in `env<>`. For translated stops, the eraser reserves the source cell at connect and prepares it before wrapped dispatch, reusing Batch C's independently pinned forwarder. Exact and statically unstoppable tokens need no cell. The retained allocator owns the backend, the translated cell and any overflow when the wrapped operation cannot fit the aligned span. Overflow allocation failure terminates inside backend `schedule`. TS-04's allocation-free backend is limited to `inline_scheduler` with `std::allocator<void>`. All other independent erasures allocate through their supplied allocator. E1-01–05 cover the ordinary surface. No `__cpp_lib_task` macro is published. |
 | `get_stop_token` | Implemented subset | 标准实体位于 `std`；缺失查询返回 never_stop_token，提供 std::stop_token_of_t。选中成员查询要求 noexcept 与去 cv/ref 后的 stoppable_token，支持 constexpr。 |
 | <a id="unstoppable-token"></a>`unstoppable_token` | ST17 compiler-dependent fallback | The [public backport concept](../../backport/cpp26/execution/stop_token.hpp) keeps the portable static check and adds the const-object requirement in [`[stoptoken.concepts]` /4](https://eel.is/c++draft/stoptoken.concepts#4) on GCC ≥ 16, AppleClang ≥ 21 and MSVC ≥ 19.52 (not clang-cl), based on measurements with GCC 16.2, AppleClang 21.0.0 and MSVC 19.52. That requirement also accepts a non-static `constexpr stop_possible()` that returns false without reading the token. Clang 19 (including Zig 0.14's Clang) rejects the draft requirement at definition time, so it and all unmeasured compiler families or versions outside the selected ranges use the static check alone. Front ends that also advertise the GNU or MSVC macros (NVCC, EDG-based compilers, Intel classic, NVHPC) count as unmeasured. Neither check constructs a token or assumes its instance state. The native concept stands in when `__cpp_lib_inplace_stop_token` is at least `202400L`. The [locked proxy adapter](../../formal/proxy_stop_adapter/README.md) takes the static classification from its caller. The replacement proxy retains its static-only classifier, and `std::execution::task` passes this public concept. |
-| `get_forward_progress_guarantee` | Implemented subset | 按 scheduler 表达式类别、copyable、queryable、sender schedule result 与 progress atom 检查。内部 scheduler shape 打破定义循环，公开 schedule_result_t；schedule CPO 检查 sender 结果，start 检查左值与 void。所有仓库 scheduler 均显式提供 progress 成员。progress 查询须由成员提供，检查结果类型及 noexcept。 |
+| `get_forward_progress_guarantee` | Implemented subset | CPO 依次检查标记、queryable、按原类别调用 schedule 得到 sender、const 成员查询良构、equality_comparable、copyable。结果类型和 noexcept 属于 Mandates。公开 scheduler 在 schedule 后以具名左值调用 CPO，要求结果恰为 forward_progress_guarantee，再检查相等与复制。见[进度查询的读法](#scheduler-progress)。仓库内的调度器均显式提供成员查询。公开 schedule_result_t，schedule CPO 检查 sender 结果，start 检查左值与 void。 |
 | `get_completion_signatures`, `completion_signatures`, `completion_signatures_of_t` | Implemented subset | `consteval` 类型查询，传零个或一个环境。`sender_in` 检查常量求值，`completion_signatures_of_t` 以它为约束。`value_types_of_t`、`error_types_of_t` 和 `sends_stopped` 默认使用显式的 `env<>`。引用、固定参数个数的 Tuple / Variant 与 stopped 收集由编译探针固定。 |
 | Algorithm `_t` names | Implemented names | then / upon / let / bulk family、on、into_variant、stopped utilities 及 spawn_t / associate_t 暴露 WD 类型别名；未加入 native COMPLETE probe 集合。bulk 家族已提供结构化 product（D1a）；其余算法的结构化 sender tag 匹配仍依赖独立 product surface。 |
 | Core CPO customization | Member dispatch | `set_value`、`set_error`、`set_stopped`、`start`、`schedule` 调用相应成员。`connect` 检查原表达式的 `sender` 和 `receiver`，按实际变换结果选择成员或协程。精确的返回类型、求值时的 Mandates 及引用结果的解释见下表。 |
@@ -200,26 +200,34 @@ evidence without changing the bulk implementation or the generic transform.
 - **TS-02 / TS-10, pending owner disposition.** The infallibility mandate in /2 tests `Sch` in the constructor argument's category with `env<>`, while /10 connects the result of `schedule(sched_)` on the stored lvalue. Ref-qualified overloads can agree on schedulability yet disagree on completions or connectability. E1 keeps both spellings and does not substitute the validated overload or add a second constructor mandate. Under /8, the wrapper may use `env<>` when the stored-lvalue sender cannot connect infallibly with an in-place stop token.
 - **TS-01 / TS-13, scheduler-query parity.** The eraser and its schedule sender agree on the value scheduler and domain. Error is unavailable. With a stoppable environment the stopped domain is `indeterminate_domain<>`. The erased operation cannot identify a unique scheduler for stop.
 
-- **Scheduler marker and unmarked attributes.** Forge used to evaluate the marker
-  and the remaining scheduler requirements in one atomic constraint. Equality
-  lookup could then reach a user-defined comparison or converting constructor
-  taking a scheduler while checking unmarked attributes of an adaptor such as
-  `starts_on` or `on`. The shared shape check now tests the marker first in a
-  constraint conjunction, following [exec.sched](https://eel.is/c++draft/exec.sched).
-  This fixes a backport evaluation issue. The local marker guards in
+- **Scheduler marker and unmarked attributes.** The public concept follows
+  [exec.sched](https://github.com/cplusplus/draft/blob/n5054/source/exec.tex#L1265-L1276)
+  in order: marker existence and derivation, queryability, forwarded schedule
+  returning a sender, [progress on the named lvalue](#scheduler-progress),
+  equality comparison and copyability. Unmarked attributes of adaptors such as
+  `starts_on` and `on` fail before equality lookup. The local marker checks in
   `task_scheduler` (`3d3f365d`) and `forge::any_scheduler` (`__scheduler_candidate`)
-  remain as redundant checks for this case.
+  remain as redundant guards.
 
-- **TS-07, guarded mixed comparison and erasing constructor.** For a marked
-  scheduler such as `wrap<task_scheduler>`, the draft's mixed
-  `operator==(const task_scheduler&, const Sch&)` checks `scheduler<Sch>`.
-  Equality lookup for the wrapper can find this operator again through its
-  associated class `task_scheduler`. GCC 16 rejects the self-dependency.
-  The backport retains the fixed left parameter and recognizes the exact
-  `affine` wrapper around `task_scheduler` before testing `scheduler<Sch>`.
-  This lets default tasks await senders and keeps the value completion
-  scheduler of the lowered `continues_on` comparable with the eraser in both orders.
-  Other marked wrappers can still encounter the cycle.
+- **TS-07, marked user wrappers (found in batch F).** Once scheduling and
+  progress succeed for a marked user wrapper, the draft's equality check
+  can still re-enter `scheduler<S>` by argument-dependent lookup in two cases.
+
+  1. GCC 16 diagnoses the mixed comparison of an associated `task_scheduler`
+     with the wrapper. For example, a `W = wrap<task_scheduler>` with mutable
+     scheduling reaches this comparison for `W`, `W&` and `W&&`.
+  2. Both GCC 16 and Clang 19 diagnose a conversion through an implicit
+     erasing constructor constrained by `scheduler<S>`. A wrapper that can
+     schedule on const objects and answers the progress query can reach
+     this case even for a const lvalue.
+
+  Default tasks can await ordinary senders because the nested scheduler type
+  in `affine` keeps the starting scheduler out of the wrapper's associated
+  classes. The exact wrapper check in `task_scheduler` remains a redundant
+  guard. The value completion scheduler of the lowered `continues_on` remains
+  comparable with the eraser in both orders.
+
+- **Derived erasers.**
 
   The mixed comparison skips the scheduler check for `task_scheduler` itself
   and for a non-volatile, public, unambiguous derived eraser. User-defined
@@ -674,8 +682,36 @@ Sender attributes 的转发视图保留 `get_env(sndr)` 的确切类型（引用
 - D3b.2 的工厂、D3b.3–4 的适配器和 D3c 的生产者共同决定完成位置。
   2026-11-27 暂停的 D3b.3 在六轮独立复核后归档于 `archive/d3b3-adaptor-attrs`。
   本次按下节的整批方案统一处理。两个 wait 消费者保留 completion-domain fallback。
-- `[exec.sched]/1` 要求 progress 查询，而 `[exec.get.fwd.progress]/2` 又要求 scheduler；
-  通过不含 progress 的内部 shape 打破循环。Inline 指定查询列表缺少 progress，仍保留显式成员。
+- <a id="scheduler-progress"></a>**调度器与进度查询。**
+  [LWG 4354](https://cplusplus.github.io/LWG/issue4354) 在
+  [`[exec.sched]/1`](https://github.com/cplusplus/draft/blob/n5054/source/exec.tex#L1265-L1276)
+  加入 `get_forward_progress_guarantee(sch)`，删除了查询的默认值。
+  [`[exec.get.fwd.progress]/2`](https://github.com/cplusplus/draft/blob/n5054/source/exec.tex#L1059-L1072)
+  仍要求 `Sch` 满足 `scheduler`。从 [N5046](https://github.com/cplusplus/draft/blob/n5046/source/exec.tex#L1256-L1276)
+  起两处互相引用。截至 2026-12-14，LWG 列表中未见对应问题。
+
+  **读法。** 只展开进度 CPO 自身对 `Sch = decltype((sch))` 的前提。依次检查
+  标记存在并派生自 `scheduler_tag`、queryable、`schedule(std::forward<Sch>(sch))`
+  得到 sender、`AS-CONST(sch).query(get_forward_progress_guarantee)` 良构，
+  再检查去除 cv/ref 后的类型满足 `equality_comparable` 和 `copyable`。任一步失败即停止。
+  成员查询须为 `noexcept`，结果去除 cv/ref 后须为 `forward_progress_guarantee`，
+  这两条仍是 Mandates。公开概念在进度一步对具名左值调用 CPO，要求结果恰为
+  `forward_progress_guarantee`。所以仅支持右值调度的类型不满足概念，返回
+  `const forward_progress_guarantee&` 的查询可调用但也不满足概念。
+  `inline_scheduler` 的指定查询列表缺少进度查询，Forge 仍保留显式成员。
+
+  **理由。** 字面递归无法判定任何调度器，因而没有可照搬的字面实现，也没有可据此
+  判定为更严的有效结果。只在造成循环的前提里检查成员表达式，保留公开概念的原有
+  要求与顺序。此处没有按参考库改变结果，按措辞问题记在本节。
+
+  **参考实现。** stdexec `225947df` 的
+  [概念](https://github.com/NVIDIA/stdexec/blob/225947df8188fe48ebf04f5fd5084cf4bf76f7df/include/stdexec/__detail/__schedulers.hpp#L238-L242)
+  不要求进度，[CPO](https://github.com/NVIDIA/stdexec/blob/225947df8188fe48ebf04f5fd5084cf4bf76f7df/include/stdexec/__detail/__schedulers.hpp#L533-L549)
+  提供 `weakly_parallel` 默认值。Beman `92752700` 的
+  [CPO](https://github.com/bemanproject/execution/blob/9275270055b34aa9e319632128d89e8ea401858b/include/beman/execution/detail/get_forward_progress_guarantee.hpp#L26-L36)
+  用辅助概念 [`almost_scheduler`](https://github.com/bemanproject/execution/blob/9275270055b34aa9e319632128d89e8ea401858b/include/beman/execution/detail/almost_scheduler.hpp#L35-L43)
+  打破循环。
+
 - Schedule sender 的 parity 与 signatures 一致性等措辞问题留待后续调度工作核对。
 - [LWG 4635](https://cplusplus.github.io/LWG/issue4635)、[LWG 4551](https://cplusplus.github.io/LWG/issue4551)
   及 [LWG 4570](https://cplusplus.github.io/LWG/issue4570) 在本次对照的草案中均未采纳。

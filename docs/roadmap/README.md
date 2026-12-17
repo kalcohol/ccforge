@@ -40,7 +40,7 @@
 | 文档 | 类型 | 状态 | 最后核对 | 提交 |
 | --- | --- | --- | --- | --- |
 | [coroutine-native-io](coroutine-native-io.md) | 计划 | active | 2026-11-13 | `5e4a9eb` |
-| [execution-conformance-ledger](execution-conformance-ledger.md) | 台账 | active | 2026-12-14 | `f30fc1bd` |
+| [execution-conformance-ledger](execution-conformance-ledger.md) | 台账 | active | 2026-12-17 | `2f4ed78e` |
 | [execution-stop-token-allocator-design](execution-stop-token-allocator-design.md) | 设计记录 | active | 2026-11-13 | `5e4a9eb` |
 | [execution-wd-convergence-checklist](execution-wd-convergence-checklist.md) | 计划 | done | 2026-12-13 | `f6683ab9` |
 | [forge-backend-proof-policy](forge-backend-proof-policy.md) | 设计记录 | active | 2026-11-13 | `5e4a9eb` |

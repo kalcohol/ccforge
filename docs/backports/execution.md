@@ -986,11 +986,17 @@ stop token、scheduler、queryable 或 progress 结果要求。类型 Mandates �
 取自保存的 `Q&` 对 `get_env(rcvr)` 的调用，保留 receiver environment 的值类别。
 `read_env` 的静态签名成员需要环境，省略环境时归入 `dependent_sender`。
 
-`scheduler<Sch>` 按原表达式类别调用 `schedule`，要求 copyable、queryable、sender
-结果及 forward progress；`schedule_result_t<Sch>` 暴露相应结果类型。Progress CPO
-使用不含 progress 的内部 scheduler 形状打破草案定义循环。Scheduler 需要提供
-`query(get_forward_progress_guarantee) const noexcept`，结果类型为
-`forward_progress_guarantee`。
+`scheduler<Sch>` 先检查去除 cv/ref 后的类型有 `scheduler_concept` 且该标记
+派生自 `scheduler_tag`，再检查 queryable。按 `Sch` 的原表达式类别调用
+`schedule` 必须得到 sender，`schedule_result_t<Sch>` 给出该结果类型。
+随后对具名左值 `sch` 调用 `get_forward_progress_guarantee(sch)`，结果必须
+恰为 `forward_progress_guarantee`。最后检查去除 cv/ref 后的类型依次满足
+`equality_comparable` 和 `copyable`。
+
+调度器应提供 `query(get_forward_progress_guarantee) const noexcept`。
+进度 CPO 在自己的进度检查处只要求 const 成员查询良构，随后检查相等与复制。
+结果类型与 `noexcept` 由调用时的断言检查。详见[进度查询的读法](../roadmap/execution-conformance-ledger.md#scheduler-progress)。
+
 `start` 只接受左值且要求 void 结果；completion 函数只接受非 const 右值 receiver。
 `inlinable_receiver<R, ChildOp>` 仅提供 concept，不承诺库 operation 实际省略 receiver 存储。
 
