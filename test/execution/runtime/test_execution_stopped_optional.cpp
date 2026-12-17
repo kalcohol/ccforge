@@ -353,9 +353,15 @@ struct copy_probe {
     explicit copy_probe(copied_from& origin) : source(&origin) {}
     copy_probe(copy_probe&&) = default;
     copy_probe(copy_probe& other) : source(other.source) { *source = copied_from::mutable_source; }
-    copy_probe(const copy_probe& other) requires AllowConst
+    copy_probe(const copy_probe& other)
         : source(other.source) { *source = copied_from::const_source; }
-    copy_probe(const copy_probe&) requires (!AllowConst) = delete;
+};
+
+template<>
+struct copy_probe<false> : copy_probe<true> {
+    using copy_probe<true>::copy_probe;
+    copy_probe(copy_probe&) = default;
+    copy_probe(copy_probe&&) = default;
 };
 
 // Both stopped adaptors connect a fresh copy as an rvalue.
@@ -380,11 +386,20 @@ struct copy_sender : copy_probe<AllowConst> {
     }
 };
 
+// Omit the const copy declaration entirely. An explicitly deleted one
+// would still affect the implicit copy signature of the outer product.
+template<bool Stopped>
+struct copy_sender<false, Stopped> : copy_sender<true, Stopped> {
+    using copy_sender<true, Stopped>::copy_sender;
+    copy_sender(copy_sender&) = default;
+    copy_sender(copy_sender&&) = default;
+};
+
 struct probe_error_receiver {
     using receiver_concept = ex::receiver_tag;
     copied_from** result;
-    template<bool AllowConst>
-    void set_error(copy_probe<AllowConst>&& e) && noexcept { *result = e.source; }
+    template<class Error>
+    void set_error(Error&& e) && noexcept { *result = e.source; }
 };
 
 template<class S, class R>
@@ -442,6 +457,89 @@ TEST(ExecutionStoppedOptional, CopiesFromTheOuterCategory) {
     check_optional_copies<false>();
 }
 
+template<class T>
+struct const_only : T {
+    using T::T;
+    const_only(const_only&) = delete;
+    const_only(const const_only&) = default;
+    const_only(const_only&&) = default;
+};
+
+template<class T>
+struct explicit_copy : T {
+    using T::T;
+    explicit explicit_copy(const explicit_copy&) = default;
+    explicit_copy(explicit_copy&&) = default;
+};
+
+template<class T>
+struct deleted_const : T {
+    using T::T;
+    deleted_const(deleted_const&) = default;
+    deleted_const(const deleted_const&) = delete;
+    deleted_const(deleted_const&&) = default;
+};
+
+TEST(ExecutionStoppedOptional, ConstOnlyOperandsCannotRescueAMutableConnection) {
+    copied_from child{}, error{};
+    using value_sender = copy_sender<true, false>;
+    using stop_sender = copy_sender<true, true>;
+    using err = copy_probe<true>;
+    auto a = ex::stopped_as_optional(const_only<value_sender>{child});
+    using optional = decltype(a);
+    static_assert(ex::sender<optional&> && !connects_to<optional&, optional_receiver>);
+    static_assert(connects_to<const optional&, optional_receiver>);
+    auto value = std::this_thread::sync_wait(std::as_const(a));
+    ASSERT_TRUE(value);
+    EXPECT_EQ(std::get<0>(*value), 42);
+    EXPECT_EQ(child, copied_from::const_source);
+
+    auto check = [&]<class T>(T sender) {
+        static_assert(ex::sender<T&> && !connects_to<T&, probe_error_receiver>);
+        static_assert(connects_to<const T&, probe_error_receiver>);
+        child = error = copied_from::none;
+        copied_from* delivered = nullptr;
+        auto op = ex::connect(std::as_const(sender), probe_error_receiver{&delivered});
+        ex::start(op);
+        EXPECT_EQ(delivered, &error);
+        EXPECT_EQ(child, copied_from::const_source);
+        EXPECT_EQ(error, copied_from::const_source);
+    };
+    check(ex::stopped_as_error(const_only<stop_sender>{child}, err{error}));
+    check(ex::stopped_as_error(stop_sender{child}, const_only<err>{error}));
+    check(ex::stopped_as_error(const_only<stop_sender>{child}, const_only<err>{error}));
+
+    auto b = ex::stopped_as_optional(explicit_copy<value_sender>{child});
+    static_assert(!connects_to<decltype(b)&, optional_receiver>);
+    static_assert(!connects_to<const decltype(b)&, optional_receiver>);
+    static_assert(connects_to<decltype(b), optional_receiver>);
+    auto c = ex::stopped_as_error(stop_sender{child}, explicit_copy<err>{error});
+    static_assert(!connects_to<decltype(c)&, probe_error_receiver>);
+    static_assert(!connects_to<const decltype(c)&, probe_error_receiver>);
+    static_assert(connects_to<decltype(c), probe_error_receiver>);
+
+    auto d = ex::stopped_as_optional(deleted_const<value_sender>{child});
+    auto e = ex::stopped_as_error(stop_sender{child}, deleted_const<err>{error});
+    static_assert(!ex::sender<decltype(d)&> && ex::sender<decltype(d)>);
+    static_assert(!ex::sender<decltype(e)&> && ex::sender<decltype(e)>);
+}
+
+struct mixed_copy : copy_sender<true, false> {
+    using copy_sender<true, false>::copy_sender;
+    explicit mixed_copy(mixed_copy&) = default;
+    mixed_copy(const mixed_copy&) = default;
+    mixed_copy(mixed_copy&&) = default;
+};
+
+TEST(ExecutionStoppedOptional, ImplicitCopySkipsAnExplicitOverload) {
+    copied_from source{};
+    auto sender = ex::stopped_as_optional(mixed_copy{source});
+    auto result = std::this_thread::sync_wait(sender);
+    ASSERT_TRUE(result);
+    EXPECT_EQ(std::get<0>(*result), 42);
+    EXPECT_EQ(source, copied_from::const_source);
+}
+
 template<class Mutable, class Const, class Actual = int>
 struct category_sender {
     using sender_concept = ex::sender_tag;
@@ -494,6 +592,33 @@ struct exact_receiver {
     }
 };
 
+struct two_values : category_sender<long, short> {
+    template<class Self, class... Env>
+    static consteval auto get_completion_signatures() {
+        if constexpr (sizeof...(Env) == 0 || std::is_lvalue_reference_v<Self>) {
+            return category_sender<long, short>::get_completion_signatures<Self, Env...>();
+        } else {
+            return ex::completion_signatures<ex::set_value_t(int), ex::set_value_t(double)>{};
+        }
+    }
+};
+
+TEST(ExecutionStoppedOptional, OnlyTheQualifiedChildMustSelectOneType) {
+    auto sender = ex::stopped_as_optional(two_values{});
+    using outer = decltype(sender);
+    // The factory sees one environment-free value. The actual receiver
+    // environment makes only the rvalue selection ambiguous.
+    static_assert(ex::sender_in<outer>);
+    static_assert(!ex::sender_in<outer, ex::env<>> && !connects_to<outer, optional_receiver>);
+    static_assert(std::same_as<ex::completion_signatures_of_t<outer&>, optional_value<long>>);
+    static_assert(std::same_as<ex::completion_signatures_of_t<const outer&>, optional_value<short>>);
+    auto a = std::this_thread::sync_wait(sender);
+    auto b = std::this_thread::sync_wait(std::as_const(sender));
+    ASSERT_TRUE(a && b);
+    EXPECT_EQ(std::get<0>(*a), 42);
+    EXPECT_EQ(std::get<0>(*b), 42);
+}
+
 TEST(ExecutionStoppedOptional, SelectsTheQualifiedTypeBeforeConnectingTheRvalueCopy) {
     auto sender = ex::stopped_as_optional(category_sender<long, short>{});
     using outer = decltype(sender);
@@ -524,6 +649,8 @@ TEST(ExecutionStoppedOptional, DoesNotRetryAnUnavailableCategoryThroughConst) {
     auto stops = ex::stopped_as_optional(category_sender<int, long, void>{});
     static_assert(!ex::sender_in<decltype(stops), ex::env<>>);
     static_assert(!connects_to<decltype(stops), optional_receiver>);
+    static_assert(connects_to<decltype(stops)&, optional_receiver>);
+    static_assert(connects_to<const decltype(stops)&, optional_receiver>);
     static_assert(std::same_as<ex::completion_signatures_of_t<decltype(stops)&>, optional_value<int>>);
     auto empty = std::this_thread::sync_wait(stops);
     ASSERT_TRUE(empty);

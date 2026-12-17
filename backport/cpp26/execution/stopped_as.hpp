@@ -136,11 +136,17 @@ struct __optional_cs<OptionalT, completion_signatures<Sigs...>> {
     using result = typename __optional_cs<OptionalT, completion_signatures<Sig>>::type;
 };
 
+// The lowering initializes new operands from the original category.
+// Keep implicit copying distinct from an explicit copy constructor.
+template<class T>
+concept __copyable_operand = std::constructible_from<std::remove_cvref_t<T>, T> &&
+                             std::convertible_to<T, std::remove_cvref_t<T>>;
+
 // [exec.stopped.opt] The qualified child selects V before lowering.
 // The copy passed to then is an rvalue, so its signatures determine
 // the actual arguments to optional<V>(in_place, args...) and the errors.
 template<class Child, class... Env>
-    requires __optional_source_in<Child, Env...>
+    requires __copyable_operand<Child> && __optional_source_in<Child, Env...>
 using __selection = __optional_cs<
     typename __first_optional_type<completion_signatures_of_t<Child, Env...>>::type,
     completion_signatures_of_t<std::remove_cvref_t<Child>, Env...>>;
@@ -237,7 +243,7 @@ template<class Child, class R>
 using __optional_for = typename __selection<Child, __forge_detail::__fwd_env_t<env_of_t<R>>>::optional_t;
 
 template<class Child, class R>
-concept __optional_connectable = std::constructible_from<std::remove_cvref_t<Child>, Child> && requires {
+concept __optional_connectable = requires {
     typename __optional_for<Child, R>;
     typename connect_result_t<std::remove_cvref_t<Child>, __optional_recv<R, __optional_for<Child, R>>>;
 };
@@ -249,15 +255,6 @@ struct __optional_sender {
 
     S __sndr;
 
-    template<class Child>
-    explicit __optional_sender(std::in_place_t, Child&& s) : __sndr(std::forward<Child>(s)) {}
-
-    __optional_sender(__optional_sender&) = default;
-    __optional_sender(const __optional_sender&) = default;
-    __optional_sender(__optional_sender&&) = default;
-    __optional_sender& operator=(const __optional_sender&) = default;
-    __optional_sender& operator=(__optional_sender&&) = default;
-
     template<receiver R>
         requires __optional_connectable<S, R>
     auto connect(R r) && -> __optional_op<S, R, __optional_for<S, R>> {
@@ -267,13 +264,13 @@ struct __optional_sender {
     template<receiver R>
         requires __optional_connectable<S&, R>
     auto connect(R r) & -> __optional_op<S, R, __optional_for<S&, R>> {
-        return __optional_op<S, R, __optional_for<S&, R>>(S(__sndr), std::move(r));
+        return __optional_op<S, R, __optional_for<S&, R>>(__sndr, std::move(r));
     }
 
     template<receiver R>
         requires __optional_connectable<const S&, R>
     auto connect(R r) const& -> __optional_op<S, R, __optional_for<const S&, R>> {
-        return __optional_op<S, R, __optional_for<const S&, R>>(S(__sndr), std::move(r));
+        return __optional_op<S, R, __optional_for<const S&, R>>(__sndr, std::move(r));
     }
 
     template<class R> void connect(R) & = delete;
@@ -365,18 +362,6 @@ struct __error_sender {
     S __sndr;
     Err __err;
 
-    template<class Child, class Error>
-    explicit __error_sender(std::in_place_t, Child&& s, Error&& err)
-        : __sndr(std::forward<Child>(s)), __err(std::forward<Error>(err)) {}
-
-    // sender<S&> checks construction of the wrapper itself. A deleted
-    // const copy of either member must not hide its mutable copy.
-    __error_sender(__error_sender&) = default;
-    __error_sender(const __error_sender&) = default;
-    __error_sender(__error_sender&&) = default;
-    __error_sender& operator=(const __error_sender&) = default;
-    __error_sender& operator=(__error_sender&&) = default;
-
     template<receiver R>
         requires sender_in<S, env_of_t<R>> &&
                  requires { typename connect_result_t<S, __error_recv<Err, R>>; }
@@ -386,19 +371,19 @@ struct __error_sender {
     }
 
     template<receiver R>
-        requires std::constructible_from<S, S&> && std::constructible_from<Err, Err&> &&
+        requires __copyable_operand<S&> && __copyable_operand<Err&> &&
                  sender_in<S, env_of_t<R>> &&
                  requires { typename connect_result_t<S, __error_recv<Err, R>>; }
     auto connect(R r) & -> __error_op<S, Err, R> {
-        return __error_op<S, Err, R>(S(__sndr), Err(__err), std::move(r));
+        return __error_op<S, Err, R>(__sndr, __err, std::move(r));
     }
 
     template<receiver R>
-        requires std::constructible_from<S, const S&> && std::constructible_from<Err, const Err&> &&
+        requires __copyable_operand<const S&> && __copyable_operand<const Err&> &&
                  sender_in<S, env_of_t<R>> &&
                  requires { typename connect_result_t<S, __error_recv<Err, R>>; }
     auto connect(R r) const& -> __error_op<S, Err, R> {
-        return __error_op<S, Err, R>(S(__sndr), Err(__err), std::move(r));
+        return __error_op<S, Err, R>(__sndr, __err, std::move(r));
     }
 
     template<class R> void connect(R) & = delete;
@@ -429,7 +414,7 @@ struct __optional_t : sender_adaptor_closure<__optional_t> {
     template<sender S>
     [[nodiscard]] auto operator()(S&& sndr) const {
         return __optional_sender<std::decay_t<S>>{
-            std::in_place, __forge_detail::__forward_as_given(std::forward<S>(sndr))};
+            __forge_detail::__forward_as_given(std::forward<S>(sndr))};
     }
 };
 
@@ -441,14 +426,14 @@ struct __error_closure : sender_adaptor_closure<__error_closure<Err>> {
         requires std::copy_constructible<Err>
     [[nodiscard]] auto operator()(S&& sndr) const& {
         return __error_sender<std::decay_t<S>, Err>{
-            std::in_place, __forge_detail::__forward_as_given(std::forward<S>(sndr)), __err};
+            __forge_detail::__forward_as_given(std::forward<S>(sndr)), __err};
     }
 
     template<sender S>
         requires std::move_constructible<Err>
     [[nodiscard]] auto operator()(S&& sndr) && {
         return __error_sender<std::decay_t<S>, Err>{
-            std::in_place, __forge_detail::__forward_as_given(std::forward<S>(sndr)),
+            __forge_detail::__forward_as_given(std::forward<S>(sndr)),
             std::move(__err)};
     }
 };
@@ -458,7 +443,7 @@ struct __error_t {
         requires __forge_detail::__movable_value<Err>
     [[nodiscard]] auto operator()(S&& sndr, Err&& err) const {
         return __error_sender<std::decay_t<S>, std::decay_t<Err>>{
-            std::in_place, __forge_detail::__forward_as_given(std::forward<S>(sndr)),
+            __forge_detail::__forward_as_given(std::forward<S>(sndr)),
             std::forward<Err>(err)};
     }
 
