@@ -374,9 +374,33 @@ struct __attrs {
         }
     }
 
+    // A lowering can select its result type from a qualified child
+    // even though all connections use an rvalue copy of that child.
+    static constexpr bool __selects = requires { typename Policy::category_mapping; };
+
+    template<class Category, class... Env>
+    static consteval bool __selected() {
+        return requires {
+            typename Policy::template select<Category, typename View::template context<Env>...>::type;
+        };
+    }
+
+    template<class Category, class... Env>
+    static consteval auto __selected_rows() {
+        if constexpr (__selected<Category, Env...>()) {
+            using map = typename Policy::template select<Category, typename View::template context<Env>...>;
+            return decltype(__apply<map>(__inputs<false, Env...>())){};
+        } else {
+            return __forge_meta::type_list<>{};
+        }
+    }
+
     template<bool Borrow, class... Env>
     static consteval auto __rows() {
-        if constexpr (requires { Policy::template passthrough<Borrow, Env...>(); }) {
+        if constexpr (__selects) {
+            using category = std::conditional_t<Borrow, const Source&, Source>;
+            return __selected_rows<category, Env...>();
+        } else if constexpr (requires { Policy::template passthrough<Borrow, Env...>(); }) {
             if constexpr (Policy::template passthrough<Borrow, Env...>()) {
                 return __inputs<Borrow, Env...>();
             } else {
@@ -402,7 +426,9 @@ struct __attrs {
     template<class Tag, bool Borrow, class... Env>
     static consteval auto __paths() {
         using recovered = typename Policy::recovered;
-        if constexpr (std::same_as<Tag, set_stopped_t> &&
+        if constexpr (__selects) {
+            return decltype(__origins<Tag>(__rows<Borrow, Env...>())){};
+        } else if constexpr (std::same_as<Tag, set_stopped_t> &&
                       (std::same_as<recovered, set_stopped_t> || Policy::stops_as_error)) {
             return __forge_meta::type_list<>{};
         } else if constexpr (std::same_as<Tag, set_value_t> &&
@@ -419,17 +445,42 @@ struct __attrs {
         }
     }
 
-    template<class Tag, class... Env>
-    static consteval bool __possible() {
-        return !std::same_as<decltype(__paths<Tag, false, Env...>()), __forge_meta::type_list<>>;
+    template<class Tag, class Category, class... Env>
+    static consteval auto __candidate() {
+        if constexpr (__selected<Category, Env...>()) {
+            return decltype(__origins<Tag>(__selected_rows<Category, Env...>())){};
+        }
     }
 
-    // get_env sees a const sender for both connect overloads. Never publish
-    // an origin that would change or disappear on the const-lvalue path.
+    template<class Tag, class... Env>
+    static consteval bool __possible() {
+        using none = __forge_meta::type_list<>;
+        if constexpr (__selects) {
+            return !std::same_as<decltype(__paths<Tag, false, Env...>()), none> ||
+                   !std::same_as<decltype(__origins<Tag>(__selected_rows<Source&, Env...>())), none> ||
+                   !std::same_as<decltype(__paths<Tag, true, Env...>()), none>;
+        } else {
+            return !std::same_as<decltype(__paths<Tag, false, Env...>()), none>;
+        }
+    }
+
+    template<class A, class B>
+    using __common = std::conditional_t<std::is_void_v<A>, B,
+        std::conditional_t<std::is_void_v<B> || std::same_as<A, B>, A, __forge_meta::type_list<>>>;
+
+    // Ignore categories without signatures, but require agreement
+    // when a reachable origin changes or disappears on a viable path.
     template<class Tag, class... Env>
     static consteval auto __agreed() {
         using moved = decltype(__paths<Tag, false, Env...>());
-        if constexpr (!Policy::copies && Policy::may_borrow && std::copy_constructible<Source> &&
+        if constexpr (__selects) {
+            using mut = decltype(__candidate<Tag, Source&, Env...>());
+            using borrowed = decltype(__candidate<Tag, const Source&, Env...>());
+            using value = decltype(__candidate<Tag, Source, Env...>());
+            using common = __common<value, __common<mut, borrowed>>;
+            if constexpr (std::is_void_v<common>) return __forge_meta::type_list<>{};
+            else return common{};
+        } else if constexpr (!Policy::copies && Policy::may_borrow && std::copy_constructible<Source> &&
                       !std::same_as<moved, __forge_meta::type_list<>>) {
             using borrowed = decltype(__paths<Tag, true, Env...>());
             if constexpr (!std::same_as<moved, borrowed>) {

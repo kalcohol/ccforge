@@ -50,8 +50,7 @@ struct __optional_value_shape {
 template<class... Vs>
 struct __optional_value_shape<set_value_t(Vs...)> {
     static constexpr int count = 1;
-    static constexpr bool nonempty = sizeof...(Vs) != 0 &&
-        (std::is_constructible_v<std::decay_t<Vs>, Vs> && ...);
+    static constexpr bool nonempty = sizeof...(Vs) != 0;
 };
 
 template<class CS>
@@ -81,30 +80,6 @@ struct __optional_value_type<V> {
 template<class... Vs>
 using __optional_value_t = typename __optional_value_type<Vs...>::type;
 
-inline auto __make_optional_value() noexcept -> std::optional<std::tuple<>> {
-    return std::optional<std::tuple<>>{std::in_place};
-}
-
-template<class V>
-auto __make_optional_value(V&& v)
-    noexcept(std::is_nothrow_constructible_v<std::decay_t<V>, V>)
-    -> std::optional<std::decay_t<V>> {
-    return std::optional<std::decay_t<V>>{
-        std::in_place, static_cast<V&&>(v)};
-}
-
-template<class V1, class V2, class... Vs>
-auto __make_optional_value(V1&& v1, V2&& v2, Vs&&... vs)
-    noexcept(std::is_nothrow_constructible_v<
-        std::tuple<std::decay_t<V1>, std::decay_t<V2>, std::decay_t<Vs>...>,
-        V1, V2, Vs...>)
-    -> std::optional<std::tuple<std::decay_t<V1>, std::decay_t<V2>, std::decay_t<Vs>...>> {
-    using tuple_t = std::tuple<std::decay_t<V1>, std::decay_t<V2>, std::decay_t<Vs>...>;
-    return std::optional<tuple_t>{
-        std::in_place,
-        static_cast<V1&&>(v1), static_cast<V2&&>(v2), static_cast<Vs&&>(vs)...};
-}
-
 template<class CS>
 struct __first_optional_type {
     using type = std::optional<std::tuple<>>;
@@ -119,52 +94,52 @@ template<class Other, class... Rest>
 struct __first_optional_type<completion_signatures<Other, Rest...>>
     : __first_optional_type<completion_signatures<Rest...>> {};
 
-template<class Sig>
+template<class OptionalT, class Sig>
 struct __optional_sig {
-    using type = completion_signatures<Sig>;
+    using type = Sig;
+    static constexpr bool valid = true;
     static constexpr bool may_throw = false;
 };
 
-template<class... Vs>
-struct __optional_sig<set_value_t(Vs...)> {
-    using type = completion_signatures<set_value_t(__optional_value_t<Vs...>)>;
-    static constexpr bool may_throw =
-        !noexcept(__make_optional_value(std::declval<Vs>()...));
-};
-
-template<>
-struct __optional_sig<set_stopped_t()> {
-    using type = completion_signatures<>;
-    static constexpr bool may_throw = false;
-};
-
-template<class OptionalT, bool SendsStopped>
-struct __optional_stopped_sig {
-    using type = completion_signatures<>;
+template<class OptionalT, class... Vs>
+struct __optional_sig<OptionalT, set_value_t(Vs...)> {
+    using type = set_value_t(OptionalT);
+    using value = typename OptionalT::value_type;
+    static constexpr bool valid = std::is_constructible_v<value, Vs...>;
+    static constexpr bool may_throw = !std::is_nothrow_constructible_v<value, Vs...>;
 };
 
 template<class OptionalT>
-struct __optional_stopped_sig<OptionalT, true> {
-    using type = completion_signatures<set_value_t(OptionalT)>;
+struct __optional_sig<OptionalT, set_stopped_t()> {
+    using type = set_value_t(OptionalT);
+    static constexpr bool valid = true;
+    static constexpr bool may_throw = false;
 };
 
-template<class CS>
+template<class OptionalT, class CS>
 struct __optional_cs {};
 
-template<class... Sigs>
-    requires __valid_optional_cs<completion_signatures<Sigs...>>::value
-struct __optional_cs<completion_signatures<Sigs...>> {
-    using optional_t = typename __first_optional_type<completion_signatures<Sigs...>>::type;
-    static constexpr bool may_throw = (__optional_sig<Sigs>::may_throw || ...);
-    using eptr_cs = std::conditional_t<
-        may_throw,
-        completion_signatures<set_error_t(std::exception_ptr)>,
-        completion_signatures<>>;
+template<class OptionalT, class... Sigs>
+    requires (__optional_sig<OptionalT, Sigs>::valid && ...)
+struct __optional_cs<OptionalT, completion_signatures<Sigs...>> {
+    using optional_t = OptionalT;
     using type = __forge_meta::__concat_unique_cs_t<
-        typename __optional_sig<Sigs>::type...,
-        typename __optional_stopped_sig<optional_t, __forge_meta::has_stopped_v<Sigs...>>::type,
-        eptr_cs>;
+        completion_signatures<typename __optional_sig<OptionalT, Sigs>::type>...,
+        std::conditional_t<(__optional_sig<OptionalT, Sigs>::may_throw || ...),
+            completion_signatures<set_error_t(std::exception_ptr)>, completion_signatures<>>>;
+
+    template<class Sig, class>
+    using result = typename __optional_cs<OptionalT, completion_signatures<Sig>>::type;
 };
+
+// [exec.stopped.opt] The qualified child selects V before lowering.
+// The copy passed to then is an rvalue, so its signatures determine
+// the actual arguments to optional<V>(in_place, args...) and the errors.
+template<class Child, class... Env>
+    requires __optional_source_in<Child, Env...>
+using __selection = __optional_cs<
+    typename __first_optional_type<completion_signatures_of_t<Child, Env...>>::type,
+    completion_signatures_of_t<std::remove_cvref_t<Child>, Env...>>;
 
 template<class Err, bool SendsStopped>
 struct __error_stopped_sig {
@@ -205,15 +180,13 @@ struct __optional_recv {
 
     template<class... Vs>
     void set_value(Vs&&... vs) && noexcept {
-        if constexpr (noexcept(
-                          __make_optional_value(static_cast<Vs&&>(vs)...))) {
-            auto value = __make_optional_value(static_cast<Vs&&>(vs)...);
-            std::execution::set_value(std::move(*__rcvr), std::move(value));
+        if constexpr (std::is_nothrow_constructible_v<typename OptionalT::value_type, Vs...>) {
+            std::execution::set_value(
+                std::move(*__rcvr), OptionalT(std::in_place, static_cast<Vs&&>(vs)...));
         } else {
             try {
-                auto value = __make_optional_value(static_cast<Vs&&>(vs)...);
                 std::execution::set_value(
-                    std::move(*__rcvr), std::move(value));
+                    std::move(*__rcvr), OptionalT(std::in_place, static_cast<Vs&&>(vs)...));
             } catch (...) {
                 std::execution::set_error(
                     std::move(*__rcvr), std::current_exception());
@@ -256,6 +229,15 @@ struct __optional_op : __forge_detail::__immovable {
     }
 };
 
+template<class Child, class R>
+using __optional_for = typename __selection<Child, __forge_detail::__fwd_env_t<env_of_t<R>>>::optional_t;
+
+template<class Child, class R>
+concept __optional_connectable = requires {
+    typename __optional_for<Child, R>;
+    typename connect_result_t<std::remove_cvref_t<Child>, __optional_recv<R, __optional_for<Child, R>>>;
+};
+
 template<class S>
 struct __optional_sender {
     using sender_concept = sender_tag;
@@ -263,51 +245,59 @@ struct __optional_sender {
 
     S __sndr;
 
+    template<class Child>
+    explicit __optional_sender(std::in_place_t, Child&& s) : __sndr(std::forward<Child>(s)) {}
+
+    __optional_sender(__optional_sender&) = default;
+    __optional_sender(const __optional_sender&) = default;
+    __optional_sender(__optional_sender&&) = default;
+    __optional_sender& operator=(const __optional_sender&) = default;
+    __optional_sender& operator=(__optional_sender&&) = default;
+
     template<receiver R>
-        requires __optional_source_in<S, __forge_detail::__fwd_env_t<env_of_t<R>>> &&
-                 requires { typename connect_result_t<S, __optional_recv<R,
-                     typename __optional_cs<completion_signatures_of_t<S,
-                         __forge_detail::__fwd_env_t<env_of_t<R>>>>::optional_t>>; }
-    auto connect(R r) &&
-        -> __optional_op<S, R,
-            typename __optional_cs<completion_signatures_of_t<S, __forge_detail::__fwd_env_t<env_of_t<R>>>>::optional_t>
-    {
-        using cs_t = completion_signatures_of_t<S, __forge_detail::__fwd_env_t<env_of_t<R>>>;
-        using optional_t = typename __optional_cs<cs_t>::optional_t;
-        return __optional_op<S, R, optional_t>(std::move(__sndr), std::move(r));
+        requires __optional_connectable<S, R>
+    auto connect(R r) && -> __optional_op<S, R, __optional_for<S, R>> {
+        return __optional_op<S, R, __optional_for<S, R>>(std::move(__sndr), std::move(r));
     }
 
     template<receiver R>
-        requires std::copy_constructible<S> && __optional_source_in<S, __forge_detail::__fwd_env_t<env_of_t<R>>> &&
-                 requires { typename connect_result_t<S, __optional_recv<R,
-                     typename __optional_cs<completion_signatures_of_t<S,
-                         __forge_detail::__fwd_env_t<env_of_t<R>>>>::optional_t>>; }
-    auto connect(R r) const&
-        -> __optional_op<S, R,
-            typename __optional_cs<completion_signatures_of_t<S, __forge_detail::__fwd_env_t<env_of_t<R>>>>::optional_t>
-    {
-        using cs_t = completion_signatures_of_t<S, __forge_detail::__fwd_env_t<env_of_t<R>>>;
-        using optional_t = typename __optional_cs<cs_t>::optional_t;
-        return __optional_op<S, R, optional_t>(__sndr, std::move(r));
+        requires __optional_connectable<S&, R>
+    auto connect(R r) & -> __optional_op<S, R, __optional_for<S&, R>> {
+        return __optional_op<S, R, __optional_for<S&, R>>(S(__sndr), std::move(r));
     }
+
+    template<receiver R>
+        requires __optional_connectable<const S&, R>
+    auto connect(R r) const& -> __optional_op<S, R, __optional_for<const S&, R>> {
+        return __optional_op<S, R, __optional_for<const S&, R>>(S(__sndr), std::move(r));
+    }
+
+    template<class R> void connect(R) & = delete;
+    template<class R> void connect(R) && = delete;
+
+    template<class Self>
+    using __child = std::conditional_t<std::is_const_v<std::remove_reference_t<Self>>,
+        const S&, std::conditional_t<std::is_lvalue_reference_v<Self>, S&, S>>;
 
     template<class Self, class... Env>
-        requires __optional_source_in<typename std::remove_cvref_t<Self>::source_t, __forge_detail::__fwd_env_t<Env>...>
-    static constexpr auto get_completion_signatures() noexcept
-        -> typename __optional_cs<completion_signatures_of_t<
-            typename std::remove_cvref_t<Self>::source_t, __forge_detail::__fwd_env_t<Env>...>>::type {
-        return {};
+        requires (sizeof...(Env) != 0 || requires { typename __selection<__child<Self>>::type; })
+    static consteval auto get_completion_signatures() {
+        if constexpr (requires {
+            typename __selection<__child<Self>, __forge_detail::__fwd_env_t<Env>...>::type;
+        }) {
+            return typename __selection<__child<Self>, __forge_detail::__fwd_env_t<Env>...>::type{};
+        } else {
+            // Do not fall back to a different, environment-free shape.
+            throw std::exception{};
+            return completion_signatures<>{};
+        }
     }
 
     struct __site_map : __forge_sites::__mapping<set_stopped_t, true> {
-        template<class Sig, class CS>
-        using result = std::conditional_t<
-            std::same_as<Sig, set_stopped_t()>,
-            completion_signatures<set_value_t(typename __first_optional_type<CS>::type)>,
-            __forge_meta::__concat_unique_cs_t<typename __optional_sig<Sig>::type,
-                std::conditional_t<__optional_sig<Sig>::may_throw,
-                    completion_signatures<set_error_t(std::exception_ptr)>,
-                    completion_signatures<>>>>;
+        using category_mapping = void;
+
+        template<class Category, class... Env>
+        using select = __selection<__child<Category>, Env...>;
     };
 
     auto get_env() const noexcept {
@@ -435,7 +425,7 @@ struct __optional_t : sender_adaptor_closure<__optional_t> {
     template<sender S>
     [[nodiscard]] auto operator()(S&& sndr) const {
         return __optional_sender<std::decay_t<S>>{
-            __forge_detail::__forward_as_given(std::forward<S>(sndr))};
+            std::in_place, __forge_detail::__forward_as_given(std::forward<S>(sndr))};
     }
 };
 
