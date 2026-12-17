@@ -106,10 +106,7 @@ struct __optional_sig<std::optional<V>, set_value_t(Vs...)> {
     using type = set_value_t(std::optional<V>);
     // The in-place expression can also select optional's initializer-list
     // overload. The noexcept operand in [exec.stopped.opt] tests V directly.
-    static constexpr bool valid = [] {
-        if constexpr (std::same_as<V, std::nullopt_t> || std::same_as<V, std::in_place_t>) return false;
-        else return std::is_constructible_v<std::optional<V>, std::in_place_t, Vs...>;
-    }();
+    static constexpr bool valid = std::is_constructible_v<std::optional<V>, std::in_place_t, Vs...>;
     static constexpr bool may_throw = !std::is_nothrow_constructible_v<V, Vs...>;
 };
 
@@ -123,17 +120,19 @@ struct __optional_sig<OptionalT, set_stopped_t()> {
 template<class OptionalT, class CS>
 struct __optional_cs {};
 
-template<class OptionalT, class... Sigs>
-    requires (__optional_sig<OptionalT, Sigs>::valid && ...)
-struct __optional_cs<OptionalT, completion_signatures<Sigs...>> {
-    using optional_t = OptionalT;
+// The stopped branch also forms optional<V>, even without a value row.
+template<class V, class... Sigs>
+    requires (!std::same_as<V, std::nullopt_t> && !std::same_as<V, std::in_place_t> &&
+              (__optional_sig<std::optional<V>, Sigs>::valid && ...))
+struct __optional_cs<std::optional<V>, completion_signatures<Sigs...>> {
+    using optional_t = std::optional<V>;
     using type = __forge_meta::__concat_unique_cs_t<
-        completion_signatures<typename __optional_sig<OptionalT, Sigs>::type>...,
-        std::conditional_t<(__optional_sig<OptionalT, Sigs>::may_throw || ...),
+        completion_signatures<typename __optional_sig<optional_t, Sigs>::type>...,
+        std::conditional_t<(__optional_sig<optional_t, Sigs>::may_throw || ...),
             completion_signatures<set_error_t(std::exception_ptr)>, completion_signatures<>>>;
 
     template<class Sig, class>
-    using result = typename __optional_cs<OptionalT, completion_signatures<Sig>>::type;
+    using result = typename __optional_cs<optional_t, completion_signatures<Sig>>::type;
 };
 
 // The lowering initializes new operands from the original category.
@@ -276,9 +275,12 @@ struct __optional_sender {
     template<class R> void connect(R) & = delete;
     template<class R> void connect(R) && = delete;
 
+    template<class Self, class T>
+    using __qualified = std::conditional_t<std::is_const_v<std::remove_reference_t<Self>>,
+        const T&, std::conditional_t<std::is_lvalue_reference_v<Self>, T&, T>>;
+
     template<class Self>
-    using __child = std::conditional_t<std::is_const_v<std::remove_reference_t<Self>>,
-        const S&, std::conditional_t<std::is_lvalue_reference_v<Self>, S&, S>>;
+    using __child = __qualified<Self, S>;
 
     template<class Self, class... Env>
         requires (sizeof...(Env) != 0 || requires { typename __selection<__child<Self>>::type; })
@@ -297,7 +299,10 @@ struct __optional_sender {
     struct __site_map : __forge_sites::__mapping<set_stopped_t, true> {
         using category_mapping = void;
 
+        // A member can allow mutable copying even if the product's
+        // implicit const copy is deleted. Only reachable paths count.
         template<class Category, class... Env>
+            requires std::constructible_from<__optional_sender, __qualified<Category, __optional_sender>>
         using select = __selection<__child<Category>, Env...>;
     };
 

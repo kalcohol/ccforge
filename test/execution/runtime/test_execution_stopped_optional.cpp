@@ -594,8 +594,9 @@ struct exact_receiver {
 
 struct two_values : category_sender<long, short> {
     template<class Self, class... Env>
+        requires (sizeof...(Env) != 0 || std::is_lvalue_reference_v<Self>)
     static consteval auto get_completion_signatures() {
-        if constexpr (sizeof...(Env) == 0 || std::is_lvalue_reference_v<Self>) {
+        if constexpr (std::is_lvalue_reference_v<Self>) {
             return category_sender<long, short>::get_completion_signatures<Self, Env...>();
         } else {
             return ex::completion_signatures<ex::set_value_t(int), ex::set_value_t(double)>{};
@@ -606,12 +607,12 @@ struct two_values : category_sender<long, short> {
 TEST(ExecutionStoppedOptional, OnlyTheQualifiedChildMustSelectOneType) {
     auto sender = ex::stopped_as_optional(two_values{});
     using outer = decltype(sender);
-    // The factory sees one environment-free value. The actual receiver
-    // environment makes only the rvalue selection ambiguous.
-    static_assert(ex::sender_in<outer>);
+    // The rvalue child is environment-dependent. Once the environment
+    // is known, only the lvalues select a single result type.
+    static_assert(!ex::sender_in<outer>);
     static_assert(!ex::sender_in<outer, ex::env<>> && !connects_to<outer, optional_receiver>);
-    static_assert(std::same_as<ex::completion_signatures_of_t<outer&>, optional_value<long>>);
-    static_assert(std::same_as<ex::completion_signatures_of_t<const outer&>, optional_value<short>>);
+    static_assert(std::same_as<ex::completion_signatures_of_t<outer&, ex::env<>>, optional_value<long>>);
+    static_assert(std::same_as<ex::completion_signatures_of_t<const outer&, ex::env<>>, optional_value<short>>);
     auto a = std::this_thread::sync_wait(sender);
     auto b = std::this_thread::sync_wait(std::as_const(sender));
     ASSERT_TRUE(a && b);
@@ -673,14 +674,28 @@ TEST(ExecutionStoppedOptional, RequiresAUsableValueTypeOnlyForTheChosenCategory)
     check(ex::stopped_as_optional(category_sender<int, std::string>{}));
 }
 
+TEST(ExecutionStoppedOptional, DisengagedResultStillNeedsAnOptionalElementType) {
+    auto check = []<class T> {
+        auto sender = ex::stopped_as_optional(category_sender<T, int, void>{});
+        using outer = decltype(sender);
+        static_assert(!ex::sender_in<outer&, ex::env<>>);
+        static_assert(!connects_to<outer&, optional_receiver>);
+        static_assert(connects_to<const outer&, optional_receiver>);
+        auto empty = std::this_thread::sync_wait(std::as_const(sender));
+        ASSERT_TRUE(empty);
+        EXPECT_FALSE(std::get<0>(*empty));
+    };
+    check.operator()<std::nullopt_t>();
+    check.operator()<std::in_place_t>();
+}
+
 struct contextual_sender : category_sender<int, int> {
     template<class Self, class... Env>
     static consteval auto get_completion_signatures() {
         if constexpr (sizeof...(Env) != 0 && std::is_const_v<std::remove_reference_t<Self>>) {
-            return ex::completion_signatures<ex::set_value_t()>{};
-        } else {
-            return ex::completion_signatures<ex::set_value_t(int)>{};
+            throw std::exception{};
         }
+        return ex::completion_signatures<ex::set_value_t(int)>{};
     }
 };
 
@@ -763,6 +778,29 @@ struct payload {
     payload(payload&&) { throw conversion_failure{}; }
     operator int() const noexcept { return n; }
 };
+
+struct deleted_const_copy : category_sender<int, void, payload> {
+    deleted_const_copy() = default;
+    deleted_const_copy(deleted_const_copy&) = default;
+    deleted_const_copy(const deleted_const_copy&) = delete;
+    deleted_const_copy(deleted_const_copy&&) = default;
+};
+
+TEST(ExecutionStoppedOptional, UnavailableOuterCopiesDoNotParticipateInAgreement) {
+    auto sender = ex::stopped_as_optional(deleted_const_copy{});
+    using outer = decltype(sender);
+    static_assert(ex::sender<deleted_const_copy&>);
+    static_assert(!ex::sender<outer&> && !ex::sender<const outer&>);
+    using error = ex::set_error_t;
+    using errors = ex::completion_signatures<ex::set_value_t(std::optional<payload>),
+                                             error(std::exception_ptr)>;
+    static_assert(std::same_as<ex::completion_signatures_of_t<outer>, errors>);
+    ex::run_loop loop;
+    auto env = ex::prop{ex::get_scheduler, loop.get_scheduler()};
+    static_assert(std::invocable<ex::get_completion_domain_t<error>, ex::env_of_t<outer>, decltype(env)>);
+    EXPECT_EQ(ex::get_completion_scheduler<error>(ex::get_env(sender), env), loop.get_scheduler());
+    EXPECT_THROW((void)std::this_thread::sync_wait(std::move(sender)), conversion_failure);
+}
 
 TEST(ExecutionStoppedOptional, ConversionErrorsRequireAgreementAcrossViableCategories) {
     auto sender = ex::stopped_as_optional(category_sender<int, void, payload>{});
