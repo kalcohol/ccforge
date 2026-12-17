@@ -495,27 +495,23 @@ using stop_callback_for_t = typename Token::template callback_type<CallbackFn>;
 
 namespace __forge_stop_detail {
 
-struct stoppable_token_probe_callback {
-    void operator()() const noexcept {}
-};
+template<template<class> class>
+struct __check_type_alias_exists;
 
 } // namespace __forge_stop_detail
 
 template<class Token>
 concept stoppable_token =
-    std::copy_constructible<Token> &&
-    std::move_constructible<Token> &&
-    std::is_nothrow_copy_constructible_v<Token> &&
-    std::is_nothrow_move_constructible_v<Token> &&
-    std::equality_comparable<Token> &&
-    requires {
-        typename Token::template callback_type<
-            __forge_stop_detail::stoppable_token_probe_callback>;
-    } &&
-    requires(const Token& token) {
+    requires(const Token token) {
+        typename __forge_stop_detail::__check_type_alias_exists<Token::template callback_type>;
         { token.stop_requested() } noexcept -> std::same_as<bool>;
         { token.stop_possible() } noexcept -> std::same_as<bool>;
-    };
+        { Token(token) } noexcept;
+        // Also check the implicit rvalue variation from [concepts.equality].
+        requires std::is_nothrow_move_constructible_v<Token>;
+    } &&
+    std::copyable<Token> &&
+    std::equality_comparable<Token>;
 
 // Clang 19 rejects the draft's P2280-dependent requirement at definition time.
 // Enable it only for the compiler families and versions selected by ST17.

@@ -4,11 +4,14 @@
 
 #include <atomic>
 #include <chrono>
+#include <concepts>
 #include <condition_variable>
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <thread>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 
@@ -356,6 +359,56 @@ static_assert(!std::unstoppable_token<stateful_stop_token>);
 
 static_assert(!std::stoppable_token<int>,
               "int must not satisfy stoppable_token");
+
+#if !defined(__cpp_lib_inplace_stop_token) || (__cpp_lib_inplace_stop_token < 202400L)
+namespace {
+
+// The hidden friend participates in wrapper comparisons. Checking the
+// converting constructor must rule out the wrapper before testing equality.
+struct erasing_token : static_unstoppable_token {
+    constexpr erasing_token() = default;
+    template<class Token>
+        requires (!std::same_as<std::remove_cvref_t<Token>, erasing_token>) &&
+                 std::stoppable_token<std::remove_cvref_t<Token>>
+    erasing_token(Token&&) noexcept {}
+    friend constexpr bool operator==(const erasing_token&, const erasing_token&) noexcept = default;
+};
+static_assert(std::stoppable_token<erasing_token>);
+static_assert(std::convertible_to<std::never_stop_token, erasing_token>);
+static_assert(std::optional{erasing_token{}} == std::optional{erasing_token{}});
+static_assert(std::tuple{erasing_token{}, 1} == std::tuple{erasing_token{}, 1});
+
+// [stoptoken.concepts] checks the template itself. Only a callback with
+// its own registration type can instantiate this alias.
+struct selective_token : static_unstoppable_token {
+    template<std::invocable Callback>
+    using callback_type = typename Callback::registration;
+};
+struct selectable_callback {
+    using registration = static_unstoppable_token::callback_type<selectable_callback>;
+    void operator()() const noexcept {}
+};
+static_assert(std::stoppable_token<selective_token>);
+static_assert(std::same_as<std::stop_callback_for_t<selective_token, selectable_callback>,
+                           selectable_callback::registration>);
+
+struct nonassignable_token : static_unstoppable_token {
+    nonassignable_token(const nonassignable_token&) = default;
+    nonassignable_token& operator=(const nonassignable_token&) = delete;
+};
+static_assert(std::copy_constructible<nonassignable_token>);
+static_assert(!std::stoppable_token<nonassignable_token>);
+
+struct throwing_move_token : static_unstoppable_token {
+    throwing_move_token(const throwing_move_token&) noexcept = default;
+    throwing_move_token(throwing_move_token&&) noexcept(false) {}
+    throwing_move_token& operator=(const throwing_move_token&) = default;
+};
+static_assert(std::copyable<throwing_move_token> && std::is_nothrow_copy_constructible_v<throwing_move_token>);
+static_assert(!std::stoppable_token<throwing_move_token>);
+
+} // namespace
+#endif
 
 // ── T-9: sync_wait accessible from std::this_thread ─────────────────────
 
