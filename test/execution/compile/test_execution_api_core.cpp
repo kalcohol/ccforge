@@ -1,4 +1,5 @@
 #include <execution>
+#include <type_traits>
 
 static_assert(std::execution::sender<decltype(std::execution::just(42))>);
 static_assert(std::execution::enable_sender<decltype(std::execution::just(42))>);
@@ -51,6 +52,47 @@ struct explicit_progress_scheduler {
 static_assert(std::execution::scheduler<explicit_progress_scheduler>);
 static_assert(std::execution::get_forward_progress_guarantee(explicit_progress_scheduler{}) ==
               std::execution::forward_progress_guarantee::weakly_parallel);
+
+namespace scheduler_order {
+namespace ex = std::execution;
+using scheduler = explicit_progress_scheduler;
+static_assert(ex::scheduler<const scheduler&>);
+
+template<class S>
+concept copyable_value = std::copyable<std::remove_cvref_t<S>>;
+template<class S>
+concept tagged = std::derived_from<typename std::remove_cvref_t<S>::scheduler_concept, ex::scheduler_tag>;
+
+// [exec.sched] already contains both constraints. Distinct return types
+// keep the templates' signatures distinct even when they accept the same S.
+template<ex::scheduler S> std::false_type by_copy(S&&);
+template<ex::scheduler S> requires copyable_value<S> std::true_type by_copy(S&&);
+template<ex::scheduler S> std::false_type by_tag(S&&);
+template<ex::scheduler S> requires tagged<S> std::true_type by_tag(S&&);
+
+// Give each dependent requirement a successful substitution too.
+void by_copy(int);
+void by_tag(int);
+template<class S> constexpr bool can_pick_copy = requires(S&& s) { by_copy(static_cast<S&&>(s)); };
+template<class S> constexpr bool can_pick_tag = requires(S&& s) { by_tag(static_cast<S&&>(s)); };
+static_assert(can_pick_copy<int> && can_pick_tag<int>);
+static_assert(!can_pick_copy<scheduler> && !can_pick_tag<scheduler>);
+static_assert(!can_pick_copy<const scheduler&> && !can_pick_tag<const scheduler&>);
+
+template<copyable_value S> std::false_type from_copy(S&&);
+template<ex::scheduler S> std::true_type from_copy(S&&);
+template<tagged S> std::false_type from_tag(S&&);
+template<ex::scheduler S> std::true_type from_tag(S&&);
+static_assert(decltype(from_copy(scheduler{}))::value);
+static_assert(decltype(from_tag(scheduler{}))::value);
+
+// The sender requirement inside the requires-expression is not a
+// separate atom, so spelling it separately makes this overload win.
+template<ex::scheduler S> std::false_type by_sender(S&&);
+template<ex::scheduler S> requires ex::sender<ex::schedule_result_t<S>>
+std::true_type by_sender(S&&);
+static_assert(decltype(by_sender(scheduler{}))::value);
+} // namespace scheduler_order
 
 struct value_only_receiver {
     using receiver_concept = std::execution::receiver_tag;
