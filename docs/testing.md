@@ -314,9 +314,9 @@ FORGE_VERIFY_FLOOR_MACOS=1 FORGE_MACOS_HOST=<macos-host> scripts/verify-selfhost
 ## Windows/MSVC smoke（Windows 冒烟验证）
 
 Windows 验证是可选的本机或 self-hosted smoke gate。它不替代 Linux/podman 全量矩阵；
-当前目标是确认 MSVC 能 configure/build/test `std::execution` backport、
-`forge::unique_resource`、`forge::` runtime utility 子集和 Windows IOCP backend，
-以及独立 C++23 SIMD-only builds 的默认 x64 ISA 和 `/arch:AVX2` 路径。
+主配置覆盖 `std::execution`、`forge::unique_resource`、部分运行时工具、Windows IOCP
+以及可用的范围、多维数组、线性代数和原生接管测试。两个独立的 C++23 SIMD 构建分别使用
+默认 x64 指令集与 `/arch:AVX2`。
 这条 lane 的定位是可移植的 self-hosted floor：脚本不依赖 GitHub hosted CI，也不写入
 私有主机名或工具链路径。Jenkins、Buildkite、GitHub self-hosted runner 或人工 SSH
 调用都应使用同一组入口，只从外部传入 host、source/ref、MSVC discovery 信息和可选
@@ -384,8 +384,8 @@ scripts/verify-windows-msvc-ssh.sh
 ```
 
 `FORGE_WINDOWS_CTEST_REGEX` 用于 focused smoke，例如只跑 `forge_io_iocp`。省略时使用
-PowerShell 脚本默认的 `execution|unique_resource|std_target|forge|^(dims|aligned_accessor|sufficiently_aligned|hive_portable|indirect|polymorphic|saturation_arithmetic|optional_ref|inplace_vector|function_ref|ranges_as_input|ranges_indices|ranges_cache_latest|ranges_concat)_runtime$`，其中
-`unique_resource` 匹配 Forge 扩展的 CTest 名称。`FORGE_WINDOWS_KEEP=1`
+[Get-ForgeSmokeTestPattern](../scripts/lib/WindowsVerification.ps1) 的默认选择。
+显式传入正则只改变 CTest 运行范围，已启用的目标仍会构建。`FORGE_WINDOWS_KEEP=1`
 可保留远端临时源码/clone 以便调试；不要把具体主机名、用户目录或工具链安装路径写进
 仓库文档。
 
@@ -424,16 +424,17 @@ SIMD 验证覆盖 x64 上的默认 ISA 与 `/arch:AVX2`。不覆盖 `/arch:AVX`�
 probe，GNU/Clang 专用 mixed-ISA fixture 因 `cpuid.h` / `-m` flags 不在 MSVC 注册；
 其余 SIMD tests 没有 MSVC 专属排除。
 
-主 smoke 默认启用可用的 Forge IO backend，并关闭 SIMD/submdspan/linalg/native-handoff
-测试：
+主配置启用可用的 Forge IO 后端。默认筛选包含 `submdspan` 的直接运行和编译检查、
+`linalg_` 组、`NativeHandoff` 及符合工具链条件的 `native_handoff_task_runtime`。
+子视图与线性代数按宿主的 `<mdspan>` 和特性宏注册。嵌套配置项目可用显式正则单独运行。
 
 ```cmake
 FORGE_ENABLE_FORGE_IO=AUTO
 FORGE_TEST_ENABLE_SIMD=OFF
 FORGE_TEST_ENABLE_CONSTANT_WRAPPER=ON
-FORGE_TEST_ENABLE_SUBMDSPAN=OFF
-FORGE_TEST_ENABLE_LINALG=OFF
-FORGE_TEST_ENABLE_NATIVE_HANDOFF=OFF
+FORGE_TEST_ENABLE_SUBMDSPAN=ON
+FORGE_TEST_ENABLE_LINALG=ON
+FORGE_TEST_ENABLE_NATIVE_HANDOFF=ON
 ```
 
 Windows 验证基线为 VS 2026 Build Tools / MSVC 19.51、x64、Debug 和 Ninja。VS 2022 /
@@ -638,7 +639,7 @@ focused stress case，再把该 audit 视为 closed。
 必须让位且不能在同一 `namespace std` 中补声明；`gcc16` lane 另外断言这个
 stand-aside 决策。纯 execution、TSan 和 ASan 子集会显式关闭该组，完整 `llvm`、
 `zig` 与本地完整 lanes 则保留覆盖。Windows 主 smoke 保留该组的 CMake 默认 ON，
-但默认 CTest regex `execution|unique_resource|std_target|forge|^(dims|aligned_accessor|sufficiently_aligned|hive_portable|indirect|polymorphic|saturation_arithmetic|optional_ref|inplace_vector|function_ref|ranges_as_input|ranges_indices|ranges_cache_latest|ranges_concat)_runtime$` 不选择
+但默认筛选不选择
 constant_wrapper 专用 tests，因此不计作该组的 runtime / CTest compile-probe 覆盖；
 需要时显式用 `FORGE_WINDOWS_CTEST_REGEX=constant_wrapper` 运行。独立 SIMD builds
 关闭该组。
@@ -1442,9 +1443,8 @@ skip。没有 death-test 支持的平台仅跳过 terminate cases。TBB 可用�
 
 完整 `scripts/verify-native.sh llvm`、`zig`、`gcc16` 运行新 linalg 组；`gcc16-slim`
 只配置，`gcc-exec`、`tsan`、`asan` 关闭 linalg。macOS 完整 lane 保留 linalg。
-当前 `verify-windows-msvc.ps1` 的主 smoke 及专用子组显式关闭 linalg；需要单独配置
-`FORGE_TEST_ENABLE_LINALG=ON` 才运行这些目标，CMake 会通过 `FORGE_MSVC_EXECUTION_HEADER`
-加载原生 policies。可在已配置的 binary directory 中运行
+Windows 主配置启用 linalg，IO 和 SIMD 专用构建保持关闭。CMake 通过
+`FORGE_MSVC_EXECUTION_HEADER` 加载原生策略。可在已配置的构建目录中运行
 `ctest -R '^linalg_' --output-on-failure` 聚焦该组；policy skip 必须结合 configure 记录解释。
 
 `execution_adaptor_conformance_compile`

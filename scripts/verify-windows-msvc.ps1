@@ -15,7 +15,7 @@ param(
     [string]$BuildName = "",
     [string]$Generator = "Ninja",
     [string]$Configuration = "Debug",
-    [string]$CTestRegex = "execution|unique_resource|std_target|forge|^(dims|aligned_accessor|sufficiently_aligned|hive_portable|indirect|polymorphic|saturation_arithmetic|optional_ref|inplace_vector|function_ref|ranges_as_input|ranges_indices|ranges_cache_latest|ranges_concat)_runtime$",
+    [string]$CTestRegex,
     [switch]$Keep,
     [switch]$SkipGoogletestProvision,
     [switch]$SkipGateChecks,
@@ -28,6 +28,10 @@ param(
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "lib\WindowsVerification.ps1")
+
+if (-not $PSBoundParameters.ContainsKey("CTestRegex")) {
+    $CTestRegex = Get-ForgeSmokeTestPattern
+}
 
 $GoogletestCommit = "b514bdc898e2951020cbdca1304b75f5950d1f59"
 
@@ -528,8 +532,8 @@ try {
         [Convert]::ToBase64String($archive, [Base64FormattingOptions]::InsertLineBreaks)
         Write-Host "[parallel-link] end evidence"
 
-        # The main smoke disables native handoff. These independent projects
-        # check the native link and the direct objects with the active MSVC.
+        # The main smoke selects direct tests. These separate projects
+        # also check native linking and object propagation with MSVC.
         $commands = @()
         $root = $sourceRoot.Replace('\', '/')
         foreach ($suite in @("native", "fingerprint", "cohort", "thread")) {
@@ -554,9 +558,9 @@ try {
         "-DFORGE_ENABLE_FORGE_IO=AUTO",
         "-DFORGE_TEST_ENABLE_SIMD=OFF",
         "-DFORGE_TEST_ENABLE_MDSPAN_ALIGNMENT=ON",
-        "-DFORGE_TEST_ENABLE_SUBMDSPAN=OFF",
-        "-DFORGE_TEST_ENABLE_LINALG=OFF",
-        "-DFORGE_TEST_ENABLE_NATIVE_HANDOFF=OFF",
+        "-DFORGE_TEST_ENABLE_SUBMDSPAN=ON",
+        "-DFORGE_TEST_ENABLE_LINALG=ON",
+        "-DFORGE_TEST_ENABLE_NATIVE_HANDOFF=ON",
         "-DFORGE_TEST_REQUIRE_NATIVE_POLICIES=ON"
     )
     if ($SkipGateChecks) {

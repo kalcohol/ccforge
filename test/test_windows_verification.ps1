@@ -4,6 +4,17 @@ Set-StrictMode -Version 2.0
 $RepoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "..")).Path
 . (Join-Path $RepoRoot "scripts\lib\WindowsVerification.ps1")
 
+$pattern = Get-ForgeSmokeTestPattern
+foreach ($name in @("forge_windows_verification_helpers", "ranges_cache_latest_runtime",
+        "submdspan_runtime", "submdspan_portable_include_compile", "linalg_level1",
+        "NativeHandoff", "native_handoff_task_runtime")) {
+    if ($name -cnotmatch $pattern) { throw "Missing direct test: $name" }
+}
+foreach ($name in @("submdspan_test_gate_matrix", "native_handoff_hive_none",
+        "native_handoff_parallel_native_cxx23")) {
+    if ($name -cmatch $pattern) { throw "Unexpected nested test: $name" }
+}
+
 $scratch = Join-Path ([IO.Path]::GetTempPath()) `
     ("ccforge-windows-helper-test-" + [Guid]::NewGuid().ToString("N"))
 $null = New-Item -ItemType Directory -Path $scratch

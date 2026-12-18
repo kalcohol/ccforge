@@ -1,5 +1,16 @@
 # Shared process and path helpers for CC Forge's Windows verification scripts.
 
+# Build all enabled groups but keep nested configure projects out of the default run.
+function Get-ForgeSmokeTestPattern {
+    return (@(
+        'execution|unique_resource|std_target|forge'
+        '^(dims|aligned_accessor|sufficiently_aligned|hive_portable|indirect|polymorphic|saturation_arithmetic|optional_ref|inplace_vector|function_ref|ranges_as_input|ranges_indices|ranges_cache_latest|ranges_concat)_runtime$'
+        '^submdspan_(.*_)?(runtime|compile)$'
+        '^linalg_'
+        '^(NativeHandoff|native_handoff_task_runtime)$'
+    ) -join '|')
+}
+
 function ConvertTo-ForgeWindowsArgument {
     param([AllowEmptyString()][string]$Argument)
 
