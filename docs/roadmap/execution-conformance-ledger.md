@@ -126,11 +126,19 @@
 | R2 | 已移除值参数 CPO、`get_completion_signatures_t`、实例成员与将 `Env` 去掉 cv/ref 后重试的路径。有环境时先查 `<Self, Env>`，再查 `<Self>`。没有静态候选才合成 awaitable 的签名。 |
 | R3、R11 | 有环境时 `Self` 为 `decltype(transform_sender(declval<S>(), declval<Env>()))`。静态成员与 awaitable 的环境 promise 按原样使用 `Env`。`E`、`E&`、`const E&` 和 `E&&` 分开查找。`associate` 在声明中检查子查询，保留确切环境。 |
 | R4 | 首个良构调用决定结果。检查去 cv/ref 后是否为 `completion_signatures` 特化，公开函数按值返回。结果类型无效时按 [`[exec.getcomplsigs]/1`](https://github.com/cplusplus/draft/blob/n5054/source/exec.tex#L3004-L3016) 的 `CHECKED-COMPLSIGS` 先求值成员调用，成员自己抛出的异常原样传播，正常返回后才抛出回移提供的异常。无效结果或不能常量求值时 `sender_in` 为假，不改选下一候选。查询函数没有 `noexcept` 说明。 |
-| R5 | 默认和定制路径都先变换，再连接。`[exec.domain.default]` 的默认转换在两阶段分别对右值做值构造，左值保留引用。普通 `bulk` 在 value 阶段先降为 `bulk_chunked`。 |
+| R5 | 默认和定制路径都先变换，再连接。首次将 sender 传入完成域变换时按原值类别转发，见下文的起草错误例外。`[exec.domain.default]` 在没有标签钩子时对右值做值构造，左值保留引用。普通 `bulk` 默认在 value 阶段降为 `bulk_chunked`。 |
 | R6，保留 | `get_completion_scheduler` 对同一 scheduler 类型的混合 cv 答案仍按值循环。草案按不同限定类型递归时可能留下对临时对象的引用。首个答案为 `S&`、下一答案为 `S` 时也按值返回，即使相等时草案会返回首个左值。完全相同的左值引用类型仍保留身份。 |
 | R7、R10 | `[exec.get.compl.sched]/5.2` 的 `auto(q)` 回退按实际构造推导 `noexcept`。`volatile S&&` 无法绑定 AS-CONST 时直接返回首个答案，不把它改作具名左值继续查询。 |
 | R8 | 协程路径要求变换结果和 receiver 能隐式传给按值参数。按 [`[exec.recv.concepts]`](https://github.com/cplusplus/draft/blob/n5054/source/exec.tex#L1378-L1395) 先检查 `receiver`，再依次检查协程实际发送的 value、`exception_ptr` 和 stopped。用 `std::conjunction` 在 C++23 也实现 [`[temp.constr.fold]/2`](https://github.com/cplusplus/draft/blob/n5054/source/templates.tex#L2033-L2042) 的逐签名短路。不会以变换结果为新起点再次查签名。 |
 | R9 | `connect_result_t` 保留成员返回类型，包括不可移动的 `const Op`。`when_all` 的子操作工厂保留这一类型。求值时另按下文的 /6.1 解释检查结果。 |
+
+**R5 的起草错误例外。** [`[exec.snd.transform]/3`](https://github.com/cplusplus/draft/blob/n5054/source/exec.tex#L2922-L2948)
+用具名形参 `sndr` 发起首轮变换，按字面传入的是左值。这里遵循
+[P3826R5 附录 A](https://www.open-std.org/jtc1/sc22/wg21/docs/papers/2026/p3826r5.html#cb85-53)
+的转发方式，与 stdexec 和 Beman 在这一步的处理一致。例如，可复制的普通右值 sender
+在两轮都用默认域且没有标签钩子时，转发得到值，按字面则会得到左值引用。
+查询完成域时仍对具名的 `sndr` 调用 `get_env`。各次定制可以返回不同类型，
+最终结果的类别取决于整条变换路径。
 
 **环境与变换。** `env_of_t<R>` 取实际 receiver 类别的环境。`connect` 对原 receiver
 调用 `get_env` 后再变换，`noexcept` 包含变换和所选连接。成员为保存的 receiver
@@ -872,6 +880,13 @@ Sender attributes 的转发视图保留 `get_env(sndr)` 的确切类型（引用
 
 ### when_all 与 wait 消费者的 WD 措辞和实现差异
 
+- [`[exec.when.all]/18–19`](https://github.com/cplusplus/draft/blob/n5054/source/exec.tex#L4984-L5006)
+  为 `when_all_with_variant` 保留外层标签，默认变换才构造 `when_all(into_variant(child)...)`。
+  本实现直接在工厂构造这一组合。定制域仍可变换组合中的 sender，无法单独匹配外层标签。
+  对可复制的左值组合，默认连接会沿用 `into_variant` 的 const 左值子项路径，
+  而草案的默认变换先按外层类别保存子项，再以新组合的右值连接。
+  因此，按值类别给出不同签名时结果类型可能不同。仅支持右值连接的子项
+  还可能让左值组合满足 `sender_in` 却无法连接。需要消费该组合时可显式移动它。
 - `[exec.when.all]/9` 与 /10 使用内部 stop overlay，/13 却用 FWD-ENV 计算存储，环境敏感 child 可在两者中声明不同 value 类型。按 /15.1，存储回退为 `tuple<>` 时，started 分支仍调用 `set_value(rcvr)`，因此声明 `set_value_t()`。
 - `[exec.sync.wait.var]` 起草错误例外。/1 的 `Sndr` 已是
   `decltype(into_variant(sndr))`。/2 与 /3 应用 `[exec.sync.wait]/3` 的

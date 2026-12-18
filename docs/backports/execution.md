@@ -113,7 +113,9 @@ closure 的隐式转换参与 pipe。按 [`[exec.adapt.obj]/2`](https://eel.is/c
   `bulk_chunked` / `bulk_unchunked`（串行 subset）
 - Forge 扩展：`forge::transfer_just` 及串行 `forge::bulk*`（后者需要原生 execution policy 对象）
 - 组合器：`into_variant`、`when_all`（至少一个 child sender；每个 child 至多一个 value completion signature、外层取消传播）、
-  `when_all_with_variant`、`associate`、`spawn`、`spawn_future`
+  `when_all_with_variant`、`associate`、`spawn`、`spawn_future`。
+  `when_all_with_variant` 直接组合 `when_all` 与 `into_variant`，没有独立的外层定制入口。
+  子项仅支持右值连接时，使用 `connect(std::move(group), receiver)` 消费具名组合。
 - 消费者：`sync_wait`（Mandate 要求在其 run_loop 环境中恰好有一个 value completion
   signature。结果类型按该环境推导，该 env 暴露
   `get_scheduler` / `get_start_scheduler` / `get_delegation_scheduler`）、

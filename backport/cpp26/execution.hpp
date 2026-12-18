@@ -90,6 +90,12 @@
 //     hide a replacement in an archive. Choose one at the final link.
 //   - Domain customization has limited sender decomposition. See "sender_tag,
 //     receiver_tag, operation_state_tag, scheduler_tag, tag_of_t".
+//   - The first set_value transform forwards the sender as in P3826R5
+//     Appendix A. The named parameter in [exec.snd.transform]/3 is an
+//     lvalue under a literal reading. See the drafting exception in R5.
+//   - when_all_with_variant builds when_all(into_variant(...), ...) at
+//     the factory. Domains see the composition without a separate outer
+//     tag. A borrowed composition can require const-lvalue child connects.
 //   - A terminal transform returning an xvalue materializes it before local
 //     intermediates expire. This can affect Self and noexcept. See CC.1.
 //   - Without constexpr exception support, dependent_sender detects a missing
