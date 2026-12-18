@@ -32,6 +32,32 @@ fi
 """
 
 
+class ZigBudgetTests(unittest.TestCase):
+    def test_build_and_nested_jobs(self):
+        helper = Path(__file__).with_name("lib") / "verification-run.sh"
+        commands = r"""
+            set -euo pipefail
+            source "$1"
+            show_level() { printf '%s ' "${CMAKE_BUILD_PARALLEL_LEVEL:-unset}"; }
+            FORGE_BUILD_JOBS=16 FORGE_PROBE_JOBS=12 FORGE_FIXTURE_JOBS=10
+            forge_zig_job_budget 2048 128
+            echo "$FORGE_BUILD_JOBS $FORGE_PROBE_JOBS $FORGE_FIXTURE_JOBS"
+            for phase in configure build test fixtures; do
+                forge_timed zig "$phase" show_level
+            done
+            FORGE_BUILD_JOBS=3 FORGE_FIXTURE_JOBS=2
+            forge_zig_job_budget 2048 32
+            forge_timed zig test show_level
+            forge_timed zig fixtures show_level
+            forge_zig_job_budget max 32
+            forge_timed zig test show_level
+            show_level
+        """
+        levels = subprocess.check_output(["bash", "-c", commands, "budget", str(helper)],
+                                         env={"PATH": os.environ["PATH"]}, text=True)
+        self.assertEqual(levels.split(), "7 7 7 unset 7 7 1 3 1 unset unset".split())
+
+
 class LinuxDriverTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

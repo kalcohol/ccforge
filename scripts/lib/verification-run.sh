@@ -59,17 +59,22 @@ forge_run_container() {
 # product can exceed the container's task limit even with plenty of RAM.
 # Leave space for linkers, child processes and the build tools.
 forge_zig_limits() {
-    local file=/sys/fs/cgroup/pids.max limit cpus jobs
+    local file=/sys/fs/cgroup/pids.max
     [[ -r "$file" ]] || file=/sys/fs/cgroup/pids/pids.max
     [[ -r "$file" ]] || return 0
-    limit=$(<"$file")
+    forge_zig_job_budget "$(<"$file")" "$(nproc)"
+}
+
+forge_zig_job_budget() {
+    local limit="$1" cpus="$2" jobs
+    forge_zig_jobs=
     [[ "$limit" =~ ^[1-9][0-9]*$ ]] || return 0
-    cpus=$(nproc)
     jobs=$((limit / (2 * (cpus + 1))))
     if (( jobs < 1 )); then jobs=1; fi
     if (( ${FORGE_BUILD_JOBS:-cpus+2} > jobs )); then FORGE_BUILD_JOBS=$jobs; fi
     if (( ${FORGE_PROBE_JOBS:-1} > jobs )); then FORGE_PROBE_JOBS=$jobs; fi
     if (( ${FORGE_FIXTURE_JOBS:-1} > jobs )); then FORGE_FIXTURE_JOBS=$jobs; fi
+    forge_zig_jobs=${FORGE_BUILD_JOBS:-$jobs}
 }
 
 # Pass verification options only to the top-level configure. CTest fixtures
@@ -102,6 +107,15 @@ forge_timed() {
     # Keep the main build limit out of CTest's parallel nested projects.
     if [[ "${phase}" == build && -n "${FORGE_BUILD_JOBS:-}" ]]; then
         local -x CMAKE_BUILD_PARALLEL_LEVEL="${FORGE_BUILD_JOBS}"
+    elif [[ -n "${forge_zig_jobs:-}" && ( "$phase" == test || "$phase" == fixtures ) ]]; then
+        # CTest also invokes cmake --build, e.g. for standalone header checks.
+        # Divide the budget between fixtures only when they run concurrently.
+        local jobs="$forge_zig_jobs"
+        if [[ "$phase" == fixtures ]]; then
+            jobs=$((jobs / ${FORGE_FIXTURE_JOBS:-1}))
+            if (( jobs < 1 )); then jobs=1; fi
+        fi
+        local -x CMAKE_BUILD_PARALLEL_LEVEL="$jobs"
     fi
     if [[ -z "${FORGE_TIMING_FILE:-}" ]]; then
         "$@"
