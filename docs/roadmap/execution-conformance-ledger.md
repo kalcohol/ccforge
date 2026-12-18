@@ -417,6 +417,9 @@ a FIFO queue. The following assumptions apply to ordinary and bulk work.
   returning. That orders no later pool work. A clean exit or sanitizer run
   is an observation, not proof of the missing edge. A program that needs the
   ISO-only guarantee supplies a replacement backend.
+  The exit design remains open to alternatives (T9-43, after qualification J).
+  These include using native wait primitives outside the C++ standard library
+  for idle workers or changing the exit protocol. Neither is part of v1.
 - **Ordered reuse of thread identities (T8-38/43/55).** The relaxed atomic
   owner mark detects an attempt's same-thread re-entry without thread-local
   bootstrap storage. ISO C++ allows a terminated thread's identity to be
