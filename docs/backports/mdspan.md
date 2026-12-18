@@ -1,7 +1,7 @@
 # `<mdspan>` 扩展与 `std::constant_wrapper` backport 说明
 
-当前对齐 2026-05 C++26 working draft 的 `submdspan` surface；
-按 2026-11-26 的版本政策，另将已采纳的 LWG 决议作为 C++26 缺陷报告（DR）处理；
+当前对齐 2026-05 C++26 working draft 的 `submdspan` 接口，
+并将已采纳的 LWG 决议作为 C++26 缺陷报告（DR）处理。
 `constant_wrapper` 采用 P2781 operator algebra、P3978 call/subscript 语义与
 P4206 DR 后的直接 `template<auto>` 形状；伪变更运算符跟进 LWG4383/4500。
 

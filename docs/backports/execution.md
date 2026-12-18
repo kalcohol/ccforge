@@ -280,7 +280,7 @@ static_assert(ex::sender_in<Read, Context>);
   libc++ 和 Apple 的 libc++ 经过运行。
   当前实现为串行 subset。默认 value transform 将普通 `bulk` 降级为 `bulk_chunked`；
   wrapper 以非 const 左值调用原 callable，传入 prvalue `Shape` index 与左值 datums。
-  `noexcept` 也按实际的 prvalue index 判定（D1 J2）。若自定义 domain 保留 `bulk_t` 不变，
+  `noexcept` 也按实际的 prvalue index 判定。若自定义 domain 保留 `bulk_t` 不变，
   未降级的 sender 只转发 child 的 completion，不执行循环。
   `bulk` 与 `bulk_unchunked` 在完成线程逐 index 调用；`bulk_chunked` 对正数 shape 调用一个
   `[0, shape)` chunk。零或负数 shape 不调用 callback。串行路径使用 `Shape` 算术，
@@ -317,8 +317,8 @@ static_assert(ex::sender_in<Read, Context>);
   [`FWD-ENV`](https://eel.is/c++draft/exec.snd.expos) 的过滤视图。视图是指针，不持有环境：
   receiver 的按值环境在 adaptor 的 operation state 中物化一次，视图及其副本在该 operation
   存活期间有效，指向环境内部的查询结果同样有效；借用环境保留引用。
-  所有转发视图都以 const 左值查询环境，与此前的行为一致；按 receiver environment 自身
-  值类别转发原始成员（`[exec.let]/8.2`、`[exec.snd.expos]/4`）留给后续批次。
+  所有转发视图都以 const 左值查询环境。转发原始成员时不保留 receiver environment 自身的
+  值类别，与 `[exec.let]/8.2`、`[exec.snd.expos]/4` 有差异。
   过滤视图的具体类型无需等于原环境类型，forwarding query 的引用返回类型与对象身份保持不变。
 - 查询完成位置时，先区分值、错误和停止，再传入实际接收环境。
   `just` 系列和 `read_env` 在当前执行点完成。`then`、`upon_*` 和批量操作按实际重载计算
@@ -370,11 +370,8 @@ static_assert(ex::sender_in<Read, Context>);
   receiver environment 均经 FWD-ENV；借用查询的引用身份不变。`continues_on`
   通过它让 source completion domain 定制离开当前 execution resource 的方式。
   `transform_env` 已不在当前 working draft surface，因此本 backport 不暴露该旧拼写。
-- `std::execution::task`、`task_scheduler` 和 `with_error` 按分阶段试点引入，尚未发布
-  `__cpp_lib_task`。`task_scheduler` 的普通调度（E1）和 `task` 的 frame 所有权与终止
-  交付（F）、frame 分配（G1）、环境、start scheduler 选择和 stop token（G2）以及类表面和
-  await 路径（H1）已实现。第一阶段验证了十个单层操作数。后续增加了组合等待和跨线程恢复测试，
-  逐项范围见
+- `std::execution::task`、`task_scheduler` 和 `with_error` 可用于普通调度、组合等待和跨线程恢复。
+  回移层未定义 `__cpp_lib_task`。帧分配、启动调度器、停止令牌及等待路径的支持范围见
   [conformance ledger](../roadmap/execution-conformance-ledger.md#f-task-frame-and-terminal-notes)。
   `forge::task` 与 `forge::io::io_task` 是不同契约的 Forge extensions，与这组标准类型
   相互独立。标准 `task` 有四条设计约束，它们来自草案本身（[P4007R3](https://wg21.link/P4007R3)
@@ -416,7 +413,7 @@ static_assert(ex::sender_in<Read, Context>);
   请求。未被选中的候选先释放 token 再释放 source。
   `stop_token_type` 必须是对象类型：右值 `get_token()` 返回引用的 source 被 `static_assert`
   拒绝（比草案更严格的偏差）；以引用返回上游 token（如 `prop`）不受影响。
-  适用范围的五项收窄（负责人批准，标准 source/token 组合不受影响）：
+  以下五项限制不影响标准 source/token 组合。
   - source 的左值与右值 `get_token()` 必须返回同一 token 类型，否则不匹配路径以
     `static_assert` 拒绝（ST-07.3）；
   - 需要应用自定义实参才能构造的 disengaged 表示不可达，不计入“可表示”（ST-07.4）；
@@ -581,8 +578,8 @@ holder 删除拷贝与移动赋值，即使 tag 自身支持 const 赋值也保�
 
 `std::this_thread::sync_wait` 和 `std::this_thread::sync_wait_with_variant` 都按原 sender
 在等待环境中的值完成域选择等待定制。查不到值完成域时，Forge 会使用默认等待实现。
-这是[负责人于 2026-12-15 列举的例外](../roadmap/execution-conformance-ledger.md#两个-wait-的完成域)，
-待 WG21 决议。公开查询的规则和两种等待对完成签名的要求不变。
+[这项兼容性例外](../roadmap/execution-conformance-ledger.md#两个-wait-的完成域)适用至 WG21 作出相关决议。
+公开查询的规则和两种等待对完成签名的要求不变。
 
 按[普通等待 /4](https://eel.is/c++draft/exec.sync.wait#4)和
 [变体等待 /1](https://eel.is/c++draft/exec.sync.wait.var#1)字面实现的库会拒绝这类直接等待。
@@ -609,7 +606,7 @@ holder 删除拷贝与移动赋值，即使 tag 自身支持 const 赋值也保�
 直接等待 `into_variant` 的结果也有这一差异。按源码推断，`then` 等适配器也可能如此。
 要让各实现按同一个值完成域等待，应如实回答 `get_completion_domain<set_value_t>`。
 
-### 标准 task 的第一阶段说明
+### 标准 task 的使用限制
 
 本节汇总使用 `std::execution::task` 前需要知道的约束、偏差和范围。逐行依据见
 [conformance ledger](../roadmap/execution-conformance-ledger.md#f-task-frame-and-terminal-notes)，
@@ -624,7 +621,7 @@ holder 删除拷贝与移动赋值，即使 tag 自身支持 const 赋值也保�
 3. 成功用 `co_return`，带类型的错误用 `co_yield with_error{e}`；该 yield 之后的代码不执行。
 4. `start` 与完成函数返回 `void`，一般的 sender 组合没有栈深度上界。
 
-**带类型错误的三项 Forge 偏差**（W1）：
+**带类型错误的三项 Forge 偏差**
 
 1. `co_yield with_error{e}` 的 payload 在 frame 销毁前比草案多移动一次；
 2. 因此 payload 必须可移动构造，不可移动的 payload 被拒绝，即使它的右值恰好能隐式转换到某个
@@ -632,7 +629,7 @@ holder 删除拷贝与移动赋值，即使 tag 自身支持 const 赋值也保�
 3. 到目标错误类型的转换在 frame 销毁之后进行。转换抛出异常时，`error_types` 列有
    `set_error_t(exception_ptr)` 就走该通道，否则调用 `terminate`。
 
-**Stop token**（W2）：
+**Stop token**
 
 - 默认配置符合草案：receiver 的 token 类型与 task 的 token 类型完全相同时直接返回它；默认 task
   在没有 stop 查询的环境（例如普通 `sync_wait`）里得到未关联的 `inplace_stop_token`，两个
@@ -645,14 +642,14 @@ holder 删除拷贝与移动赋值，即使 tag 自身支持 const 赋值也保�
   possible。两种情形都不会伪造 stop 请求。没有任何候选合格时（例如每个候选 source 一构造出来就
   已经是 requested），查询不返回 token，而是调用 `terminate`；各种失败结果见上文“当前限制”里
   stop token 的条目和 conformance ledger 的 ST-07 各行。
-- 五项收窄（Q1–Q5，标准 source/token 组合不受影响）。它们只在类型不匹配的路径上起作用，
+- 五项限制不影响标准 source/token 组合。它们只在类型不匹配的路径上起作用，
   receiver 的 token 表达式类型与 task 的完全相同时不经过其中任何一项：不匹配时，source 的左值与
   右值 `get_token()` 去掉 cv 和引用后须是同一 token 类型（ST-07.3）；需要应用自定义实参才能构造的 disengaged 表示不计入“可表示”
   （ST-07.4）；类型派生自或可转换为 task token 类型的上游 token 不做转换（ST-07.4）；作为
   ST-07.2 答案的 engaged source 必须在可观察生命周期内独立于其他 owner（ST-07.5）；token
   类型的默认值仅在其默认构造函数为 `noexcept` 时才是候选（ST-07.6）。
 
-**引用结果**（W3）：
+**引用结果**
 
 - `task<U&>` 的 `co_return` 操作数须满足 `optional<U&>::emplace` 的约束：能构造 `U&`，且不会把
   引用绑定到临时对象。`task<const int&>` 里 `co_return 42;` 不合法，返回外部的 `int` 左值合法。
@@ -664,12 +661,12 @@ holder 删除拷贝与移动赋值，即使 tag 自身支持 const 赋值也保�
   `task<const int&>` 里返回一个外部的可变 `int`，交付的是同一个对象，类型为 `const int&`。
   被引用对象不能位于 coroutine frame 内，因为交付时 frame 已销毁。
 
-**比草案更严格的两项拒绝**（G2）：引用类型的 `start_scheduler_type` 和非对象类型的
+**比草案更严格的两项拒绝** 引用类型的 `start_scheduler_type` 和非对象类型的
 `stop_token_type`（右值 `get_token()` 返回引用或 `void` 的 source）都以 `static_assert` 拒绝。
 
-**第一阶段的范围**（H1）：
+**等待、调度与验证范围**
 
-- `co_await` 路径的首批验证覆盖十种单层操作数，包括 `just()`、`just(v)`、`then(just(v), f)`、
+- `co_await` 路径的测试覆盖十种单层操作数，包括 `just()`、`just(v)`、`then(just(v), f)`、
   `just_error(ep)`、`just_stopped()`、`read_env(get_start_scheduler)`、子 task、带成员
   `affine()` 的 sender（以上在 inline 和非 inline 的 start scheduler 下）、
   `continues_on(just(v), w)`（非 inline start scheduler）以及具名的可拷贝左值 sender（inline
@@ -683,11 +680,11 @@ holder 删除拷贝与移动赋值，即使 tag 自身支持 const 赋值也保�
   只检查前两者是类类型。Environment 可以是类或 union。
 - cv 限定的 `start_scheduler_type` 可用，但 `volatile` 别名下不支持
   `co_await read_env(get_start_scheduler)`。
-- 栈深度只有一项观测，对象是 H1-04 的 fixture：一个 inline task 连续 64 次 `co_await just()`。
+- 同步等待的栈深度取决于编译器和优化选项。以 inline task 连续 64 次 `co_await just()` 为例，
   GCC 16 在 `-O0` 以及 `-O1` 加 TSan 下测得 64 层（每次 await 加深一层），`-O2` 下为 1；Clang 19
-  在 `-O0`、`-O2` 和 TSan 下均为 1；ASan 下两种编译器都无法测量。这是对该 fixture 的观测，不是
-  保证；它表明未优化的 GCC 构建里，同步完成的 await 序列可能按长度消耗栈。
-- 第一阶段的 `task_scheduler` 只实现普通调度。`bulk` 路由在第二阶段加入，见
+  在 `-O0`、`-O2` 和 TSan 下均为 1；ASan 下两种编译器都无法测量。在未优化的
+  GCC 构建里，同步完成的 await 序列可能按长度消耗栈。其他配置下也没有固定的栈深度保证。
+- `task_scheduler` 支持普通调度和 `bulk` 路由，具体条件见
   [一致性台账](../roadmap/execution-conformance-ledger.md)中 `task_scheduler` bulk customization 一行。
 - `get_parallel_scheduler()` 所需的查询函数由最终程序选定，见[选择并行调度后端](#选择并行调度后端)。
 
@@ -696,7 +693,7 @@ holder 删除拷贝与移动赋值，即使 tag 自身支持 const 赋值也保�
 `forge::strand` 的 schedule sender 在 `env<>` 下还声明 stopped，因此不能用作默认 task 的 start
 scheduler：用它们构造 `task_scheduler` 不能通过编译。
 
-**`parallel_scheduler` 的 schedule signatures**（W4）：`schedule(parallel_scheduler)`
+**`parallel_scheduler` 的 schedule signatures** `schedule(parallel_scheduler)`
 在可 stop 和不可 stop 的环境里都声明同一组三个通道：`set_value_t()`、
 `set_error_t(exception_ptr)` 和 `set_stopped_t()`，因为 replacement 后端可以独立于 receiver 的
 token 失败或取消。`schedule(task_scheduler)` 则是另一组：不可 stop 的环境里只有 value，可 stop
