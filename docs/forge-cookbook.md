@@ -128,6 +128,12 @@
 
 ### 排空后再关闭资源
 
+[异步刷写示例](../example/recipes/forge_recipe_async_flush_example.cpp)为每次请求留一条发送记录。
+应用选择在收到回复、请求被拒和回复通道提前关闭时都保存这条记录。
+调用方用 `run_with_async_drain` 等子任务填好缓冲，再用 `schedule` 和 `then`
+让同一个工作线程调用一次同步算法 `write_all`。两次等待都在池外进行，线程池要保持运行到刷写结束。
+示例让内存流分别容纳整条和半条记录，展示如何同时保留请求结果、刷写错误和已写字节数。
+
 结果已经取完时，子工作仍可能在执行收尾动作。下面沿用
 [单线程排空示例](../example/forge/forge_async_drain_example.cpp) 的 `scope` 和 `result`。
 这里使用标准库的 `simple_counting_scope`，通过 [`spawn_future`](../example/execution/execution_spawn_future_example.cpp)

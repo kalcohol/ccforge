@@ -230,6 +230,7 @@ ctest --test-dir build/smoke -R '^example_execution_example_smoke$' --output-on-
 | CMake 目标与源码 | 示例做了什么 | 构建条件 | CTest 冒烟测试 |
 | --- | --- | --- | --- |
 | [`forge_recipe_async_drain`](../example/recipes/forge_recipe_async_drain_example.cpp) | 等待生产者派发的任务排空，再读取合计 | 配方＋运行时＋SENDERS | `example_forge_recipe_async_drain_smoke` |
+| [`forge_recipe_async_flush`](../example/recipes/forge_recipe_async_flush_example.cpp) | 等待日志记录写入缓冲，再在工作线程刷写，同时保留请求结果和已写字节数 | 配方＋运行时＋SENDERS | `example_forge_recipe_async_flush_smoke` |
 | [`forge_recipe_bounded_pipeline`](../example/recipes/forge_recipe_bounded_pipeline_example.cpp) | 用一个工作线程和容量为 1 的队列按顺序处理输入 | 配方＋运行时＋SENDERS | `example_forge_recipe_bounded_pipeline_smoke` |
 | [`forge_recipe_bounded_unordered`](../example/recipes/forge_recipe_bounded_unordered_example.cpp) | 限制未消费的任务数，先处理已经完成的结果 | 配方＋运行时＋SENDERS | `example_forge_recipe_bounded_unordered_smoke` |
 | [`forge_recipe_line_protocol`](../example/recipes/forge_recipe_line_protocol_example.cpp) | 把分段收到的 PING 读成一行，回复 PONG | 配方 | `example_forge_recipe_line_protocol_smoke` |
