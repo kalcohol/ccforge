@@ -465,8 +465,6 @@ struct __op : __forge_detail::__immovable {
                 });
             std::execution::start(holder.__op);
         } catch (...) {
-            using args_t = std::tuple<std::decay_t<Vs>...>;
-            using inner_sender_t = std::invoke_result_t<Fn, std::decay_t<Vs>&...>;
             constexpr bool nothrow = __let_nothrow<Fn, __inner_recv, Vs...>;
             if constexpr (!nothrow) {
                 std::execution::set_error(std::move(__outer_recv_), std::current_exception());
