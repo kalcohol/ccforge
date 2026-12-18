@@ -357,12 +357,19 @@ inline constexpr bool mapping_has_canonical_slices_v =
 // --- unit-stride slice: full_extent_t OR extent-like slice with ct stride==1 --
 // [mdspan.sub.overview] p6
 
-template <class S, class = void>
-struct uss_s : bool_constant<is_same_v<remove_cvref_t<S>, full_extent_t>> {};
-template <class O, class E, auto V>
-struct uss_s<extent_slice<O, E, constant_wrapper<V>>> : bool_constant<V == decltype(V)(1)> {};
+// Read the canonical stride directly. This avoids matching nested
+// constant_wrapper specializations in each layout's parameter pack.
 template <class S>
-inline constexpr bool is_unit_stride_slice_v = uss_s<S>::value;
+consteval bool is_unit_stride_slice() {
+    using slice_t = remove_cvref_t<S>;
+    if constexpr (is_extent_slice_v<slice_t>) {
+        using stride_t = typename slice_t::stride_type;
+        if constexpr (is_constant_wrapper_v<stride_t>) {
+            return stride_t::value == 1;
+        }
+    }
+    return is_same_v<slice_t, full_extent_t>;
+}
 
 // --- first_of -----------------------------------------------------------
 
@@ -637,7 +644,7 @@ constexpr bool ll_preserving() {
     if constexpr (SubRank == 0) return true;
     constexpr bool is_idx[]  = { is_index_slice_v<Ss, size_t>... };
     constexpr bool is_full[] = { is_same_v<remove_cvref_t<Ss>, full_extent_t>... };
-    constexpr bool is_us[]   = { is_unit_stride_slice_v<Ss>... };
+    constexpr bool is_us[]   = { is_unit_stride_slice<Ss>()... };
 
     if constexpr (SubRank == 1) {
         // Find first non-index slice
@@ -664,7 +671,7 @@ constexpr bool lr_preserving() {
     if constexpr (SubRank == 0) return true;
     constexpr bool is_idx[]  = { is_index_slice_v<Ss, size_t>... };
     constexpr bool is_full[] = { is_same_v<remove_cvref_t<Ss>, full_extent_t>... };
-    constexpr bool is_us[]   = { is_unit_stride_slice_v<Ss>... };
+    constexpr bool is_us[]   = { is_unit_stride_slice<Ss>()... };
 
     if constexpr (SubRank == 1) {
         size_t last_rng = SrcRank;
@@ -694,7 +701,7 @@ consteval size_t left_padded_stride_index() {
         constexpr array<bool, SrcRank> is_full{
             is_same_v<remove_cvref_t<Ss>, full_extent_t>...};
         constexpr array<bool, SrcRank> is_unit{
-            is_unit_stride_slice_v<Ss>...};
+            is_unit_stride_slice<Ss>()...};
 
         if (!is_unit[0]) {
             return SrcRank;
@@ -733,7 +740,7 @@ consteval size_t right_padded_stride_index() {
         constexpr array<bool, SrcRank> is_full{
             is_same_v<remove_cvref_t<Ss>, full_extent_t>...};
         constexpr array<bool, SrcRank> is_unit{
-            is_unit_stride_slice_v<Ss>...};
+            is_unit_stride_slice<Ss>()...};
 
         if (!is_unit[SrcRank - 1]) {
             return SrcRank;
@@ -1159,7 +1166,7 @@ constexpr auto submdspan_mapping(const Mapping& src, SliceSpecifiers... slices) 
             return submdspan_mapping_result<layout_left::mapping<sub_t>>{
                 layout_left::mapping<sub_t>{sub_ext}, off};
         } else if constexpr (dr == 1 &&
-                             D::is_unit_stride_slice_v<tuple_element_t<0, tuple<SliceSpecifiers...>>>) {
+                             D::is_unit_stride_slice<tuple_element_t<0, tuple<SliceSpecifiers...>>>()) {
             return submdspan_mapping_result<layout_left::mapping<sub_t>>{
                 layout_left::mapping<sub_t>{sub_ext}, off};
         } else if constexpr (
@@ -1213,7 +1220,7 @@ constexpr auto submdspan_mapping(const Mapping& src, SliceSpecifiers... slices) 
             return submdspan_mapping_result<layout_right::mapping<sub_t>>{
                 layout_right::mapping<sub_t>{sub_ext}, off};
         } else if constexpr (dr == 1 &&
-                             D::is_unit_stride_slice_v<tuple_element_t<sr - 1, tuple<SliceSpecifiers...>>>) {
+                             D::is_unit_stride_slice<tuple_element_t<sr - 1, tuple<SliceSpecifiers...>>>()) {
             return submdspan_mapping_result<layout_right::mapping<sub_t>>{
                 layout_right::mapping<sub_t>{sub_ext}, off};
         } else if constexpr (
