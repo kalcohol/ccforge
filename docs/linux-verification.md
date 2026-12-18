@@ -9,10 +9,9 @@
 | 检查文档、目录分层或示例登记 | 运行 `scripts/audit-source-style.sh` 和 `scripts/audit-docs-and-examples.sh` |
 | 修改一个实现或测试，尽快取得反馈 | 在开发目录中只构建相关目标，用具名 CTest 检查，再补相邻的正反例 |
 | 比较 GCC 与 LLVM | 用 `--lanes llvm gcc-exec` 验证 execution，原生让位另选 `gcc16` |
-| 交付多项相关改动 | 各自提交，在同一候选上跑共同要求的通道，记录起止提交和实际范围 |
 | 标准与扩展分层、配置或模型变化 | 依[验证说明](testing.md)补齐标准独立验证、最低 CMake 版本、平台、链接或模型检查 |
 
-这些选择用于安排先后顺序。专项验收仍按改动范围执行。多个改动若要求分开验收，应各用自己的提交。合并验证后的结果只适用于实际验证的那个版本。新改动落在其他分支或尚未提交时，不会进入运行中的矩阵。
+矩阵只验证启动时的提交。多项改动需要相同的验证时，可以先逐项运行相关目标，再对包含所有改动的提交运行完整矩阵。
 
 ## 同机并行
 
@@ -23,9 +22,9 @@
 python3 scripts/verify-linux.py --lanes llvm gcc-exec --workers 2 \
   --build-jobs 8 --fixture-jobs 3 --probe-jobs 4 --prebuild-probes
 
-# All seven lanes on a large build host
-python3 scripts/verify-linux.py --workers 7 --build-jobs 16 \
-  --fixture-jobs 10 --probe-jobs 12 --prebuild-probes
+# All seven lanes, at most three at a time
+python3 scripts/verify-linux.py --workers 3 --build-jobs 10 \
+  --fixture-jobs 4 --probe-jobs 6 --prebuild-probes
 ```
 
 不指定 `--lanes` 时运行 llvm、gcc16、gcc-exec、zig、asan、tsan 和 std。std 调用 `scripts/verify-standard-only.sh llvm`。其中 gcc16 包含完整原生让位、示例和 C++23 子配置。传统入口的 `all` 包含宿主机编译和 gcc16-slim，覆盖范围不同。
@@ -41,7 +40,9 @@ python3 scripts/verify-linux.py --workers 7 --build-jobs 16 \
 
 并发参数按阶段生效。Zig 会为每个编译进程创建工作线程。在容器提供有限的 `pids.max` 时，Zig 通道根据该值和可用 CPU 数量限制构建、配置探针和夹具的并发数。命令行设置的是上限。
 
-嵌套项目仍会启动自己的构建，调大并发前要给内存和磁盘留余量。小主机从两条通道开始。共享源码树中的传统入口继续串行执行。矩阵运行期间不要将启动它的上级工作树再作为另一个容器的 `:Z` 挂载，避免覆盖子副本的私有标签。其他验证使用与它没有父子关系的目录。
+嵌套项目会启动自己的构建。例如三个通道各跑四个夹具时，可能同时配置十二个子项目。先用一到两个通道测量，再逐项提高并发数。若配置或夹具耗时明显上升，先减少并发通道和夹具数。多套矩阵共用一台机器时，要合计它们的负载。
+
+共享源码树中的传统入口继续串行执行。矩阵运行期间不要将启动它的上级工作树再作为另一个容器的 `:Z` 挂载，避免覆盖子副本的私有标签。其他验证使用与它没有父子关系的目录。
 
 收到非零退出码后，脚本停止分派新通道，等已启动的通道结束后返回非零。失败的通道不会自动重跑。独立副本不会继承原工作树的未提交文件或忽略文件。
 
