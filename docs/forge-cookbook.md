@@ -172,8 +172,8 @@ auto finished = ex::when_all(std::move(result), ex::unstoppable(std::move(tail))
 ## 用预读窗口处理分段输入
 
 [`io::read_until`](forge-io.md#内存流) 每次只向输入流要一个字节。若输入流直接对应
-系统读取，短记录也可能需要多次系统调用。可以让调用方持有一块固定大小的存储，
-在它上面实现 `io::read_stream`，把这个流传给 `read_until`。用同一个流读后续记录。
+系统读取，短记录也可能需要多次系统调用。可以用[预读配方](../recipes/include/forge/recipes/io/read_ahead.hpp)包装源流和调用方提供的窗口。
+将包装后的流传给 `read_until`，继续用它读取后续记录。参见[读取命令和正文](../example/recipes/forge_recipe_read_ahead_example.cpp)。
 
 - 记录未消费区间 `[begin, end)`。先从这个区间复制到本次请求的目标，耗尽后才补读。
   目标为空时直接返回。若底层同时报告进展和终态，先交付字节，保留终态供消费完毕后处理。

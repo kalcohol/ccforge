@@ -7,6 +7,7 @@
 | --- | --- | --- |
 | 等生产者和它派发的子任务全部结束 | [async_drain.hpp](include/forge/recipes/execution/async_drain.hpp) | [按批次求和](../example/recipes/forge_recipe_async_drain_example.cpp) |
 | 用一个工作线程按顺序处理有界队列 | [bounded_pipeline.hpp](include/forge/recipes/execution/bounded_pipeline.hpp) | [容量为 1 的流水线](../example/recipes/forge_recipe_bounded_pipeline_example.cpp) |
+| 在同步读取之间保留字节和终态 | [read_ahead.hpp](include/forge/recipes/io/read_ahead.hpp) | [读命令后切换到定长正文](../example/recipes/forge_recipe_read_ahead_example.cpp) |
 | 读写按 LF 分隔的消息，保留部分传输信息 | [line_protocol.hpp](include/forge/recipes/io/line_protocol.hpp) | [分段收到 PING，回复 PONG](../example/recipes/forge_recipe_line_protocol_example.cpp) |
 
 [所有示例](../docs/examples.md) · [Forge 实践手册](../docs/forge-cookbook.md) · [安装选项](../docs/install-options.md)
@@ -26,7 +27,7 @@ target_link_libraries(myapp PRIVATE forge::recipes)
 使用安装包时，在配置 **CC Forge 本身** 时加 `-DFORGE_INSTALL_RECIPES=ON`，
 在使用方把上面的 `include` 换成 `find_package(CCForge CONFIG REQUIRED)`。
 默认安装不含 recipes。运行下方执行类例子需要可用的 `<execution>` sender 支持和
-Forge 运行时。行协议只用可移植的同步流，不需要系统 IO 后端。
+Forge 运行时。预读窗口和行协议只用可移植的同步流，不需要系统 IO 后端。
 
 需要更改策略时，复制所需的单个头文件到自己的项目，保留 MIT 许可声明，
 改用项目自己的命名空间和包含路径，链接 `forge::forge` 即可。相应的
@@ -91,6 +92,28 @@ auto count = std::this_thread::sync_wait(forge::recipes::bounded_pipeline(
 - 任务持有队列和两个回调。调用者保持线程池、strand 及回调借用的数据有效，直到操作完成。
   一方异常或停止时，`when_all` 请求另一方停止并等待汇合。已经执行的回调不会回滚。
   调度被拒绝时，`sync_wait` 返回空结果，和正常处理零个元素不同。
+
+## 在多次读取之间保留预读数据
+
+当解析器每次只请求几个字节时，用一块固定存储分批读取。把 `input` 传给
+`read_until`、`read_exactly` 或下面的 `read_line`，让同一个窗口贯穿整个会话。
+
+```cpp
+forge::io::memory_read_stream source{"PING\nNEXT\n"};
+char scratch[64];
+forge::recipes::read_ahead input{source, forge::io::mutable_buffer{scratch, sizeof scratch}};
+std::string line;
+auto first = forge::io::read_until(input, line);  // "PING\n"
+auto remaining = input.buffered();                // 5 bytes in this example
+```
+
+- 调用方保留源流和窗口存储，输出缓冲区与窗口不能重叠。读取器不可复制或移动。
+  交给下一位解析者时传递它的引用。直接改读源流会跳过窗口里尚未消费的字节。
+- 窗口为空且请求大小达到窗口容量时，直接读入目标。容量为零可关闭预读。
+  零长度请求始终成功且不推进流。底层零进展时原样返回，由上层决定是否继续。
+- 底层同时返回字节和 EOF 或错误时，终态随该批最后一个字节交付。
+  一次读到多条记录时，前面的完整记录可照常处理。
+- 预读会多一次内存复制。适用负载见[分段输入对照](../docs/forge-cookbook.md#用预读窗口处理分段输入)。
 
 ## LF 行协议
 

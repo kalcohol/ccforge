@@ -26,6 +26,7 @@ endfunction()
 if(TARGET forge::recipes)
     if(FORGE_TEST_ENABLE_FORGE_IO)
         forge_add_recipe_test(line_protocol)
+        forge_add_recipe_test(read_ahead)
     endif()
     if(FORGE_TEST_ENABLE_FORGE_RUNTIME AND
             (FORGE_FORCE_SENDERS_BACKPORT OR FORGE_SENDERS_FULL OR NOT FORGE_SENDERS_PARTIAL))
