@@ -207,18 +207,18 @@ target_gcc16() {
     build_image forge-gcc16 containers/Containerfile.gcc16
     local logfile="${LOG_DIR}/gcc16-configure.log"
     log "gcc16: configuring -std=c++26 (capturing configure log)"
-    # Configure-only first so we can assert on the stand-aside messages.
+    # Check the same configuration that we build below.
     forge_run_container -v "${REPO_ROOT}:/src:Z" -w /src "${forge_image_id}" \
         bash -lc '
             set -euo pipefail
             source scripts/lib/verification-run.sh
             rm -rf build/gcc16
-            forge_timed gcc16-probes configure cmake -S . -B build/gcc16 -G Ninja \
+            forge_timed gcc16 configure cmake -S . -B build/gcc16 -G Ninja \
                   -DCMAKE_BUILD_TYPE=Debug \
                   -DCMAKE_CXX_STANDARD=26 \
                   -DFORGE_BUILD_TESTS=ON \
                   "$@"
-        ' bash "${FORGE_NATIVE_HANDOFF_ONLY_TEST_ARGS[@]}" \
+        ' bash "${FORGE_NATIVE_HANDOFF_ONLY_TEST_ARGS[@]}" -DFORGE_TEST_REQUIRE_NATIVE_POLICIES=ON \
         2>&1 | tee "${logfile}"
     assert_partial_stands_aside "${logfile}" "std::simd" SIMD
     assert_partial_stands_aside "${logfile}" "std::constant_wrapper" CONSTANT_WRAPPER
@@ -237,8 +237,13 @@ target_gcc16() {
     assert_partial_stands_aside "${logfile}" "std::views::concat" RANGES_CONCAT
     assert_backport_injects "${logfile}" "std::hive" HIVE
     log "gcc16: building + testing (native handoff must compile cleanly)"
-    container_run "${forge_image_id}" build/gcc16 26 "${FORGE_NATIVE_HANDOFF_ONLY_TEST_ARGS[@]}" \
-        -DFORGE_TEST_REQUIRE_NATIVE_POLICIES=ON
+    forge_run_container -v "${REPO_ROOT}:/src:Z" -w /src "${forge_image_id}" \
+        bash -lc "$(declare -f run_ctest_suite)"'
+            set -euo pipefail
+            source scripts/lib/verification-run.sh
+            forge_timed gcc16 build cmake --build build/gcc16
+            run_ctest_suite build/gcc16 "$1"
+        ' bash "${FORGE_FIXTURE_JOBS:-4}"
 
     log "gcc16: building examples against partial-native standard surfaces"
     forge_run_container -v "${REPO_ROOT}:/src:Z" -w /src "${forge_image_id}" \
