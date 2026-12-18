@@ -25,7 +25,7 @@ if [[ ! -r "${base_profile}" ]]; then
     exit 2
 fi
 
-cmake -E make_directory "${build_dir}"
+mkdir -p -- "${build_dir}"
 "${python}" - "${base_profile}" "${profile}" <<'PY'
 import json
 import sys

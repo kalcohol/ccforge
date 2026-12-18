@@ -18,6 +18,18 @@ forge_prepare_run() {
     : >> "${FORGE_TIMING_FILE}"
 }
 
+# A concurrent verifier may rebuild the same tag in a different checkout.
+# Run exactly the image built in this checkout, including the I/O gate.
+forge_build_image() {
+    local scope="$1" tag="$2" recipe="$3" file="$PWD/build/forge-image.id"
+    mkdir -p build || return
+    forge_timed "${scope}" image "${PODMAN}" build --iidfile "${file}" \
+        -t "${tag}" -f "${recipe}" . || return
+    forge_image_id="$(<"${file}")"
+    forge_image_id="${forge_image_id#sha256:}"
+    [[ "${forge_image_id}" =~ ^[[:xdigit:]]{64}$ ]]
+}
+
 forge_run_container() {
     if [[ -n "${FORGE_TIMING_FILE:-}" ]]; then
         set -- -v "${FORGE_TIMING_FILE}:/tmp/forge-timing.tsv:Z" \

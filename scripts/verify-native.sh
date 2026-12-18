@@ -65,7 +65,7 @@ should_run_io_uring_gate() {
 build_image() {
     local tag="$1" containerfile="$2"
     log "building image ${tag} from ${containerfile}"
-    forge_timed "${tag#forge-}" image "${PODMAN}" build -t "${tag}" -f "${containerfile}" "${REPO_ROOT}"
+    forge_build_image "${tag#forge-}" "${tag}" "${containerfile}"
 }
 
 run_ctest_suite() {
@@ -208,7 +208,7 @@ target_gcc16() {
     local logfile="${LOG_DIR}/gcc16-configure.log"
     log "gcc16: configuring -std=c++26 (capturing configure log)"
     # Configure-only first so we can assert on the stand-aside messages.
-    forge_run_container -v "${REPO_ROOT}:/src:Z" -w /src forge-gcc16 \
+    forge_run_container -v "${REPO_ROOT}:/src:Z" -w /src "${forge_image_id}" \
         bash -lc '
             set -euo pipefail
             source scripts/lib/verification-run.sh
@@ -237,11 +237,11 @@ target_gcc16() {
     assert_partial_stands_aside "${logfile}" "std::views::concat" RANGES_CONCAT
     assert_backport_injects "${logfile}" "std::hive" HIVE
     log "gcc16: building + testing (native handoff must compile cleanly)"
-    container_run forge-gcc16 build/gcc16 26 "${FORGE_NATIVE_HANDOFF_ONLY_TEST_ARGS[@]}" \
+    container_run "${forge_image_id}" build/gcc16 26 "${FORGE_NATIVE_HANDOFF_ONLY_TEST_ARGS[@]}" \
         -DFORGE_TEST_REQUIRE_NATIVE_POLICIES=ON
 
     log "gcc16: building examples against partial-native standard surfaces"
-    forge_run_container -v "${REPO_ROOT}:/src:Z" -w /src forge-gcc16 \
+    forge_run_container -v "${REPO_ROOT}:/src:Z" -w /src "${forge_image_id}" \
         bash -lc '
             set -euo pipefail
             source scripts/lib/verification-run.sh
@@ -262,7 +262,7 @@ target_gcc16() {
     local probe
     local floor_logfile="${LOG_DIR}/gcc16-cxx23-configure.log"
     log "gcc16: verifying the C++23 std::simd backport floor"
-    forge_run_container -v "${REPO_ROOT}:/src:Z" -w /src forge-gcc16 \
+    forge_run_container -v "${REPO_ROOT}:/src:Z" -w /src "${forge_image_id}" \
         bash -lc '
             set -euo pipefail
             source scripts/lib/verification-run.sh
@@ -287,7 +287,7 @@ target_llvm() {
     build_image forge-llvm containers/Containerfile.llvm
     log "llvm/libc++: configuring + testing -std=c++26 (native dims, injected alignment)"
     local logfile="${LOG_DIR}/llvm-configure.log"
-    container_run forge-llvm build/llvm 26 -DFORGE_TEST_REQUIRE_LIBCPP_EXPERIMENTAL_POLICIES=ON 2>&1 | tee "${logfile}"
+    container_run "${forge_image_id}" build/llvm 26 -DFORGE_TEST_REQUIRE_LIBCPP_EXPERIMENTAL_POLICIES=ON 2>&1 | tee "${logfile}"
     local probe
     assert_complete_stands_aside "${logfile}" "std::dims" DIMS
     for probe in SIMD SENDERS CONSTANT_WRAPPER FUNCTION_REF ALIGNED_ACCESSOR IS_SUFFICIENTLY_ALIGNED MDSPAN_PADDED_LAYOUTS SUBMDSPAN LINALG HIVE RANGES_AS_INPUT RANGES_CONCAT OPTIONAL_REF INPLACE_VECTOR INDIRECT POLYMORPHIC SATURATION_ARITHMETIC; do
@@ -299,7 +299,7 @@ target_llvm() {
 target_zig() {
     build_image forge-zig containers/Containerfile.zig
     log "zig: configuring + testing (backport inject path)"
-    container_run forge-zig build/zig 23
+    container_run "${forge_image_id}" build/zig 23
     ok "zig verified"
 }
 
@@ -317,7 +317,7 @@ target_gcc16_slim() {
     build_image forge-gcc16 containers/Containerfile.gcc16
     local logfile="${LOG_DIR}/gcc16-slim-configure.log"
     log "gcc16-slim: C++26 probe assertions + combined native handoff TU"
-    forge_run_container -v "${REPO_ROOT}:/src:Z" -w /src forge-gcc16 \
+    forge_run_container -v "${REPO_ROOT}:/src:Z" -w /src "${forge_image_id}" \
         bash -lc '
             set -euo pipefail
             source scripts/lib/verification-run.sh
@@ -342,7 +342,7 @@ target_gcc16_slim() {
     assert_partial_stands_aside "${logfile}" "std::views::as_input" RANGES_AS_INPUT
     assert_partial_stands_aside "${logfile}" "std::views::concat" RANGES_CONCAT
     assert_backport_injects "${logfile}" "std::hive" HIVE
-    forge_run_container -v "${REPO_ROOT}:/src:Z" -w /src forge-gcc16 \
+    forge_run_container -v "${REPO_ROOT}:/src:Z" -w /src "${forge_image_id}" \
         bash -lc '
             set -euo pipefail
             source scripts/lib/verification-run.sh
@@ -355,7 +355,7 @@ target_gcc16_slim() {
 target_gcc_exec() {
     build_image forge-gcc16 containers/Containerfile.gcc16
     log "gcc-exec: configuring + testing execution + forge utilities on GCC/libstdc++"
-    container_run forge-gcc16 build/gcc-exec 26 "${FORGE_EXECUTION_AND_FORGE_TEST_ARGS[@]}" \
+    container_run "${forge_image_id}" build/gcc-exec 26 "${FORGE_EXECUTION_AND_FORGE_TEST_ARGS[@]}" \
         -DFORGE_TEST_ENABLE_FORGE_RUNTIME=ON \
         -DFORGE_TEST_ENABLE_FORGE_RESOURCE=ON \
         -DFORGE_TEST_ENABLE_FORGE_IO=ON \
@@ -368,7 +368,7 @@ target_tsan() {
     build_image forge-tsan containers/Containerfile.tsan
     log "tsan: building execution + forge utility tests with -fsanitize=thread (libc++)"
     forge_run_container --cap-add=SYS_PTRACE \
-        -v "${REPO_ROOT}:/src:Z" -w /src forge-tsan bash -lc '
+        -v "${REPO_ROOT}:/src:Z" -w /src "${forge_image_id}" bash -lc '
             set -euo pipefail
             source scripts/lib/verification-run.sh
             rm -rf build/tsan
@@ -398,7 +398,7 @@ target_tsan() {
         log "tsan: running io_uring runtime tests in the allow-io_uring container"
         TSAN_OPTIONS="halt_on_error=1 second_deadlock_stack=1" \
             FORGE_IO_URING_ALLOW_PTRACE=1 \
-            FORGE_IO_URING_PROBE_IMAGE=forge-tsan \
+            FORGE_IO_URING_PROBE_IMAGE="${forge_image_id}" \
             FORGE_IO_URING_TEST_BUILD_DIRS=build/tsan \
             forge_timed tsan io_uring scripts/probe-io-uring-container.sh
     fi
@@ -409,7 +409,7 @@ target_asan() {
     build_image forge-asan containers/Containerfile.asan
     log "asan: building execution + forge utility + Hive tests with -fsanitize=address,undefined (libc++)"
     forge_run_container --cap-add=SYS_PTRACE \
-        -v "${REPO_ROOT}:/src:Z" -w /src forge-asan bash -lc '
+        -v "${REPO_ROOT}:/src:Z" -w /src "${forge_image_id}" bash -lc '
             set -euo pipefail
             source scripts/lib/verification-run.sh
             rm -rf build/asan
@@ -449,13 +449,13 @@ target_asan() {
         ASAN_OPTIONS="detect_container_overflow=0:abort_on_error=1" \
             UBSAN_OPTIONS="halt_on_error=1:print_stacktrace=1" \
             FORGE_IO_URING_ALLOW_PTRACE=1 \
-            FORGE_IO_URING_PROBE_IMAGE=forge-asan \
+            FORGE_IO_URING_PROBE_IMAGE="${forge_image_id}" \
             FORGE_IO_URING_TEST_BUILD_DIRS=build/asan \
             forge_timed asan io_uring scripts/probe-io-uring-container.sh
     fi
     log "asan: building focused SIMD tests with -fsanitize=address,undefined"
     forge_run_container --cap-add=SYS_PTRACE \
-        -v "${REPO_ROOT}:/src:Z" -w /src forge-asan bash -lc '
+        -v "${REPO_ROOT}:/src:Z" -w /src "${forge_image_id}" bash -lc '
             set -euo pipefail
             source scripts/lib/verification-run.sh
             rm -rf build/asan-simd

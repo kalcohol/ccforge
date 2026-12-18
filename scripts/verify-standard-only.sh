@@ -53,8 +53,8 @@ fi
 printf '[standard-only] %s qualification log: %s\n' "${lane}" "${run_dir}/run.log"
 if (
     cd "${stage}" &&
-    forge_timed "standard-only-${lane}" image "${PODMAN}" build -t "forge-${lane}" -f "containers/Containerfile.${lane}" . &&
-    forge_run_container -v "$PWD:/src:Z" -w /src "forge-${lane}" \
+    forge_build_image "standard-only-${lane}" "forge-${lane}" "containers/Containerfile.${lane}" &&
+    forge_run_container -v "$PWD:/src:Z" -w /src "${forge_image_id}" \
         bash -lc '
             set -euo pipefail
             source scripts/lib/verification-run.sh
