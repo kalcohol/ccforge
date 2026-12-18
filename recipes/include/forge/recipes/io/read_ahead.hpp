@@ -50,8 +50,10 @@ public:
     [[nodiscard]] auto read_some(forge::io::mutable_buffer output) -> result {
         if (output.empty()) return result::success(0);
         if (buffered() == 0) {
-            if (output.size() >= window_.size()) return input_.read_some(output);
-            auto next = input_.read_some(window_);
+            if (output.size() >= window_.size()) {
+                return input_.read_some(forge::io::mutable_buffer{output});
+            }
+            auto next = input_.read_some(forge::io::mutable_buffer{window_});
             const auto size = forge::io::get<1>(next);
             if (size == 0) return next;
             if (size > window_.size()) {

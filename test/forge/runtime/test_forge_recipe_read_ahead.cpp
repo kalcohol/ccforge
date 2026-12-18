@@ -25,7 +25,7 @@ struct counting_stream {
     io::memory_read_stream input;
     std::size_t calls = 0;
 
-    auto read_some(io::mutable_buffer output) -> result {
+    auto read_some(io::mutable_buffer&& output) -> result {
         ++calls;
         return input.read_some(output);
     }
