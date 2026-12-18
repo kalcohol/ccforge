@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Qualify the standard target in a working-tree copy with no extension headers.
-# Run one lane at a time, separately from the regular verification matrix.
+# Run one lane per checkout. verify-linux.py provides isolated checkouts.
 
 set -euo pipefail
 

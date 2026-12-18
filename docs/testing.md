@@ -202,6 +202,8 @@ FORGE_VERIFY_FLOOR_SKIP_DOC_AUDIT=1 scripts/verify-selfhosted-floor.sh
 
 ## 容器验证
 
+[Linux 并行验证与日常开发](linux-verification.md)介绍独立副本、阶段计时、增量验证和编译缓存。
+
 完整验证入口：
 
 ```bash
@@ -931,7 +933,7 @@ scripts/verify-install-package.sh --standard-only build/install-package-standard
 ## 示例与负面编译测试的解释
 
 无编译器主机请显式选择容器目标 `scripts/verify-native.sh gcc16 llvm zig gcc-exec tsan asan`，排除依赖主机工具链的 `local`；不要使用包含 local 的默认 all。
-所有容器流程串行执行，不在同一工作树并发运行。镜像对应关系见[容器说明](../containers/README.md)。
+同一工作树中的容器流程串行执行。跨通道并行用 [Linux 独立副本入口](linux-verification.md)。镜像对应关系见[容器说明](../containers/README.md)。
 负面编译测试分为两类：固定工作草案规则（例如 noexcept completion、receiver 不抛异常移动）与固定 Forge 自身子集偏差（例如 creation 时延迟验证的形状）。测试通过只说明拒绝了该输入，不代表所有拒绝都是标准规则。
 
 

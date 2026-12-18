@@ -1,6 +1,6 @@
 # 验证镜像
 
-lane 内容、运行命令、串行要求与支持范围统一见[测试说明](../docs/testing.md)。
+lane 内容、运行命令、工作树隔离要求与支持范围统一见[测试说明](../docs/testing.md)。同机并行见 [Linux 验证](../docs/linux-verification.md)。
 
 | 目标 | 镜像 | Containerfile |
 | --- | --- | --- |
