@@ -7,6 +7,7 @@
 | --- | --- | --- |
 | 等生产者和它派发的子任务全部结束 | [async_drain.hpp](include/forge/recipes/execution/async_drain.hpp) | [按批次求和](../example/recipes/forge_recipe_async_drain_example.cpp) |
 | 用一个工作线程按顺序处理有界队列 | [bounded_pipeline.hpp](include/forge/recipes/execution/bounded_pipeline.hpp) | [容量为 1 的流水线](../example/recipes/forge_recipe_bounded_pipeline_example.cpp) |
+| 限制并发并按完成顺序消费 | [bounded_unordered.hpp](include/forge/recipes/execution/bounded_unordered.hpp) | [先处理已完成的任务](../example/recipes/forge_recipe_bounded_unordered_example.cpp) |
 | 在同步读取之间保留字节和终态 | [read_ahead.hpp](include/forge/recipes/io/read_ahead.hpp) | [读命令后切换到定长正文](../example/recipes/forge_recipe_read_ahead_example.cpp) |
 | 读写按 LF 分隔的消息，保留部分传输信息 | [line_protocol.hpp](include/forge/recipes/io/line_protocol.hpp) | [分段收到 PING，回复 PONG](../example/recipes/forge_recipe_line_protocol_example.cpp) |
 
@@ -92,6 +93,27 @@ auto count = std::this_thread::sync_wait(forge::recipes::bounded_pipeline(
 - 任务持有队列和两个回调。调用者保持线程池、strand 及回调借用的数据有效，直到操作完成。
   一方异常或停止时，`when_all` 请求另一方停止并等待汇合。已经执行的回调不会回滚。
   调度被拒绝时，`sync_wait` 返回空结果，和正常处理零个元素不同。
+
+## 限制并发并按完成顺序消费
+
+输入数量未知、后提交的工作可以先交付时，用 `run_bounded_unordered<T>(limit, next, consume)`。
+[示例](../example/recipes/forge_recipe_bounded_unordered_example.cpp)中第一个任务等待回复。
+第二个任务结束并交付结果后，第三个任务才获准开始，三个结果的提交编号依次为 1、2、0。
+
+- 在可阻塞的外部线程调用。每次 `next()` 返回一个尚未启动的 `std::optional<forge::task<T>>`，
+  空值结束输入。任务在调用线程启动，需并行计算时在任务内调度到工作线程。
+  `next` 和 `consume` 都由调用线程串行执行，不能阻塞等待后续输入或尚未交付的结果。
+- `limit` 必须大于零。调用前预留相应数量的结果槽。已启动的工作、排队中的结果和
+  当前回调正在处理的结果共用这个上限。只有回调结束，才允许补入新任务。
+- 每个 `task_completion<T>` 携带从 0 开始的提交编号 `index`。成功时取 `*item.value`，
+  失败时检查 `item.error`，停止时 `item.stopped()` 为真。支持只移动的值。
+  完成顺序以结果入队为准。若需要在回调之外保存结果，将它移到自己持有的对象中。
+- `consume(item)` 返回 `true` 继续，正常耗尽时函数返回空向量。返回 `false` 后不再调用两个回调，
+  对在途工作请求协作停止，等待排空并把未交给消费者的报告作为向量返回。已经排队的成功和
+  错误也包含在内。若任务忽略停止请求，调用方仍会等它结束。
+- 输入、提交、回调或最终收集抛异常时，作用域请求停止并等待子工作退出后传播异常。
+  这条路径不返回剩余报告。需要完整收集业务错误时，在回调内记录错误并正常返回。
+  工作线程、通道和任务借用的数据需保持有效直到函数返回或抛出。
 
 ## 在多次读取之间保留预读数据
 

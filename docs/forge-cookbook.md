@@ -8,6 +8,7 @@
 
 - [异步排空](../example/recipes/forge_recipe_async_drain_example.cpp)适合能阻塞等待的调用线程。生产者结束后，仍要等它派发的工作完成。
 - [有界流水线](../example/recipes/forge_recipe_bounded_pipeline_example.cpp)在同一条 `strand` 上按顺序处理数据。下游跟不上时，生产者会挂起。
+- [有界乱序任务](../example/recipes/forge_recipe_bounded_unordered_example.cpp)按完成顺序交付结果，消费完一项再补入下一项。
 - [按行读写](../example/recipes/forge_recipe_line_protocol_example.cpp)在同步流上用 LF 分隔消息。需要异步读写或其他帧格式时，可参考下表中的协议示例。
 
 | 想解决的问题 | 先看哪个例子 | 本页说明 |
@@ -105,6 +106,9 @@
 完整范围见[分配审计](forge-utilities.md#分配审计)。
 
 ## 限制在途任务并等待异步清理
+
+单个提交者可以直接使用[乱序任务配方](../recipes/include/forge/recipes/execution/bounded_unordered.hpp)，
+它在外部线程协调准入并预留结果槽。多个独立提交者需要共享额度。
 
 假设两个生产者持续读取请求，结果按完成顺序交给一个消费者。要限制内存，
 先确定**什么时候归还额度**。如果任务刚完成就归还，慢消费者面前仍可能积累任意多份结果。

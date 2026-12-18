@@ -32,6 +32,7 @@ if(TARGET forge::recipes)
             (FORGE_FORCE_SENDERS_BACKPORT OR FORGE_SENDERS_FULL OR NOT FORGE_SENDERS_PARTIAL))
         forge_add_recipe_test(async_drain)
         forge_add_recipe_test(bounded_pipeline)
+        forge_add_recipe_test(bounded_unordered)
     endif()
 endif()
 
