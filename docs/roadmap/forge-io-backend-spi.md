@@ -1,6 +1,6 @@
 # `forge::io` 后端接口的设计取舍
 
-> 状态：superseded；最后核对：2026-12-18；取代关系：当前契约见 [IO 使用说明](../forge-io.md)。
+> 状态：superseded。当前契约见 [IO 使用说明](../forge-io.md)。
 
 这份设计记录解释不同后端能共享哪些接口，以及哪些差异必须保留。
 这些内部接口没有公开的插件 ABI。添加平台实现时，另见[可选后端设计原则](forge-backend-proof-policy.md)。

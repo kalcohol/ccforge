@@ -189,7 +189,7 @@ scripts/verify-standard-only.sh llvm
   `FORGE_ENABLE_EXTENSIONS`，以及 `cmake/ForgeExtensions.cmake` 声明的四个
   `FORGE_ENABLE_FORGE_*` 是否与 `docs/testing.md` / `docs/install-options.md` 记载的集合完全一致；
 - 治理守卫：`FORGE_FORCE_*_BACKPORT` 与 backport 定义的 `__cpp_lib_*` 宏有文档；
-  标准 example 被对应的 backport 页面链接；`docs/roadmap/` 下各文档的状态行与索引一致；
+  标准 example 被对应的 backport 页面链接；`docs/roadmap/` 下各文档的状态与索引一致，已取代的文档链接到现行说明。
   example 带用途头注释，且 env / bulk 写法
   可移植。每个守卫谓词都有一对正反自测样例。
 

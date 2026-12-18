@@ -1,6 +1,6 @@
 # 类型擦除停止令牌的分配策略
 
-> 状态：active；最后核对：2026-12-18；取代关系：无。
+> 状态：active
 
 为运行时组件指定内存资源，只能控制该组件声明的分配。通过
 [`forge::any_stop_token`](../../include/forge/any_stop_token.hpp) 转发停止请求时，

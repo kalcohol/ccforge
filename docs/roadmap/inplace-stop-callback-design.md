@@ -1,6 +1,6 @@
 # `inplace_stop_callback` 无分配设计
 
-> 状态：active；最后核对：2026-11-14；取代关系：无。
+> 状态：active
 
 `std::inplace_stop_callback` 遵守标准 source lifetime，以 callback object
 内联的 node 注册到 source 的 intrusive list。注册时无需分配控制块。

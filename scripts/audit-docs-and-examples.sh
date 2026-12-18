@@ -357,7 +357,14 @@ def path_ok(text, tracked=None, page='docs/guide.md'):
             if not source_ok(ref): return False
     return True
 def status_ok(text, status):
-    return bool(re.search(r'^> 状态：' + status + r'；最后核对：[^\n]+；取代关系：', text, re.M))
+    lines = [line for line in text.splitlines() if line.startswith('> 状态：')]
+    if len(lines) != 1:
+        return False
+    if status == 'superseded':
+        # The usual path check also verifies that the replacement exists.
+        return lines[0].startswith('> 状态：superseded。') and any(
+            ref.split('#')[0].endswith('.md') for _, ref in markdown_links(lines[0]))
+    return status in ('active', 'done') and lines[0] == '> 状态：' + status
 # A draft closure takes three arguments and a direct call takes four.
 # Recognize common sender factories in three-argument calls. The guard cannot
 # infer the type of an arbitrary first argument or parse template arguments.
@@ -427,7 +434,11 @@ pairs = [
  ('macro', macro_ok('__cpp_lib_x', '__cpp_lib_x = 1'), macro_ok('__cpp_lib_x', '')),
  ('examples', example_ok('demo.cc', '[demo](../../example/demo.cc)'), example_ok('demo.cc', '')),
  ('paths', path_ok('[guide](testing.md)', {'docs/testing.md'}), path_ok('`build/review/log`', set())),
- ('status', status_ok('> 状态：done；最后核对：2026-11-13；取代关系：无。','done'), status_ok('> 状态：active；最后核对：today；取代关系：无。','done')),
+ ('status', status_ok('> 状态：done','done'), status_ok('> 状态：active','done')),
+ ('unique status', status_ok('> 状态：active','active'),
+                   status_ok('> 状态：active\n> 状态：done','active')),
+ ('replacement', status_ok('> 状态：superseded。见[用法](guide.md)。','superseded'),
+                 status_ok('> 状态：superseded。无。','superseded')),
  ('spellings', spelling_ok('ex::bulk(ex::seq, 5, fn);'), spelling_ok('ex::bulk(5, fn);')),
  ('links', list(markdown_links('[demo](demo.cc)')) == [(1, 'demo.cc')],
            list(markdown_links('```cpp\n[&x](int n) {}\n```'))),
