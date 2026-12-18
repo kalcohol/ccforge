@@ -3,7 +3,7 @@
 > 状态：active；最后核对：2026-11-14；取代关系：无。
 
 `std::inplace_stop_callback` 遵守标准 source lifetime，以 callback object
-内联的 node 注册到 source 的 intrusive list。不再为 registration 分配 control block。
+内联的 node 注册到 source 的 intrusive list。注册时无需分配控制块。
 constructor 的异常规格为 `noexcept(is_nothrow_constructible_v<CallbackFn, Initializer>)`，
 只有 callback function 的初始化可以抛出异常。用户 callback 抛出异常时调用 `terminate`，
 包括已停止 token 上的立即调用。
@@ -165,11 +165,13 @@ notify 结束前的 node storage 保护，不能由更强的 completion store �
 execution 测试组在所有测试平台运行；AArch64 上的 libstdc++ 与 MSVC ARM64 不在测试平台之列，
 只有上述静态论证。
 
-## 七项门槛
+<a id="七项门槛"></a>
+
+## 回调协议的验证方法
 
 1. 条件 `noexcept`：构造只初始化内联成员并注册；static assertions 覆盖 nothrow callback、
    reference callback 与 throwing initializer，runtime test 验证原初始化异常传播。
-2. registration 零分配：已移除 shared control block、mutex 和 condition variable。
+2. 回调在对象内保存节点，注册时不分配共享控制块。
    allocation probe 对单次与重复注册断言零，分别覆盖停止之前和之后，并拒绝所有 allocation。
    operation-state allocation suites 的 calibration 也必须为零。
 3. 同线程自毁不等待；另一线程等待自身 invocation：stack 上的 invocation 状态与
@@ -181,9 +183,9 @@ execution 测试组在所有测试平台运行；AArch64 上的 libstdc++ 与 MS
    worker，两个注册注销、两个请求停止；2,000 轮，每轮 24 次短生命周期注册，检查唯一
    请求赢家、单次 invocation 和持续注册的 witness。此 suite 不使用 allocation replacement，
    可直接在 TSan 下运行及重复。
-6. 既有 operation 自毁 tests 全部保留，普通与严格 lifetime suites 继续覆盖
+6. 普通和严格生命周期测试覆盖操作在完成时自毁的情形，包括
    when_all、counting scope、spawn_future、erased token、timer、channel 和 IO。
-7. source lifetime 的具体保护保持不变；严格 source probe 与 ASan negative control 保留。
+7. 严格模式探针与 ASan 负对照检查停止源的生命周期要求。
    callback/node 自毁允许，source 自毁违反前置条件，两者不可混同。
 
 ## source lifetime 清点
@@ -194,7 +196,7 @@ execution 测试组在所有测试平台运行；AArch64 上的 libstdc++ 与 MS
 | `counting_scope::token::wrap` / stop-when | token 保存两个输入 token；child callback 直接注册到两者，用 atomic exchange 保证 `Fn` 至多调用一次。operation 不拥有融合 source。输入 source owner 必须覆盖注册与 stop 调用。 |
 | `counting_scope` | scope owner 必须覆盖 `request_stop()`，包括使 join receiver 同步完成的调用。 |
 | `spawn_future` | producer stop 调用持有 shared-state owner；consumer weak lock、delivery/abandon 的局部 owner 继续保护 source。consumer registration 在 completion 前注销；producer child 的 registration 由含 source 的 shared state 覆盖至 child 析构。 |
-| `any_stop_token` | invoker 先复制 shared callable owner，调用返回前保持有效；borrowed inplace source 仍由 caller 保证。类型擦除自己的 allocation 保持原设计。 |
+| `any_stop_token` | invoker 先复制 shared callable owner，调用返回前保持有效；borrowed inplace source 仍由 caller 保证。分配范围见[令牌的分配策略](execution-stop-token-allocator-design.md)。 |
 | `timer_context` | callback 标记并唤醒 worker；shared item/operation data 保持有效，worker completion 前注销 callback。caller 保证 source。 |
 | `channel` | callback 先取得 record/state owner，可同步移除自身 registration 并完成 receiver；caller 保证 source。 |
 | `io::as_sender(io_task)` | 每次 fused source stop propagation 取得 completion credit；最后一个 credit 归还才交付原 frame 中的结果。先注销输入 callback；receiver token 查询结果移除 cv/ref 后注册。 |
@@ -220,11 +222,10 @@ channel 和参数引用，不复制 packet、不增加 move、不合成 stopped�
 trampoline 调用后不再访问 storage；输掉 exchange 的 invocation 直接返回，不等待赢家。
 析构先注销两者，等待其他线程 invocation，然后销毁 flag 和 `Fn`。
 child 负责 registration lifetime 及 completion 与 operation 析构的协调。
-每个 child callback 对应两个输入 registration；输入为 inplace token 时二者现在均零分配。
+每个 child callback 对应两个输入 registration；输入为 inplace token 时两次注册均不分配。
 
 `when_all` 和 `io_task` 的 credit 延后原交付路径，使用已有 result storage；
 spawn_future、erased callable 与 IO aggregate 的保护只复制已有 shared owner。
-`any_stop_token.hpp` 和 IO 不依赖已删除的 control-block internals，无需改变公开行为。
 
 ## 严格测试模式与验证表面
 
@@ -278,11 +279,11 @@ poison 检查；completion probe 在 receiver 内销毁 source，保留 operatio
 allocation replacement executable；它在 TSan 下以 77 跳过，其余 primitive/stress tests
 仍运行。`forge_stop_callback_strict_lifetime_*` 继续重建 runtime、coroutine 和可用 backend。
 
-既有 proof surface 包括 `CountingFusionSameThreadReceiverDestroysOperation`、
+覆盖操作自毁和停止传播的测试包括 `CountingFusionSameThreadReceiverDestroysOperation`、
 `CountingFusionWaitsForOtherThreadAndForwardsOriginalReference`、
 `WhenAllResultsAllowsSelfDestroyDuringSiblingStop`、`SiblingStopFinishesBeforeCrossThreadDelivery`、
 `InlineTaskCompletionAllowsReceiverSelfDestruction`、
 `EarlyCrossThreadCompletionAllowsReceiverSelfDestruction`、
 `WrapCompletionCanDestroyOperationAfterDeregistration`、
 `SynchronousConsumerCompletionCanDestroyOperation`，以及 timer、channel、epoll、IOCP 的
-operation 自毁和 strict heap regressions。它们与全部 stop-token suites 一并保留。
+操作自毁和严格堆检查。

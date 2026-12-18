@@ -1,132 +1,60 @@
-# Forge 稳定性基线
+# Forge 扩展的稳定性基线
 
-> 状态：active；最后核对：2026-11-13，基线 `5e4a9eb`；取代关系：无。状态分类不代表正文已全部重新审计。
-> 当前的维护范围见[组件维护状态](../forge-utilities.md#组件维护状态)。
+> 状态：active；最后核对：2026-12-18；取代关系：无。
 
-这份文档记录 `include/forge/` 的交付基线。它是维护指南，不承诺每个 optional proof backend 都达到 production complete。
+维护 `include/forge/` 中的扩展时，优先验证调用方可观察的行为。
+接口是否接纳工作、何时响应取消、在哪里完成、哪一方持有资源，都应能在契约和测试中对照。
+各组件的支持范围见[组件维护状态](../forge-utilities.md#组件维护状态)。
 
-## 范围
+## 验证入口
 
-稳定目标是：
-
-- C++ backport library，加可选 `forge::` runtime support；
-- ownership、cancellation、drain 和 typed-error 边界清晰；
-- IO 和 coroutine-native byte stream facilities 有 portable proof surface；
-- examples 能教会用户安全组合。
-
-稳定目标不是：
-
-- 完整 networking framework；
-- tensor 或 model-serving framework；
-- NVIDIA stdexec/exec 克隆；
-- 因为 `forge::` 工作而顺手改变标准 backport behavior。
-
-## 当前交付 surface
-
-Core runtime utilities：
-
-- `forge::static_thread_pool`
-- `forge::single_thread_context`
-- `forge::system_context`
-- `forge::timer_context`
-- `forge::runtime_context`
-- `forge::async_scope`
-- `forge::bounded_channel`
-- `forge::resource_context`
-- `forge::strand`
-- `forge::task`
-
-Resource 与 type-erasure utilities：
-
-- `forge::resource_policy`
-- `forge::any_scheduler`
-- `forge::erased_sender<CompletionSignatures>`
-- 窄 `forge::any_sender_of` / `forge::any_receiver_of`
-
-Platform/proof surfaces：
-
-- `forge::io` Linux epoll/eventfd readiness backend
-- `forge::io` Windows IOCP proof backend
-- coroutine-native byte IO helpers under `forge::io`
-- `forge::io` opt-in typed-error variants
-
-## Verification floor（验证基线）
-
-行为变更默认使用 self-hosted verification floor 作为证据集：
+在已准备好验证镜像和测试依赖的仓库根目录运行自托管验证。
 
 ```sh
 scripts/verify-selfhosted-floor.sh
 ```
 
-默认 floor 顺序运行 Linux/container lanes，然后运行 install-package smoke。它刻意保持为
-local/self-hosted，不绑定 GitHub hosted CI。Windows 主机可用时，通过
-`FORGE_VERIFY_FLOOR_WINDOWS=1` opt into Windows/MSVC smoke；floor script 会调用
-Windows SSH/matrix wrapper，后者再调用 Windows-native PowerShell entrypoint。机器相关的
-主机名、用户目录和安装路径只放在本地环境变量或 shell history 中，不提交到仓库。
+[脚本](../../scripts/verify-selfhosted-floor.sh)默认执行源码和文档审计、协议模型快速检查、
+Linux 编译及测试、安装包消费检查。Linux 默认配置包括 `gcc16-slim`、`llvm`、`gcc-exec`、
+`tsan` 和 `asan`。同一工作树的容器验证依次执行。
 
-这条 track 最近的 known-good shape：
+可通过环境变量加入平台检查。工具链、镜像和主机配置见[测试指南](../testing.md)。
 
-- LLVM/libc++ all-backport path：全部测试通过；
-- TSAN forge/execution subset：全部测试通过；
-- ASAN/UBSAN forge/execution subset：全部测试通过；
-- install package consumer smoke：通过；
-- Windows/MSVC smoke：通过，包含 IOCP gate checks。
+| 选项 | 检查范围 |
+| --- | --- |
+| `FORGE_VERIFY_FLOOR_WINDOWS=1` | Windows/MSVC 矩阵及 IOCP 开关 |
+| `FORGE_VERIFY_FLOOR_MACOS=1` | macOS 工具链与平台兼容性 |
+| `FORGE_VERIFY_FLOOR_REQUIRE_IO_URING_RUNTIME=1` | 要求 Linux 容器中的 `io_uring` 运行探针实际通过 |
 
-不要把这些总数写成硬编码 policy。测试总数预期会增长。优先使用命名 critical tests 和
-feature-gate registration checks。
+## 按变更选择检查
 
-## Gate 预期
-
-Optional features 通过 registration shape 验证行为：
-
-- `FORGE_ENABLE_FORGE_IO=AUTO` 或 `ON`
-  - Linux：注册 backend-specific Linux IO tests/examples；
-  - Windows：注册 backend-specific IOCP tests/examples；
-  - unsupported platform 且为 `AUTO`：跳过 IO backend tests/examples；
-  - `ON` 且无 backend：configure 应失败。
-- `FORGE_ENABLE_FORGE_IO=OFF`
-  - 注册零 IO backend tests/examples。
-
-Sanitizer coverage 中，新 runtime tests 应使用 `forge_` test prefix，除非有明确理由不用。
-Sanitizer gate filters 旨在捕捉 execution 和 `forge::` lifetime issues。
-
-## 收敛清单
-
-变更后使用这张清单核对交付范围。
-
-| 目标 | 证据 | 当前状态 |
+| 涉及的行为 | 核对内容 | 示例与测试 |
 | --- | --- | --- |
-| Verification 可重复 | `scripts/verify-selfhosted-floor.sh`, `scripts/verify-native.sh`, `scripts/verify-install-package.sh`, `scripts/verify-windows-msvc.ps1`, `scripts/verify-windows-msvc-ssh.sh`, `docs/testing.md` | 已就位 |
-| Feature gates 可测试 | Windows gate checks；本地 `ctest -N -R 'forge_io'` gate checks | 已就位 |
-| Resource behavior 可审计 | `docs/forge-utilities.md`, `forge_resource_policy`, `example/forge/forge_resource_policy_example.cpp`, `example/forge/forge_bounded_pipeline_example.cpp` | Audit table 已就位；新增 primitive 时逐项 review |
-| IO lifecycle 明确 | `docs/forge-io.md`, `forge_io_context`, `forge_io_iocp`, `example/forge/forge_io_read_write_example.cpp` | Per-op cancellation 和 IOCP handle-cache pruning 已就位；IO 语义变更时重新审计 |
-| Typed-error boundaries 可用 | `forge_wait_result`, `forge_erased_sender`, `example/forge/forge_io_typed_error_example.cpp` | `wait_result` helper 已就位；新增 typed surface 时 review |
-| Examples 教会组合 | `docs/forge-cookbook.md`, `example/forge/forge_graceful_shutdown_example.cpp`, `example/forge/forge_bounded_pipeline_example.cpp`, `^example_` smoke tests | 组合示例已就位；public helper 延后到重复 lifecycle shape 足够稳定时再冻结 |
-| Deferred large backends 保持显式 | `docs/roadmap/forge-runtime-vision.md`, `docs/roadmap/forge-backend-proof-policy.md`, backend SPI sketches | 已就位 |
+| 分配与容量 | [内存资源](../forge-utilities.md#分配审计)覆盖哪些分配，容量用尽和分配失败如何交付 | [资源策略示例](../../example/forge/forge_resource_policy_example.cpp)、`forge_resource_policy` |
+| 关闭和排空 | [运行时契约](../forge-runtime.md)中的入口关闭、停止、等待及析构顺序，含外部提交线程 | [优雅停机](../../example/forge/forge_graceful_shutdown_example.cpp)、[有界流水线](../../example/forge/forge_bounded_pipeline_example.cpp) |
+| 操作生命周期 | [取消传播](unified-cancellation-design.md)、回调注销、完成时自毁及资源最终释放 | [停止回调验证](inplace-stop-callback-design.md)、`tsan` 与 `asan` |
+| 系统 IO | [句柄和缓冲区](../forge-io.md)借用范围、取消与正常完成并发、每种后端的排空条件 | [异步读写示例](../../example/forge/forge_io_read_write_example.cpp)、`forge_io_readiness`、`forge_io_iocp`、`io_uring` 运行测试 |
+| 类型擦除与错误 | 值、类型化错误和停止能否分别穿过擦除层与同步消费边界 | [类型化错误示例](../../example/forge/forge_io_typed_error_example.cpp)、`forge_erased_sender`、`forge_wait_result` |
+| 可选平台接口 | 关闭时不注册相应测试和示例，安装包在消费者工具链上重新探测 | [后端设计原则](forge-backend-proof-policy.md)、`scripts/verify-install-package.sh` |
 
-一轮完成的条件是每个变更过的行都有具体证据：test name、example path、doc section 或刻意限制条目。
+测试总数会随配置和平台变化。使用组件名检查测试注册和执行情况，公开示例可用 `^example_` 筛选。
+运行时测试使用 `forge_` 前缀，以便纳入 sanitizer 测试组。
 
-## Wakeup 与 cancellation 审计规则
+## IO 功能开关
 
-Timer cancellation hardening 暴露过一类反复出现的 bug：`atomic` state 加 unlocked
-`condition_variable::notify_*` 仍可能丢 wakeup。如果 waiter 在持 mutex 时检查 predicate，
-所有为了唤醒该 waiter 而修改 predicate 的路径，都必须在同一把 mutex 下发布修改，再 notify。
+- `FORGE_ENABLE_FORGE_IO=AUTO` 在支持的平台注册 Linux `epoll/eventfd` 或 Windows IOCP 测试和示例。
+  若无可用后端，`AUTO` 跳过该部分，显式 `ON` 使配置失败。
+- `FORGE_ENABLE_FORGE_IO=OFF` 禁用所有系统 IO 后端，仍应能使用内存流等纯头文件接口。
+- `FORGE_ENABLE_FORGE_IO_URING` 单独选择 Linux 完成队列后端，父开关关闭时不可显式设为 `ON`。
+  在 `AUTO` 配置中，运行时测试退出码 `77` 表示受环境限制而跳过，不能证明内核实际支持所需操作。
 
-触碰 cancellation、shutdown、timer、queue 或 stop-callback path 后，使用
-`scripts/audit-runtime-wakeups.sh` 作为 candidate-site inventory。该脚本不证明正确性；
-它把 review 聚焦到需要人工 lifecycle check 的位置。
+## 唤醒与取消
 
-## 已知刻意边界
+修改定时器、队列、停止回调或关闭路径时，可先用 `scripts/audit-runtime-wakeups.sh`
+列出需要人工检查的位置。脚本只定位候选代码，仍需检查以下顺序。
 
-- Windows/MSVC smoke 是 manual/self-hosted optional gate，不替代 Linux container verification。
-- macOS/BSD kqueue 在出现具体 BSD/macOS 需求前不在范围内。
-- Linux `io_uring` coroutine-native completion proof 已落地，由 gate
-  `FORGE_ENABLE_FORGE_IO_URING` 控制（从属于 `FORGE_ENABLE_FORGE_IO`：父 gate OFF
-  时随之关闭，`ON`+父 OFF 是 configure 错误）；受限沙箱 runtime 以 77 skip。超出
-  proof 的 hardening（SQPOLL、registered buffers、multishot 等）与 RDMA/fabric
-  backend 仍延后。
-- Additional IOCP hardening 是 requirement-driven。当前 proof 覆盖 completion drain、
-  per-operation cancellation 和 conservative associated handle pruning；更强 handle ownership
-  或 high-churn pooling 需负责人另行决定，并在下一次工作草案快照审计时复查。
-- `timer_context` 对 pending timer cancellation 使用 receiver stop callbacks。
-- 不应只为了支持 `forge::` extension 而改变 `std::execution` backport behavior。
+1. 若等待方在互斥锁下检查条件并通过 `condition_variable` 等待，修改唤醒条件的一方应在同一把锁下发布变化，再通知等待方。
+   仅使用原子变量存储条件，仍可能让通知落在检查与进入等待之间。
+2. 取消和正常完成竞争时，明确由哪个操作取得唯一的交付权。调用接收方前释放内部锁。
+3. 允许回调内销毁操作时，确认回调返回后的代码只访问仍有独立所有权的数据。
+   所有可能访问借用存储的线程和回调都必须在回收前退出相应路径。

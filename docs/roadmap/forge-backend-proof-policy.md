@@ -1,101 +1,63 @@
-# Backend proof 策略
+# 可选后端设计原则
 
-> 状态：active；最后核对：2026-11-13，基线 `5e4a9eb`；取代关系：无。状态分类不代表正文已全部重新审计。
+> 状态：active；最后核对：2026-12-18；取代关系：无。
 
+`include/forge/` 中的平台后端用真实系统接口验证运行时原语的适用范围。
+评估一个后端时，先确定它报告哪类事件、谁拥有操作所需的存储，以及何时可以安全释放资源。
+标准回移层有独立的[原生接管规则](../native-handoff.md)。
 
-这份策略适用于 `include/forge/` 下的 optional platform/vendor proof backend。它不适用于
-`backport/` 下的标准 backport。
+## 平台模型
 
-目标是证明 Forge 的 runtime substrate 能表达真实系统，同时不把项目变成 networking、
-tensor 或 driver framework。
+| 接口 | 通知含义 | 取消后的完成条件 |
+| --- | --- | --- |
+| Linux `epoll/eventfd` | 文件描述符可能可读或可写 | 等待者可从注册表移除。若已开始交付，按完成权的仲裁结果处理。 |
+| Windows IOCP | 重叠操作的完成包 | `CancelIoEx` 请求取消，仍需等待相应的完成包，已成功的操作可以先完成。 |
+| Linux `io_uring` | 提交到环的操作返回完成项 | 取消请求和目标操作各有完成项，目标操作的完成项决定用户结果。 |
 
-## Gate 策略
+`io_uring` 使用独立上下文，不参与 `forge::io::context` 的平台选择。
+参见[IO 契约](../forge-io.md)和[后端接口的设计取舍](forge-io-backend-spi.md)。
 
-每个 optional backend 都必须有显式 CMake feature gate：
+## 探测与配置
 
-- `AUTO`：只有 platform/backend probe 成功时启用；
-- `ON`：要求 backend 可用，不可用时 configure 失败；
-- `OFF`：该 backend 的 tests/examples 注册数为零。
+后端实现、依赖探测和测试应同时提供。使用安装包的项目需要在自己的工具链上重新探测。
+[扩展配置](../../cmake/ForgeExtensions.cmake)使用三态选项。
 
-Backend 代码不存在时，不要提前添加 SDK probe。未来 `io_uring` 或其它 platform proof
-需负责人另行决定，并同时提供 probe、backend 代码和测试。
+- `AUTO` 仅在平台探测成功时启用。
+- `ON` 要求后端可用，缺少依赖时配置失败。
+- `OFF` 禁用该后端及其测试和示例。
 
-Package install 不能冻结构建机器上的 probe 结果。Installed configs 应在 consumer project
-中重新运行 backend probes。
+`FORGE_ENABLE_FORGE_IO_URING` 从属于 `FORGE_ENABLE_FORGE_IO`。
+关闭父选项会同时禁用 `io_uring`。此时显式要求子选项为 `ON` 会导致配置失败。
+平台探测成功只表示可以编译接口，仍要单独检查运行环境是否允许执行操作。
+
+## 所有权与取消
+
+- 默认借用系统句柄和缓冲区。接口若接管所有权，要让调用方能从类型和构造方式识别这种变化。
+- 内存资源由外部持有，其寿命要覆盖上下文以及从中分配的全部对象。
+- 接收方在后端内部锁以外完成。若允许接收方在回调内销毁操作，后端必须在交付前取得必要的独立所有权。
+- 发出取消请求后，只要回调、内核或完成包仍可能访问操作存储，就要保持该存储有效。
+  不同后端的提前析构约束见[放弃在飞操作](../forge-io.md#放弃在飞操作)。
+
+注册缓冲区、固定页面的主机内存、设备内存和拥有型命令包都需要明确的释放协议。
+复用现有借用接口时，应避免让调用方承担该接口未声明的额外生命周期义务。
+
+## 错误边界
+
+`forge::io::context` 的默认读写 sender 使用 `set_error(std::exception_ptr)`。
+可选的类型化变体只暴露可移植的分类，例如无效句柄、已有操作或系统错误，并尽可能保留原始错误码。
+停止使用独立的完成通道。引入新的平台状态时，要说明它如何映射到这些结果及哪些诊断信息会丢失。
+
+`forge::erased_sender` 可以传递目标完成签名中声明的错误类型。
+`forge::wait_result` 可在同步边界保留错误值。参见[类型化错误示例](../../example/forge/forge_io_typed_error_example.cpp)。
 
 ## 验证策略
 
-每个 backend proof 需要：
+- 为后端提供具名的 `forge_` 测试和可运行示例，覆盖成功、取消、错误及排空。
+- 分别检查开关启用和关闭时的测试注册，用后端专属名称过滤，避免依赖全项目的测试总数。
+- 验证安装包消费者能得到正确的头文件和配置。关闭后端时仍要覆盖通用接口。
+- 在支持的平台上运行 sanitizer 测试和实际系统调用，区分编译成功、运行成功与受环境限制的跳过。
+  需要原生平台的后端使用对应平台的测试入口，例如 IOCP 使用 Windows/MSVC 矩阵。
 
-- 尽可能使用 `forge_` 前缀的 focused test name；
-- public examples 的 smoke tests；
-- gate-off registration checks；
-- backend 在 sanitizer 环境可用时纳入 sanitizer coverage；
-- install-package coverage，验证 header 和 CMake propagation；
-- OS/toolchain 不在 Linux container matrix 内时，需要 platform smoke。
-
-不要把某个全局 CTest count 写成 policy。测试数量会增长。应使用具体 regex 的 nonzero 或 zero
-registration checks。
-
-Windows/MSVC smoke 是 manual 或 self-hosted gate。公开文档和脚本不得包含私有主机名、
-用户名或本地安装路径；这些信息留在环境变量或本地 shell history 里。
-
-## Lifetime 策略
-
-Backend 必须精确说明 ownership：
-
-- OS handle 默认 borrowed，除非类型名明确表示 owning；
-- span 默认 borrowed，除非 command packet 明确拥有 storage；
-- context resources 是 non-owning，必须比 context 和从中分配的对象活得更久；
-- receiver completion 不得在 backend internal lock 下运行；
-- cancellation 不得在 in-flight callback 或 completion packet 仍可能触碰 operation storage 时释放该 storage。
-
-未来更强的 storage category，例如 pinned host memory、native device allocation、owning
-command packet 或 exported native handle，必须是显式 opt-in type。它们不应静默改变现有
-borrowed-span contract。
-
-## Typed-error 策略
-
-默认 backend API 使用 `set_error(std::exception_ptr)`。
-
-Typed-error variant 只暴露稳定的 portable categories：
-
-- invalid handle / buffer / event；
-- operation already in progress；
-- capacity 或 size mismatch；
-- sender contract 内的 cancellation / stopped；
-- backend/system error，并在可能时保留原始 code。
-
-不要推测性地把 vendor/platform status code 加进 portable enum。真实 backend 可以在单独
-mapping 决策和测试之后，在 backend-specific detail 中保留 raw status。`forge::erased_sender`
-可以携带目标 completion signatures 明确声明的 typed error；`forge::wait_result` 是 examples
-和 tests 的同步边界 helper。
-
-## 项目身份规则
-
-当新的 backend proof 引入以下内容时，它是 owner decision，不是 routine maintenance：
-
-- vendor SDK 或 driver header；
-- 新 OS backend model；
-- public API 中的 native handle；
-- 新 error taxonomy；
-- 超出已有 Forge contexts 的 long-running background runtime。
-
-拿不准时，需负责人另行决定，并保持 portable surface mock-first。
-
-## 当前 backend 立场
-
-当前实际 IO 组合是 Linux `epoll/eventfd` readiness 与 Windows IOCP completion。它们是两个
-刻意分离的 backend model。不要把 IOCP 强塞进 Linux readiness state machine，也不要在没有
-BSD/macOS owner 和验证主机时添加 kqueue。
-
-Linux `io_uring` 的重估条件已于 2026-08 触发（byte-stream fabric 方向确认），并已按
-本政策以独立 taskbook 落地为 coroutine-native completion backend proof：gate
-`FORGE_ENABLE_FORGE_IO_URING`（从属于 `FORGE_ENABLE_FORGE_IO`，父 gate OFF 时随之
-关闭且 `ON`+父 OFF 组合是 configure 错误）、focused tests、gated example、sanitizer
-lanes 与 sandbox skip 语义齐备（见 `forge-io-backend-spi.md`）。它不参与 portable
-context 选择，也不替代 `epoll` readiness backend。超出 proof 的 production hardening（如
-SQPOLL、registered buffers、multishot）与 RoCEv2/RDMA 类 fabric backend 需负责人另行决定，并在下一次工作草案快照审计时复查。
-
-其它平台或外部生态 adapter 只有在现有 IO/runtime surface 证明需求后，才作为独立 proof
-启动。不要为尚不存在的 backend 先冻结 public ABI。
+引入新的 SDK、原生句柄类型、错误分类或后台线程会扩大使用和部署要求。
+设计说明应同时给出最小可复现用例、受影响的平台和关闭该功能后仍能使用的接口。
+具体命令见[测试指南](../testing.md)。

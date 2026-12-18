@@ -1,67 +1,36 @@
-# Erased stop-token allocator 设计记录
+# 类型擦除停止令牌的分配策略
 
-> 状态：active；最后核对：2026-11-13，基线 `5e4a9eb`；取代关系：无。状态分类不代表正文已全部重新审计。
+> 状态：active；最后核对：2026-12-18；取代关系：无。
 
+为运行时组件指定内存资源，只能控制该组件声明的分配。通过
+[`forge::any_stop_token`](../../include/forge/any_stop_token.hpp) 转发停止请求时，
+令牌和回调仍可能使用默认堆。需要控制分配的调用方应同时核对[各组件的分配范围](../forge-utilities.md#分配审计)。
 
-这份记录说明 Forge extension 的 erased stop-token callback allocator-awareness 取舍。
-它是设计结论，不是待实现任务。
+## 令牌与回调的所有权
 
-## 边界
+`forge::any_stop_token` 将具体的停止令牌擦除为可复制的公共类型。
+这让通道、定时器、`forge::task` 和 IO 等组件能共用一套注册逻辑。
 
-当前标准 execution vocabulary 定义 `inplace_stop_source/token/callback`、
-`never_stop_token`、`stop_callback_for_t` 和 stoppable-token concepts，但不定义
-`std::any_stop_token`。因此 Forge 不应把自己的 type erasure 注入 `namespace std`，
-也不应让 native execution COMPLETE 探针依赖这个非标准名字。
+- 令牌实现由 `shared_ptr` 持有。复制擦除后的令牌可以共享实现。
+- 每次构造 `callback_type<Callback>` 都创建独立的回调状态。触发调用时，调用者持有该状态的共享所有权。
+- 具体的回调注册由 `unique_ptr` 管理。注销时释放注册，已进入的回调仍有自己的状态引用。
 
-公共 Forge 类型是 `<forge/any_stop_token.hpp>` 中的 `forge::any_stop_token`：
+这些内部对象不接收调用方的分配器。擦除也不会延长借用的 `inplace_stop_source` 的生命周期。
+关于并发注销和回调自毁，见[停止回调的生命周期](inplace-stop-callback-design.md)。
 
-- token implementation 放在 `shared_ptr` 中；
-- callback state 放在另一个 `shared_ptr` 中；
-- concrete callback registration 由 `unique_ptr` 持有；
-- 这些 allocation 当前都是 allocator-neutral。
+## 与其他分配路径的关系
 
-`bounded_channel`、`timer_context`、`forge::task`、Forge erasure 和两个 IO backend
-使用该类型。标准 backport 内的 `spawn_future` 不经过 type erasure，而是直接按 receiver
-env 返回的具体 stop-token 类型实例化 callback registration。
+标准执行库没有 `std::any_stop_token`。原生支持探测和标准回移均只使用标准词汇。
+例如，`spawn_future` 直接按接收方环境给出的具体令牌类型注册回调。
+`spawn` 和 `spawn_future` 从环境或源 sender 的属性中选择分配器，后者用它分配共享状态和消费者记录。
 
-其它路径在 API 有明确 allocator channel 时已经实现 allocator-aware：
+扩展层可以用 `std::pmr::memory_resource*` 控制队列、定时器条目及调用记录等对象的分配。
+`forge::any_stop_token::callback_type<Callback>` 的构造接口没有对应的分配器参数。
 
-- `spawn` 和 `spawn_future` 会从 `env` 或 source sender attributes 选择 allocator；
-- `spawn_future` 使用该 allocator 分配 shared state 和 consumer record；
-- Forge runtime primitives 使用 `std::pmr::memory_resource*` 控制 queue、record、
-  timer item 和 callable record。
+## 何时考虑定制分配
 
-剩余取舍仅限 `forge::any_stop_token::callback_type<Callback>` 的内部 allocation；这个
-public callback shape 没有 allocator 参数。
+若测量表明停止回调分配影响特定工作负载，可以让持有资源的组件按具体令牌注册回调，
+用本地分配器管理内部包装。此时需要分别检验回调析构、并发停止请求，以及资源释放与最后一次回调返回的顺序。
 
-## 备选方案
-
-### 保持 allocator-neutral Forge erasure
-
-- API compatibility：稳定，Forge extension 名字和标准 surface 明确分层。
-- Template/code-size：最低，runtime wrappers 共享一条 erased-token path。
-- Runtime overhead：每个 erased token/callback 可能使用默认 heap。
-- Native handoff：标准 backport 不依赖 Forge vocabulary；完整 native execution 可以直接让位。
-
-### 增加内部 allocator-aware callback wrapper
-
-拥有 resource 或 allocator 的 runtime primitive 可以直接按 concrete downstream token
-注册 callback，并用本地 allocator 管理 wrapper。该方案不需要新增 public API，但会让
-channel、timer、IO 和 erasure 各自多一套 callback lifetime 实现。
-
-只有在 allocation control 成为可测的硬需求时才采用；当前增加的生命周期证明面大于收益。
-
-### 增加 allocator-parameterized public token
-
-例如新增 `forge::pmr_any_stop_token`。这会要求 env propagation 和 erased receiver
-理解多种 erased-token 形态，并增加用户可见 vocabulary。当前拒绝该方案。
-
-## 决策
-
-保留 `forge::any_stop_token` 的 allocator-neutral internals；标准 execution backport
-只实现标准 stop-token surface，`spawn_future` 直接注册 concrete token callback。
-
-不要恢复 `std::any_stop_token`，不要把 Forge-only constructor 或 allocator behavior
-注入 `namespace std`。若未来需要 resource-controlled stop-callback allocation，先做
-窄的 Forge-internal wrapper，并为其 callback 销毁、并发 request-stop 和 PMR teardown
-补强 oracle。
+公开另一种携带分配器的擦除令牌还会影响环境传播和接收方类型擦除。
+现有设计保持一种公共令牌类型，以便各运行时组件复用同一个回调生命周期协议。
