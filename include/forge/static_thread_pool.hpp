@@ -95,13 +95,8 @@ public:
     static auto make(F&& f, std::pmr::memory_resource* memory) -> __task {
         using model_t = __model<std::decay_t<F>>;
         memory = normalize_memory_resource(memory);
-        void* storage = memory->allocate(sizeof(model_t), alignof(model_t));
-        try {
-            ::new (storage) model_t(static_cast<F&&>(f));
-        } catch (...) {
-            memory->deallocate(storage, sizeof(model_t), alignof(model_t));
-            throw;
-        }
+        std::pmr::polymorphic_allocator<> alloc{memory};
+        auto* storage = alloc.new_object<model_t>(static_cast<F&&>(f));
         return __task{storage, memory, &__model_ops<std::decay_t<F>>};
     }
 
@@ -167,9 +162,7 @@ private:
             std::invoke(static_cast<__model<F>*>(ptr)->callable);
         },
         [](void* ptr, std::pmr::memory_resource* memory) noexcept {
-            auto* model = static_cast<__model<F>*>(ptr);
-            std::destroy_at(model);
-            memory->deallocate(model, sizeof(__model<F>), alignof(__model<F>));
+            std::pmr::polymorphic_allocator<>{memory}.delete_object(static_cast<__model<F>*>(ptr));
         }};
 
     __task(void* ptr, std::pmr::memory_resource* memory, const __ops* ops) noexcept
