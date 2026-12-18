@@ -79,6 +79,15 @@
 用 `co_await commands.async_recv()` 挂起消费循环，拿到命令后再
 `co_await std::execution::schedule(serial.get_scheduler())`，让同一个线程有机会处理下一步。
 
+部署在有 CPU 限制的环境时，先给同一进程内的各个池分配工作线程预算。
+`forge::system_context` 和[标准调度器的可选默认后端](backports/execution.md)各有自己的线程。
+前者首次访问时按硬件并行度提示创建池，提示为零时使用一个线程。
+后者首次提交工作时才建池，在 Linux 上会考虑 CPU 亲和性和可见配额。
+两者不会自动分摊预算。Linux 新线程会继承创建线程的 CPU 亲和性，
+首次使用时也要考虑调用线程的绑定。需要固定人数时，可显式构造
+`forge::static_thread_pool pool{2};`，再把它的调度器传给各段工作。
+`runtime_context` 和 `resource_context` 各自另有定时器线程。
+
 ### 串行更新会话状态
 
 用 [`forge::strand`](../example/forge/forge_strand_example.cpp) 排队处理共享状态。
@@ -153,12 +162,22 @@ auto finished = ex::when_all(std::move(result), ex::unstoppable(std::move(tail))
 
 这里的 `close_async()` 由应用提供，返回无值成功或以 `std::exception_ptr` 报错的 sender。
 调用方在启动前准备好关闭所需的资源，保证发起和连接关闭操作不会抛出异常。
-连接并启动 `finished`，等最终完成后再读 `close_error`。
+连接并启动 `finished`。它的值只表示主体成功。`upon_error` 已把关闭错误保存在
+`close_error` 中，调用方在值、错误和停止三条路径上都要等最终完成后再检查它。
+若关闭承担提交职责，只有主体成功且 `close_error` 为空才能向下游确认提交。
+主体和关闭同时失败时，保留两份错误。主体停止时也要根据关闭结果判断能否复用资源。
+
+应用还需明确哪些数据应该保留。上面的发送记录在三种结果下都需要写出。
+如果缓冲区存放的是待提交的业务数据，可以先保存主体结果，排空后根据结果选择提交或放弃，
+再释放资源。这里的 `close_async()` 没有接收主体结果，适用于关闭策略固定的场景。
+
 [`unstoppable`](../example/execution/execution_unstoppable_example.cpp) 只屏蔽排空与关闭分支的外部停止请求，
 生产者仍然可以停止。把关闭放到生产者的
 `then` 中会漏掉错误和停止路径。
 
-这套组合要求资源、结果存储和操作状态都活到最终完成，且工作与关闭操作最终会完成。
+让排空和关闭依赖的调度器持续可用。`join()` 需要成功交付，`let_value` 才会启动关闭。
+若调度器自行停止或报错，资源持有者需另行处理未发起的关闭。
+资源、结果存储和操作状态都要活到最终完成。
 若生产者已经启动而最终组合还没连上，调用方仍要像示例那样负责排空，并另行发起关闭。
 相关测试见[乱序消费](../test/forge/runtime/test_forge_async_semaphore.cpp)和
 [等待异步清理](../test/forge/runtime/test_forge_async_drain.cpp)。
