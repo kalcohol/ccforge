@@ -1,0 +1,112 @@
+"""Exercise the Linux driver with local Git fixtures and stand-in lanes."""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+LANE = r"""#!/usr/bin/env bash
+set -eu
+echo private-lane-output
+dir=${FORGE_TIMING_FILE%/*}
+lane=${dir##*/}
+[[ "$dir/source" == "$PWD" && "${FORGE_TIMING_FILE##*/}" == timing.tsv ]]
+[[ "$(git rev-parse HEAD)" == "$REV" ]]
+[[ "$(git -C 3rdparty/googletest rev-parse HEAD)" == "$(git rev-parse HEAD:3rdparty/googletest)" ]]
+echo "$lane ${0##*/} $*" >> "$EVENTS"
+if [[ -n "${PAIR:-}" ]]; then
+    [[ "$FORGE_BUILD_JOBS $FORGE_FIXTURE_JOBS $FORGE_PROBE_JOBS $FORGE_PREBUILD_PROBES" == "4 2 3 1" ]]
+    touch "$EVENTS.$lane"
+    for i in {1..300}; do
+        [[ -f "$EVENTS.llvm" && -f "$EVENTS.gcc16" ]] && break
+        sleep 0.02
+    done
+    [[ -f "$EVENTS.llvm" && -f "$EVENTS.gcc16" ]]
+    if [[ "$lane" == llvm ]]; then exit 9; fi
+    sleep 0.5
+    echo "finished $lane" >> "$EVENTS"
+fi
+"""
+
+
+class LinuxDriverTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        base = Path(tmp.name).resolve()
+        self.root, gtest = base / "source repo", base / "gtest"
+        self.events = base / "events"
+        self.env = dict(PATH=os.environ["PATH"], HOME=str(base), GIT_CONFIG_NOSYSTEM="1",
+                        GIT_ALLOW_PROTOCOL="file", EVENTS=str(self.events))
+
+        def git(repo, *args):
+            return subprocess.check_output(["git", "-c", "user.name=Fixture",
+                                            "-c", "user.email=test@example.org", *args],
+                                           cwd=repo, env=self.env, text=True).strip()
+
+        for repo in (self.root, gtest):
+            repo.mkdir()
+            git(repo, "init", "-q")
+        git(gtest, "commit", "--allow-empty", "-qm", "base")
+        (gtest / "CMakeLists.txt").touch()
+        git(gtest, "add", "CMakeLists.txt")
+        git(gtest, "commit", "-qm", "fixture")
+        git(self.root, "submodule", "add", "-q", "--depth", "1", gtest.as_uri(), "3rdparty/googletest")
+        self.assertEqual(git(self.root / "3rdparty/googletest", "rev-parse", "--is-shallow-repository"), "true")
+        (self.root / ".gitignore").write_text("/build/\n")
+        scripts = self.root / "scripts"
+        scripts.mkdir()
+        shutil.copy(Path(__file__).with_name("verify-linux.py"), scripts)
+        for script in ("verify-native.sh", "verify-standard-only.sh"):
+            (scripts / script).write_text(LANE)
+            (scripts / script).chmod(0o755)
+        git(self.root, "add", ".")
+        git(self.root, "commit", "-qm", "fixture")
+        self.env["REV"] = git(self.root, "rev-parse", "HEAD")
+
+    def invoke(self, *args):
+        result = subprocess.run([sys.executable, "scripts/verify-linux.py", *args],
+                                cwd=self.root, env=self.env, text=True, timeout=30,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        self.assertNotIn("private-lane-output", result.stdout)
+        return result.returncode
+
+    def test_default_matrix(self):
+        self.assertEqual(self.invoke(), 0)
+        self.assertEqual(self.events.read_text().splitlines(),
+                         [f"{x} verify-native.sh {x}" for x in "llvm gcc16 gcc-exec zig asan tsan".split()]
+                         + ["std verify-standard-only.sh llvm"])
+        self.assertFalse(list(self.root.glob("build/review/linux-*/*/source")))
+
+    def test_kept_copy_and_receipt(self):
+        self.assertEqual(self.invoke("--lanes", "std", "--keep"), 0)
+        run, = self.root.glob("build/review/linux-*")
+        self.assertTrue((run / "std/source/3rdparty/googletest/CMakeLists.txt").is_file())
+        header, result = (run / "summary.tsv").read_text().splitlines()
+        row = dict(zip(header.split("\t"), result.split("\t")))
+        self.assertEqual((row["head"], row["lane"], row["rc"]), (self.env["REV"], "std", "0"))
+        self.assertGreaterEqual(int(row["elapsed_ms"]), 0)
+
+    def test_failure_drains_active_lane_and_stops_dispatch(self):
+        self.env["PAIR"] = "1"
+        self.assertEqual(self.invoke("--lanes", "llvm", "gcc16", "zig", "--workers", "2",
+                                     "--build-jobs", "4", "--fixture-jobs", "2",
+                                     "--probe-jobs", "3", "--prebuild-probes"), 9)
+        self.assertCountEqual(self.events.read_text().splitlines(),
+                              ["llvm verify-native.sh llvm", "gcc16 verify-native.sh gcc16", "finished gcc16"])
+        copies = self.root.glob("build/review/linux-*/*/source")
+        self.assertCountEqual([p.parent.name for p in copies], ["llvm", "gcc16"])
+
+    def test_dirty_source_or_submodule_stops_before_dispatch(self):
+        for repo in (self.root, self.root / "3rdparty/googletest"):
+            (repo / "dirty").touch()
+            self.assertNotEqual(self.invoke("--lanes", "llvm"), 0)
+            self.assertFalse(self.events.exists())
+            (repo / "dirty").unlink()
+
+
+if __name__ == "__main__":
+    unittest.main()
