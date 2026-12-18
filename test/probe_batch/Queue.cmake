@@ -1,0 +1,93 @@
+# Only the native Linux verification images opt in. The compiler and flags
+# can be replayed there without importing targets or a toolchain file.
+if(NOT CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux" OR NOT CMAKE_GENERATOR STREQUAL "Ninja"
+        OR NOT CMAKE_BUILD_TYPE STREQUAL "Debug" OR CMAKE_TOOLCHAIN_FILE
+        OR CMAKE_CROSSCOMPILING OR CMAKE_SYSROOT OR CMAKE_CXX_COMPILER_LAUNCHER)
+    message(FATAL_ERROR "Parallel test probes require native Linux Ninja Debug without a toolchain or launcher")
+endif()
+
+# These groups use independent, named pass/fail checks. No subsequent
+# configuration decision depends on their answers. Keep detection synchronous.
+set(_forge_independent_sources
+    test_execution_reject_query_mandates.cpp
+    test_execution_reject_removed_names.cpp
+    test_execution_reject_adaptor_constraints.cpp
+    test_execution_reject_awaitable.cpp
+    test_execution_bulk_d1_constraints.cpp
+    test_execution_task_rejections.cpp
+    test_execution_task_configuration.cpp
+    test_execution_task_environment_rejections.cpp
+    test_execution_task_stop_rejections.cpp)
+
+set(_forge_batch_dir "${CMAKE_CURRENT_BINARY_DIR}/probe-batch")
+file(REMOVE_RECURSE "${_forge_batch_dir}")
+set_property(DIRECTORY PROPERTY FORGE_BATCH_SIZE 0)
+
+function(_forge_queue_probe name source_file expected failure_message)
+    get_property(_count DIRECTORY PROPERTY FORGE_BATCH_SIZE)
+    math(EXPR _slot "${_count} % ${FORGE_TEST_PROBE_JOBS}")
+    math(EXPR _count "${_count} + 1")
+    set_property(DIRECTORY PROPERTY FORGE_BATCH_SIZE "${_count}")
+    set(_dir "${_forge_batch_dir}/${_slot}")
+    set(_input "${_dir}/inputs/${name}")
+    get_property(_seen DIRECTORY PROPERTY "FORGE_BATCH_EXPECT_${name}" SET)
+    if(_seen)
+        message(FATAL_ERROR "Duplicate test probe ${name}")
+    endif()
+    unset(${name} CACHE)
+    file(MAKE_DIRECTORY "${_input}")
+    file(APPEND "${_dir}/jobs" "${name}\n")
+    # Keep flags as data, including spaces, semicolons and generator quotes.
+    foreach(_key IN ITEMS source_file CMAKE_TRY_COMPILE_TARGET_TYPE CMAKE_TRY_COMPILE_CONFIGURATION
+            CMAKE_CXX_STANDARD CMAKE_CXX_STANDARD_REQUIRED CMAKE_CXX_EXTENSIONS
+            CMAKE_CXX_FLAGS CMAKE_CXX_FLAGS_DEBUG CMAKE_POSITION_INDEPENDENT_CODE
+            CMAKE_EXE_LINKER_FLAGS CMAKE_EXE_LINKER_FLAGS_DEBUG CMAKE_REQUIRED_FLAGS
+            CMAKE_REQUIRED_DEFINITIONS CMAKE_REQUIRED_INCLUDES CMAKE_REQUIRED_LINK_OPTIONS)
+        if(DEFINED ${_key})
+            file(WRITE "${_input}/${_key}" "${${_key}}")
+        endif()
+    endforeach()
+    set_property(DIRECTORY PROPERTY "FORGE_BATCH_EXPECT_${name}" "${expected}")
+    set_property(DIRECTORY PROPERTY "FORGE_BATCH_MESSAGE_${name}" "${failure_message}")
+endfunction()
+
+function(_forge_finish_probes)
+    get_property(_count DIRECTORY PROPERTY FORGE_BATCH_SIZE)
+    if(NOT _count)
+        return()
+    endif()
+    set(_workers "${FORGE_TEST_PROBE_JOBS}")
+    if(_count LESS _workers)
+        set(_workers "${_count}")
+    endif()
+    message(STATUS "Checking ${_count} independent execution probes in ${_workers} workers")
+    math(EXPR _last "${_workers} - 1")
+    # execute_process starts all COMMANDs concurrently but connects their
+    # streams as a pipeline. Detach each worker from its neighbours so that
+    # an early exit cannot interrupt another worker's diagnostic output.
+    set(_commands)
+    foreach(_slot RANGE ${_last})
+        list(APPEND _commands COMMAND /bin/sh -c [=[exec "$@" </dev/null >&2]=] worker
+            "${CMAKE_COMMAND}" --log-level=WARNING
+            -S "${CMAKE_CURRENT_FUNCTION_LIST_DIR}" -B "${_forge_batch_dir}/${_slot}" -G Ninja
+            "-DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}" -DCMAKE_BUILD_TYPE=Debug)
+    endforeach()
+    execute_process(${_commands} RESULTS_VARIABLE _results ERROR_VARIABLE _diagnostics)
+    list(LENGTH _results _finished)
+    if(NOT _finished EQUAL _workers OR NOT _results MATCHES "^0(;0)*$")
+        message(FATAL_ERROR "Execution probe workers failed (${_results})\n${_diagnostics}")
+    endif()
+    foreach(_slot RANGE ${_last})
+        set(_dir "${_forge_batch_dir}/${_slot}")
+        file(STRINGS "${_dir}/jobs" _names)
+        foreach(_name IN LISTS _names)
+            file(READ "${_dir}/results/${_name}" _answer)
+            set(${_name} "${_answer}" CACHE INTERNAL "Test ${_name}")
+            get_property(_expected DIRECTORY PROPERTY "FORGE_BATCH_EXPECT_${_name}")
+            get_property(_message DIRECTORY PROPERTY "FORGE_BATCH_MESSAGE_${_name}")
+            _forge_expect_probe_result("${_name}" "${_expected}" "${_message}")
+        endforeach()
+    endforeach()
+endfunction()
+
+cmake_language(DEFER CALL _forge_finish_probes)

@@ -1,5 +1,9 @@
 # Shared by the host scripts and their container shells.
 forge_prepare_run() {
+    if [[ ! "${FORGE_PROBE_JOBS:-1}" =~ ^[1-9][0-9]*$ ]]; then
+        printf 'FORGE_PROBE_JOBS must be a positive integer\n' >&2
+        return 2
+    fi
     if [[ -n "${FORGE_BUILD_JOBS:-}" && ! "${FORGE_BUILD_JOBS}" =~ ^[1-9][0-9]*$ ]]; then
         printf 'FORGE_BUILD_JOBS must be a positive integer\n' >&2
         return 2
@@ -31,6 +35,9 @@ forge_build_image() {
 }
 
 forge_run_container() {
+    if [[ -n "${FORGE_PROBE_JOBS:-}" ]]; then
+        set -- -e "FORGE_PROBE_JOBS=${FORGE_PROBE_JOBS}" "$@"
+    fi
     if [[ "${FORGE_PREBUILD_PROBES:-0}" == 1 ]]; then
         set -- -e FORGE_PREBUILD_PROBES=1 "$@"
     fi
@@ -49,6 +56,9 @@ forge_run_container() {
 forge_configure() {
     local scope="$1"
     shift
+    if [[ "${FORGE_PROBE_JOBS:-1}" != 1 ]]; then
+        set -- "$@" "-DFORGE_TEST_PROBE_JOBS=${FORGE_PROBE_JOBS}"
+    fi
     if [[ "${FORGE_PREBUILD_PROBES:-0}" == 1 ]]; then
         set -- "$@" -DFORGE_TEST_PREBUILD_PROBES=ON
     fi

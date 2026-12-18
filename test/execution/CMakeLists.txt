@@ -2,6 +2,10 @@ set(FORGE_EXECUTION_TEST_ROOT "${CMAKE_CURRENT_SOURCE_DIR}")
 set(FORGE_EXECUTION_RUNTIME_DIR "${FORGE_EXECUTION_TEST_ROOT}/runtime")
 set(FORGE_EXECUTION_TEST_SUPPORT_DIR "${FORGE_EXECUTION_TEST_ROOT}/../support/execution")
 
+if(FORGE_TEST_PROBE_JOBS GREATER 1)
+    include("${CMAKE_CURRENT_SOURCE_DIR}/../probe_batch/Queue.cmake")
+endif()
+
 function(forge_add_execution_runtime_test target_name source_name test_name)
     forge_add_runtime_test(
         ${target_name}
@@ -25,6 +29,10 @@ function(forge_add_execution_compile_probe target_name source_name test_name)
 endfunction()
 
 function(forge_expect_execution_cxx_source_compiles result_var source_name should_compile failure_message)
+    set(_forge_independent_probe OFF)
+    if(source_name IN_LIST _forge_independent_sources AND NOT "FORGE" IN_LIST ARGN)
+        set(_forge_independent_probe ON)
+    endif()
     set(CMAKE_REQUIRED_INCLUDES
         "${FORGE_EXECUTION_TEST_ROOT}/compile"
         "${FORGE_EXECUTION_TEST_SUPPORT_DIR}")
