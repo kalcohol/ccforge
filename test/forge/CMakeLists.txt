@@ -193,6 +193,7 @@ if(FORGE_TEST_ENABLE_FORGE_IO)
     forge_add_forge_test(test_forge_coro_interop test_forge_coro_interop.cpp forge_coro_interop)
     forge_add_forge_test(test_forge_coro_combinators test_forge_coro_combinators.cpp forge_coro_combinators)
     forge_add_forge_test(test_forge_timer_await test_forge_timer_await.cpp forge_timer_await)
+    forge_add_forge_test(test_forge_manual_timeout test_forge_manual_timeout.cpp forge_manual_timeout)
     forge_add_forge_test(test_forge_context_await test_forge_context_await.cpp forge_context_await)
 endif()
 

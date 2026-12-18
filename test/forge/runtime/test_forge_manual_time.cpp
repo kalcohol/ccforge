@@ -1,3 +1,4 @@
+#include "forge_manual_clock.hpp"
 #include <forge/channel.hpp>
 #include <forge/split.hpp>
 #include <gtest/gtest.h>
@@ -16,106 +17,7 @@ namespace {
 
 using namespace std::chrono_literals;
 
-class manual_clock {
-    using duration = std::chrono::milliseconds;
-
-    struct event {
-        void (*complete)(event&) noexcept;
-        duration deadline{};
-        event* next = nullptr;
-    };
-
-    duration now_{};
-    event* pending_ = nullptr;
-
-    void enqueue(event& item, duration delay) noexcept {
-        item.deadline = now_ + delay;
-        auto** position = &pending_;
-        while (*position && (*position)->deadline <= item.deadline) {
-            position = &(*position)->next;
-        }
-        item.next = *position;
-        *position = &item;
-    }
-
-    template<class Receiver>
-    struct operation : event {
-        using operation_state_concept = std::execution::operation_state_tag;
-
-        manual_clock* clock;
-        duration delay;
-        Receiver receiver;
-
-        operation(manual_clock* owner, duration wait, Receiver rcvr)
-            : event{[](event& item) noexcept {
-                  auto& op = static_cast<operation&>(item);
-                  std::execution::set_value(std::move(op.receiver));
-              }},
-              clock(owner), delay(wait), receiver(std::move(rcvr)) {}
-
-        operation(const operation&) = delete;
-        operation& operator=(const operation&) = delete;
-
-        void start() & noexcept { clock->enqueue(*this, delay); }
-    };
-
-    struct timer_sender {
-        using sender_concept = std::execution::sender_tag;
-
-        manual_clock* clock;
-        duration delay;
-
-        template<class Self, class Env = std::execution::env<>>
-        static constexpr auto get_completion_signatures() noexcept
-            -> std::execution::completion_signatures<std::execution::set_value_t()> {
-            return {};
-        }
-
-        auto get_env() const noexcept -> std::execution::env<> { return {}; }
-
-        template<std::execution::receiver Receiver>
-        auto connect(Receiver receiver) const -> operation<Receiver> {
-            return {clock, delay, std::move(receiver)};
-        }
-    };
-
-public:
-    manual_clock() = default;
-    manual_clock(const manual_clock&) = delete;
-    manual_clock& operator=(const manual_clock&) = delete;
-
-    auto schedule_after(duration delay) noexcept -> timer_sender {
-        return {this, delay};
-    }
-
-    // Make timers eligible without dispatching their completions.
-    void elapse(duration elapsed) noexcept { now_ += elapsed; }
-
-    // A step fires one due timer, including any inline receiver work.
-    bool step() noexcept {
-        if (!pending_ || pending_->deadline > now_) return false;
-        auto* item = pending_;
-        pending_ = item->next;
-        item->complete(*item);
-        return true;
-    }
-
-    std::size_t run_ready() noexcept {
-        std::size_t count = 0;
-        while (step()) ++count;
-        return count;
-    }
-
-    void advance(duration elapsed) noexcept {
-        const auto target = now_ + elapsed;
-        while (pending_ && pending_->deadline <= target) {
-            // Visit each deadline, but never rewind past a prior elapse().
-            if (now_ < pending_->deadline) now_ = pending_->deadline;
-            step();
-        }
-        now_ = target;
-    }
-};
+using forge_test::manual_clock;
 
 struct completion {
     int values = 0;
@@ -321,6 +223,83 @@ TEST(ForgeManualTimeTest, ChannelReceiveCompletesOnceForEitherDeadlineOrder) {
         channel.shutdown();
         EXPECT_EQ(received.counts(), stop_first ? stopped : completed);
     }
+}
+
+TEST(ForgeManualTimeTest, AbsoluteDeadlineAndRelativeDelayStartedLate) {
+    manual_clock clock;
+    completion a, b;
+    auto at = std::execution::connect(clock.schedule_at(clock.now() + 5ms), recording_receiver{&a});
+    auto after = std::execution::connect(clock.schedule_after(5ms), recording_receiver{&b});
+    clock.elapse(20ms);
+    std::execution::start(after);
+    std::execution::start(at);
+    EXPECT_EQ(clock.run_ready(), 1u);
+    EXPECT_EQ(a.values, 1);
+    EXPECT_EQ(b.counts(), pending);
+    clock.advance(5ms);
+    EXPECT_EQ(b.values, 1);
+    EXPECT_TRUE(clock.empty());
+}
+
+TEST(ForgeManualTimeTest, BetweenEqualDeadlineCallbacksStopCanStillWin) {
+    for (bool first : {true, false}) {
+        manual_clock clock;
+        std::inplace_stop_source source;
+        completion target, stopper;
+        auto wait = std::execution::connect(clock.schedule_after(1ms),
+                                            recording_receiver{&target, source.get_token()});
+        auto stop = std::execution::connect(
+            std::execution::then(clock.schedule_after(1ms), [&] { source.request_stop(); }),
+            recording_receiver{&stopper});
+        if (first) std::execution::start(stop);
+        std::execution::start(wait);
+        if (!first) std::execution::start(stop);
+        clock.elapse(1ms);
+        ASSERT_TRUE(clock.step());
+        EXPECT_EQ(target.counts(), first ? pending : completed);
+        ASSERT_TRUE(clock.step());
+        EXPECT_EQ(target.counts(), first ? stopped : completed);
+        EXPECT_EQ(stopper.values, 1);
+        EXPECT_FALSE(clock.step());
+    }
+}
+
+TEST(ForgeManualTimeTest, PreStopShutdownAndRejection) {
+    manual_clock clock;
+    std::inplace_stop_source source;
+    source.request_stop();
+    completion a, b, c;
+    auto waiting = std::execution::connect(clock.schedule_after(1h), recording_receiver{&a});
+    auto pre = std::execution::connect(clock.schedule_after(1h), recording_receiver{&b, source.get_token()});
+    auto late = std::execution::connect(clock.schedule_after(1h), recording_receiver{&c});
+    std::execution::start(waiting);
+    std::execution::start(pre);
+    EXPECT_EQ(b.stops, 1);
+    clock.request_stop();
+    std::execution::start(late);
+    EXPECT_EQ(c.stops, 1);
+    EXPECT_EQ(clock.run_ready(), 1u);
+    EXPECT_EQ(a.stops, 1);
+    EXPECT_TRUE(clock.empty());
+}
+
+TEST(ForgeManualTimeTest, SaturatesAtUpperBoundAndNeverRunsBackward) {
+    manual_clock clock;
+    completion a, b;
+    clock.elapse(1ms);
+    auto neg = std::execution::connect(clock.schedule_after(-1ms), recording_receiver{&a});
+    auto far = std::execution::connect(
+        clock.schedule_after(manual_clock::duration::max()), recording_receiver{&b});
+    std::execution::start(far);
+    std::execution::start(neg);
+    clock.advance(-1ms);
+    EXPECT_EQ(clock.now().time_since_epoch(), 1ms);
+    EXPECT_EQ(a.values, 1);
+    EXPECT_EQ(b.counts(), pending);
+    clock.advance(manual_clock::duration::max());
+    EXPECT_EQ(clock.now(), manual_clock::time_point::max());
+    EXPECT_EQ(b.values, 1);
+    EXPECT_TRUE(clock.empty());
 }
 
 } // namespace

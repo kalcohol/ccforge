@@ -87,13 +87,13 @@ template<class First, class Second>
         std::move(env)};
 }
 
-template<class Result, class Rep, class Period>
-    requires __io_combinator_detail::is_io_result_v<Result>
-[[nodiscard]] auto with_timeout(
+namespace __io_combinator_detail {
+
+template<class Result>
+[[nodiscard]] auto with_alarm(
     io_task<Result> task,
-    std::chrono::duration<Rep, Period> timeout,
-    forge::timer_context& timers,
-    io_env env = {}) {
+    io_task<io_result<>> alarm,
+    io_env env) {
     using timer_result_t = io_result<>;
     using payload_t = when_any_result<Result, timer_result_t>;
     using aggregate_t = io_result<payload_t>;
@@ -101,7 +101,7 @@ template<class Result, class Rep, class Period>
     return std::execution::then(
         when_any_results(
             std::move(task),
-            async_sleep_for(timers, timeout),
+            std::move(alarm),
             std::move(env)),
         [](aggregate_t result) -> aggregate_t {
             if (result.status() == io_status::value &&
@@ -113,6 +113,19 @@ template<class Result, class Rep, class Period>
             }
             return std::move(result);
         });
+}
+
+} // namespace __io_combinator_detail
+
+template<class Result, class Rep, class Period>
+    requires __io_combinator_detail::is_io_result_v<Result>
+[[nodiscard]] auto with_timeout(
+    io_task<Result> task,
+    std::chrono::duration<Rep, Period> timeout,
+    forge::timer_context& timers,
+    io_env env = {}) {
+    return __io_combinator_detail::with_alarm(
+        std::move(task), async_sleep_for(timers, timeout), std::move(env));
 }
 
 #endif // __cpp_impl_coroutine
