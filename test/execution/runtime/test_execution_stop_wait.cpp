@@ -420,19 +420,28 @@ struct flag_function {
     void operator()() const noexcept { calls->fetch_add(1, std::memory_order_relaxed); }
 };
 
-// Holds the source lock across a yield or a short spin at some registration
-// and deregistration unlocks, so that contenders really park; counts parks.
+// Require actual contention once, then mix short spins and yields into
+// registration and deregistration without synchronizing every iteration.
 struct contention_probe {
     std::atomic<long>* parks;
     unsigned seed;
+    bool first_add = true;
 
     static void hook(void* context, stop_site site) noexcept {
         auto* self = static_cast<contention_probe*>(context);
         if (site == stop_site::lock_park) {
-            self->parks->fetch_add(1, std::memory_order_relaxed);
+            if (self->parks->fetch_add(1, std::memory_order_relaxed) == 0) {
+                self->parks->notify_one();
+            }
             return;
         }
         if (site != stop_site::add && site != stop_site::remove_pending) return;
+        // Only the lock owner reaches this hook. The first owner cannot
+        // release until another worker reaches lock_park without the lock.
+        if (self->first_add && site == stop_site::add) {
+            self->first_add = false;
+            self->parks->wait(0, std::memory_order_relaxed);
+        }
         self->seed = self->seed * 1103515245u + 12345u;
         const unsigned roll = (self->seed >> 16) % 16;
         if (roll == 0) {
@@ -471,9 +480,7 @@ TEST(StopWaitTest, LockContentionStress) {
     EXPECT_TRUE(source.request_stop());
     EXPECT_EQ(witness_calls, 1);
     std::fprintf(stderr, "  LockContentionStress: %ld parks\n", parks.load());
-    if (std::thread::hardware_concurrency() >= 2) {
-        EXPECT_GT(parks.load(), 0);
-    }
+    EXPECT_GT(parks.load(), 0);
 }
 
 TEST(StopWaitTest, LockRelayRearmsAfterWakeup) {
