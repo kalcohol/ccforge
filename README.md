@@ -92,6 +92,7 @@ loaded through process exit. For a custom provider, link `forge::std` and define
 | `std::inplace_vector`, `std::optional<T&>` | `<inplace_vector>`, `<optional>` | [Fixed capacity and optional references](docs/backports/inplace-vector.md) |
 | `std::views::concat` | `<ranges>` | [Concatenate ranges without copying elements](docs/backports/concat.md) |
 | `std::views::as_input` | `<ranges>` | [Single-pass input view](docs/backports/as-input.md) |
+| `std::views::cache_latest` | `<ranges>` | [Cache the current result of a single-pass transformation](docs/backports/cache-latest.md) |
 | `std::hive` | `<hive>` | [Element stability and invalidation](docs/backports/hive.md) |
 | `std::dims`, `std::aligned_accessor`, `std::is_sufficiently_aligned` | `<mdspan>`, `<memory>` | [Dimensions and alignment](docs/backports/mdspan.md) |
 | `std::submdspan` and padded layouts | `<mdspan>` | [Slices and strides](docs/backports/mdspan.md) |

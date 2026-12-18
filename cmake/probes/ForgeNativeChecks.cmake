@@ -33,3 +33,14 @@ function(_forge_check_native_program source result_var)
     unset(${result_var} CACHE)
     _forge_probe_compile("${source}" ${result_var})
 endfunction()
+
+# Both as_input and cache_latest require the C++23 pipeable closure base.
+function(_forge_check_ranges_closure)
+    _forge_check_native_declaration("
+        #include <ranges>
+        struct closure : std::ranges::range_adaptor_closure<closure> {
+            constexpr auto operator()(int (&a)[2]) const { return std::views::all(a); }
+        };
+        static_assert([] { int a[2]{}; return (a | closure{}).size() == 2; }());
+    " FORGE_RANGES_CLOSURE)
+endfunction()

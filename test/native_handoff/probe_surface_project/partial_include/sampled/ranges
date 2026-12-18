@@ -8,5 +8,8 @@ struct incomplete_adaptor;
 extern const incomplete_adaptor as_input;
 }
 
+#undef __cpp_lib_ranges_cache_latest
+namespace std::ranges::views { extern const incomplete_adaptor cache_latest; }
+
 #undef __cpp_lib_ranges_concat
 namespace std::ranges::views { extern const incomplete_adaptor concat; }

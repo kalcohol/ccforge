@@ -112,6 +112,7 @@ FORGE_EXECUTION_AND_FORGE_TEST_ARGS=(
     -DFORGE_TEST_ENABLE_OPTIONAL_REF=OFF
     -DFORGE_TEST_ENABLE_INPLACE_VECTOR=OFF
     -DFORGE_TEST_ENABLE_RANGES_AS_INPUT=OFF
+    -DFORGE_TEST_ENABLE_RANGES_CACHE_LATEST=OFF
     -DFORGE_TEST_ENABLE_RANGES_CONCAT=OFF
     -DFORGE_TEST_ENABLE_HIVE=OFF
     -DFORGE_TEST_ENABLE_EXECUTION=ON
@@ -133,6 +134,7 @@ FORGE_NATIVE_HANDOFF_ONLY_TEST_ARGS=(
     -DFORGE_TEST_ENABLE_OPTIONAL_REF=ON
     -DFORGE_TEST_ENABLE_INPLACE_VECTOR=ON
     -DFORGE_TEST_ENABLE_RANGES_AS_INPUT=ON
+    -DFORGE_TEST_ENABLE_RANGES_CACHE_LATEST=ON
     -DFORGE_TEST_ENABLE_RANGES_CONCAT=ON
     -DFORGE_TEST_ENABLE_HIVE=ON
     -DFORGE_TEST_ENABLE_EXECUTION=OFF
@@ -154,6 +156,7 @@ FORGE_SIMD_ONLY_TEST_ARGS=(
     -DFORGE_TEST_ENABLE_OPTIONAL_REF=OFF
     -DFORGE_TEST_ENABLE_INPLACE_VECTOR=OFF
     -DFORGE_TEST_ENABLE_RANGES_AS_INPUT=OFF
+    -DFORGE_TEST_ENABLE_RANGES_CACHE_LATEST=OFF
     -DFORGE_TEST_ENABLE_RANGES_CONCAT=OFF
     -DFORGE_TEST_ENABLE_HIVE=OFF
     -DFORGE_TEST_ENABLE_EXECUTION=OFF
@@ -235,6 +238,7 @@ target_gcc16() {
     assert_complete_stands_aside "${logfile}" "std::optional<T&>" OPTIONAL_REF
     assert_complete_stands_aside "${logfile}" "std::inplace_vector" INPLACE_VECTOR
     assert_partial_stands_aside "${logfile}" "std::views::as_input" RANGES_AS_INPUT
+    assert_partial_stands_aside "${logfile}" "std::views::cache_latest" RANGES_CACHE_LATEST
     assert_partial_stands_aside "${logfile}" "std::views::concat" RANGES_CONCAT
     assert_backport_injects "${logfile}" "std::hive" HIVE
     log "gcc16: building + testing (native handoff must compile cleanly)"
@@ -296,7 +300,7 @@ target_llvm() {
     container_run "${forge_image_id}" build/llvm 26 -DFORGE_TEST_REQUIRE_LIBCPP_EXPERIMENTAL_POLICIES=ON 2>&1 | tee "${logfile}"
     local probe
     assert_complete_stands_aside "${logfile}" "std::dims" DIMS
-    for probe in SIMD SENDERS CONSTANT_WRAPPER FUNCTION_REF ALIGNED_ACCESSOR IS_SUFFICIENTLY_ALIGNED MDSPAN_PADDED_LAYOUTS SUBMDSPAN LINALG HIVE RANGES_AS_INPUT RANGES_CONCAT OPTIONAL_REF INPLACE_VECTOR INDIRECT POLYMORPHIC SATURATION_ARITHMETIC; do
+    for probe in SIMD SENDERS CONSTANT_WRAPPER FUNCTION_REF ALIGNED_ACCESSOR IS_SUFFICIENTLY_ALIGNED MDSPAN_PADDED_LAYOUTS SUBMDSPAN LINALG HIVE RANGES_AS_INPUT RANGES_CACHE_LATEST RANGES_CONCAT OPTIONAL_REF INPLACE_VECTOR INDIRECT POLYMORPHIC SATURATION_ARITHMETIC; do
         assert_backport_injects "${logfile}" "${probe}" "${probe}"
     done
     ok "llvm verified"
@@ -346,6 +350,7 @@ target_gcc16_slim() {
     assert_complete_stands_aside "${logfile}" "std::optional<T&>" OPTIONAL_REF
     assert_complete_stands_aside "${logfile}" "std::inplace_vector" INPLACE_VECTOR
     assert_partial_stands_aside "${logfile}" "std::views::as_input" RANGES_AS_INPUT
+    assert_partial_stands_aside "${logfile}" "std::views::cache_latest" RANGES_CACHE_LATEST
     assert_partial_stands_aside "${logfile}" "std::views::concat" RANGES_CONCAT
     assert_backport_injects "${logfile}" "std::hive" HIVE
     forge_run_container -v "${REPO_ROOT}:/src:Z" -w /src "${forge_image_id}" \
@@ -475,6 +480,7 @@ target_asan() {
                   -DFORGE_TEST_ENABLE_SATURATION_ARITHMETIC=OFF \
                   -DFORGE_TEST_ENABLE_OPTIONAL_REF=OFF -DFORGE_TEST_ENABLE_INPLACE_VECTOR=OFF \
                   -DFORGE_TEST_ENABLE_RANGES_AS_INPUT=OFF \
+                  -DFORGE_TEST_ENABLE_RANGES_CACHE_LATEST=OFF \
                   -DFORGE_TEST_ENABLE_RANGES_CONCAT=OFF \
                   -DFORGE_TEST_ENABLE_HIVE=OFF \
                   -DFORGE_TEST_ENABLE_CONSTANT_WRAPPER=OFF -DFORGE_TEST_ENABLE_FUNCTION_REF=OFF \

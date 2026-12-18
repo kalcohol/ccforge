@@ -14,6 +14,13 @@ template<class> class as_input_view;
 namespace views {}
 }
 
+#undef __cpp_lib_ranges_cache_latest
+#if defined(FORGE_TEST_RANGES_MACROS_ONLY)
+#  define __cpp_lib_ranges_cache_latest 202411L
+#else
+namespace std::ranges { template<class> class cache_latest_view; }
+#endif
+
 #undef __cpp_lib_ranges_concat
 namespace std::ranges { template<class> class concat_view; }
 #endif

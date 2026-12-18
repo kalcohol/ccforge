@@ -27,6 +27,16 @@
 #error A class, adaptor or macro must each suppress the concat backport.
 #endif
 
+#if defined(FORGE_BACKPORT_RANGES_CACHE_LATEST_HPP_INCLUDED)
+#error Partial declarations or a missing closure must suppress the cache_latest backport.
+#elif defined(EXPECT_NO_FROM_RANGE)
+#  if !defined(FORGE_NO_RANGES_CACHE_LATEST_BACKPORT)
+#    error A missing C++23 closure must disable cache_latest.
+#  endif
+#elif !defined(FORGE_HAS_NATIVE_RANGES_CACHE_LATEST)
+#error A partial cache_latest surface must make Forge stand aside.
+#endif
+
 #if defined(FORGE_BACKPORT_RANGES_AS_INPUT_HPP_INCLUDED)
 #error A partial declaration or unavailable closure must suppress the as_input backport.
 #elif defined(EXPECT_NO_FROM_RANGE)

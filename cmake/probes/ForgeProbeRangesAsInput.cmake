@@ -69,14 +69,8 @@ if(FORGE_RANGES_AS_INPUT_FULL OR FORGE_RANGES_AS_INPUT_PARTIAL)
     _forge_decide("std::views::as_input" RANGES_AS_INPUT
         FORGE_RANGES_AS_INPUT_FULL FORGE_RANGES_AS_INPUT_PARTIAL NO_FORCE)
 else()
-    _forge_check_native_declaration("
-        #include <ranges>
-        struct closure : std::ranges::range_adaptor_closure<closure> {
-            constexpr auto operator()(int (&a)[2]) const { return std::views::all(a); }
-        };
-        static_assert([] { int a[2]{}; return (a | closure{}).size() == 2; }());
-    " FORGE_RANGES_AS_INPUT_CLOSURE)
-    if(FORGE_RANGES_AS_INPUT_CLOSURE)
+    _forge_check_ranges_closure()
+    if(FORGE_RANGES_CLOSURE)
         set(FORGE_HAS_RANGES_AS_INPUT_BACKPORT TRUE)
         _forge_decide("std::views::as_input" RANGES_AS_INPUT
             FORGE_RANGES_AS_INPUT_FULL FORGE_RANGES_AS_INPUT_PARTIAL NO_FORCE)

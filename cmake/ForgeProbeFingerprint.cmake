@@ -276,7 +276,7 @@ endfunction()
 # mdspan check even when the check fails, so it sits between the two groups.
 function(_forge_backport_probe_modules common mdspan)
     set(${common} Simd Execution ConstantWrapper FunctionRef SaturationArithmetic
-        Hive OptionalRef RangesAsInput RangesConcat InplaceVector Memory PARENT_SCOPE)
+        Hive OptionalRef RangesAsInput RangesConcat RangesCacheLatest InplaceVector Memory PARENT_SCOPE)
     set(${mdspan} MdspanPadded Submdspan Linalg PARENT_SCOPE)
 endfunction()
 

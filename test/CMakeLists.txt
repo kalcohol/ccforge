@@ -16,6 +16,7 @@ option(FORGE_TEST_ENABLE_SATURATION_ARITHMETIC "Build std::saturating_* tests" O
 option(FORGE_TEST_ENABLE_OPTIONAL_REF "Build std::optional<T&> tests" ON)
 option(FORGE_TEST_ENABLE_INPLACE_VECTOR "Build std::inplace_vector tests" ON)
 option(FORGE_TEST_ENABLE_RANGES_AS_INPUT "Build std::views::as_input tests" ON)
+option(FORGE_TEST_ENABLE_RANGES_CACHE_LATEST "Build std::views::cache_latest tests" ON)
 option(FORGE_TEST_ENABLE_HIVE "Build Forge std::hive tests" ON)
 option(FORGE_TEST_ENABLE_FORGE "Build Forge extension tests" ON)
 option(FORGE_TEST_ENABLE_FORGE_RUNTIME "Build Forge runtime extension tests" ON)
@@ -54,6 +55,7 @@ if(FORGE_TEST_ENABLE_EXECUTION
         OR FORGE_TEST_ENABLE_OPTIONAL_REF
         OR FORGE_TEST_ENABLE_INPLACE_VECTOR
         OR FORGE_TEST_ENABLE_RANGES_AS_INPUT
+        OR FORGE_TEST_ENABLE_RANGES_CACHE_LATEST
         OR FORGE_TEST_ENABLE_HIVE
         OR FORGE_TEST_ENABLE_ANY_FORGE
         OR (FORGE_ENABLE_EXTENSIONS AND (FORGE_TEST_ENABLE_UNIQUE_RESOURCE
@@ -153,6 +155,7 @@ if(FORGE_TEST_ENABLE_EXECUTION
         OR FORGE_TEST_ENABLE_OPTIONAL_REF
         OR FORGE_TEST_ENABLE_INPLACE_VECTOR
         OR FORGE_TEST_ENABLE_RANGES_AS_INPUT
+        OR FORGE_TEST_ENABLE_RANGES_CACHE_LATEST
         OR FORGE_TEST_ENABLE_HIVE
         OR FORGE_TEST_ENABLE_NATIVE_HANDOFF)
     set(FORGE_TEST_ENABLE_STD_TARGET ON)
@@ -378,6 +381,16 @@ if(FORGE_TEST_ENABLE_INPLACE_VECTOR AND
         "${CMAKE_CURRENT_SOURCE_DIR}/inplace_vector/inplace_vector_test.cpp"
         inplace_vector_runtime OWNER STD)
 endif()
+if(FORGE_TEST_ENABLE_RANGES_CACHE_LATEST AND
+        (FORGE_RANGES_CACHE_LATEST_SURFACE OR FORGE_HAS_RANGES_CACHE_LATEST_BACKPORT))
+    forge_add_runtime_test(test_ranges_cache_latest
+        "${CMAKE_CURRENT_SOURCE_DIR}/ranges_cache_latest/cache_latest_test.cpp"
+        ranges_cache_latest_runtime OWNER STD)
+    if(FORGE_RANGES_CACHE_LATEST_PARTIAL)
+        target_compile_definitions(test_ranges_cache_latest PRIVATE FORGE_TEST_RANGES_CACHE_LATEST_CORE_ONLY=1)
+    endif()
+endif()
+
 if(FORGE_TEST_ENABLE_RANGES_AS_INPUT AND
         (FORGE_RANGES_AS_INPUT_SURFACE OR FORGE_HAS_RANGES_AS_INPUT_BACKPORT))
     forge_add_runtime_test(test_ranges_as_input

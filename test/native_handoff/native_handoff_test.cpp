@@ -86,6 +86,16 @@ static_assert([] {
 }());
 #endif
 
+#if defined(FORGE_HAS_NATIVE_RANGES_CACHE_LATEST) && defined(FORGE_BACKPORT_RANGES_CACHE_LATEST_HPP_INCLUDED)
+#error Forge must stand aside for native cache_latest.
+#endif
+#if defined(FORGE_BACKPORT_RANGES_CACHE_LATEST_HPP_INCLUDED)
+static_assert([] {
+    int a[]{2, 3};
+    return (a | std::views::cache_latest).reserve_hint() == 2;
+}());
+#endif
+
 #if defined(FORGE_HAS_NATIVE_RANGES_AS_INPUT) && defined(FORGE_BACKPORT_RANGES_AS_INPUT_HPP_INCLUDED)
 #error "Forge must stand aside for native as_input"
 #endif

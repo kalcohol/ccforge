@@ -85,6 +85,7 @@ int main() {
 | `std::inplace_vector`, `std::optional<T&>` | `<inplace_vector>`, `<optional>` | [固定容量序列和可选引用](docs/backports/inplace-vector.md) |
 | `std::views::concat` | `<ranges>` | [拼接多个范围的视图](docs/backports/concat.md) |
 | `std::views::as_input` | `<ranges>` | [单遍输入视图](docs/backports/as-input.md) |
+| `std::views::cache_latest` | `<ranges>` | [单遍遍历时缓存当前元素](docs/backports/cache-latest.md) |
 | `std::hive` | `<hive>` | [元素稳定性和失效规则](docs/backports/hive.md) |
 | `std::dims`, `std::aligned_accessor`, `std::is_sufficiently_aligned` | `<mdspan>`, `<memory>` | [维度与对齐](docs/backports/mdspan.md) |
 | `std::submdspan` 与填充布局 | `<mdspan>` | [切片与步长](docs/backports/mdspan.md) |

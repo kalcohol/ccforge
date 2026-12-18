@@ -38,6 +38,7 @@ Forge 的核心设计目标：**当未来标准库原生提供相同能力后，
 | [hive](backports/hive.md) | `HIVE` | 回移 | 回移 | 回移 |
 | [可选引用](backports/inplace-vector.md) | `OPTIONAL_REF` | 回移 | 完整原生 | 回移 |
 | [views::as_input](backports/as-input.md) | `RANGES_AS_INPUT` | 回移 | 部分原生 | 回移 |
+| [views::cache_latest](backports/cache-latest.md) | `RANGES_CACHE_LATEST` | 回移 | 部分原生 | 回移 |
 | [views::concat](backports/concat.md) | `RANGES_CONCAT` | 回移 | 部分原生 | 回移 |
 | [inplace_vector](backports/inplace-vector.md) | `INPLACE_VECTOR` | 回移 | 完整原生 | 回移 |
 | [indirect](backports/value-ownership.md) | `INDIRECT` | 回移 | 部分原生 | 回移 |

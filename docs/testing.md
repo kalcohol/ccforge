@@ -384,7 +384,7 @@ scripts/verify-windows-msvc-ssh.sh
 ```
 
 `FORGE_WINDOWS_CTEST_REGEX` 用于 focused smoke，例如只跑 `forge_io_iocp`。省略时使用
-PowerShell 脚本默认的 `execution|unique_resource|std_target|forge|^(dims|aligned_accessor|sufficiently_aligned|hive_portable|indirect|polymorphic|saturation_arithmetic|optional_ref|inplace_vector|function_ref|ranges_as_input|ranges_concat)_runtime$`，其中
+PowerShell 脚本默认的 `execution|unique_resource|std_target|forge|^(dims|aligned_accessor|sufficiently_aligned|hive_portable|indirect|polymorphic|saturation_arithmetic|optional_ref|inplace_vector|function_ref|ranges_as_input|ranges_cache_latest|ranges_concat)_runtime$`，其中
 `unique_resource` 匹配 Forge 扩展的 CTest 名称。`FORGE_WINDOWS_KEEP=1`
 可保留远端临时源码/clone 以便调试；不要把具体主机名、用户目录或工具链安装路径写进
 仓库文档。
@@ -613,6 +613,7 @@ focused stress case，再把该 audit 视为 closed。
 - `FORGE_TEST_ENABLE_OPTIONAL_REF`
 - `FORGE_TEST_ENABLE_INPLACE_VECTOR`
 - `FORGE_TEST_ENABLE_RANGES_AS_INPUT`
+- `FORGE_TEST_ENABLE_RANGES_CACHE_LATEST`
 - `FORGE_TEST_ENABLE_RANGES_CONCAT`
 - `FORGE_TEST_ENABLE_HIVE`
 - `FORGE_TEST_ENABLE_FUNCTION_REF`
@@ -636,7 +637,7 @@ focused stress case，再把该 audit 视为 closed。
 必须让位且不能在同一 `namespace std` 中补声明；`gcc16` lane 另外断言这个
 stand-aside 决策。纯 execution、TSan 和 ASan 子集会显式关闭该组，完整 `llvm`、
 `zig` 与本地完整 lanes 则保留覆盖。Windows 主 smoke 保留该组的 CMake 默认 ON，
-但默认 CTest regex `execution|unique_resource|std_target|forge|^(dims|aligned_accessor|sufficiently_aligned|hive_portable|indirect|polymorphic|saturation_arithmetic|optional_ref|inplace_vector|function_ref|ranges_as_input|ranges_concat)_runtime$` 不选择
+但默认 CTest regex `execution|unique_resource|std_target|forge|^(dims|aligned_accessor|sufficiently_aligned|hive_portable|indirect|polymorphic|saturation_arithmetic|optional_ref|inplace_vector|function_ref|ranges_as_input|ranges_cache_latest|ranges_concat)_runtime$` 不选择
 constant_wrapper 专用 tests，因此不计作该组的 runtime / CTest compile-probe 覆盖；
 需要时显式用 `FORGE_WINDOWS_CTEST_REGEX=constant_wrapper` 运行。独立 SIMD builds
 关闭该组。
@@ -657,6 +658,8 @@ x86-64 上的 GCC/Clang 在 SIMD backport 实际注入且配置主机能执行 A
 `optional_ref_runtime` 和 `inplace_vector_runtime` 在完整原生与回移模式下运行。原生实现不完整或依赖不可用时跳过对应组。它们分别检查引用绑定、单子操作与借用范围，以及容量、插入位置、异常回滚和元素生命期。
 
 `ranges_as_input_runtime` 检查单遍输入、迭代器转发、借用、大小和容量估计。仅有早期原生支持时，若核心表面探测通过，保留单遍迭代测试。
+
+`ranges_cache_latest_runtime` 检查重复取值、引用和代理、不可移动结果、迭代与异常清理。若早期原生实现已通过核心探测，仅跳过容量估计相关测试。
 
 `ranges_concat_runtime` 检查空段、混合引用、双向和随机访问、单遍流与无界末段。完整接口还检查大小提示和哨兵距离。
 

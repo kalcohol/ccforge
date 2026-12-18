@@ -15,6 +15,15 @@ static_assert([] {
     return std::views::concat(a, b)[1] == 2;
 }());
 #endif
+#if defined(CCFORGE_USE_RANGES_CACHE_LATEST)
+#  include <ranges>
+static_assert([] {
+    int a[]{3, 5};
+    auto r = a | std::views::transform([](int i) { return i * i; }) | std::views::cache_latest;
+    auto i = r.begin();
+    return *i == 9 && *++i == 25;
+}());
+#endif
 #if defined(CCFORGE_USE_RANGES_AS_INPUT)
 #  include <ranges>
 static_assert([] {

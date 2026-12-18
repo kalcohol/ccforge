@@ -36,3 +36,8 @@
 #if !defined(FORGE_HAS_NATIVE_RANGES_CONCAT) && !defined(__cpp_lib_ranges_concat)
 #  include "cpp26/ranges/concat.hpp"
 #endif
+
+#if !defined(FORGE_HAS_NATIVE_RANGES_CACHE_LATEST) && !defined(FORGE_NO_RANGES_CACHE_LATEST_BACKPORT) && \
+    !defined(__cpp_lib_ranges_cache_latest)
+#  include "cpp26/ranges/cache_latest.hpp"
+#endif
