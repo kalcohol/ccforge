@@ -106,7 +106,7 @@ auto count = std::this_thread::sync_wait(forge::recipes::bounded_pipeline(
 - `limit` 必须大于零。调用前预留相应数量的结果槽。已启动的工作、排队中的结果和
   当前回调正在处理的结果共用这个上限。只有回调结束，才允许补入新任务。
 - 每个 `task_completion<T>` 携带从 0 开始的提交编号 `index`。成功时取 `*item.value`，
-  失败时检查 `item.error`，停止时 `item.stopped()` 为真。支持只移动的值。
+  失败时检查 `item.error`，停止时 `item.stopped()` 为真。`T` 是可移动的非 void 对象，可以只支持移动。
   完成顺序以结果入队为准。若需要在回调之外保存结果，将它移到自己持有的对象中。
 - `consume(item)` 返回 `true` 继续，正常耗尽时函数返回空向量。返回 `false` 后不再调用两个回调，
   对在途工作请求协作停止，等待排空并把未交给消费者的报告作为向量返回。已经排队的成功和

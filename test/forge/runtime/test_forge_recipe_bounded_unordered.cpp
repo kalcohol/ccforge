@@ -60,10 +60,11 @@ TEST(ForgeRecipeUnordered, ConsumerExitReturnsPendingErrorsAndStopsBlockedWork) 
     int pulled = 0;
     int visits = 0;
     auto remaining = run_bounded_unordered<int>(
-        4,
+        5,
         [&]() -> std::optional<forge::task<int>> {
             if (++pulled == 1) return receive(gate);
-            return number(pulled == 2 ? 7 : -1);
+            if (pulled == 2) return number(7);
+            return number(pulled == 4 ? 9 : -1);
         },
         [&](task_completion<int> item) {
             EXPECT_EQ(item.value, 7);
@@ -71,12 +72,14 @@ TEST(ForgeRecipeUnordered, ConsumerExitReturnsPendingErrorsAndStopsBlockedWork) 
             return false;
         });
     EXPECT_EQ(visits, 1);
-    EXPECT_EQ(pulled, 4);
-    ASSERT_EQ(remaining.size(), 3u);
+    EXPECT_EQ(pulled, 5);
+    ASSERT_EQ(remaining.size(), 4u);
     EXPECT_TRUE(remaining[0].error);
-    EXPECT_TRUE(remaining[1].error);
-    EXPECT_TRUE(remaining[2].stopped());
-    EXPECT_EQ(remaining[2].index, 0u);
+    EXPECT_EQ(remaining[1].index, 3u);
+    EXPECT_EQ(remaining[1].value, 9);
+    EXPECT_TRUE(remaining[2].error);
+    EXPECT_TRUE(remaining[3].stopped());
+    EXPECT_EQ(remaining[3].index, 0u);
     EXPECT_FALSE(gate.try_send(123));
 }
 
