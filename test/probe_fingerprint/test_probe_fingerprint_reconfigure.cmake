@@ -367,3 +367,29 @@ _forge_expect_fallback(1 TRUE TRUE)
 _forge_expect_fallback(1 TRUE FALSE)
 set(ENV{CL} "${_saved_cl}")
 set(ENV{_CL_} "${_saved_cl_suffix}")
+
+# Exercise the short and detailed execution checks with the same cache.
+file(COPY "${_modules}/probes/ForgeProbeExecutionMarkers.cmake"
+     DESTINATION "${_forge_source_dir}")
+configure_file("${_forge_source_dir}/markers.cmake" "${_forge_source_dir}/probe.cmake" COPYONLY)
+file(WRITE "${_forge_source_dir}/include/version" "// no feature macros\n")
+function(_forge_expect_markers expected declarations)
+    file(WRITE "${_forge_source_dir}/include/execution"
+        "namespace std { namespace execution { ${declarations} } }\n")
+    _forge_configure_fixture(_log)
+    file(READ "${_tree}/answer.txt" _actual)
+    if(NOT _actual STREQUAL expected)
+        message(FATAL_ERROR "Execution markers: expected ${expected}, got ${_actual}")
+    endif()
+endfunction()
+
+foreach(_imported IN ITEMS OFF ON)
+    set(_tree "${FORGE_FINGERPRINT_WORK_DIR}/markers-${_imported}")
+    set(_forge_configure_command ${_base_command} -B "${_tree}"
+        "-DCMAKE_CXX_COMPILER=${FORGE_TEST_CXX_COMPILER}" "-DMARKER_IMPORTED=${_imported}")
+    _forge_expect_markers(absent "")
+    _forge_expect_markers(core "struct set_value_t;")
+    _forge_expect_markers(absent "")
+    _forge_expect_markers(spi "namespace parallel_scheduler_replacement { struct receiver_proxy; }")
+    _forge_expect_markers(absent "")
+endforeach()

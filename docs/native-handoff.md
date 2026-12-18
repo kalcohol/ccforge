@@ -165,7 +165,14 @@ examples。
 一族（`parallel_scheduler`、`get_parallel_scheduler`、`__cpp_lib_parallel_scheduler`）以及二者共用的
 `parallel_scheduler_replacement` 接口（`receiver_proxy`、`bulk_item_receiver_proxy`、
 `parallel_scheduler_backend`、`query_parallel_scheduler_backend`）与 sender core 一起构成一个注入
-单元。探针分别观察 core、task、parallel 和共享接口，然后只做一次归属决定。名字探针使用
+单元。Forge 对整个单元做一次归属决定。
+
+如果完整 sender 检查未通过，CMake 会先尝试用[一次编译](../cmake/probes/ForgeProbeExecutionMarkers.cmake)
+确认这些原生标记均缺失。许多标准库只提供并行算法的执行策略，此时可以省去逐个探测名字的开销。
+遇到同名声明、特性宏或无法确认缺失的情况，就继续检查各个名字。重新配置时会再次确认，
+包括工具链无法提供头文件依赖信息的情况。
+
+逐项检查 task、parallel 和共享接口时，名字探针使用
 using-declaration，不要求完整类型、默认模板实参或定义，所以前向声明也会被看到。名字和特性宏的
 探针以及 sender core 的各个痕迹探针只编译、不链接可执行文件：声明存在而其运行时要到最终程序才提供时，声明仍然会被看到，Forge
 不会因为一次链接失败就在工具链的名字上注入。和其他探针一样，它们在 shadow include root 加入之前
