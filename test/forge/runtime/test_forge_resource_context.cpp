@@ -3,6 +3,8 @@
 #include <forge/channel.hpp>
 #include <forge/resource_context.hpp>
 #include <forge/start_detached.hpp>
+#include <forge/static_thread_pool.hpp>
+#include <forge/timer_context.hpp>
 #include "forge_counting_resource.hpp"
 #include <execution>
 #include <atomic>
@@ -170,6 +172,24 @@ TEST(ResourceContextTest, OptionsConstructorUsesCustomMemoryResourceForRuntimeQu
     }
 
     EXPECT_EQ(resource.allocations(), resource.deallocations());
+}
+
+TEST(ResourceContextTest, CallbackConstructionFailureReleasesPoolAndTimerStorage) {
+    struct move_error {};
+    struct callback {
+        callback() = default;
+        callback(callback&&) { throw move_error{}; }
+        void operator()() noexcept {}
+    };
+
+    forge_test::counting_resource resource;
+    EXPECT_THROW((void)forge::__pool_detail::__task::make(callback{}, &resource), move_error);
+    EXPECT_EQ(resource.allocations(), 1u);
+    EXPECT_EQ(resource.outstanding(), 0u);
+
+    EXPECT_THROW((void)forge::__timer_detail::__callable::make(&resource, callback{}), move_error);
+    EXPECT_EQ(resource.allocations(), 2u);
+    EXPECT_EQ(resource.outstanding(), 0u);
 }
 
 TEST(ResourceContextTest, OptionsConstructorForwardsResourceToAsyncScope) {
