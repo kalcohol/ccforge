@@ -1,5 +1,9 @@
 # Shared by the host scripts and their container shells.
 forge_prepare_run() {
+    if [[ ! "${FORGE_FIXTURE_JOBS:-4}" =~ ^[1-9][0-9]*$ ]]; then
+        printf 'FORGE_FIXTURE_JOBS must be a positive integer\n' >&2
+        return 2
+    fi
     if [[ ! "${FORGE_PROBE_JOBS:-1}" =~ ^[1-9][0-9]*$ ]]; then
         printf 'FORGE_PROBE_JOBS must be a positive integer\n' >&2
         return 2
@@ -49,6 +53,23 @@ forge_run_container() {
         set -- -e "FORGE_BUILD_JOBS=${FORGE_BUILD_JOBS}" "$@"
     fi
     "${PODMAN}" run --rm --userns=keep-id "$@"
+}
+
+# Zig can create a worker pool per compiler process. On a large host the
+# product can exceed the container's task limit even with plenty of RAM.
+# Leave space for linkers, child processes and the build tools.
+forge_zig_limits() {
+    local file=/sys/fs/cgroup/pids.max limit cpus jobs
+    [[ -r "$file" ]] || file=/sys/fs/cgroup/pids/pids.max
+    [[ -r "$file" ]] || return 0
+    limit=$(<"$file")
+    [[ "$limit" =~ ^[1-9][0-9]*$ ]] || return 0
+    cpus=$(nproc)
+    jobs=$((limit / (2 * (cpus + 1))))
+    if (( jobs < 1 )); then jobs=1; fi
+    if (( ${FORGE_BUILD_JOBS:-cpus+2} > jobs )); then FORGE_BUILD_JOBS=$jobs; fi
+    if (( ${FORGE_PROBE_JOBS:-1} > jobs )); then FORGE_PROBE_JOBS=$jobs; fi
+    if (( ${FORGE_FIXTURE_JOBS:-1} > jobs )); then FORGE_FIXTURE_JOBS=$jobs; fi
 }
 
 # Pass verification options only to the top-level configure. CTest fixtures

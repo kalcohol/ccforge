@@ -58,6 +58,7 @@ if (
         bash -lc '
             set -euo pipefail
             source scripts/lib/verification-run.sh
+            if [[ "$2" == zig ]]; then forge_zig_limits; fi
             test ! -e include/forge && test ! -L include/forge && test ! -e recipes || exit 1
             forge_configure "standard-only-$2" -S . -B build/standard-only -G Ninja -DCMAKE_BUILD_TYPE=Debug \
                 -DCMAKE_CXX_STANDARD="$1" -DFORGE_ENABLE_EXTENSIONS=OFF \

@@ -90,8 +90,9 @@ container_run() {
             source scripts/lib/verification-run.sh
             builddir="$1"
             std="$2"
-            fixture_jobs="$3"
+            FORGE_FIXTURE_JOBS="$3"
             shift 3
+            if [[ "${builddir}" == build/zig ]]; then forge_zig_limits; fi
             rm -rf "${builddir}"
             forge_configure "${builddir##*/}" -S . -B "${builddir}" -G Ninja \
                   -DCMAKE_BUILD_TYPE=Debug \
@@ -99,7 +100,7 @@ container_run() {
                   -DFORGE_BUILD_TESTS=ON \
                   "$@"
             forge_timed "${builddir##*/}" build cmake --build "${builddir}"
-            run_ctest_suite "${builddir}" "${fixture_jobs}"
+            run_ctest_suite "${builddir}" "${FORGE_FIXTURE_JOBS}"
         ' bash "${builddir}" "${std}" "${FORGE_FIXTURE_JOBS:-4}" "$@"
 }
 
