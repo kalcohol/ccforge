@@ -17,24 +17,22 @@
 在 `example/recipes/` 放最小调用示例，在 `test/forge/runtime/` 验证正常与异常路径。
 说明谁持有资源、谁等待完成，以及哪些策略可由使用方调整。标准层和 Forge 扩展都不依赖配方。
 
-已有组合接口（如 `transfer_just` 和 `runtime_context`）保持原位。
-共享实现和聚合头沿用所服务组件的[维护要求](forge-utilities.md#组件维护状态)。
-新增公开能力、扩大接口或改变维护等级须由项目负责人决定。删除公开组件前须先征得用户同意。
-提议时给出具体调用场景，交付时提供相应测试和文档，并在批次报告中列出新增的公开接口。
-对公开接口做不兼容改动时，须附迁移说明，并在同一报告中列出这些改动。
+`transfer_just` 和 `runtime_context` 属于公开扩展。共享实现和聚合头沿用所服务组件的
+[维护要求](forge-utilities.md#组件维护状态)。
+
+## 提议公开接口变更
+
+新增、扩大或移除公开接口，或调整组件的维护等级时，请先与维护者确认范围。
+说明具体调用场景，以及现有接口或配方能否满足需求。提交变更时列出受影响的公开接口，
+附上测试和用法说明。对于不兼容的改动，请提供迁移前后的调用示例。
 
 ## 取消层级
 
-Forge primitive 应优先提供小而明确的 guarantee，而不是半正确的大 guarantee。
+明确说明停止请求在哪些时刻生效，哪些操作仍会等待完成。可选的取消方式有三种。
 
-对 pending operation cancellation，v1 primitive 可以选择以下层级之一：
-
-- 只在 pre-start 观察 stop token；
-- 只通过 primitive-owned close/shutdown wakeup 取消；
-- full per-operation stop-callback cancellation。只有在 callback lifetime 和 exactly-once
-  completion 已证明并在 sanitizer 下测试后，才应选择这个层级。
-
-如果没有实现 full callback cancellation，文档必须明确写出缺失的 case。
+- 仅在启动前检查 stop token。
+- 仅在原语执行 `close()` 或 `shutdown()` 时唤醒并取消等待中的操作。
+- 为每个操作注册停止回调。采用这种方式时，须证明回调的生命周期安全、每个操作只完成一次，并在消毒器下测试。
 
 ## Shutdown checklist（关闭检查表）
 

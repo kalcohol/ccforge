@@ -1,10 +1,9 @@
 # `forge::erased_sender` 设计与限制
 
-`forge::erased_sender<CompletionSignatures>` 是 Forge 扩展设施，不是标准库 backport。它提供 connectable sender 类型擦除，并刻意与较窄的 `forge::any_sender_of` 分离。
+`forge::erased_sender<CompletionSignatures>` 在保留完成签名的同时隐藏具体 sender 类型。
+可用它给接收多种 sender 的函数提供统一参数类型，再通过 `connect` 连接接收器。
 
-## 当前状态
-
-已实现 v1：
+## 头文件与声明
 
 ```cpp
 #include <forge/erased_sender.hpp>
@@ -21,14 +20,9 @@ class erased_sender;
 
 ## 与 `any_sender_of` 的关系
 
-`forge::any_sender_of<CompletionSignatures>` 继续保持窄语义：
-
-- 单一 value 形状；
-- error 通过 `sync_wait()` 异常路径折叠；
-- 提供 `sync_wait()` 便利路径；
-- 不提供通用 connectable erased sender 接口。
-
-`forge::erased_sender` 是独立类型，不会静默扩大 `any_sender_of` 的行为。
+只需等待单一 value 形状的结果时，可选 `forge::any_sender_of<CompletionSignatures>`。
+它提供 `sync_wait()`，错误通过异常传出。需要连接自定义接收器、处理多种 value 形状
+或保留具体错误类型时，使用 `forge::erased_sender`。
 
 ## 支持范围
 
@@ -43,8 +37,7 @@ class erased_sender;
 - allocator-aware erased storage；
 - semantic equality；
 - SBO；
-- 任意自定义 receiver env query 透传；
-- 改变 `any_sender_of`。
+- 任意自定义 receiver env query 透传。
 
 Error erasure 是闭集模型：source sender 声明的每个 `set_error_t(E)` 都必须出现在
 `erased_sender<CompletionSignatures>` 的目标签名里，未声明 error type 会在构造或
@@ -52,7 +45,7 @@ connectability 检查时被拒绝。不会提供“任意 error 动态兜底”�
 
 ## 所有权模型
 
-v1 是 heap-first 实现：
+`erased_sender` 在堆上存储擦除后的状态。
 
 - erased sender 持有 erased source state；
 - `connect(erased_sender, receiver)` 创建 heap-owned erased operation；
@@ -65,6 +58,10 @@ lvalue 形式连接到 erased receiver；move-only source 按 `S` 查询签名�
 move-only source 只允许一次连接尝试，即使该尝试抛异常，后续连接也抛
 `std::runtime_error`。已消费的 source state 仍由 operation 持有，保证 concrete
 operation 借用 source 时的清理顺序。
+
+通过标准 `std::execution::connect` 连接时应使用 `std::move(sender)`。右值连接会移空
+sender。直接调用左值或 const 左值的成员 `connect` 是 Forge 扩展，多个连接共享
+source state。仅当底层 source 可拷贝时才能重复连接。包装器本身不满足 `sender<S&>`。
 
 ## Value dispatch（值分发）
 
@@ -81,8 +78,7 @@ operation 借用 source 时的清理顺序。
 - 多 value shape 通过生成的 erased receiver 分发表按实际 completion 分派；
 - 下游按目标 `CompletionSignatures` 声明的 value category 接收参数，因此
   `split` 的共享 `const T&` 不会被 materialize 成副本或改成 `T&&`；
-- 这套 meta 只依赖 public `<execution>` surface，避免 `include/forge/` 继续耦合
-  backport 私有 detail。
+- 分发仅依赖 `<execution>` 的公开接口。
 
 ## Error、stopped 与 env
 
@@ -92,9 +88,8 @@ operation 借用 source 时的清理顺序。
 
 `set_stopped_t()` 只有在 `CompletionSignatures` 声明时才属于有效契约。
 
-receiver env v1 只保证 stop token 传播：erased receiver 会把下游 receiver 的 stop token
-擦成 `forge::any_stop_token` 并通过 `get_stop_token` 暴露给源 sender。任意自定义 env
-query 不在 v1 范围内。
+接收器环境只传播 stop token。擦除后的接收器将下游的 stop token 包装为
+`forge::any_stop_token`，源 sender 可通过 `get_stop_token` 取得它。
 
 ## 测试覆盖
 
@@ -112,9 +107,3 @@ query 不在 v1 范围内。
 - downstream stop token 传播；
 - move-only source sender；
 - sanitizer gate 下的 erased operation/receiver 生命周期。
-
-当前 v1 是 move-only、heap-first 的 connectable 擦除，仍受固定环境模型限制。
-通过标准 `std::execution::connect` 连接时应使用 `std::move(sender)`；rvalue connect
-会移空 sender。直接调用 lvalue / const lvalue 的成员 `connect` 是保留的 Forge 扩展，
-共享 source state；仅当底层 source 可拷贝时可重复连接。该扩展不表示 move-only
-wrapper 满足标准 `sender<S&>`。

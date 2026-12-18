@@ -163,8 +163,8 @@ scripts/verify-standard-only.sh llvm
 `FORGE_ENABLE_EXTENSIONS=OFF` 下构建并运行该模式注册的标准测试和示例。
 也可用 `zig` 运行 C++23 lane。日志保存在 `build/review` 的单独运行目录。
 
-A6 的已知限制来自 STD owner 的 include-root filter 使用的
-`get_filename_component(REALPATH)`：先经符号链接再用 `..` 返回时，归一化结果
+标准层的头文件搜索路径过滤器使用 `get_filename_component(REALPATH)`。
+先经符号链接再用 `..` 返回时，归一化结果
 可能与实际访问的路径不同，因而漏滤扩展根目录。`file(REAL_PATH)` 是另一条命令，
 从 CMake 3.28 起在 [CMP0152](https://cmake.org/cmake/help/v3.28/policy/CMP0152.html)
 为 `NEW` 时先解析符号链接，再消解 `..`。gate 不尝试解析这些路径；上面的验证在
@@ -418,9 +418,8 @@ targets，并用独立 `ctest -R simd --output-on-failure` 运行 runtime 和 co
 不受主 smoke 的 `FORGE_WINDOWS_CTEST_REGEX` 影响；每个 build 先检查注册数非零。
 AVX2 运行要求支持该 ISA 的 x64 主机。可用 PowerShell `-SkipSimdChecks` 或 wrapper
 `FORGE_WINDOWS_SKIP_SIMD_CHECKS=1` 跳过（matrix 同样转发该环境变量）。
-已在 VS 2026 Build Tools / MSVC 19.51、x64、Debug、Ninja 配置验证：主 smoke
-91/91，SIMD 默认 ISA 69/69，SIMD `/arch:AVX2` 69/69，install-package smoke 通过。
-`/arch:AVX`、`/arch:AVX512`、ARM64、x86 32-bit 和 clang-cl 尚未验证。
+SIMD 验证覆盖 x64 上的默认 ISA 与 `/arch:AVX2`。不覆盖 `/arch:AVX`、
+`/arch:AVX512`、ARM64、x86 32-bit 或 clang-cl。
 现有 CMake guards 对无 `__int128` 的编译器跳过对应 rejection
 probe，GNU/Clang 专用 mixed-ISA fixture 因 `cpuid.h` / `-m` flags 不在 MSVC 注册；
 其余 SIMD tests 没有 MSVC 专属排除。
@@ -437,13 +436,13 @@ FORGE_TEST_ENABLE_LINALG=OFF
 FORGE_TEST_ENABLE_NATIVE_HANDOFF=OFF
 ```
 
-已验证的 Windows baseline 是 VS 2026 Build Tools / MSVC 19.51。VS 2022 /
+Windows 验证基线为 VS 2026 Build Tools / MSVC 19.51、x64、Debug 和 Ninja。VS 2022 /
 MSVC 19.44 可以 configure，但在 P2300/domain/write_env 的 constrained CPO
 模板路径上仍有编译器兼容缺口；它目前不是强制 gate。
 
 ## Optional stdexec feasibility probe（可选 stdexec 探针）
 
-`scripts/probe-stdexec-feasibility.sh` 是本地 spike 工具，不属于默认门禁。
+`scripts/probe-stdexec-feasibility.sh` 可在本地单独运行，默认验证不调用它。
 它要求调用者提供 `STDEXEC_ROOT=/path/to/stdexec`，验证本地 stdexec checkout
 能编译最小 smoke program，同时运行一组命名的 Forge execution/utility checks
 （`sync_wait`、`wait_result` typed error、`erased_sender` typed error、
@@ -451,6 +450,23 @@ MSVC 19.44 可以 configure，但在 P2300/domain/write_env 的 constrained CPO
 声明 stdexec 已经是 Forge 的 native `std::execution` handoff lane。
 未设置 `STDEXEC_ROOT` 时脚本返回 77 并打印 `result=skipped`，方便把它接入本地
 可选验证而不把 skip 误判为失败。
+
+## 检查草案条文变化
+
+[条款索引工具](../scripts/clause-ledger.py)按条款标签、段落和规范元素对工作草案的
+LaTeX 源码计算 SHA-256。比较两个版本时，给它同一组条款标签，先生成基线再检查新版。
+
+```bash
+python3 -B scripts/clause-ledger.py --self-test
+mkdir -p build
+python3 -B scripts/clause-ledger.py "$old/source/exec.tex" task.class task.state > build/task.tsv
+python3 -B scripts/clause-ledger.py "$new/source/exec.tex" task.class task.state --check build/task.tsv
+```
+
+`old` 和 `new` 分别指向两个 cplusplus/draft 工作树。有增删或哈希变化时，检查返回非零。
+换行或排版变化也可能改变哈希，仍需对照条文判断实现是否受影响。
+[任务与并行调度器的参考表](roadmap/pilot-p0-clause-ledger.tsv)使用叠加过决议文本的草案，
+不能直接用未经处理的草案版本复现。要在内存中依次应用补丁，可重复指定 `--overlay`。
 
 ## Execution 多实现对照
 
@@ -819,7 +835,7 @@ ctest --test-dir build/llvm -R 'execution_wave1' --output-on-failure
 `execution_parallel_default` 和 `execution_parallel_replacement` 分别从最终程序选用默认对象和自带的查询函数。
 另有四个进程在退出处理函数或静态析构期间提交并等待任务，覆盖首次启动和已启动的线程池。
 `native_handoff_parallel_*` 在独立项目里切换模拟的工具链，分别验证原生声明、链接、线程支持和组件让位。
-常规测试只使用公开入口。下文的 I1a、I1b 专项测试还检查私有实现。
+常规测试只使用公开入口。[默认线程池](#i1a-default-pool-core)和[批量调度](#i1b-bulk-join-candidate)专项测试还检查私有实现。
 
 ```bash
 ctest --test-dir build/local --output-on-failure -R '^(execution_parallel_|native_handoff_parallel_)'
@@ -860,7 +876,7 @@ Linux 和 macOS 分别在保持加载的共享库中验证静态析构时的提�
 对比直接循环和两种并行批量操作。保留各轮原始数据，跨版本比较采用交错配对。
 这些结果只描述实测环境，不作为 CTest 通过条件。
 
-#### 2026-12-14 单机基线
+#### 单机测量示例
 
 在 `bb71396c` 上用 Linux x86-64、Core i9-13900（32 个逻辑处理器）、
 GCC 16.2 和 libstdc++ 16，以 C++23 Release 构建。其他验证结束后运行
@@ -1012,14 +1028,15 @@ constexpr forwarding 分类、借用结果的引用身份，以及经 FWD-ENV �
 - [B-D1-23](../test/execution/stage2_heldout_d1.cmake) 每个有 policy 对象的模式下
   对 `bulk`、`bulk_chunked`、`bulk_unchunked` 各检查 TH、MIXED 两种回调。
   六个正例必须编译链接，六个缺少 `exception_ptr` 完成的连接必须编译失败。
-  这些检查已从 `WILL_FAIL` 移到配置期，核对结果时不要再按旧的 CTest 条数计数。
+  这些检查在配置期执行，不计入 CTest 测试数。
 
 `execution_connect_cc1` 检查定制 domain 替换 sender 后不实例化原签名成员、
 receiver 环境类别和协程实际发送的 stopped。`ConnectCC1Preservation` 对照
 volatile 左值环境在直接、关联和 `let_value` 组合中的签名与交付，完成后等待 scope
 排空。另对照 volatile 左值 receiver 选择协程连接和 volatile 右值使用空环境。
-`execution_connect_cc1_resolver` 检查终端直接构造、递归次数、借用身份、R6 的混合
-答案、volatile 右值终止及副本回退的异常规格。`execution_connect_cc1_sweep` 与
+`execution_connect_cc1_resolver` 检查终端直接构造、递归次数、借用身份、
+[混合 cv 或引用类别的查询结果（R6）](roadmap/execution-conformance-ledger.md#cc1-residuals)、
+volatile 右值终止及副本回退的异常规格。`execution_connect_cc1_sweep` 与
 `SplitTest.CC1LibrarySweep` 检查三个环境下的双向签名集合相等和交付次数。
 启用 policy 时覆盖 policy bulk，实验配置另有 `execution_connect_cc1_sweep_experimental`。
 
@@ -1038,7 +1055,9 @@ volatile 左值环境在直接、关联和 `let_value` 组合中的签名与交�
 完整原生 senders 路径下，`forge_execution_extensions_native_compile` 构建原生探针，
 `forge_execution_extensions_native` 运行同一程序，检查惰性缓存、单次执行与重放。
 
-## I1a default-pool core
+<a id="i1a-default-pool-core"></a>
+
+## 默认线程池的生命周期与调度测试
 
 The runtime tests are in the injected execution suite and owned by the
 standard layer. They use a private test provider. The link matrix exercises the shipped default
@@ -1244,11 +1263,13 @@ for tool in evidence-generate evidence-quotes evidence-registry evidence-budget;
 done
 ```
 
-## I1b bulk join candidate
+<a id="i1b-bulk-join-candidate"></a>
 
-The I1b tests supply their own query and exercise the pool through the standard SPI. The public
-[I2a provider contract](roadmap/execution-conformance-ledger.md#i2a-parallel-frontend-with-a-supplied-backend)
-is unchanged. On the existing C++23 and C++26 lanes, select both test sets with
+## 批量调度与汇合测试
+
+The I1b tests supply their own query and exercise the pool through the standard SPI.
+See the [provider contract](roadmap/execution-conformance-ledger.md#i2a-parallel-frontend-with-a-supplied-backend).
+On the C++23 and C++26 lanes, select both test sets with
 `ctest --test-dir build/local -R '^execution_i1[ab]_' --no-tests=error --output-on-failure`.
 Use the matching `-C` configuration for a multi-config build.
 
@@ -1443,7 +1464,7 @@ mutable-only scheduler 的实际调度及 wrapper 的类别转发，以及 `&` /
 不同 completion 集合及不同 connectability 的调度控制。Forge pool/strand 在无 stop token
 环境的正常完成与拒绝 stopped 由 `forge_strand` 检查，对应签名由 `forge_execution_header` 检查。`FORGE_AFFINE_FORGE_CONTROL_*` / `FORGE_AFFINE_FORGE_REJECT_*`
 逐一配对 pool/strand 的 stoppable 正例与无 token、never_stop_token 负例；另有 env<> 的
-sender_in 拒绝控制。既有 pool/strand fixture 保持原有环境与 stopped 结果。
+sender_in 拒绝控制。
 allocator 控制按 /28 检查有无 allocator 的 get-state prvalue/reference 构造；有效 receiver 的移动项恒为 true，throwing-move receiver 用负例检查概念与连接拒绝；
 不执行会在 noexcept get-state 内 terminate 的重建。带有效 signatures 却无法连接的 child，
 以及仅接受 signature receiver 的 successor，均检查 connect 的软拒绝。
@@ -1545,10 +1566,9 @@ Lane 断言通过两个 CMake 选项表达，默认关闭：
 未开启该选项的 libc++ 主机（例如 Zig lane）上该模式是可选的：四个对象在这一配置下无法
 链接时，configure 说明原因并注册可见的 `execution_policy_experimental_unavailable` skip。
 
-Zig 不提供 `libc++experimental`，因此该配置在 Zig 上不受支持，Zig lane 走这条 skip；测试在
-Zig 上显式链接该库，使“可用”在两种 driver 下含义相同。另外记录一个事实：`zig c++` 接受
-该选项，且不带该库时四个 policy 对象也能以纯头文件方式编译并链接。在 Zig 上以这种方式运行
-带选项的测试是一个可能的后续工作，目前没有运行过。
+`zig c++` 接受该选项，四个 policy 对象也能以纯头文件方式编译并链接。
+为统一两种驱动程序的判定标准，探针在 Zig 上也要求显式链接 `libc++experimental`。
+Zig 未提供此库，因此该通道会跳过实验配置。
 
 ### Awaitable 与 sender 双向桥接
 
@@ -1564,19 +1584,19 @@ when_all 混合 awaitable / sender 和 scope wrap / associate / spawn_future。
 `forge_task` 的 backport 专用用例覆盖 split 重放，以及 Forge scope、resource_context、
 start_detached、any_sender_of、erased_sender、wait_result、task 与 IO bridge。
 两条 sanitizer lanes 均选择这两个 runtime 目标。
-Round 2 控制另覆盖 completion / start 两种 domain transform、内部 completion awaiter 的
+对照用例还覆盖 completion / start 两种 domain transform、内部 completion awaiter 的
 receiver/value ADL 隔离、operation move 所有权、split 的 rvalue-only awaitable 类别，
 以及 any_sender_of 的 lvalue-only marked source 精确结果。Error / stopped 的 task
 控制检查 awaiting expression 后的代码没有执行。
 `forge_task` 与 `forge_task_member_queries` 由两条 sanitizer lanes 选择，
-新增 just_stopped / closed channel / nested stopped task 的 value/void task 控制，
+覆盖 just_stopped / closed channel / nested stopped task 的 value/void task 控制，
 每种均验证恰好一次 stopped、owner 保留 suspended frame，以及同步/另一线程 completion 内自毁。
 
 配置期 `FORGE_EXECUTION_AWAITABLE_CONTROL_*` / `FORGE_EXECUTION_AWAITABLE_REJECT_*`
 以同一 TU 的正反控制检查 member-result Mandate、无 stopped handler 的 promise、
 class-type（含 cv/ref）、continuation handler 返回类型、固定 exception_ptr 导致的 spawn 拒绝，
 以及缺少 error / stopped completion 的 receiver。失败必须发生在编译阶段，不能依赖未定义符号。
-原有 wave3 的零 / 多参数值、multi-alternative identity fallback 与完成时 frame 销毁覆盖继续保留。
+wave3 还检查零参数和多参数值、multi-alternative identity fallback 与完成时的 frame 销毁。
 
 ### 可控时间与协程测量
 

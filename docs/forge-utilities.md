@@ -11,8 +11,7 @@
 
 所有 Forge 扩展和配方仍处于实验阶段。维护中的组件可继续改进，保留既有测试、消毒器和平台覆盖。
 共享实现与聚合头沿用所服务组件的维护要求。两档均不承诺 API 或 ABI 稳定。
-公开接口发生不兼容改动时，须提供迁移说明，并在批次报告中列出改动。
-新增公开能力需要明确的调用场景、测试和文档，决策规则见[贡献指南](contributing-forge-primitives.md)。
+公开接口发生不兼容改动时会提供迁移说明。提议变更前请阅读[贡献指南](contributing-forge-primitives.md)。
 
 | 状态 | 组件 |
 | --- | --- |
@@ -32,9 +31,9 @@
 ## 与标准执行设施如何取舍
 
 新代码先检查所需的完成通道、任务由谁持有，以及等待后能否继续提交。下表中的标准名称属于
-`std::execution`，可用范围见[执行库回移说明](backports/execution.md)。四项扩展都保留现有实现。
+`std::execution`，可用范围见[执行库回移说明](backports/execution.md)。
 
-| 扩展 | 何时选标准设施 | 保留扩展的依据 |
+| 扩展 | 何时选标准设施 | 何时选 Forge 扩展 |
 |---|---|---|
 | `forge::system_context` | 只需提交并行工作且已选定提供者时，可用 `get_parallel_scheduler()` 取得 `parallel_scheduler`。[回移默认后端](backports/execution.md#选择并行调度后端)在 Linux 上按 CPU 亲和性和可见的 cgroup 配额确定目标线程数，其他系统用 `std::thread::hardware_concurrency()`，目标下限为 2。 | [扩展的共享池](../example/forge/forge_system_context_example.cpp)取 `std::thread::hardware_concurrency()` 个线程，返回 0 时用 1 个。扩展提供具体线程池的调度器，允许查询线程数、关闭池和[等待排空](../test/forge/runtime/test_forge_thread_pool.cpp)。同时向共享池和回移默认后端提交工作会启动两个独立的进程级线程池。切换入口还需核对链接要求和调度错误通道。 |
 | `forge::async_scope` | 需要显式结束一组工作时，可用 `counting_scope` 和 `spawn`，或用 `associate` 绑定关联并自行管理操作。 | [资源上下文](../include/forge/resource_context.hpp)向作用域传递内存资源，并用布尔值报告是否接收工作。[作用域测试](../test/forge/runtime/test_forge_async_scope.cpp)覆盖重复等待、收集首个异常和回收节点。`wait()` 后可继续提交，标准 `join` 完成后作用域结束。 |
@@ -190,7 +189,7 @@ auto file = forge::make_unique_resource_checked(
 
 ## Resource policy（资源策略）
 
-- `forge::resource_policy`：V1 资源策略词汇，当前只包含非拥有的
+- `forge::resource_policy` 只包含非拥有的
   `std::pmr::memory_resource*`。`default_memory_resource()` 返回
   `std::pmr::get_default_resource()`，`normalize_memory_resource(ptr)` 会把
   `nullptr` 归一为默认 resource。
@@ -199,8 +198,8 @@ auto file = forge::make_unique_resource_checked(
 runtime primitive 更久。如果同一个 resource 会被多个 runtime primitive 或多个
 worker 线程共享，resource 本身也必须是线程安全的，例如使用
 `std::pmr::synchronized_pool_resource`；不要把裸
-`std::pmr::monotonic_buffer_resource` 同时交给多线程 runtime 路径。V1 只控制明确接入
-的路径，不承诺全局零分配：
+`std::pmr::monotonic_buffer_resource` 同时交给多线程 runtime 路径。只有显式接入资源策略的
+分配才受其控制。
 
 `async_scope::wait()` 会等到 spawned op-state node 已析构并归还给 resource；resource
 仍然是 non-owning，必须继续活过 scope 对象本身。`strand` 的 runner node 则可能在
@@ -352,8 +351,8 @@ source `start()` 调用栈内销毁 source operation-state，异步完成时由 
 
 - `forge::io::context`：平台 IO context。Linux backend 是 `epoll` + `eventfd`
   readiness context，提供 `readable(fd)` / `writable(fd)` sender，以及 borrowed-span
-  `async_read_some` / `async_write_some` convenience。Windows backend 是小型 IOCP
-  completion proof，提供 overlapped `async_read_some` / `async_write_some`。
+  `async_read_some` / `async_write_some` convenience。Windows 后端通过 IOCP 提供
+  overlapped `async_read_some` / `async_write_some`。
 
 fd / `HANDLE` 和 buffer 都是 borrowed，调用方必须保证它们活到 operation 完成、
 `cancel(...)` 后 drain，或 context shutdown/wait 之后。Linux readiness sender 完成
@@ -362,8 +361,8 @@ async read/write convenience 和 Windows IOCP operation 完成 `set_value(std::s
 默认 API 使用 `std::exception_ptr` 错误；`*_typed` opt-in 变体可把稳定错误分类暴露为
 `forge::io::error`。
 
-macOS/BSD kqueue 当前不在项目需求内；Linux `io_uring` 已作为独立 gate 的
-coroutine-native completion backend proof 落地。详细语义见 [`forge::io`](forge-io.md)。
+Linux 可单独启用面向协程的 `forge::io::io_uring_context`。macOS 和 BSD 上可以使用
+可移植字节流和协程接口，未提供 kqueue 后端。详细语义见 [`forge::io`](forge-io.md)。
 
 ## 消息通道
 
@@ -656,6 +655,5 @@ callback 异常以 `std::exception_ptr` 传递。
 ## 已移除的线性代数扩展
 
 `forge/linalg.hpp` 已移除。对于可接受浮点或复数转换的代码，改用 `<linalg>` 的标准入口。
-精确整数与 SSQ 行为没有直接的标准替代；旧行为保存在归档标签
-`history/forge-linalg-integer-extensions-20261125`（`93b97c361f72f90611da6bfc2c20ce14a3d13aff`）。
-逐项迁移见 [linalg 说明](backports/linalg.md#已移除的非草案形式)。
+精确整数与 SSQ 行为没有直接的标准替代。逐项迁移及旧实现的位置见
+[linalg 说明](backports/linalg.md#已移除的非草案形式)。

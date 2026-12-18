@@ -1,37 +1,23 @@
 # `forge::io` 使用说明
 
-`forge::io` 是 Forge runtime extension 的 byte IO vocabulary、coroutine bridge 与可选
-OS IO backend。它不是标准 backport，不向 `namespace std` 增加名字。
+`forge::io` 提供字节流、协程与 sender 之间的转换，以及可选的系统 IO 后端。
+它属于 Forge 扩展，所有接口都在 `forge::io` 下。字节流和协程可以独立于系统后端使用。
 
-平台范围：Linux 提供 epoll 与 io_uring，Windows 提供 IOCP；macOS/BSD 不提供
-OS readiness/completion backend，不构建对应的 backend 测试与示例 targets；
-可移植的 byte-stream/coroutine targets 仍会构建。
+| 使用场景 | 接口与平台 |
+| --- | --- |
+| 可移植的字节读写、协程和测试 | 直接包含下列头文件。macOS 和 BSD 也会构建这部分测试和示例。 |
+| 等待文件描述符就绪 | Linux 上用 `forge::io::context` 的 `readable` / `writable`。 |
+| 提交一次读写，用 sender 接收实际传输量 | `forge::io::context` 在 Linux 上使用 epoll 和 eventfd，在 Windows 上使用 IOCP。 |
+| 从协程直接等待完成队列 | Linux 上单独启用 `forge::io::io_uring_context`。 |
 
-Linux backend 是 `epoll/eventfd` readiness backend；Windows backend 是小型 IOCP
-completion proof；Linux 另有独立门控的 io_uring coroutine-native completion 后端。三者都只覆盖最窄的 sender/receiver 接入，不是完整网络库。
-未来 backend entry rules 记录在
-[`forge::io` backend SPI sketch](roadmap/forge-io-backend-spi.md) 和
-[backend proof policy](roadmap/forge-backend-proof-policy.md) 中。
-
-Coroutine-native byte IO vocabulary 和 stream boundary 的长期跟踪记录在
-[`coroutine-native byte IO 路线图`](roadmap/coroutine-native-io.md)。该路线不会把
-`forge::io::context` 扩展成完整 networking library，也不会改变 Linux readiness 与
-Windows IOCP 的 backend 语义。
-
-## 这不是什么
-
-- 不是 `std::io`、`std::networking`、`<io>` 或 `<networking>` backport。
-- 不是 TCP/DNS/UDP/TLS、socket option、endpoint/address-resolution library。
-- 不是 `std::execution` 的替代模型；coroutine bridge 只在 `forge::io`
-  下与现有 sender runtime 互通。
-- 不是稳定 ABI 的 stream erasure layer；borrowed 与 owning wrappers 都是 header-only
-  Forge extension，不承诺跨版本二进制布局。
-- 不是 platform semantics normalizer；Linux readiness 和 Windows IOCP completion
-  继续按各自 backend 语义暴露。
+系统后端保留平台自身的就绪和完成语义。macOS 和 BSD 不提供 kqueue 后端，
+也不构建对应的后端测试与示例。网络连接管理、地址解析、套接字选项和 TLS 由应用负责。
+有关平台探测、取消和错误处理的取舍，见[可选后端设计原则](roadmap/forge-backend-proof-policy.md)。
 
 ## 纯 byte vocabulary
 
-Coroutine-native byte IO track 的 backend-free 设施当前通过 direct headers 使用：
+按需包含对应的头文件。即使禁用系统后端，仍可使用内存流和协程。
+接口的设计依据见[协程与字节流](roadmap/coroutine-native-io.md)。
 
 ```cpp
 #include <forge/io/result.hpp>
@@ -40,18 +26,14 @@ Coroutine-native byte IO track 的 backend-free 设施当前通过 direct header
 #include <forge/io/stream.hpp>
 #include <forge/io/async_stream.hpp> // direct-awaitable concepts and owning erasure
 #include <forge/io/env.hpp> // executor_ref and io_env without coroutine machinery
-#include <forge/io/coro.hpp> // coroutine substrate proof
+#include <forge/io/coro.hpp> // io_task and sender interop
 #include <forge/io/timer_await.hpp> // backend-free timer coroutine facade
 #include <forge/io/context_await.hpp> // coroutine facade over context backend
-#include <forge/io/combinators.hpp> // narrow P4124-style proof helper
+#include <forge/io/combinators.hpp> // two-task IO result combinators
 ```
 
-`<forge/io.hpp>` 不是“全部 IO 词汇”的 umbrella header；它是 OS backend entry
-header。backend 可用时它暴露 `forge::io::context`，backend 关闭或平台不支持时它仍可
-include 但不暴露 context。纯 vocabulary、memory stream、stream concepts、
-coroutine substrate 和 combinator proof helper 都应直接包含对应 `<forge/io/*.hpp>`。
-这让不需要 OS backend 的代码可以在 `FORGE_ENABLE_FORGE_IO=OFF` 或无 epoll/IOCP 平台上
-继续使用 byte vocabulary。
+`<forge/io.hpp>` 是系统 IO 后端的入口。即使没有可用后端也可包含此头文件，
+此时不声明 `forge::io::context`。字节流、协程和组合器需直接包含上面的头文件。
 
 ### 结果与 EOF
 
@@ -112,7 +94,7 @@ backend-free 测试设施。它们提供与真实 byte stream 相同的 `read_so
 没有 OS backend 的构建里测试 partial IO、EOF 和错误传播。它们不是网络库，不提供 TCP、
 DNS、TLS、地址解析、listener、连接管理或 buffer policy framework。
 
-`forge::io::stream.hpp` 在这些测试流之上定义最小同步 byte stream 边界：
+`<forge/io/stream.hpp>` 在这些测试流之上定义最小同步 byte stream 边界：
 
 - `read_stream<T>`：`T&` 支持用 prvalue `mutable_buffer` 调用 `read_some(...)`，返回
   `io_result<std::size_t>`。
@@ -148,7 +130,7 @@ DNS、TLS、地址解析、listener、连接管理或 buffer policy framework。
 这层的设计目标是 separate-compilation friendly 的协议边界：协议函数可以接收
 `any_read_stream&` / `any_write_stream&`，测试时传入 `memory_read_stream` 或
 `scripted_read_stream`；需要跨调用边界转移 concrete object 所有权时可改收对应
-`owning_any_*` 类型。当前实现仍是 header-only proof，没有承诺跨版本稳定 ABI 或固定
+`owning_any_*` 类型。这些包装器仅由头文件提供，不承诺跨版本稳定 ABI 或固定
 wrapper 对象布局。
 
 `<forge/io/async_stream.hpp>` 在同一 byte-stream vocabulary 上增加 direct-awaitable
@@ -186,7 +168,7 @@ concrete stream 类型，但这不是 plugin ABI 承诺。
 
 ### 组合器
 
-P4124 风格的 domain-aware combinator 当前提供 two-child、IO-result-specific proof：
+以下三个组合器采用 P4124 风格的错误和停止处理。
 `when_all_results(first, second, env)`、`when_any_results(first, second, env)` 和基于后者的
 `with_timeout(task, duration, timer_context, env)`。它们只接受
 `io_task<io_result<...>>`，并返回 sender；它们不是 `std::execution::when_all` /
@@ -205,9 +187,8 @@ P4124 风格的 domain-aware combinator 当前提供 two-child、IO-result-speci
 4. 否则两个 child 都是 value：aggregate `io_result` 为 value。
 
 child error / EOF / stopped 都会请求 shared stop source，pending sibling 会通过
-`as_sender` 的 fused stop-token 观察到 stop。这个 helper 的 proof surface 是
-two-child、IO-result-specific；更通用的 domain-aware combinator、variadic shape、
-policy-based priority 或 owning result storage 都保持 deferred。
+`as_sender` 的 fused stop-token 观察到 stop。组合器只处理两个子操作的 IO 结果，
+不支持可变数量的输入、自定义优先级策略或独立拥有的结果存储。
 `when_all_results` 允许 consumer receiver 在 terminal completion callback 内同步销毁
 已连接的 operation-state；value 路径和 sibling-stop 重入路径都有 sanitizer
 regression test。这个保证不改变 `as_sender` 的 source-sender lifetime 约束：
@@ -256,8 +237,7 @@ late partial slot；用户 task 先完成时，它的原 value/error/EOF 状态�
 timer-first 两条路径。
 
 `<forge/io/env.hpp>` 独立提供 `executor_ref` 和 `io_env`。
-`<forge/io/coro.hpp>` 包含该头文件，并提供其余 coroutine-native substrate proof。它吸收的是提案路线里的
-env propagation 价值，不替换现有 sender runtime，也不改变 `forge::task`：
+`<forge/io/coro.hpp>` 包含该头文件，提供 `io_task` 及其与 sender 互通的接口。
 
 - `executor_ref` 是对现有 Forge scheduler 的窄适配，内部使用 `forge::any_scheduler`，
   当前只承诺能产生 schedule sender。
@@ -270,17 +250,14 @@ env propagation 价值，不替换现有 sender runtime，也不改变 `forge::t
   `await_suspend(std::coroutine_handle<>, io_env const*)` 形态。
 - `io_task` 的 `co_await` 保留 awaitable 的值类别：lvalue awaitable 是 borrowed，必须活过
   对应 suspension；rvalue awaitable 会被 coroutine frame 持有。
-- `io_task<T>` 是最小 coroutine proof，用于把 `io_env` 传给 env-aware awaitable；它不是
-  sender，也不是 `forge::task` 的替代品。它没有 public fire-and-forget `start()`；
+- `io_task<T>` 把 `io_env` 传给能读取环境的 awaitable。它本身不满足 sender 概念，
+  也不提供独立启动的 `start()`。
   支持的 ownership 形态只有两种：在父 `io_task` 内 `co_await` 子 task，或用
   `as_sender(io_task<T>, env)` 交给 sender operation-state 持有到 terminal completion。
 - `this_io_env()` 是 immediate awaitable，用于在 coroutine 内读取当前 `io_env`。
 
-当前 coroutine-native IO track 证明 stop token、resource pointer 和 scheduler handle 可以沿
-coroutine-native 边界传递，提供既有 timer/backend sender 的 coroutine facade，以及
-io_uring completion backend 的原生 platform IO awaitable。父子 `io_task` await 使用
-symmetric transfer；本 track 不把 sender cancellation 规则重新包装成另一套稳定 async
-model。
+`io_env` 可以跨协程传递停止令牌、资源指针和调度器句柄。父子 `io_task` 之间使用
+对称转移。定时器和 `context` 通过适配器等待已有的 sender，io_uring 直接提供 awaitable。
 
 弃置 task 链使用常数 native stack；timer 与 epoll pending operation 可安全弃置，析构返回后不再访问其状态或借用 buffer。
 io_uring、IOCP 和 erased async stream 的 in-flight operation 不允许弃置，违反 borrowed 契约会 `std::terminate()`。
@@ -323,14 +300,9 @@ auto task = parse(std::allocator_arg, &pool, 40);
   诊断（GCC 16 / Clang 19 实测：local 落在 mod 64 == 16 的地址上）。过对齐
   状态必须放到间接持有的 storage（堆分配或对齐 buffer）里，不要放帧内。
 
-两条被拒绝的替代路径（除非未来 A/B 数据要求重议）：
-
-- `io_env` 驱动的自动帧分配：P4127 的时序问题——`await_transform` 触发时子协程帧
-  已经分配完成，环境无法追溯地为自己的帧选择 resource；
-- ambient TLS 分配器：隐藏状态使分配来源不可审计，与本仓显式 lifetime 词汇冲突。
-
-`io_env::memory` 维持原语义：只作为 awaitable/operation 内部分配的来源提示，不会
-自动接管 coroutine frame allocation。
+调用 `await_transform` 时子协程的帧已经分配，`io_env::memory` 只能提示
+awaitable 或 operation 如何分配内部存储，无法为已经创建的帧选择资源。
+显式传参让调用方在创建协程时就能确定分配来源，避免依赖线程局部状态。
 
 显式帧分配用于控制分配来源和次数；具体性能应在应用负载下测量。
 
@@ -338,9 +310,8 @@ auto task = parse(std::allocator_arg, &pool, 40);
 
 Sender interop 分两层：
 
-- 对现有 `forge::task`，优先使用 `<execution>` backport 已有的
-  `std::execution::with_awaitable_senders` / `as_awaitable`；本路线不修改 backport 的
-  coroutine awaitability 规则。
+- 对 `forge::task`，使用 `<execution>` 中的
+  `std::execution::with_awaitable_senders` / `as_awaitable`。
 - 对 `forge::io::io_task<T>`，使用显式
   `forge::io::await_sender(sender)` 在 coroutine 内 await sender。它会把
   sender value 作为 `std::tuple<...>`（或多 value alternative 的 `std::variant`）返回，
@@ -439,17 +410,11 @@ coroutine facade：
   operation-state 直到两个 child 的 terminal callbacks 均已返回。
 - 已有 OS backend handoff：只在需要现有 `forge::io::context` 时使用
   `<forge/io/context_await.hpp>`；fd/HANDLE、buffer 和 context lifetime 仍由调用方负责。
-- Linux completion-queue 语义（coroutine-native proof）：使用
+- Linux io_uring 完成队列：使用
   `<forge/io/io_uring_context.hpp>` 的 `async_read_some` / `async_write_some`；
   awaitable/fd/buffer 是 borrowed，coroutine 恢复发生在 poller thread 上。
 
 ## 平台与 gate
-
-当前 backend：
-
-- Linux：`epoll` + `eventfd` readiness。
-- Windows：IOCP completion proof。
-- Linux：io_uring completion proof（独立 gate，不参与 portable context 选择）。
 
 - `FORGE_ENABLE_FORGE_IO=AUTO`：Linux 或 Windows backend 可用时启用 OS
   backend；其它平台跳过 backend context、backend examples 和 backend tests。
@@ -473,7 +438,7 @@ coroutine facade：
   completion-based byte IO surface，不提供 Linux readiness surface。
 - `FORGE_HAS_FORGE_IO_URING_BACKEND`：由 gate
   `FORGE_ENABLE_FORGE_IO_URING=AUTO/ON/OFF` 控制的 Linux io_uring
-  completion backend proof，暴露 `<forge/io/io_uring_context.hpp>`。它不参与
+  完成后端，暴露 `<forge/io/io_uring_context.hpp>`。它不参与
   `<forge/io.hpp>` 的 portable context 选择，与 epoll readiness backend 并存。
   该 gate 从属于父 gate：`FORGE_ENABLE_FORGE_IO=OFF` 时 io_uring backend 与其
   测试/示例一并关闭（`FORGE_ENABLE_FORGE_IO_URING=ON` 与父 gate OFF 的组合是
@@ -481,12 +446,6 @@ coroutine facade：
 
 Portable source 应使用 per-backend macro 守卫 backend-specific API；参考
 `example/forge/forge_context_await_example.cpp`。
-
-macOS/BSD kqueue 当前不在项目需求内，不作为本轮目标。Linux `io_uring` 的重估条件已于
-2026-08 触发（byte-stream fabric 方向确认），并已作为独立的 coroutine-native
-completion backend proof 落地（见下文"io_uring completion backend"）；它仍不是
-`epoll` readiness backend 的替代写法。Zig 可以帮助构建或 C ABI 互操作，但不能抹平
-这些 backend 的语义差异。
 
 ## API 概览
 
@@ -525,7 +484,7 @@ std::execution::set_stopped_t()
 
 返回值是该次 syscall 的 byte count。这些 convenience sender 要求 fd 处于
 nonblocking 模式；如果传入 blocking fd，poller thread 可能在后续 syscall 中被阻塞。
-V1 设计边界：epoll backend 的实际 `read(2)` / `write(2)` syscall 在单个 poller
+epoll backend 的实际 `read(2)` / `write(2)` syscall 在单个 poller
 线程上执行，所有 fd 的数据拷贝互相串行化；高吞吐或大 buffer 场景应换用
 io_uring backend 或自行分片。
 epoll operation 可安全弃置，析构返回后不会再访问其状态或借用 buffer；机制见[IO 设计笔记](roadmap/forge-io-design-notes.md)。
@@ -540,10 +499,9 @@ consumer 抽干 fd，`EAGAIN` / `EWOULDBLOCK` 会作为普通 syscall error 通�
 Windows `async_read_some(HANDLE, std::span<std::byte>)` 和
 `async_write_some(HANDLE, std::span<const std::byte>)` 直接发起 overlapped IO，并通过
 IOCP completion 完成。返回值同样是该次 operation 的 byte count。Read completion
-遇到 byte-stream EOF（例如 named pipe peer close）时返回 `0`。V1 要求传入的
-`HANDLE` 支持 overlapped IO，且未绑定到其它 completion port；它面向 named pipe /
-socket-like byte stream，不提供 random-access file offset 参数。对文件 HANDLE 的
-显式 offset IO 需要后续公共 API 扩展。V1 设计边界：`start()` 在 context 全局锁下
+遇到 byte-stream EOF（例如 named pipe peer close）时返回 `0`。传入的
+`HANDLE` 必须支持 overlapped IO，且未绑定到其它 completion port；它面向 named pipe /
+socket-like byte stream，不提供 random-access file offset 参数。`start()` 在 context 全局锁下
 发起 `ReadFile` / `WriteFile`，提交与 completion 处理互相串行化；单次传输长度按
 `DWORD` 上限（4GB-1）钳制为 short IO，`*_some` 语义由调用方循环补齐。生命周期
 状态通常通过 completion-port packet 唤醒 worker；若该 packet 发布失败，worker 的
@@ -574,8 +532,7 @@ std::execution::set_error_t(forge::io::error)
 - `error_kind::system`
 - `error_kind::unknown`
 
-`error::code` 保留底层 `std::error_code`。V1 typed API 只覆盖最稳定的分类；默认
-exception_ptr API 仍是主路径。typed wrapper 将 `std::system_error` 映射为 `forge::io::error`；其他异常映射为 `error_kind::unknown` 与 `std::errc::io_error`，保留失败分类但丢弃原始异常详情。需要完整异常诊断时使用默认 `std::exception_ptr` API。
+`error::code` 保留底层 `std::error_code`。typed wrapper 将 `std::system_error` 映射为 `forge::io::error`；其他异常映射为 `error_kind::unknown` 与 `std::errc::io_error`，保留失败分类但丢弃原始异常详情。需要完整异常诊断时使用默认 `std::exception_ptr` API。
 
 Typed sender 可以直接跨 `forge::erased_sender` 边界，并用 `forge::wait_result`
 同步消费，不需要为常见边界手写 receiver：
@@ -650,7 +607,7 @@ receiver completion 和 pending record 释放发生在 completion packet 被 pol
 
 ## Readiness 规则
 
-V1 对每个 fd 最多支持一个 pending read waiter 和一个 pending write waiter。重复提交同一
+每个 fd 最多支持一个 pending read waiter 和一个 pending write waiter。重复提交同一
 fd/readiness kind 会让新的 operation 以 `set_error(std::exception_ptr)` 完成，内部错误为
 `std::errc::operation_in_progress`。
 
@@ -676,22 +633,9 @@ auto work = std::execution::continues_on(
 
 ## Windows IOCP 规则
 
-Windows backend 是 completion model，不提供 `readable()` / `writable()` readiness
-sender。它的 V1 目标是证明 Forge 的 IO 抽象能承载 completion-based backend，而不是把
-Windows 强行压成 Linux readiness。
-
-当前 Windows parity 覆盖 byte-stream one-shot read/write completion、message-mode read
-的 partial-progress completion、stop/cancel finalization、EOF 映射和 package/gate smoke。
-message-mode read 遇到 `ERROR_MORE_DATA` 时会以 value completion 返回本次已传输的 byte
-count；消息边界与后续分片仍由调用者管理。以下格子故意 scoped out：
-
-- random-access file offset：公共 API 不接收 offset，seekable file IO 需要后续 API 扩展；
-- handle ownership / association lifecycle：context 只维护 borrowed-handle cache，不成为
-  handle owner；
-- Windows-only completion semantics：IOCP completion packet 是已提交 operation 的完成，
-  不会被包装成 Linux readiness sender。
-
-要求：
+IOCP 通过完成包报告已提交操作的结果，不提供 `readable()` / `writable()`。
+字节流支持单次读写、取消和 EOF 映射。消息模式读取遇到 `ERROR_MORE_DATA` 时，
+会通过值通道返回已传输的字节数。消息边界与后续分片由调用方管理。
 
 - handle 必须以 overlapped 模式创建；
 - handle 必须保持有效直到 operation completion 或 context drain；
@@ -703,27 +647,24 @@ count；消息边界与后续分片仍由调用者管理。以下格子故意 sc
   overlapped 调用同步成功后会立即交付 byte count，且不会再产生 completion packet；
   请求失败时，context 会保留 operation，直到普通 completion packet 被 worker drain。
   两条路径都保证 pending record 在任何可能到达的 packet 处理完之前不会被回收或复用。
-- V1 不接收外部 `OVERLAPPED*` 包，也不允许同一 HANDLE 上混用用户自发的 overlapped
+- 不接收外部 `OVERLAPPED*` 包，也不允许同一 HANDLE 上混用用户自发的 overlapped
   IO；worker 会丢弃不属于本 context pending record 的 completion packet。
-- V1 不支持 random-access file offset；如果需要文件 offset，请先扩展公共 API，而不是
-  依赖隐式 file pointer。
+- 读写接口不接收随机访问文件的偏移量参数。不要依赖隐式文件指针。
 
-V1 每次启动 operation 都会尝试把 handle 关联到 context IOCP；如果同一个 live handle
+每次启动 operation 都会尝试把 handle 关联到 context IOCP。如果同一个 live handle
 已经关联过，Windows 可能拒绝重复关联，此时 backend 使用内部 associated-handle cache
 确认这是已知 handle 并继续。context 会记录每个关联 handle 的 active operation
 计数，并在后续启动 operation 时清理已经 idle 且系统确认 invalid 的旧 borrowed handle
-记录。这样 OS 关闭并复用相同 HANDLE 数值时，新 handle 仍会先被重新尝试关联。它仍不是
-生产级 handle cache：更强的 pruning 需要显式 handle lifetime 模型，当前不把 context
-变成 handle owner。
+记录。这样 OS 关闭并复用相同 HANDLE 数值时，新 handle 仍会先被重新尝试关联。缓存只记录借入的
+handle。context 不拥有这些 handle，调用方仍须管理其生命周期。
 
 ## io_uring completion backend（coroutine-native proof）
 
-`<forge/io/io_uring_context.hpp>` 提供本仓第一个 coroutine-native completion backend
-proof：`forge::io::io_uring_context` 持有 SQ/CQ mappings 与专职 poller thread，原生
-operation 是直接实现 `io_awaitable` 协议的非协程 operation-state 对象，不是 sender。
-Sender consumer 通过显式 `io_task` + `as_sender(io_task, env)` 桥接；该桥会分配
-coroutine frame，属于 interop cost。历史设计选择见
-`docs/roadmap/forge-io-backend-spi.md` 的 Phase 0 决策记录。
+`<forge/io/io_uring_context.hpp>` 提供 `forge::io::io_uring_context`。
+这个上下文持有 SQ/CQ 映射和专用的轮询线程。读写操作返回直接实现 `io_awaitable`
+协议的非协程操作状态对象。需要 sender 时，用 `io_task` 封装操作并调用
+`as_sender(io_task, env)`。这层转换会分配协程帧。
+各平台的就绪与完成模型、接口取舍见[后端设计说明](roadmap/forge-io-backend-spi.md)。
 
 ```cpp
 #include <forge/io/io_uring_context.hpp>
@@ -780,10 +721,10 @@ auto echo = [](forge::io::io_uring_context& ring, int write_fd, int read_fd,
   continuation 就在协程帧里），任何"已完成未恢复"窗口的销毁同样不安全。
   `erased_io_awaitable` 有同型护栏：已启动未 resume 的 erased operation 在析构
   时 `std::terminate()`（否则 slot 永久 active、后端完成会 resume 已释放的帧）。
-- V1 边界：SQ 满且 flush 后仍无法接纳时，operation 以
+- SQ 满且 flush 后仍无法接纳时，operation 以
   `std::errc::no_buffer_space` error 完成（由 poller 处理排队请求时决定）；poller 遇到非 EINTR/EAGAIN/EBUSY 的
-  `io_uring_enter` 硬错误会停机，届时仍悬挂的 awaiter 不会被恢复（proof 阶段
-  边界，构造期的同步 NOP round-trip 已把"环从未可用"的沙箱排除在外）。停机后
+  `io_uring_enter` 硬错误会停机，届时仍悬挂的 awaiter 不会被恢复。构造期的同步 NOP
+  往返检查只能排除初始状态下无法使用环的环境。停机后
   新提交一律以 stopped 完成；`context.last_error()` 只返回这类让 poller 停机的
   硬错误（默认零值），用于把后端死亡与 `request_stop()`/`close()` 的优雅排空
   区分开。可恢复的观测（flush 重试错误、瞬态唤醒饱和、异常 administrative CQE
@@ -805,7 +746,7 @@ auto echo = [](forge::io::io_uring_context& ring, int write_fd, int read_fd,
 - 生命周期唤醒对 flush 硬失败有自愈路径：`close()`/`request_stop()`/`shutdown()`
   请求的唤醒 NOP 若暂时无法发布或 flush 失败（如瞬态 ENOMEM），由 poller 重试
   发布与提交，直至内核接纳；`wait()`（含析构）只等待排空并 join，不接管 SQ 提交。
-- io_uring awaitable 的 operation state 大于 03 冻结的 128-byte erasure slot，
+- io_uring awaitable 的 operation state 超过异步流类型擦除的 128 字节槽位，
   `owning_any_async_*` 按设计在编译期拒绝它；direct async stream concept
   （`async_read_stream` / `async_write_stream`）适配不受影响。
 
@@ -817,9 +758,8 @@ Portable 验证允许该通道对 runtime-unavailable 返回有界 skip；releas
 `FORGE_IO_URING_REQUIRE_RUNTIME=1`，把同一情况升级为失败。该 gate 只验证 Linux，和
 Windows/MSVC matrix 无关。
 
-当前范围不包含以下功能，扩展需负责人另行决定：socket 建连/accept/DNS/TLS、SQPOLL、registered buffers、
-multishot、链式 SQE、显式 file offset API、mandatory liburing 依赖，以及对 epoll
-readiness backend 的任何替代或改动。
+该后端不提供 socket 建连、accept、DNS、TLS、SQPOLL、注册缓冲区、multishot、
+链式 SQE 或显式文件偏移量接口。构建不要求安装 liburing。
 
 ## Resource policy（资源策略）
 

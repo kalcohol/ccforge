@@ -19,7 +19,7 @@
 
 ## 标准库回移
 
-[接口索引与核对记录](backports/README.md)列出各项标准依据。具体用法、限制和迁移说明按主题查阅。
+在[回移接口索引](backports/README.md)中按接口查阅用法、标准依据、限制和迁移说明。
 
 | 主题 | 参考 |
 | --- | --- |
@@ -46,4 +46,4 @@
 
 - [原生探测与回移选择](native-handoff.md)说明为什么某个标准入口使用当前实现。
 - [测试与验证](testing.md)列出测试开关、平台和验证命令。[协议模型检验](../formal/README.md)独立于 CMake。
-- [贡献指南](contributing-forge-primitives.md)说明新增原语的评审要求。[路线图与设计记录](roadmap/README.md)汇总规划、验收和历史资料。
+- [贡献指南](contributing-forge-primitives.md)说明如何提议新的原语。[设计与标准符合性](roadmap/README.md)介绍实现选择和已知限制。
