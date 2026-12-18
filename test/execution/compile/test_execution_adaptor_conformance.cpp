@@ -137,10 +137,17 @@ static_assert(!ex::sender_in<decltype(test_bulk::bulk_chunked(ex::just(1), 3, bu
 static_assert(ex::sender_in<decltype(test_bulk::bulk_unchunked(ex::just(1), 3, bulk_fn{}))>);
 static_assert(!ex::sender_in<decltype(test_bulk::bulk_unchunked(ex::just(1), 3, chunk_fn{}))>);
 using wrong_arity_bulk = decltype(test_bulk::bulk(ex::just(1), 3, chunk_fn{}));
-// J6 gives raw bulk default signatures. The no-environment query does not
-// transform the sender ([exec.getcomplsigs]/1), so only lowering checks arity.
+// Under J6 the raw query does not transform the sender ([exec.getcomplsigs]/1).
+// Only lowering checks arity. An inapplicable call adds no error channel.
 static_assert(ex::sender_in<wrong_arity_bulk>);
+static_assert(std::same_as<ex::completion_signatures_of_t<wrong_arity_bulk>,
+    ex::completion_signatures<ex::set_value_t(int)>>);
 static_assert(!ex::sender_in<wrong_arity_bulk, ex::env<>>);
+using mixed_values = signature_sender<ex::set_value_t(), ex::set_value_t(int)>;
+using mixed_bulk = decltype(test_bulk::bulk(mixed_values{}, 3, [](int, int&) {}));
+static_assert(std::same_as<ex::completion_signatures_of_t<mixed_bulk>,
+    ex::completion_signatures<ex::set_value_t(), ex::set_value_t(int), ex::set_error_t(std::exception_ptr)>>);
+static_assert(!ex::sender_in<mixed_bulk, ex::env<>>);
 using uncopyable_value = signature_sender<ex::set_value_t(immovable&)>;
 using uncopyable_error = signature_sender<ex::set_error_t(immovable&)>;
 static_assert(!ex::sender_in<decltype(ex::into_variant(uncopyable_value{}))>);

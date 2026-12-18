@@ -439,6 +439,16 @@ using final_handlers = value_domain<6>;
 #if FORGE_NATIVE_EXECUTION_POLICY_OBJECTS
 static_assert(std::copy_constructible<ex::parallel_policy> == bool(FORGE_TEST_EXPECT_POLICY_COPYABLE));
 
+using raw_bulk = decltype(ex::bulk(ex::just(1), ex::seq, 3, [](int, int, int&) {}));
+using loop_bulk = decltype(ex::bulk(ex::just(1), ex::seq, 3, [](int, int&) {}));
+static_assert(std::same_as<ex::completion_signatures_of_t<raw_bulk>,
+    ex::completion_signatures<ex::set_value_t(int)>>);
+static_assert(!ex::sender_in<raw_bulk, ex::env<>>);
+static_assert(std::same_as<ex::completion_signatures_of_t<loop_bulk>,
+    ex::completion_signatures<ex::set_value_t(int), ex::set_error_t(std::exception_ptr)>>);
+static_assert(std::same_as<ex::completion_signatures_of_t<loop_bulk>,
+    ex::completion_signatures_of_t<loop_bulk, ex::env<>>>);
+
 template<bulk_tag Tag, class Rec, class CS, class Root, class Policy>
 void check_public_forms(const Root& root, const Policy& policy, tag_counts handler = matching_handler<Tag>) {
     SCOPED_TRACE(::testing::Message() << "public tag: " << tag_index<Tag>);
@@ -512,9 +522,9 @@ void check_explicit_bulk_handler(Env env, tag_counts start) {
         bulk_policy_probe::policy_state captures;
         auto sender = bulk_detail::__make_bulk<ex::bulk_t>(ex::schedule(recording_scheduler<Rec, true>{outcome}),
             bulk_policy_probe::copyable_policy{captures}, 3, callback<ex::bulk_t, true>{});
-        // Identity leaves the raw completion contract. Delegation adds the
-        // lowered callable's exception signature in an environment only.
-        static_assert(std::same_as<ex::completion_signatures_of_t<decltype(sender)>, fallible_value>);
+        // The untransformed query accounts for the default loop. Only the
+        // contextual identity route omits its exception channel.
+        static_assert(std::same_as<ex::completion_signatures_of_t<decltype(sender)>, delegated>);
         record = {};
         captures.constructions = {};
         check_run<expected>(std::move(sender), env, {.value = plain, .start = start},

@@ -61,13 +61,6 @@ inline constexpr bool __nothrow_value_invocable = std::conditional_t<Chunked,
     std::is_nothrow_invocable<Fn&, Shape, Args...>>::value;
 
 template<bool Chunked, class Shape, class Fn, class Sig>
-struct __value_may_throw : std::false_type {};
-
-template<bool Chunked, class Shape, class Fn, class... Vs>
-struct __value_may_throw<Chunked, Shape, Fn, set_value_t(Vs...)>
-    : std::bool_constant<!__nothrow_value_invocable<Chunked, Shape, Fn, Vs&...>> {};
-
-template<bool Chunked, class Shape, class Fn, class Sig>
 struct __valid_sig : std::true_type {};
 
 template<class Shape, class Fn, class... Vs>
@@ -78,15 +71,26 @@ template<class Shape, class Fn, class... Vs>
 struct __valid_sig<true, Shape, Fn, set_value_t(Vs...)>
     : std::bool_constant<std::is_invocable_v<Fn&, Shape, Shape, Vs&...>> {};
 
-template<bool Chunked, class Shape, class Fn, class CS>
+template<bool Chunked, class Shape, class Fn, class Sig>
+struct __value_may_throw : std::false_type {};
+
+template<bool Chunked, class Shape, class Fn, class... Vs>
+    requires __valid_sig<Chunked, Shape, Fn, set_value_t(Vs...)>::value
+struct __value_may_throw<Chunked, Shape, Fn, set_value_t(Vs...)>
+    : std::bool_constant<!__nothrow_value_invocable<Chunked, Shape, Fn, Vs&...>> {};
+
+template<class Tag, class Shape, class Fn, class CS>
 struct __completion_signatures {};
 
-template<bool Chunked, class Shape, class Fn, class... Sigs>
-    requires (__valid_sig<Chunked, Shape, Fn, Sigs>::value && ...)
+// Only the final tags check arity. A domain can replace plain bulk before
+// lowering, so its raw query accounts for calls that could actually throw.
+template<class Tag, class Shape, class Fn, class... Sigs>
+    requires (std::same_as<Tag, bulk_t> ||
+              (__valid_sig<std::same_as<Tag, bulk_chunked_t>, Shape, Fn, Sigs>::value && ...))
 struct __completion_signatures<
-    Chunked, Shape, Fn, completion_signatures<Sigs...>> {
+    Tag, Shape, Fn, completion_signatures<Sigs...>> {
     static constexpr bool may_throw =
-        (__value_may_throw<Chunked, Shape, Fn, Sigs>::value || ...);
+        (__value_may_throw<std::same_as<Tag, bulk_chunked_t>, Shape, Fn, Sigs>::value || ...);
     using type = std::conditional_t<
         may_throw,
         __forge_meta::__concat_unique_cs_t<
@@ -159,13 +163,13 @@ decltype(auto) __get_state(Data&& data, const R& recv) noexcept {
     }
 }
 
-template<class Tag, class Data, class CS>
-struct __signatures : __completion_signatures<std::same_as<Tag, bulk_chunked_t>,
+template<class Tag, class Data, class CS, bool Contextual>
+struct __signatures : __completion_signatures<Tag,
     typename Data::__shape_type, typename Data::__fn_type, CS> {};
 
 template<class Data, class CS>
-struct __signatures<bulk_t, Data, CS> {
-    using type = CS; // An unlowered bulk tag has the default completion behavior.
+struct __signatures<bulk_t, Data, CS, true> {
+    using type = CS; // A domain retained the plain tag after transformation.
 };
 
 template<class Data, class R>
@@ -270,9 +274,16 @@ struct __sender : Data {
     [[no_unique_address]] Tag __tag;
     [[no_unique_address]] S __sndr;
 
+    // Without an environment there is no transform. Model the default
+    // index loop on the rvalue child that lowering would produce.
+    template<class Child, class... Env>
+    using __input = std::conditional_t<std::same_as<Tag, bulk_t> && sizeof...(Env) == 0,
+        S, Child>;
+
     template<class Child, class... Env>
     using __cs = typename __signatures<Tag, Data,
-        completion_signatures_of_t<Child, __forge_detail::__fwd_env_t<Env>...>>::type;
+        completion_signatures_of_t<__input<Child, Env...>, __forge_detail::__fwd_env_t<Env>...>,
+        (sizeof...(Env) != 0)>::type;
 
     template<class Self, class... Env>
     static constexpr auto get_completion_signatures() noexcept
@@ -322,15 +333,14 @@ struct __sender : Data {
             typename __site_view<S>::type::template context<Env>>;
 
         static constexpr bool may_borrow = std::copy_constructible<Data>;
-        // Plain bulk invokes the index loop only after default lowering.
-        // Its no-environment signature and a domain-retained bulk tag
-        // both describe an unchanged child.
+        static constexpr bool copies_on_lowering = std::same_as<Tag, bulk_t>;
+        // Only a contextual query can observe a retained plain tag.
         template<bool Borrow, class... Env>
         static consteval bool passthrough() {
             using self = std::conditional_t<Borrow, const __sender&, __sender>;
-            if constexpr (!std::same_as<Tag, bulk_t>) {
+            if constexpr (!std::same_as<Tag, bulk_t> || sizeof...(Env) == 0) {
                 return false;
-            } else if constexpr (sizeof...(Env) && requires {
+            } else if constexpr (requires {
                 std::execution::transform_sender(std::declval<self>(), std::declval<Env>()...);
             }) {
                 using lowered = decltype(std::execution::transform_sender(

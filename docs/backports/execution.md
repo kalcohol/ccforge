@@ -284,6 +284,9 @@ static_assert(ex::sender_in<Read, Context>);
   wrapper 以非 const 左值调用原 callable，传入 prvalue `Shape` index 与左值 datums。
   `noexcept` 也按实际的 prvalue index 判定。若自定义 domain 保留 `bulk_t` 不变，
   未降级的 sender 只转发 child 的 completion，不执行循环。
+  省略环境查询普通 `bulk` 的完成签名时，保留子项的签名。如果某种值能传给逐项回调且
+  调用可能抛出，还会包含 `set_error_t(std::exception_ptr)`。此时尚未检查回调能否接受
+  每种输入。要判断实际接收环境中选中的路径，请用 `sender_in<S, Env>`。
   `bulk` 与 `bulk_unchunked` 在完成线程逐 index 调用；`bulk_chunked` 对正数 shape 调用一个
   `[0, shape)` chunk。零或负数 shape 不调用 callback。串行路径使用 `Shape` 算术，
   不转换为 `size_t`，policy 不引入并行执行。`bool` 满足 integral 约束且可供 chunked 使用，

@@ -183,6 +183,16 @@ receiver 在求值连接时会被拒绝。索引类别的起草错误例外见[�
 The three bulk products use the same tagged `transform_sender` passes
 for `connect` and contextual completion signatures.
 
+Without an environment, plain `bulk` keeps the stored rvalue child's signatures
+and includes `exception_ptr` if any valid index call can throw. The query
+does not require every call to be valid. Arity is checked after lowering.
+The query neither supplies an empty environment nor calls a domain.
+With an environment, a domain that retains the plain tag
+keeps the child's completions unchanged. A custom replacement must respect
+the [signature requirements](https://eel.is/c++draft/exec.getcomplsigs#4)
+across queries. Forge does not check arbitrary domain replacements against
+the environment-free signature set.
+
 | Route | Covered behavior |
 | --- | --- |
 | Value domain | The bulk attributes name the recording **value** domain on `schedule(s)`, nonthrowing value-producing `then(schedule(s), f)`, and successful `continues_on(just(v), s)` with the verified scheduler. Each bulk tag uses its own handler when viable. On all three roots, removing only the plain handler changes the public plain `par` route from plain to chunked. The cases cover native direct calls and all four closure cv/ref pipe forms when the native policy is copyable. |

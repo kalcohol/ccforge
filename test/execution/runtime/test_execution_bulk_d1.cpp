@@ -321,6 +321,8 @@ void check_connection() {
     using S = decltype(forward_category<Cat>(sndr));
     using expected_signature = std::conditional_t<lower || move,
         ex::set_value_t(int&), ex::set_value_t(long&)>;
+    static_assert(std::same_as<ex::completion_signatures_of_t<S>,
+        ex::completion_signatures<expected_signature>>);
     static_assert(std::same_as<ex::completion_signatures_of_t<S, ex::env<>>,
         ex::completion_signatures<expected_signature>>);
     static_assert(noexcept(ex::connect(std::declval<S>(), receiver{})) == (move && !lower));
@@ -604,6 +606,10 @@ TEST(ExecutionBulkD1, TypedErrorAndStoppedBypassAllCallbacks) {
         auto fn = [&](auto&&...) noexcept { ++calls; };
         auto err = algo(ex::just_error(typed_error{29}), 5, fn);
         auto stop = algo(ex::just_stopped(), 5, fn);
+        static_assert(std::same_as<ex::completion_signatures_of_t<decltype(err)>,
+            ex::completion_signatures<ex::set_error_t(typed_error)>>);
+        static_assert(std::same_as<ex::completion_signatures_of_t<decltype(stop)>,
+            ex::completion_signatures<ex::set_stopped_t()>>);
         static_assert(std::same_as<ex::completion_signatures_of_t<decltype(err), ex::env<>>,
             ex::completion_signatures<ex::set_error_t(typed_error)>>);
         static_assert(std::same_as<ex::completion_signatures_of_t<decltype(stop), ex::env<>>,
@@ -641,6 +647,10 @@ TEST(ExecutionBulkD1, UnloweredBulkForwardsCompletion) {
 
 TEST(ExecutionBulkD1, CallbackExceptionReachesTheExceptionPtrReceiver) {
     auto check = [](auto s, int& calls) {
+        using expected = ex::completion_signatures<ex::set_value_t(int, long),
+            ex::set_error_t(std::exception_ptr)>;
+        static_assert(std::same_as<ex::completion_signatures_of_t<decltype(s)>, expected>);
+        static_assert(std::same_as<ex::completion_signatures_of_t<decltype(s), ex::env<>>, expected>);
         std::exception_ptr error;
         bool received_value = false;
         auto op = ex::connect(std::move(s), exception_receiver{&error, &received_value});

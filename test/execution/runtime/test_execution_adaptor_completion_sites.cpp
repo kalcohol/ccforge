@@ -259,10 +259,52 @@ struct throwing_step {
     void operator()(int, int) const { throw 42; }
 };
 
+TEST(AdaptorCompletionSites, PlainBulkWithoutAnEnvironmentUsesTheDefaultLoop) {
+    ex::run_loop first, second;
+    two_queues<false> child{{first.get_scheduler(), second.get_scheduler()}, false};
+    auto throwing = test_bulk::bulk(child, 1, [](int, int&) {});
+    auto quiet = test_bulk::bulk(child, 1, [](int, int&) noexcept {});
+    auto attrs = ex::get_env(throwing);
+    static_assert(std::same_as<decltype(ex::get_completion_domain<E>(attrs)), domain_a>);
+    EXPECT_EQ(ex::get_completion_scheduler<E>(attrs), first.get_scheduler());
+    static_assert(absent<E, decltype(ex::get_env(quiet))>);
+    auto uncallable = test_bulk::bulk(child, 1, [](int, int, int&) {});
+    static_assert(ex::sender_in<decltype(uncallable)>);
+    static_assert(absent<E, decltype(ex::get_env(uncallable))>);
+
+    auto dependent = test_bulk::bulk(ex::read_env(std::get_stop_token), 1, [](int, auto&) noexcept {});
+    static_assert(!ex::sender_in<decltype(dependent)>);
+    static_assert(ex::sender_in<decltype(dependent), empty>);
+}
+
+TEST(AdaptorCompletionSites, LoweredBulkUsesTheMovedChildForTheErrorSite) {
+    struct source : by_category {
+        auto get_env() const noexcept {
+            return ex::env{ex::prop{ex::get_completion_domain<V>, ex::default_domain{}}};
+        }
+    };
+    struct step {
+        void operator()(int, int&) const {}
+        void operator()(int, double&) const noexcept {}
+    };
+    auto sender = test_bulk::bulk(source{}, 1, step{});
+    using expected = ex::completion_signatures<V(int), E(std::exception_ptr)>;
+    using attrs = ex::env_of_t<decltype(sender)>;
+    static_assert(std::same_as<ex::completion_signatures_of_t<const decltype(sender)&>, expected>);
+    static_assert(std::same_as<ex::completion_signatures_of_t<const decltype(sender)&, empty>, expected>);
+    static_assert(std::invocable<ex::get_completion_domain_t<E>, attrs>);
+    static_assert(std::invocable<ex::get_completion_domain_t<E>, attrs, empty>);
+    auto final_tag = test_bulk::bulk_unchunked(source{}, 1, step{});
+    static_assert(absent<E, ex::env_of_t<decltype(final_tag)>>);
+}
+
 TEST(AdaptorCompletionSites, DefaultBulkChecksTheActualIndexOrChunkInvocation) {
     ex::run_loop loop;
     auto env = ex::prop{ex::get_scheduler, loop.get_scheduler()};
     auto check = [&](auto sender) {
+        using expected = ex::completion_signatures<V(), E(std::exception_ptr)>;
+        static_assert(std::same_as<ex::completion_signatures_of_t<decltype(sender)>, expected>);
+        static_assert(std::same_as<ex::completion_signatures_of_t<decltype(sender), empty>, expected>);
         auto attrs = ex::get_env(sender);
         static_assert(absent<E, decltype(attrs)>);
         static_assert(absent<S, decltype(attrs), decltype(env)>);

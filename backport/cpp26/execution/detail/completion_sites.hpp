@@ -404,7 +404,9 @@ struct __attrs {
             if constexpr (Policy::template passthrough<Borrow, Env...>()) {
                 return __inputs<Borrow, Env...>();
             } else {
-                return decltype(__apply<Policy>(__inputs<Borrow, Env...>())){};
+                // The default bulk loop takes its child from a fresh product.
+                constexpr bool borrow_child = Borrow && !Policy::copies_on_lowering;
+                return decltype(__apply<Policy>(__inputs<borrow_child, Env...>())){};
             }
         } else if constexpr (requires { __apply<Policy>(__inputs<Borrow, Env...>()); }) {
             return decltype(__apply<Policy>(__inputs<Borrow, Env...>())){};
