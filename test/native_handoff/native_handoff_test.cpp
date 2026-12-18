@@ -96,6 +96,13 @@ static_assert([] {
 }());
 #endif
 
+#if defined(FORGE_HAS_NATIVE_RANGES_INDICES) && defined(FORGE_BACKPORT_RANGES_INDICES_HPP_INCLUDED)
+#error Forge must stand aside for native indices.
+#endif
+#if defined(FORGE_BACKPORT_RANGES_INDICES_HPP_INCLUDED)
+static_assert(std::views::indices(3u)[2] == 2u);
+#endif
+
 #if defined(FORGE_HAS_NATIVE_RANGES_AS_INPUT) && defined(FORGE_BACKPORT_RANGES_AS_INPUT_HPP_INCLUDED)
 #error "Forge must stand aside for native as_input"
 #endif

@@ -78,7 +78,7 @@ ctest --test-dir build/smoke -R '^example_execution_example_smoke$' --output-on-
 
 [固定容量与可选引用](backports/inplace-vector.md) · [间接存储](backports/value-ownership.md) ·
 [函数引用](backports/function-ref.md) · [范围拼接](backports/concat.md) ·
-[单遍输入](backports/as-input.md) · [缓存当前元素](backports/cache-latest.md) · [饱和算术](backports/saturation-arithmetic.md)
+[单遍输入](backports/as-input.md) · [索引范围](backports/indices.md) · [缓存当前元素](backports/cache-latest.md) · [饱和算术](backports/saturation-arithmetic.md)
 
 | CMake 目标与源码 | 示例做了什么 | 构建条件 | CTest 冒烟测试 |
 | --- | --- | --- | --- |
@@ -88,6 +88,7 @@ ctest --test-dir build/smoke -R '^example_execution_example_smoke$' --output-on-
 | [`optional_ref`](../example/utilities/optional_ref_example.cpp) | 按品名获取库存引用，改绑到另一件商品并更新数量 | `OPTIONAL_REF` 完整原生或已注入回移 | `example_optional_ref_smoke` |
 | [`polymorphic`](../example/utilities/polymorphic_example.cpp) | 复制派生类套餐，分别按席位数计算费用 | `POLYMORPHIC` 完整原生或已注入回移 | `example_polymorphic_smoke` |
 | [`ranges_as_input`](../example/containers/ranges_as_input_example.cpp) | 把数组视作单遍输入，逐笔计算最高余额 | `RANGES_AS_INPUT` 完整原生或已注入回移 | `example_ranges_as_input_smoke` |
+| [`ranges_indices`](../example/containers/ranges_indices_example.cpp) | 比较对应位置的两组读数并统计增量 | `RANGES_INDICES` 完整原生或已注入回移 | `example_ranges_indices_smoke` |
 | [`ranges_cache_latest`](../example/containers/ranges_cache_latest_example.cpp) | 解析读数字段，过滤后复用当前记录的结果 | `RANGES_CACHE_LATEST` 完整原生或已注入回移 | `example_ranges_cache_latest_smoke` |
 | [`ranges_concat`](../example/containers/ranges_concat_example.cpp) | 拼接早晚两组读数，通过视图修正第二组的首个元素 | `RANGES_CONCAT` 完整原生或已注入回移 | `example_ranges_concat_smoke` |
 | [`saturation_arithmetic`](../example/numerics/saturation_arithmetic_example.cpp) | 调节亮度时将结果限制在通道的取值范围内 | `SATURATION_ARITHMETIC` 完整原生或已注入回移 | `example_saturation_arithmetic_smoke` |

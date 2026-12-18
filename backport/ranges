@@ -41,3 +41,7 @@
     !defined(__cpp_lib_ranges_cache_latest)
 #  include "cpp26/ranges/cache_latest.hpp"
 #endif
+
+#if !defined(FORGE_HAS_NATIVE_RANGES_INDICES) && !defined(__cpp_lib_ranges_indices)
+#  include "cpp26/ranges/indices.hpp"
+#endif

@@ -11,6 +11,10 @@ static_assert([] {
 }());
 #endif
 
+#if !defined(FORGE_HAS_NATIVE_RANGES_INDICES)
+static_assert(std::views::indices(3u)[2] == 2u);
+#endif
+
 int main() {
     auto result = std::this_thread::sync_wait(
         std::execution::just(20)

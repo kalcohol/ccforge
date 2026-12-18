@@ -25,7 +25,7 @@
 | --- | --- |
 | 执行库 | [发送者、接收者和任务](backports/execution.md) · [选择并行调度后端](backports/execution.md#选择并行调度后端) |
 | 容器与值语义 | [`hive`](backports/hive.md) · [`inplace_vector` 和 `optional<T&>`](backports/inplace-vector.md) · [`indirect` 和 `polymorphic`](backports/value-ownership.md) |
-| 视图与回调 | [`views::concat`](backports/concat.md) · [`views::as_input`](backports/as-input.md) · [`views::cache_latest`](backports/cache-latest.md) · [`function_ref`](backports/function-ref.md) |
+| 视图与回调 | [`views::concat`](backports/concat.md) · [`views::as_input`](backports/as-input.md) · [`views::indices`](backports/indices.md) · [`views::cache_latest`](backports/cache-latest.md) · [`function_ref`](backports/function-ref.md) |
 | 常量、维度与布局 | [`constant_wrapper`、`dims`、对齐、填充布局和 `submdspan`](backports/mdspan.md) |
 | 数值计算 | [整数饱和运算](backports/saturation-arithmetic.md) · [`simd`](backports/simd.md) · [`linalg`](backports/linalg.md) |
 

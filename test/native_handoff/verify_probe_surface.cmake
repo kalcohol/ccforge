@@ -26,7 +26,7 @@ else()
         message(FATAL_ERROR "EXECUTION_CASE is required")
     endif()
     list(APPEND configure_args "-DEXECUTION_CASE=${EXECUTION_CASE}")
-    set(expected_probes SENDERS=PARTIAL SIMD=PARTIAL RANGES_CONCAT=PARTIAL SATURATION_ARITHMETIC=PARTIAL)
+    set(expected_probes SENDERS=PARTIAL SIMD=PARTIAL RANGES_CONCAT=PARTIAL RANGES_INDICES=PARTIAL SATURATION_ARITHMETIC=PARTIAL)
     if(SURFACE_CASE STREQUAL "no_shadow_root_no_mdspan")
         list(APPEND expected_probes MDSPAN_BASE=UNAVAILABLE MDSPAN_PADDED_LAYOUTS=UNAVAILABLE
             DIMS=UNAVAILABLE ALIGNED_ACCESSOR=UNAVAILABLE
@@ -94,6 +94,13 @@ if(NOT SURFACE_CASE STREQUAL "linalg_empty_namespace")
     string(REGEX REPLACE "[ \t\n\r]+" " " warning_text "${configure_error}")
     if(NOT warning_text MATCHES "std::saturating_[*] native support is present but INCOMPLETE")
         message(FATAL_ERROR "${case_label} missing partial saturation arithmetic warning")
+    endif()
+    if(NOT warning_text MATCHES "std::views::indices native support is present but INCOMPLETE")
+        message(FATAL_ERROR "${case_label} missing partial indices warning")
+    endif()
+    if(NOT SURFACE_CASE STREQUAL "missing_from_range"
+            AND NOT warning_text MATCHES "std::views::cache_latest native support is present but INCOMPLETE")
+        message(FATAL_ERROR "${case_label} missing partial cache_latest warning")
     endif()
 endif()
 

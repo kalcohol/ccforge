@@ -23,4 +23,8 @@
 #error Partial cache_latest declarations must suppress injection even without the shadow root.
 #endif
 
+#ifndef FORGE_HAS_NATIVE_RANGES_INDICES
+#error Partial indices declarations must suppress injection even without the shadow root.
+#endif
+
 int main() {}

@@ -15,6 +15,7 @@
 
 #ifndef FORGE_TEST_RANGES_AS_INPUT_CORE_ONLY
 #include "../support/reserve_hint.hpp"
+#include "../support/size_adl.hpp"
 #endif
 
 namespace {
@@ -178,6 +179,9 @@ struct adl_hint : unsized {
 struct invalid_hint : unsized {
     constexpr double reserve_hint() const { return 1.0; }
 };
+struct noninteger_hint : unsized {
+    constexpr size_adl::token reserve_hint() const { return {}; }
+};
 struct mutable_hint : unsized {
     constexpr unsigned reserve_hint() { return 8; }
 };
@@ -187,6 +191,7 @@ concept hinted = requires(R& r) { r.reserve_hint(); };
 
 static_assert(!hinted<ranges::as_input_view<unsized>>);
 static_assert(!hinted<ranges::as_input_view<invalid_hint>>);
+static_assert(!hinted<ranges::as_input_view<noninteger_hint>>);
 static_assert(!hinted<const ranges::as_input_view<mutable_hint>>);
 static_assert(ranges::as_input_view(mutable_hint{}).reserve_hint() == 8);
 static_assert(ranges::as_input_view(sized{}).reserve_hint() == 4);

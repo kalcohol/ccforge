@@ -22,6 +22,8 @@
 
 #pragma once
 
+#include "integer_like.hpp"
+
 #include <concepts>
 #include <ranges>
 #include <type_traits>
@@ -42,16 +44,6 @@ using ranges::reserve_hint;
 // Private lvalue subset of [range.prim.size.hint] for adaptor members.
 // Do not introduce a public customization point on pre-C++26 libraries.
 namespace __hint {
-
-// Delegate recognition of implementation-defined integer-like types to
-// ranges::size. Its member candidate needs the same result type category.
-template<class T>
-struct __size_result {
-    T size() const;
-};
-
-template<class T>
-concept __integer_like = requires(__size_result<T>& value) { ranges::size(value); };
 
 template<class R>
 concept __member_hint = requires(R& r) {

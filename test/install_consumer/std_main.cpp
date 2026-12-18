@@ -24,6 +24,10 @@ static_assert([] {
     return *i == 9 && *++i == 25;
 }());
 #endif
+#if defined(CCFORGE_USE_RANGES_INDICES)
+#  include <ranges>
+static_assert(std::views::indices(3u)[2] == 2u);
+#endif
 #if defined(CCFORGE_USE_RANGES_AS_INPUT)
 #  include <ranges>
 static_assert([] {

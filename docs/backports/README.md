@@ -10,6 +10,7 @@
 | `function_ref` | [非拥有函数引用](function-ref.md) |
 | `views::concat` | [拼接视图](concat.md) |
 | `views::as_input` | [单遍输入视图](as-input.md) |
+| `views::indices` | [从零开始的索引范围](indices.md) |
 | `views::cache_latest` | [缓存当前元素](cache-latest.md) |
 | `hive` | [hive](hive.md) |
 | `execution` | [execution](execution.md) |

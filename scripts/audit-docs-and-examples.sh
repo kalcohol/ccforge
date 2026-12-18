@@ -304,6 +304,8 @@ def macro_page(macro):
         return 'RANGES_CONCAT'
     if macro == '__cpp_lib_ranges_as_input':
         return 'RANGES_AS_INPUT'
+    if macro == '__cpp_lib_ranges_indices':
+        return 'RANGES_INDICES'
     if macro == '__cpp_lib_ranges_cache_latest':
         return 'RANGES_CACHE_LATEST'
     if macro == '__cpp_lib_inplace_vector':
@@ -531,6 +533,7 @@ pages = {k: Path('docs/backports/'+v+'.md').read_text() for k,v in {
  'SATURATION_ARITHMETIC':'saturation-arithmetic',
  'RANGES_CONCAT':'concat',
  'RANGES_AS_INPUT':'as-input',
+ 'RANGES_INDICES':'indices',
  'RANGES_CACHE_LATEST':'cache-latest',
  'INPLACE_VECTOR':'inplace-vector','OPTIONAL_REF':'inplace-vector',
  'INDIRECT':'value-ownership','POLYMORPHIC':'value-ownership',

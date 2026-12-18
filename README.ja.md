@@ -94,6 +94,7 @@ Forge を読み込む前に `CMAKE_CXX_STANDARD` を設定します。ソース�
 | `std::inplace_vector`, `std::optional<T&>` | `<inplace_vector>`, `<optional>` | [固定容量のコンテナと参照の optional](docs/backports/inplace-vector.md) |
 | `std::views::concat` | `<ranges>` | [複数の範囲を連結するビュー](docs/backports/concat.md) |
 | `std::views::as_input` | `<ranges>` | [単一パスの入力ビュー](docs/backports/as-input.md) |
+| `std::views::indices` | `<ranges>` | [ゼロから始まるインデックス範囲](docs/backports/indices.md) |
 | `std::views::cache_latest` | `<ranges>` | [単一パスで現在の要素をキャッシュするビュー](docs/backports/cache-latest.md) |
 | `std::hive` | `<hive>` | [要素の安定性と無効化の規則](docs/backports/hive.md) |
 | `std::dims`, `std::aligned_accessor`, `std::is_sufficiently_aligned` | `<mdspan>`, `<memory>` | [次元とアライメント](docs/backports/mdspan.md) |

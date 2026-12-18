@@ -21,6 +21,9 @@ namespace views {}
 namespace std::ranges { template<class> class cache_latest_view; }
 #endif
 
+#undef __cpp_lib_ranges_indices
+#define __cpp_lib_ranges_indices 202506L
+
 #undef __cpp_lib_ranges_concat
 namespace std::ranges { template<class> class concat_view; }
 #endif

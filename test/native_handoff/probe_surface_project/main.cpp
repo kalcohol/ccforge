@@ -37,6 +37,10 @@
 #error A partial cache_latest surface must make Forge stand aside.
 #endif
 
+#if !defined(FORGE_HAS_NATIVE_RANGES_INDICES) || defined(FORGE_BACKPORT_RANGES_INDICES_HPP_INCLUDED)
+#error A partial indices surface must make Forge stand aside.
+#endif
+
 #if defined(FORGE_BACKPORT_RANGES_AS_INPUT_HPP_INCLUDED)
 #error A partial declaration or unavailable closure must suppress the as_input backport.
 #elif defined(EXPECT_NO_FROM_RANGE)
