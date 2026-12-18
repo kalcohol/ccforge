@@ -374,8 +374,12 @@ file(COPY "${_modules}/probes/ForgeProbeExecutionMarkers.cmake"
 configure_file("${_forge_source_dir}/markers.cmake" "${_forge_source_dir}/probe.cmake" COPYONLY)
 file(WRITE "${_forge_source_dir}/include/version" "// no feature macros\n")
 function(_forge_expect_markers expected declarations)
+    set(_guard "")
+    if(_imported)
+        set(_guard "#ifndef FORGE_MARKER_FROM_TARGET\n#error missing target requirement\n#endif\n")
+    endif()
     file(WRITE "${_forge_source_dir}/include/execution"
-        "namespace std { namespace execution { ${declarations} } }\n")
+        "${_guard}namespace std { namespace execution { ${declarations} } }\n")
     _forge_configure_fixture(_log)
     file(READ "${_tree}/answer.txt" _actual)
     if(NOT _actual STREQUAL expected)

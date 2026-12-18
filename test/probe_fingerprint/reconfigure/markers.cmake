@@ -7,10 +7,11 @@ set(_forge_sender_markers FORGE_SENDERS_PARTIAL_SET_VALUE)
 set(_forge_execution_marker_results
     ${_forge_sender_markers} FORGE_PARALLEL_SPI_PARTIAL_RECEIVER_PROXY)
 if(MARKER_IMPORTED)
-    add_library(marker_path INTERFACE IMPORTED)
-    set_property(TARGET marker_path PROPERTY INTERFACE_INCLUDE_DIRECTORIES
-        "${CMAKE_CURRENT_LIST_DIR}/include")
-    set(CMAKE_REQUIRED_LIBRARIES marker_path)
+    # Keep the synthetic standard headers on the fixture's ordinary include
+    # path. Imported include directories can follow the compiler's own STL.
+    add_library(marker_requirements INTERFACE IMPORTED)
+    target_compile_definitions(marker_requirements INTERFACE FORGE_MARKER_FROM_TARGET)
+    set(CMAKE_REQUIRED_LIBRARIES marker_requirements)
 endif()
 _forge_refresh_probe_cache(FORGE_MARKER_KEY fixed WITH_DEPENDENCIES
     FORGE_EXECUTION_MARKERS_ABSENT ${_forge_execution_marker_results})
