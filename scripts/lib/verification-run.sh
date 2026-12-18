@@ -31,6 +31,9 @@ forge_build_image() {
 }
 
 forge_run_container() {
+    if [[ "${FORGE_PREBUILD_PROBES:-0}" == 1 ]]; then
+        set -- -e FORGE_PREBUILD_PROBES=1 "$@"
+    fi
     if [[ -n "${FORGE_TIMING_FILE:-}" ]]; then
         set -- -v "${FORGE_TIMING_FILE}:/tmp/forge-timing.tsv:Z" \
             -e FORGE_TIMING_FILE=/tmp/forge-timing.tsv "$@"
@@ -39,6 +42,17 @@ forge_run_container() {
         set -- -e "FORGE_BUILD_JOBS=${FORGE_BUILD_JOBS}" "$@"
     fi
     "${PODMAN}" run --rm --userns=keep-id "$@"
+}
+
+# Pass verification options only to the top-level configure. CTest fixtures
+# have their own projects and must keep exercising the installed defaults.
+forge_configure() {
+    local scope="$1"
+    shift
+    if [[ "${FORGE_PREBUILD_PROBES:-0}" == 1 ]]; then
+        set -- "$@" -DFORGE_TEST_PREBUILD_PROBES=ON
+    fi
+    forge_timed "${scope}" configure cmake "$@"
 }
 
 forge_epoch_ms() {

@@ -93,7 +93,7 @@ container_run() {
             fixture_jobs="$3"
             shift 3
             rm -rf "${builddir}"
-            forge_timed "${builddir##*/}" configure cmake -S . -B "${builddir}" -G Ninja \
+            forge_configure "${builddir##*/}" -S . -B "${builddir}" -G Ninja \
                   -DCMAKE_BUILD_TYPE=Debug \
                   -DCMAKE_CXX_STANDARD="${std}" \
                   -DFORGE_BUILD_TESTS=ON \
@@ -213,7 +213,7 @@ target_gcc16() {
             set -euo pipefail
             source scripts/lib/verification-run.sh
             rm -rf build/gcc16
-            forge_timed gcc16 configure cmake -S . -B build/gcc16 -G Ninja \
+            forge_configure gcc16 -S . -B build/gcc16 -G Ninja \
                   -DCMAKE_BUILD_TYPE=Debug \
                   -DCMAKE_CXX_STANDARD=26 \
                   -DFORGE_BUILD_TESTS=ON \
@@ -255,7 +255,7 @@ target_gcc16() {
             while IFS= read -r option; do
                 example_test_args+=("-D${option}=OFF")
             done < <(sed -n "s/^option(\(FORGE_TEST_ENABLE_[A-Z_]*\).*/\1/p" test/CMakeLists.txt)
-            forge_timed gcc16-examples configure cmake -S . -B build/gcc16-examples -G Ninja \
+            forge_configure gcc16-examples -S . -B build/gcc16-examples -G Ninja \
                   -DCMAKE_BUILD_TYPE=Debug \
                   -DCMAKE_CXX_STANDARD=26 \
                   -DFORGE_BUILD_TESTS=ON \
@@ -272,7 +272,7 @@ target_gcc16() {
             set -euo pipefail
             source scripts/lib/verification-run.sh
             rm -rf build/gcc16-cxx23
-            forge_timed gcc16-cxx23 configure cmake -S . -B build/gcc16-cxx23 -G Ninja \
+            forge_configure gcc16-cxx23 -S . -B build/gcc16-cxx23 -G Ninja \
                   -DCMAKE_BUILD_TYPE=Debug \
                   -DCMAKE_CXX_STANDARD=23 \
                   -DFORGE_BUILD_TESTS=ON \
@@ -312,7 +312,7 @@ target_local() {
     command -v cmake >/dev/null || fail "local: cmake not found on host"
     log "local host toolchain: -std=c++23 baseline regression"
     rm -rf build/local
-    forge_timed local configure cmake -S . -B build/local -DCMAKE_CXX_STANDARD=23 -DFORGE_BUILD_TESTS=ON
+    forge_configure local -S . -B build/local -DCMAKE_CXX_STANDARD=23 -DFORGE_BUILD_TESTS=ON
     forge_timed local build cmake --build build/local
     run_ctest_suite build/local "${FORGE_FIXTURE_JOBS:-4}"
     ok "local verified"
@@ -327,7 +327,7 @@ target_gcc16_slim() {
             set -euo pipefail
             source scripts/lib/verification-run.sh
             rm -rf build/gcc16-slim
-            forge_timed gcc16-slim configure cmake -S . -B build/gcc16-slim -G Ninja \
+            forge_configure gcc16-slim -S . -B build/gcc16-slim -G Ninja \
                 -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_STANDARD=26 \
                 -DFORGE_BUILD_TESTS=ON "$@"
         ' bash "${FORGE_NATIVE_HANDOFF_ONLY_TEST_ARGS[@]}" 2>&1 | tee "${logfile}"
@@ -377,7 +377,7 @@ target_tsan() {
             set -euo pipefail
             source scripts/lib/verification-run.sh
             rm -rf build/tsan
-            forge_timed tsan configure cmake -S . -B build/tsan -G Ninja \
+            forge_configure tsan -S . -B build/tsan -G Ninja \
                   -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_STANDARD=26 \
                   -DFORGE_BUILD_TESTS=ON \
                   -DCMAKE_CXX_FLAGS="${CXXFLAGS:-} -fsanitize=thread -g -O1" \
@@ -418,7 +418,7 @@ target_asan() {
             set -euo pipefail
             source scripts/lib/verification-run.sh
             rm -rf build/asan
-            forge_timed asan configure cmake -S . -B build/asan -G Ninja \
+            forge_configure asan -S . -B build/asan -G Ninja \
                   -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_STANDARD=26 \
                   -DFORGE_BUILD_TESTS=ON \
                   -DCMAKE_CXX_FLAGS="${CXXFLAGS:-} -fsanitize=address,undefined -fno-omit-frame-pointer -g -O1" \
@@ -464,7 +464,7 @@ target_asan() {
             set -euo pipefail
             source scripts/lib/verification-run.sh
             rm -rf build/asan-simd
-            forge_timed asan-simd configure cmake -S . -B build/asan-simd -G Ninja \
+            forge_configure asan-simd -S . -B build/asan-simd -G Ninja \
                   -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_STANDARD=26 \
                   -DFORGE_BUILD_TESTS=ON \
                   -DFORGE_BUILD_EXAMPLES=OFF \

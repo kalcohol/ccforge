@@ -59,7 +59,7 @@ if (
             set -euo pipefail
             source scripts/lib/verification-run.sh
             test ! -e include/forge && test ! -L include/forge && test ! -e recipes || exit 1
-            forge_timed "standard-only-$2" configure cmake -S . -B build/standard-only -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+            forge_configure "standard-only-$2" -S . -B build/standard-only -G Ninja -DCMAKE_BUILD_TYPE=Debug \
                 -DCMAKE_CXX_STANDARD="$1" -DFORGE_ENABLE_EXTENSIONS=OFF \
                 -DFORGE_BUILD_TESTS=ON -DFORGE_BUILD_EXAMPLES=ON
             forge_timed "standard-only-$2" build cmake --build build/standard-only
