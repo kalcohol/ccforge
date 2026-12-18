@@ -1,0 +1,64 @@
+# Shared by the host scripts and their container shells.
+forge_prepare_run() {
+    if [[ -n "${FORGE_BUILD_JOBS:-}" && ! "${FORGE_BUILD_JOBS}" =~ ^[1-9][0-9]*$ ]]; then
+        printf 'FORGE_BUILD_JOBS must be a positive integer\n' >&2
+        return 2
+    fi
+    [[ -n "${FORGE_TIMING_FILE:-}" ]] || return 0
+    # Resolve before changing into a standard-only staging tree. Each
+    # concurrent lane needs its own file outside the build trees it cleans.
+    if [[ "${FORGE_TIMING_FILE}" != /* ]]; then
+        FORGE_TIMING_FILE="${PWD}/${FORGE_TIMING_FILE}"
+    fi
+    if [[ -L "${FORGE_TIMING_FILE}" || ( -e "${FORGE_TIMING_FILE}" && ! -f "${FORGE_TIMING_FILE}" ) ]]; then
+        printf 'FORGE_TIMING_FILE must name a regular file\n' >&2
+        return 2
+    fi
+    mkdir -p -- "$(dirname -- "${FORGE_TIMING_FILE}")"
+    : >> "${FORGE_TIMING_FILE}"
+}
+
+forge_run_container() {
+    if [[ -n "${FORGE_TIMING_FILE:-}" ]]; then
+        set -- -v "${FORGE_TIMING_FILE}:/tmp/forge-timing.tsv:Z" \
+            -e FORGE_TIMING_FILE=/tmp/forge-timing.tsv "$@"
+    fi
+    if [[ -n "${FORGE_BUILD_JOBS:-}" ]]; then
+        set -- -e "FORGE_BUILD_JOBS=${FORGE_BUILD_JOBS}" "$@"
+    fi
+    "${PODMAN}" run --rm --userns=keep-id "$@"
+}
+
+forge_epoch_ms() {
+    # Bash 5 supplies microseconds. Older hosts can report whole seconds.
+    if [[ -n "${EPOCHREALTIME:-}" ]]; then
+        local stamp="${EPOCHREALTIME}"
+        printf '%s%s\n' "${stamp%[.,]*}" "${stamp: -6:3}"
+    else
+        date +%s000
+    fi
+}
+
+forge_timed() {
+    local scope="$1" phase="$2"
+    shift 2
+    # Keep the main build limit out of CTest's parallel nested projects.
+    if [[ "${phase}" == build && -n "${FORGE_BUILD_JOBS:-}" ]]; then
+        local -x CMAKE_BUILD_PARALLEL_LEVEL="${FORGE_BUILD_JOBS}"
+    fi
+    if [[ -z "${FORGE_TIMING_FILE:-}" ]]; then
+        "$@"
+        return
+    fi
+
+    # Append TSV: epoch_ms, scope, phase, event, exit_code, elapsed_ms.
+    # Never pipe or parse command output. An unmatched start marks an interruption.
+    local start end status=0
+    start="$(forge_epoch_ms)"
+    printf '%s\t%s\t%s\tstart\t-\t-\n' "${start}" "${scope}" "${phase}" >> "${FORGE_TIMING_FILE}" || return
+    "$@" || status=$?
+    end="$(forge_epoch_ms)"
+    printf '%s\t%s\t%s\tend\t%d\t%d\n' "${end}" "${scope}" "${phase}" \
+        "${status}" "$((end - start))" >> "${FORGE_TIMING_FILE}" || (( status != 0 )) || return 1
+    return "${status}"
+}

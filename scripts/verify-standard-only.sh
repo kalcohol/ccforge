@@ -22,6 +22,8 @@ if [[ ! -f 3rdparty/googletest/CMakeLists.txt ]]; then
     exit 1
 fi
 
+source "${REPO_ROOT}/scripts/lib/verification-run.sh"
+forge_prepare_run
 PODMAN="${PODMAN:-podman}"
 mkdir -p build/review
 run_dir="$(mktemp -d "${REPO_ROOT}/build/review/standard-only-${lane}.XXXXXXXX")"
@@ -51,17 +53,18 @@ fi
 printf '[standard-only] %s qualification log: %s\n' "${lane}" "${run_dir}/run.log"
 if (
     cd "${stage}" &&
-    "${PODMAN}" build -t "forge-${lane}" -f "containers/Containerfile.${lane}" . &&
-    "${PODMAN}" run --rm --userns=keep-id -v "$PWD:/src:Z" -w /src "forge-${lane}" \
+    forge_timed "standard-only-${lane}" image "${PODMAN}" build -t "forge-${lane}" -f "containers/Containerfile.${lane}" . &&
+    forge_run_container -v "$PWD:/src:Z" -w /src "forge-${lane}" \
         bash -lc '
             set -euo pipefail
+            source scripts/lib/verification-run.sh
             test ! -e include/forge && test ! -L include/forge && test ! -e recipes || exit 1
-            cmake -S . -B build/standard-only -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+            forge_timed "standard-only-$2" configure cmake -S . -B build/standard-only -G Ninja -DCMAKE_BUILD_TYPE=Debug \
                 -DCMAKE_CXX_STANDARD="$1" -DFORGE_ENABLE_EXTENSIONS=OFF \
                 -DFORGE_BUILD_TESTS=ON -DFORGE_BUILD_EXAMPLES=ON
-            cmake --build build/standard-only
-            ctest --test-dir build/standard-only --no-tests=error --output-on-failure
-        ' bash "${standard}"
+            forge_timed "standard-only-$2" build cmake --build build/standard-only
+            forge_timed "standard-only-$2" test ctest --test-dir build/standard-only --no-tests=error --output-on-failure
+        ' bash "${standard}" "${lane}"
 ) >"${run_dir}/run.log" 2>&1; then
     printf '[standard-only] %s passed\n' "${lane}"
 else

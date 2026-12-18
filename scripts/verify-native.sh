@@ -32,13 +32,16 @@
 #   all     gcc16-slim + llvm + zig + local + gcc-exec + tsan + asan (default).
 #
 # FORGE_FIXTURE_JOBS sets the parallelism for independent nested CMake tests
-# in full suites (default: 4).
+# in full suites (default: 4). FORGE_BUILD_JOBS optionally limits cmake --build.
+# FORGE_TIMING_FILE optionally records phase timings (one file per lane).
 #
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${REPO_ROOT}"
 source "${REPO_ROOT}/scripts/lib/io-uring-gate-config.sh"
+source "${REPO_ROOT}/scripts/lib/verification-run.sh"
+forge_prepare_run
 
 PODMAN="${PODMAN:-podman}"
 LOG_DIR="${REPO_ROOT}/build/verify-logs"
@@ -62,14 +65,14 @@ should_run_io_uring_gate() {
 build_image() {
     local tag="$1" containerfile="$2"
     log "building image ${tag} from ${containerfile}"
-    "${PODMAN}" build -t "${tag}" -f "${containerfile}" "${REPO_ROOT}"
+    forge_timed "${tag#forge-}" image "${PODMAN}" build -t "${tag}" -f "${containerfile}" "${REPO_ROOT}"
 }
 
 run_ctest_suite() {
     local builddir="$1" fixture_jobs="$2"
     local fixture_label='^forge_fixture_parallel$'
-    ctest --test-dir "${builddir}" --output-on-failure -LE "${fixture_label}" -j1
-    ctest --test-dir "${builddir}" --output-on-failure -L "${fixture_label}" \
+    forge_timed "${builddir##*/}" test ctest --test-dir "${builddir}" --output-on-failure -LE "${fixture_label}" -j1
+    forge_timed "${builddir##*/}" fixtures ctest --test-dir "${builddir}" --output-on-failure -L "${fixture_label}" \
         -j "${fixture_jobs}" --no-tests=ignore
 }
 
@@ -78,24 +81,24 @@ container_run() {
     local tag="$1" builddir="$2" std="$3"
     shift 3
     # Reuse the host suite runner inside the container and pass its job limit.
-    "${PODMAN}" run --rm \
-        --userns=keep-id \
+    forge_run_container \
         -v "${REPO_ROOT}:/src:Z" \
         -w /src \
         "${tag}" \
         bash -lc "$(declare -f run_ctest_suite)"'
             set -euo pipefail
+            source scripts/lib/verification-run.sh
             builddir="$1"
             std="$2"
             fixture_jobs="$3"
             shift 3
             rm -rf "${builddir}"
-            cmake -S . -B "${builddir}" -G Ninja \
+            forge_timed "${builddir##*/}" configure cmake -S . -B "${builddir}" -G Ninja \
                   -DCMAKE_BUILD_TYPE=Debug \
                   -DCMAKE_CXX_STANDARD="${std}" \
                   -DFORGE_BUILD_TESTS=ON \
                   "$@"
-            cmake --build "${builddir}"
+            forge_timed "${builddir##*/}" build cmake --build "${builddir}"
             run_ctest_suite "${builddir}" "${fixture_jobs}"
         ' bash "${builddir}" "${std}" "${FORGE_FIXTURE_JOBS:-4}" "$@"
 }
@@ -205,11 +208,12 @@ target_gcc16() {
     local logfile="${LOG_DIR}/gcc16-configure.log"
     log "gcc16: configuring -std=c++26 (capturing configure log)"
     # Configure-only first so we can assert on the stand-aside messages.
-    "${PODMAN}" run --rm --userns=keep-id -v "${REPO_ROOT}:/src:Z" -w /src forge-gcc16 \
+    forge_run_container -v "${REPO_ROOT}:/src:Z" -w /src forge-gcc16 \
         bash -lc '
             set -euo pipefail
+            source scripts/lib/verification-run.sh
             rm -rf build/gcc16
-            cmake -S . -B build/gcc16 -G Ninja \
+            forge_timed gcc16-probes configure cmake -S . -B build/gcc16 -G Ninja \
                   -DCMAKE_BUILD_TYPE=Debug \
                   -DCMAKE_CXX_STANDARD=26 \
                   -DFORGE_BUILD_TESTS=ON \
@@ -237,37 +241,39 @@ target_gcc16() {
         -DFORGE_TEST_REQUIRE_NATIVE_POLICIES=ON
 
     log "gcc16: building examples against partial-native standard surfaces"
-    "${PODMAN}" run --rm --userns=keep-id -v "${REPO_ROOT}:/src:Z" -w /src forge-gcc16 \
+    forge_run_container -v "${REPO_ROOT}:/src:Z" -w /src forge-gcc16 \
         bash -lc '
             set -euo pipefail
+            source scripts/lib/verification-run.sh
             rm -rf build/gcc16-examples
             example_test_args=()
             while IFS= read -r option; do
                 example_test_args+=("-D${option}=OFF")
             done < <(sed -n "s/^option(\(FORGE_TEST_ENABLE_[A-Z_]*\).*/\1/p" test/CMakeLists.txt)
-            cmake -S . -B build/gcc16-examples -G Ninja \
+            forge_timed gcc16-examples configure cmake -S . -B build/gcc16-examples -G Ninja \
                   -DCMAKE_BUILD_TYPE=Debug \
                   -DCMAKE_CXX_STANDARD=26 \
                   -DFORGE_BUILD_TESTS=ON \
                   -DFORGE_BUILD_EXAMPLES=ON "${example_test_args[@]}"
-            cmake --build build/gcc16-examples
-            ctest --test-dir build/gcc16-examples -R "^example_" --output-on-failure
+            forge_timed gcc16-examples build cmake --build build/gcc16-examples
+            forge_timed gcc16-examples test ctest --test-dir build/gcc16-examples -R "^example_" --output-on-failure
         '
 
     local probe
     local floor_logfile="${LOG_DIR}/gcc16-cxx23-configure.log"
     log "gcc16: verifying the C++23 std::simd backport floor"
-    "${PODMAN}" run --rm --userns=keep-id -v "${REPO_ROOT}:/src:Z" -w /src forge-gcc16 \
+    forge_run_container -v "${REPO_ROOT}:/src:Z" -w /src forge-gcc16 \
         bash -lc '
             set -euo pipefail
+            source scripts/lib/verification-run.sh
             rm -rf build/gcc16-cxx23
-            cmake -S . -B build/gcc16-cxx23 -G Ninja \
+            forge_timed gcc16-cxx23 configure cmake -S . -B build/gcc16-cxx23 -G Ninja \
                   -DCMAKE_BUILD_TYPE=Debug \
                   -DCMAKE_CXX_STANDARD=23 \
                   -DFORGE_BUILD_TESTS=ON \
                   "$@"
-            cmake --build build/gcc16-cxx23
-            ctest --test-dir build/gcc16-cxx23 --output-on-failure
+            forge_timed gcc16-cxx23 build cmake --build build/gcc16-cxx23
+            forge_timed gcc16-cxx23 test ctest --test-dir build/gcc16-cxx23 --output-on-failure
         ' bash "${FORGE_SIMD_ONLY_TEST_ARGS[@]}" \
         2>&1 | tee "${floor_logfile}"
     assert_backport_injects "${floor_logfile}" "std::simd at the C++23 floor" SIMD
@@ -301,8 +307,8 @@ target_local() {
     command -v cmake >/dev/null || fail "local: cmake not found on host"
     log "local host toolchain: -std=c++23 baseline regression"
     rm -rf build/local
-    cmake -S . -B build/local -DCMAKE_CXX_STANDARD=23 -DFORGE_BUILD_TESTS=ON
-    cmake --build build/local
+    forge_timed local configure cmake -S . -B build/local -DCMAKE_CXX_STANDARD=23 -DFORGE_BUILD_TESTS=ON
+    forge_timed local build cmake --build build/local
     run_ctest_suite build/local "${FORGE_FIXTURE_JOBS:-4}"
     ok "local verified"
 }
@@ -311,11 +317,12 @@ target_gcc16_slim() {
     build_image forge-gcc16 containers/Containerfile.gcc16
     local logfile="${LOG_DIR}/gcc16-slim-configure.log"
     log "gcc16-slim: C++26 probe assertions + combined native handoff TU"
-    "${PODMAN}" run --rm --userns=keep-id -v "${REPO_ROOT}:/src:Z" -w /src forge-gcc16 \
+    forge_run_container -v "${REPO_ROOT}:/src:Z" -w /src forge-gcc16 \
         bash -lc '
             set -euo pipefail
+            source scripts/lib/verification-run.sh
             rm -rf build/gcc16-slim
-            cmake -S . -B build/gcc16-slim -G Ninja \
+            forge_timed gcc16-slim configure cmake -S . -B build/gcc16-slim -G Ninja \
                 -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_STANDARD=26 \
                 -DFORGE_BUILD_TESTS=ON "$@"
         ' bash "${FORGE_NATIVE_HANDOFF_ONLY_TEST_ARGS[@]}" 2>&1 | tee "${logfile}"
@@ -335,11 +342,12 @@ target_gcc16_slim() {
     assert_partial_stands_aside "${logfile}" "std::views::as_input" RANGES_AS_INPUT
     assert_partial_stands_aside "${logfile}" "std::views::concat" RANGES_CONCAT
     assert_backport_injects "${logfile}" "std::hive" HIVE
-    "${PODMAN}" run --rm --userns=keep-id -v "${REPO_ROOT}:/src:Z" -w /src forge-gcc16 \
+    forge_run_container -v "${REPO_ROOT}:/src:Z" -w /src forge-gcc16 \
         bash -lc '
             set -euo pipefail
-            cmake --build build/gcc16-slim --target native_handoff_test
-            ctest --test-dir build/gcc16-slim -R "^NativeHandoff$" --no-tests=error --output-on-failure
+            source scripts/lib/verification-run.sh
+            forge_timed gcc16-slim build cmake --build build/gcc16-slim --target native_handoff_test
+            forge_timed gcc16-slim test ctest --test-dir build/gcc16-slim -R "^NativeHandoff$" --no-tests=error --output-on-failure
         '
     ok "gcc16-slim verified"
 }
@@ -359,17 +367,18 @@ target_gcc_exec() {
 target_tsan() {
     build_image forge-tsan containers/Containerfile.tsan
     log "tsan: building execution + forge utility tests with -fsanitize=thread (libc++)"
-    "${PODMAN}" run --rm --userns=keep-id --cap-add=SYS_PTRACE \
+    forge_run_container --cap-add=SYS_PTRACE \
         -v "${REPO_ROOT}:/src:Z" -w /src forge-tsan bash -lc '
             set -euo pipefail
+            source scripts/lib/verification-run.sh
             rm -rf build/tsan
-            cmake -S . -B build/tsan -G Ninja \
+            forge_timed tsan configure cmake -S . -B build/tsan -G Ninja \
                   -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_STANDARD=26 \
                   -DFORGE_BUILD_TESTS=ON \
                   -DCMAKE_CXX_FLAGS="${CXXFLAGS:-} -fsanitize=thread -g -O1" \
                   -DCMAKE_EXE_LINKER_FLAGS="${LDFLAGS:-} -fsanitize=thread" \
                   "$@"
-            cmake --build build/tsan
+            forge_timed tsan build cmake --build build/tsan
             command -v llvm-symbolizer >/dev/null
             ldd build/tsan/test/forge/test_forge_strand | grep -Fq "libc++.so"
             export TSAN_OPTIONS="halt_on_error=1 second_deadlock_stack=1"
@@ -379,7 +388,7 @@ target_tsan() {
                 exit 1
             fi
             echo "[tsan] ctest-count=${selected_tests}"
-            scripts/run-sanitizer-ctest.sh \
+            forge_timed tsan test scripts/run-sanitizer-ctest.sh \
                 tsan \
                 build/tsan \
                 "execution|forge" \
@@ -391,7 +400,7 @@ target_tsan() {
             FORGE_IO_URING_ALLOW_PTRACE=1 \
             FORGE_IO_URING_PROBE_IMAGE=forge-tsan \
             FORGE_IO_URING_TEST_BUILD_DIRS=build/tsan \
-            scripts/probe-io-uring-container.sh
+            forge_timed tsan io_uring scripts/probe-io-uring-container.sh
     fi
     ok "tsan verified (execution + forge utility subsets, no data races)"
 }
@@ -399,17 +408,18 @@ target_tsan() {
 target_asan() {
     build_image forge-asan containers/Containerfile.asan
     log "asan: building execution + forge utility + Hive tests with -fsanitize=address,undefined (libc++)"
-    "${PODMAN}" run --rm --userns=keep-id --cap-add=SYS_PTRACE \
+    forge_run_container --cap-add=SYS_PTRACE \
         -v "${REPO_ROOT}:/src:Z" -w /src forge-asan bash -lc '
             set -euo pipefail
+            source scripts/lib/verification-run.sh
             rm -rf build/asan
-            cmake -S . -B build/asan -G Ninja \
+            forge_timed asan configure cmake -S . -B build/asan -G Ninja \
                   -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_STANDARD=26 \
                   -DFORGE_BUILD_TESTS=ON \
                   -DCMAKE_CXX_FLAGS="${CXXFLAGS:-} -fsanitize=address,undefined -fno-omit-frame-pointer -g -O1" \
                   -DCMAKE_EXE_LINKER_FLAGS="${LDFLAGS:-} -fsanitize=address,undefined" \
                   "$@"
-            cmake --build build/asan
+            forge_timed asan build cmake --build build/asan
             command -v llvm-symbolizer >/dev/null
             ldd build/asan/test/forge/test_forge_async_scope | grep -Fq "libc++.so"
             # detect_container_overflow=0 avoids false positives against a
@@ -427,7 +437,7 @@ target_asan() {
                 exit 1
             fi
             echo "[asan] ctest-count=${selected_tests}"
-            scripts/run-sanitizer-ctest.sh \
+            forge_timed asan test scripts/run-sanitizer-ctest.sh \
                 asan \
                 build/asan \
                 "execution|forge|hive" \
@@ -441,14 +451,15 @@ target_asan() {
             FORGE_IO_URING_ALLOW_PTRACE=1 \
             FORGE_IO_URING_PROBE_IMAGE=forge-asan \
             FORGE_IO_URING_TEST_BUILD_DIRS=build/asan \
-            scripts/probe-io-uring-container.sh
+            forge_timed asan io_uring scripts/probe-io-uring-container.sh
     fi
     log "asan: building focused SIMD tests with -fsanitize=address,undefined"
-    "${PODMAN}" run --rm --userns=keep-id --cap-add=SYS_PTRACE \
+    forge_run_container --cap-add=SYS_PTRACE \
         -v "${REPO_ROOT}:/src:Z" -w /src forge-asan bash -lc '
             set -euo pipefail
+            source scripts/lib/verification-run.sh
             rm -rf build/asan-simd
-            cmake -S . -B build/asan-simd -G Ninja \
+            forge_timed asan-simd configure cmake -S . -B build/asan-simd -G Ninja \
                   -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_STANDARD=26 \
                   -DFORGE_BUILD_TESTS=ON \
                   -DFORGE_BUILD_EXAMPLES=OFF \
@@ -468,7 +479,7 @@ target_asan() {
                   -DFORGE_TEST_ENABLE_NATIVE_HANDOFF=OFF \
                   -DCMAKE_CXX_FLAGS="${CXXFLAGS:-} -fsanitize=address,undefined -fno-omit-frame-pointer -g -O1" \
                   -DCMAKE_EXE_LINKER_FLAGS="${LDFLAGS:-} -fsanitize=address,undefined"
-            cmake --build build/asan-simd --target \
+            forge_timed asan-simd build cmake --build build/asan-simd --target \
                   test_simd_memory_load_store \
                   test_simd_memory_gather_scatter \
                   test_simd_memory_supported_types \
@@ -487,7 +498,7 @@ target_asan() {
                 exit 1
             fi
             echo "[asan-simd] ctest-count=${selected_tests}"
-            scripts/run-sanitizer-ctest.sh \
+            forge_timed asan-simd test scripts/run-sanitizer-ctest.sh \
                 asan \
                 build/asan-simd \
                 "${regex}" \
