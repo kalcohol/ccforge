@@ -54,10 +54,20 @@ static_assert(index_case(static_cast<unsigned char>(4)) && index_case(static_cas
 constexpr auto largest = std::numeric_limits<std::size_t>::max();
 static_assert(views::indices(largest).size() == largest);
 
-// A host may use an integer-class type wider than any integral difference type.
+// An implementation-defined difference type need not itself be an iota iterator's value type.
+template<class T>
+consteval bool follows_iota() {
+    if constexpr (requires { views::iota(T(0), T(3)); }) {
+        return index_bound<T> &&
+            std::same_as<decltype(views::indices(T(3))), decltype(views::iota(T(0), T(3)))>;
+    } else {
+        return !index_bound<T>;
+    }
+}
+
 using wider = ranges::range_difference_t<decltype(views::iota(0ull))>;
-static_assert(index_bound<wider>);
-static_assert(std::same_as<decltype(views::indices(wider{3})), decltype(views::iota(wider{0}, wider{3}))>);
+static_assert(follows_iota<wider>());
+static_assert(follows_iota<unsigned long long>());
 
 TEST(Indices, EvaluatesBoundOnceAndComposes) {
     constexpr std::array values{3, 5, 7};

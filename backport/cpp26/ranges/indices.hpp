@@ -38,7 +38,10 @@ namespace std::ranges {
 namespace __forge_ranges {
 
 struct __indices_fn {
-    template<class T> requires __integer_like<remove_cvref_t<T>>
+    template<class T>
+        requires __integer_like<remove_cvref_t<T>> && requires(T&& bound) {
+            views::iota(remove_cvref_t<T>(0), std::forward<T>(bound));
+        }
     constexpr auto operator()(T&& end) const
         noexcept(noexcept(views::iota(remove_cvref_t<T>(0), std::forward<T>(end)))) {
         return views::iota(remove_cvref_t<T>(0), std::forward<T>(end));
