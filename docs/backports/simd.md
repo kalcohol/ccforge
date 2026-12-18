@@ -316,8 +316,6 @@ const V result = std::simd::select(selector, values, V(0.0f));
 Windows smoke 默认增加两个独立的 C++23 SIMD-only build：MSVC x64 默认 ISA
 （SSE2）和 `CMAKE_CXX_FLAGS="/EHsc /arch:AVX2"`，均编译 runtime targets、运行 SIMD
 runtime tests 和 CTest compile probes，并执行 configure 阶段的正反向 probes。
-已在 VS 2026 Build Tools / MSVC 19.51、x64、Debug、Ninja 配置验证：主 smoke
-91/91，SIMD 默认 ISA 69/69，SIMD `/arch:AVX2` 69/69，install-package smoke 通过。
 MSVC 使用逐 lane 标准 C++ 算术路径；GCC/Clang 继续使用原有 vector extension 后端。
 native ABI 对 MSVC x64 默认取 16 bytes，对 `__AVX__` / `__AVX2__` 取 32 bytes，
 对 `__AVX512F__` 取 64 bytes，ARM64 NEON 默认取 16 bytes。

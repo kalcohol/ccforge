@@ -56,11 +56,13 @@ Forge 的核心设计目标：**当未来标准库原生提供相同能力后，
 - GCC 16 在 C++26 下报告 `202603L` 的 `function_ref`，完整接口探测仍只判为部分原生。
   `constant_wrapper`、带填充布局和 `indirect` 也按各自的表达式探测让位。
 - 饱和运算检查 P4052 的五个名称。LLVM 19 在 C++26 下只提供 `202311L` 的旧名称，
-  因此仍需补齐新名称。`views::as_input` 还要检查原生闭包支持。
+  因此仍需补齐新名称。回移 `views::as_input` 和 `views::cache_latest` 都需要宿主提供
+  C++23 的 `std::ranges::range_adaptor_closure`。
 
 ## 三态探测
 
-`forge.cmake` 以构建所用的 `-std` 通过 `check_cxx_source_compiles()` 做完整探测 + 痕迹探测：
+`forge.cmake` 在项目选定的 C++ 模式下使用 `try_compile()` 检查原生声明和可用性。
+声明检查编译静态库，使用检查还会按需要链接程序。
 
 - 完整原生 -> 不注入 backport
 - 部分原生（已声明符号但 `__cpp_lib_*` 宏未定义，或 surface 不完整）-> 仍主动让位并 `WARNING`
