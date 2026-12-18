@@ -115,6 +115,30 @@ auto count = std::this_thread::sync_wait(forge::recipes::bounded_pipeline(
   这条路径不返回剩余报告。需要完整收集业务错误时，在回调内记录错误并正常返回。
   工作线程、通道和任务借用的数据需保持有效直到函数返回或抛出。
 
+### 从已有范围逐项取出任务
+
+如果 `jobs` 是已有的 `std::vector<forge::task<int>>`，可以在 `next` 中用
+`std::ranges::iter_move` 明确移走每一项。若宿主提供 `<generator>`，
+`jobs` 也可以是尚未开始遍历的 `std::generator<forge::task<int>>`。
+下面的写法适用于这两种来源，`consume` 是上文的结果回调。
+取出任务的代码需要 `<iterator>`、`<optional>` 和 `<ranges>`。
+
+```cpp
+std::optional<std::ranges::iterator_t<decltype(jobs)>> cursor;
+auto next = [&]() -> std::optional<forge::task<int>> {
+    if (cursor) ++*cursor;
+    else cursor.emplace(jobs.begin());
+    if (*cursor == jobs.end()) return std::nullopt;
+    return std::ranges::iter_move(*cursor);
+};
+auto remaining = forge::recipes::run_bounded_unordered<int>(2, next, consume);
+```
+
+拿到额度后才调用 `begin()` 或递增游标，提前停止就不会生成下一项。
+配方在首次空值后不再取任务。让 `jobs`、游标和任务借用的资源保持有效直到排空，
+避免任务引用下次递增就会失效的数据。对于已有的向量，并发上限只限制启动和结果积压，
+已创建的任务仍占用存储。只需按编号创建任务时，直接在 `next` 里调用任务工厂更简单。
+
 ## 在多次读取之间保留预读数据
 
 当解析器每次只请求几个字节时，用一块固定存储分批读取。把 `input` 传给

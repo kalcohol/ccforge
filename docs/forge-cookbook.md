@@ -71,6 +71,32 @@
 避免任务等待自己。需要检查工作错误时可用 `async_scope::first_error()`。
 [`start_detached`](forge-utilities.md#同步结果与分离启动) 适用于外部已保证资源寿命的工作，错误完成会终止程序。
 
+### 从应用线程转发停止请求
+
+若宿主标准库提供 `std::jthread` 和 `std::stop_callback`，可以在应用线程里
+把 `std::stop_token` 上的停止请求转发给作用域。例如，`work` 可以是从通道等待一条消息的
+`requests.async_recv() | std::execution::then(handle)`。下面的函数由工作组外的线程调用，
+需要 `<forge/async_scope.hpp>`、`<stop_token>` 和 `<utility>`。
+
+```cpp
+bool run_request(std::stop_token token, auto work) {
+    forge::async_scope scope;
+    std::stop_callback forward{token, [&scope]() noexcept { scope.request_stop(); }};
+    const bool accepted = !scope.stop_requested() && scope.spawn(std::move(work));
+    scope.close();
+    scope.wait();
+    scope.rethrow_if_error();
+    return accepted;
+}
+```
+
+注册时若已经请求停止，回调会立即执行。请求也可能在检查后才到达，
+此时已接纳的工作要响应作用域的停止令牌。返回值只表示是否接纳，
+停止完成也可能返回 `true`。在线程入口捕获异常并交给应用处理。
+
+回调只请求停止。由调用线程关闭入口并等工作排空，回调对象比作用域先析构。
+需要让工作自然完成时显式调用线程的 `join()`，仍可连接的 `jthread` 在析构时会先请求停止。
+
 ## 消费循环与线程预算
 
 服务关闭示例在工作线程里用 `sync_wait` 等待收取请求和切换调度器，为此预留了第二个线程。
