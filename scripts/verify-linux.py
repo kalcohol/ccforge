@@ -71,6 +71,8 @@ def run_lane(lane, folder, revisions, args):
     env = dict(os.environ, FORGE_TIMING_FILE=str(folder / "timing.tsv"),
                FORGE_BUILD_JOBS=str(args.build_jobs), FORGE_FIXTURE_JOBS=str(args.fixture_jobs),
                FORGE_PROBE_JOBS=str(args.probe_jobs))
+    # Both sanitizer lanes need their own probe directory under their mount.
+    env.pop("FORGE_IO_URING_PROBE_BUILD_DIR", None)
     if args.prebuild_probes:
         env["FORGE_PREBUILD_PROBES"] = "1"
     else:
@@ -98,6 +100,10 @@ def run_lane(lane, folder, revisions, args):
 
 def main():
     args = options()
+    # Hooks and Git aliases may export the caller's worktree and index.
+    # All Git commands below must operate on their explicit checkout.
+    for key in git(ROOT, "rev-parse", "--local-env-vars").splitlines():
+        os.environ.pop(key, None)
     revisions = snapshot(ROOT)
     parent = ROOT / "build" / "review"
     parent.mkdir(parents=True, exist_ok=True)

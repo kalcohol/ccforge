@@ -82,6 +82,7 @@ class LinuxDriverTests(unittest.TestCase):
         self.assertFalse(list(self.root.glob("build/review/linux-*/*/source")))
 
     def test_kept_copy_and_receipt(self):
+        self.env.update(GIT_DIR=str(self.root / ".git"), GIT_WORK_TREE=str(self.root))
         self.assertEqual(self.invoke("--lanes", "std", "--keep"), 0)
         run, = self.root.glob("build/review/linux-*")
         self.assertTrue((run / "std/source/3rdparty/googletest/CMakeLists.txt").is_file())
