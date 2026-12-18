@@ -340,6 +340,17 @@ TEST_F(NestedSites, StartsOnRespectsAnIndependentChildHop) {
     check(std::move(shifted), channel::value, a, b, a);
 }
 
+TEST_F(NestedSites, StartsOnReportsTheChildSiteBeforeTaskSchedulerSubmission) {
+    ex::task_scheduler target{B};
+    auto shifted = ex::starts_on(target, ex::schedule(A));
+    static_assert(signatures<decltype(shifted), V()>);
+    located<V, domain_a>(shifted, A);
+    EXPECT_EQ(ex::get_completion_scheduler<V>(ex::get_env(shifted), ex::env<>{}), A);
+    EXPECT_EQ(a.schedules, 1);
+    EXPECT_EQ(b.schedules, 0);
+    check(std::move(shifted), channel::value, a, b, a);
+}
+
 TEST_F(NestedSites, DeliveryAndRefusalHaveDistinctSites) {
     auto transfer = ex::continues_on(ex::just_error(1), B);
     using T = decltype(transfer);
@@ -420,6 +431,14 @@ TEST_F(NestedSites, InlineReturnPreservesTheOutboundSite) {
     };
     verify(ex::on(B, ex::just()));
     verify(ex::affine(ex::schedule(B)));
+
+    auto via = [&](auto target) {
+        verify(ex::starts_on(target, ex::schedule(B)));
+        verify(ex::on(target, ex::schedule(B)));
+        verify(ex::continues_on(ex::starts_on(target, ex::schedule(B)), ex::inline_scheduler{}));
+    };
+    via(ex::inline_scheduler{});
+    via(ex::task_scheduler{ex::inline_scheduler{}});
 }
 
 TEST_F(NestedSites, UnreachableAggregateChannelsStayAbsentAfterTransfer) {

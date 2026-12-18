@@ -217,8 +217,10 @@ struct __starts_attrs
                          std::declval<__connected<Env>>());
                  }
     auto __query(get_completion_scheduler_t<Tag>, Env&& env) const noexcept {
+        // Match the mutable lvalue used to form the connected predecessor.
+        auto __target = __sch;
         auto primary = __forge_let::__make_let_env<__forge_let::__value_tag>(
-            std::execution::continues_on(std::execution::just(), __sch), env);
+            std::execution::continues_on(std::execution::just(), __target), env);
         // The query can refer into the local overlay. Return a copy.
         return std::execution::get_completion_scheduler<Tag>(this->__child.__env,
             __connected<Env>{std::addressof(primary), std::addressof(env)});
