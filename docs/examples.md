@@ -215,6 +215,7 @@ ctest --test-dir build/smoke -R '^example_execution_example_smoke$' --output-on-
 | [`forge_context_cancel`](../example/forge/forge_context_cancel_example.cpp) | 对已挂起的可读等待请求停止，检查接收者收到 `set_stopped` | epoll | `example_forge_context_cancel_smoke` |
 | [`forge_io_readiness`](../example/forge/forge_io_readiness_example.cpp) | 等待非阻塞管道的 `readable` 通知，再自行读取并核对字符 | 运行时＋epoll | `example_forge_io_readiness_smoke` |
 | [`forge_io_read_write`](../example/forge/forge_io_read_write_example.cpp) | 把借用的 `span` 交给异步读写操作，检查管道两端的字节数与内容 | 运行时＋epoll | `example_forge_io_read_write_smoke` |
+| [`forge_io_half_close`](../example/forge/forge_io_half_close_example.cpp) | 用写半关闭标记请求结束，对端读到 EOF 后通过同一连接回复 | 运行时＋epoll | `example_forge_io_half_close_smoke` |
 | [`forge_io_pipeline`](../example/forge/forge_io_pipeline_example.cpp) | 管道可读后用 `continues_on` 切到 `strand`，读出一个字符并发到通道 | 运行时＋epoll | `example_forge_io_pipeline_smoke` |
 | [`forge_io_typed_error`](../example/forge/forge_io_typed_error_example.cpp) | 将无效描述符的就绪操作装入 `erased_sender`，通过 `wait_result` 读取 `invalid_handle` | 运行时＋epoll | `example_forge_io_typed_error_smoke` |
 | [`forge_io_iocp`](../example/forge/forge_io_iocp_example.cpp) | 通过 Windows 命名管道执行重叠读写，核对 `forge` 这 5 个字节 | 运行时＋IOCP | `example_forge_io_iocp_smoke` |

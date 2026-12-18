@@ -568,6 +568,14 @@ context `shutdown()` / `wait()` 之后再关闭。否则 OS 可能复用同一�
 3. operation 完成后执行实际 syscall；
 4. shutdown/cancel/drain 后再销毁 fd wrapper。
 
+### 用写半关闭标记请求结束
+
+[Linux 套接字示例](../example/forge/forge_io_half_close_example.cpp)用本地 `socketpair` 模拟一次请求和响应。
+客户端循环等待 `async_write_some` 写完请求，再调用 `shutdown(fd, SHUT_WR)`。
+服务端用非空缓冲区反复读取，直到 `async_read_some` 返回零字节，才在同一连接上回复。
+客户端仍可读出响应。这个协议每个方向只能发送一条消息，因为半关闭后该方向无法继续写入。
+两端的 `forge::unique_resource` 都持有描述符，直到任务结束且 IO 上下文排空。
+
 ## Lifecycle（生命周期）
 
 `forge::io::context` 是 owning runtime primitive，析构会 `shutdown()` + `wait()`，
@@ -791,6 +799,7 @@ state/record terminal release tail；仅活到 context destructor 返回并不�
 - `example/forge/forge_io_pipeline_example.cpp`：IO readiness -> strand continuation ->
   channel message。
 - `example/forge/forge_io_read_write_example.cpp`：borrowed span + async read/write convenience。
+- [写半关闭示例](../example/forge/forge_io_half_close_example.cpp)用两个协程分别扮演客户端和服务端，双方都用 EOF 标记消息结束。
 - `example/forge/forge_context_await_example.cpp`：coroutine facade over context sender；
   Linux 下演示 await readiness 后由用户代码执行 nonblocking `read(2)`。
 - `example/forge/forge_io_iocp_example.cpp`：Windows named pipe + IOCP async read/write。

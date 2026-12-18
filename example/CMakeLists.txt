@@ -197,6 +197,7 @@ if(FORGE_ENABLE_EXTENSIONS)
             forge_add_threaded_example(forge/forge_io_readiness_example.cpp)
             forge_add_threaded_example(forge/forge_io_pipeline_example.cpp)
             forge_add_threaded_example(forge/forge_io_read_write_example.cpp)
+            forge_add_threaded_example(forge/forge_io_half_close_example.cpp)
             forge_add_threaded_example(forge/forge_io_typed_error_example.cpp)
         endif()
 
