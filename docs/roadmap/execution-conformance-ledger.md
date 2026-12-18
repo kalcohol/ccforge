@@ -488,8 +488,8 @@ checks and makes non-final retirement directly observable for F5.
 <a id="búzios-决议与批次-d3a"></a>
 ### Búzios 决议与版本方针
 
-回移以 C++26 为基线，将工作草案已采纳的 LWG 决议作为缺陷报告跟进。
-C++29 论文只有被指定为缺陷报告时才适用于本回移。
+执行库回移以 C++26 为基线，将工作草案已采纳的 LWG 决议作为缺陷报告跟进。
+只进入 C++29 工作草案的论文须明确适用于 C++26 的缺陷修正，才会用于执行库回移。
 
 - [P4354R0](https://wg21.link/P4354R0)（Búzios LWG Motion 6）只纳入 C++29 working draft，
   没有指定为 C++26 的缺陷报告。Forge 的 `let_*` 已使用自有 operation，
@@ -794,7 +794,7 @@ Sender attributes 的转发视图保留 `get_env(sndr)` 的确切类型（引用
   这偏离 current-WD inline/noexcept future-operation shape。Connected consumer 与
   shared state 的 transient strong cycle 由 terminal completion、unstarted-op
   destruction 和 abandon paths 切断。分配器也覆盖关联资源与状态、消费者的控制块，
-  不覆盖溢出的子操作或停止回调自行分配的控制块。
+  子操作直接存放在共享状态中，无需单独分配。子操作或停止回调内部自行申请的内存不在此保证内。
 - `inplace_stop_callback` 已实现无分配与条件 `noexcept`，遵守标准 source lifetime。
   stop-when 直接注册到两个输入；source keepalive 覆盖整个 stop 调用，
   receiver registration 在 completion 前注销，见

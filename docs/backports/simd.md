@@ -5,6 +5,7 @@
 ## 如何使用
 
 包含 `<simd>` 并链接 `forge::std`（需要扩展时使用 `forge::forge`），采用 C++23 或更新模式。
+使用回移时，[单独包含 `<simd>`](../../test/simd/compile/test_simd_include.cpp) 即可使用向量的迭代器接口。
 MSVC 通过 CMake 使用时由 `forge.cmake` 添加 `/Zc:__cplusplus`。
 直接包含 backport 的 MSVC 构建必须自行启用 `/Zc:__cplusplus`。
 

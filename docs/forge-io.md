@@ -177,7 +177,9 @@ concrete stream 类型，但这不是 plugin ABI 承诺。
 `when_all_results` 的 value payload 是
 `when_all_result<First, Second>`，其中 `first` / `second` 是各自 child
 `io_result` 的 `std::optional` slot。这样 routine error 或 EOF 触发 sibling stop 时，
-已经完成的 child result 仍可保留。aggregate priority 是：
+已经完成的子任务结果仍可保留。
+子任务抛出异常，或存储、移动结果时抛出异常，组合器会交付 `set_error(std::exception_ptr)`，
+此时无法读取部分结果。没有异常时，按以下顺序确定聚合结果。
 
 1. 任一 child `io_result` 为 error：aggregate `io_result` 为 error，使用 index 最小的
    child error code，并保留 child slots；

@@ -58,7 +58,7 @@
 
 ## 两种协程任务如何处理停止
 
-`forge::task` 在连接时将接收方的停止令牌和可用的启动调度器保存到 promise 环境。
+`forge::task` 在连接时将接收方的停止令牌和可用的启动调度器（`get_start_scheduler`）保存到 promise 环境。
 缺少启动调度器时使用内联调度器。等待的 sender 发出停止完成后，
 `unhandled_stopped` 直接交付停止，协程体不会从该等待点恢复，帧由所有者随后释放。
 值与错误从 `final_suspend` 交付。接收方在不再需要完成参数后，可以在完成回调内销毁已连接的操作状态。
@@ -66,7 +66,8 @@
 
 `forge::io::io_task` 使用显式桥接。
 
-- `await_sender` 将 `io_env` 中的停止令牌暴露给 sender。收到停止时，`await_resume()` 抛出
+- `await_sender` 让子 sender 通过 `get_stop_token` 和 `get_scheduler` 查询 `io_env` 中的停止令牌与调度器。
+  收到停止时，`await_resume()` 抛出
   `forge::io::sender_stopped`。同步完成会在 `await_suspend` 返回后继续，异步完成可在源完成线程继续。
 - `as_sender(io_task<T>, env)` 融合 `io_env.stop_token` 与接收方停止令牌。
   `sender_stopped` 传播到桥接边界时交付 `set_stopped()`。

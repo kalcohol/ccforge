@@ -71,6 +71,9 @@ auto sum = std::linalg::dot(v, v);
 - 不链接系统 BLAS；SIMD 是 Forge 自身的可选实现细节。policy 行为见下节。
 - Level 1、Level 2、Level 3 与辅助视图有直接回归测试。
 - Level 2/3 rank-update 采用当前 draft 的 overwrite/update 分离：不带输入矩阵 `E` 的重载覆盖输出矩阵，带 `E` 的重载计算 `A = E + update`。
+- [`vector_idx_abs_max`](../../test/linalg/runtime/test_linalg_adl_helpers.cpp) 用 `<` 比较幅值，
+  最大值并列时返回首项的索引。复数的比较量为实部与虚部的绝对值之和。
+  输入为空时返回 `std::numeric_limits<size_type>::max()`。
 - 有符号整型的 magnitude（`vector_abs_sum`、`vector_idx_abs_max`、`matrix_one_norm`、
   `matrix_inf_norm` 的逐项绝对值）在对应无符号类型中计算，最小负值（如 `INT_MIN`）有良定义的
   幅值 2^31 而不是 `abs()` 未定义行为。无 init 的 `vector_abs_sum` 按当前 WD

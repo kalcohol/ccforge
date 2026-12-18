@@ -33,7 +33,8 @@
 两个子任务的组合也遵循这一规则。
 
 - `when_all_results` 在错误、EOF 或停止时请求另一个子任务停止。
-  聚合时错误优先于 EOF，EOF 优先于停止，最后才是成功。
+  聚合时，`io_result` 的错误优先于 EOF，EOF 优先于停止，最后才是成功。
+  子任务抛出异常或结果存储失败时，组合器改为交付 `set_error(std::exception_ptr)`，不返回部分结果。
 - `when_any_results` 在共享状态的锁内选出首先登记终态的子任务，然后请求另一个停止。
   两个子任务都结束后才交付。有结果载荷时，另一方在排空过程中返回的 `io_result` 仍可读取。
 - `with_timeout` 将用户任务与定时器组合。定时器先成功时返回 `std::errc::timed_out`，
@@ -68,7 +69,9 @@ sender 操作状态持有到完成。任务只消费一次，不能脱离这两�
 
 同步完成时，`await_sender` 让协程在 `await_suspend` 返回后继续，避免递归恢复。
 异步完成时，后续代码可能运行在定时器、轮询线程或源 sender 的完成线程。
-若需要特定的执行位置，应显式 `co_await forge::io::await_sender(env.executor.schedule())`。
+若需要特定的执行位置，先在 `io_env` 中传入执行器，再显式
+`co_await forge::io::await_sender(env.executor.schedule())`。
+默认构造的 `io_env` 没有执行器，向空执行器调度会交付错误。可用 `if (env.executor)` 检查。
 参见[定时器示例](../../example/forge/forge_timer_await_example.cpp)。
 
 ## 平台边界
