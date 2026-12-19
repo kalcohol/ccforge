@@ -27,7 +27,8 @@ scripts/verify-native.sh preflight-zig
 [独立测试工程](../test/execution/preflight/CMakeLists.txt)编译并运行
 `adaptor_conformance`，另运行 `bulk`、`bulk_d1`、`bulk_routing`、
 `adaptor_completion_sites` 和 `nested_completion_sites`。策略对象与正式工程使用同一组
-原生探测。LLVM 和 GCC 16 使用 C++26，前者还要求 libc++ 实验策略模式，
+原生探测，运行 `execution_native_policy_gate`，并在实验策略可用时运行
+`execution_bulk_routing_experimental`。LLVM 和 GCC 16 使用 C++26，前者还要求 libc++ 实验策略模式，
 后者要求默认模式可用。Zig 使用 C++23，缺少实验库时显式跳过该模式。
 
 容器每次从干净的预检目录开始。使用本地编译器时可保留构建目录，增量重编。
@@ -100,3 +101,5 @@ ctest --test-dir build/dev -R '^unique_resource_runtime$' --no-tests=error --out
 [开发缓存](../scripts/dev-ccache.cmake)在配置结束时给构建目标加编译启动器，保留已有的目标启动器。它按编译器内容和预处理结果检查复用条件。配置探针和原生头依赖扫描仍按原流程运行。保持 Debug 构建路径稳定，跨目录不保证命中。完整验收入口不启用这个脚本。
 
 Linux 原生 Ninja Debug 配置还可手动设置 `-DFORGE_TEST_PROBE_JOBS=4` 和 `-DFORGE_TEST_PREBUILD_PROBES=ON`。并行配置只对列明的独立公开检查生效。涉及配置决策、额外链接库或链接目录的检查继续同步运行。交叉编译、指定工具链文件或全局编译启动器时，请保留默认的单进程设置。显式启用并行探针会让这些配置报错。验证驱动自身的隔离和失败传播可运行 `python3 -B scripts/test_verify_linux.py`。
+
+AppleClang 对应的设置见 [macOS SSH 验证](testing.md#macos-ssh-验证)。

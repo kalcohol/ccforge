@@ -119,16 +119,25 @@ export mock_cleanup_signal=0 mock_output_failure=0 mock_real_cleanup=0 mock_extr
 export mock_path_newline=1
 export mock_remote=/tmp/ccforge-macos.ABC12345
 export FORGE_MACOS_REF='' FORGE_MACOS_KEEP=0
-unset FORGE_MACOS_PATH_PREFIX FORGE_FIXTURE_JOBS FORGE_VERIFY_PARALLEL_LINK
+unset FORGE_MACOS_PATH_PREFIX FORGE_FIXTURE_JOBS FORGE_VERIFY_PARALLEL_LINK FORGE_PROBE_JOBS FORGE_PREBUILD_PROBES
 run_case 0 yes
 grep -Fq 'for std in 23 26' "${scratch}/remote.sh"
 grep -Fq -- '-DFORGE_BUILD_TESTS=ON -DFORGE_BUILD_EXAMPLES=ON' "${scratch}/remote.sh"
 grep -Fq 'ctest --test-dir' "${scratch}/remote.sh"
 grep -Fq "'/opt/homebrew/bin:/usr/local/bin'" "${scratch}/calls"
-grep -Eq '^bash -s -- .* 4 off$' "${scratch}/calls"
+grep -Eq '^bash -s -- .* 4 off 1 0$' "${scratch}/calls"
 FORGE_FIXTURE_JOBS=2 run_case 0 yes
-grep -Eq '^bash -s -- .* 2 off$' "${scratch}/calls"
+grep -Eq '^bash -s -- .* 2 off 1 0$' "${scratch}/calls"
+FORGE_FIXTURE_JOBS=3 FORGE_PROBE_JOBS=5 FORGE_PREBUILD_PROBES=1 run_case 0 yes
+grep -Eq '^bash -s -- .* 3 off 5 1$' "${scratch}/calls"
+grep -Fq -- '-DFORGE_TEST_PROBE_JOBS="${probe_jobs}" -DFORGE_TEST_PREBUILD_PROBES="${prebuild}"' "${scratch}/remote.sh"
+for value in 2 -1 abc; do
+    FORGE_PREBUILD_PROBES="${value}" run_case 2 no
+    [[ ! -s "${scratch}/calls" ]]
+done
 for jobs in 0 -1 abc; do
+    FORGE_PROBE_JOBS="${jobs}" run_case 2 no
+    [[ ! -s "${scratch}/calls" ]]
     FORGE_FIXTURE_JOBS="${jobs}" run_case 2 no
     [[ ! -s "${scratch}/calls" ]]
 done
@@ -154,7 +163,7 @@ run_case 0 yes
 grep -Fq -- '--verify --end-of-options topic with spaces^{commit}' "${scratch}/git-calls"
 grep -Fq ':3rdparty/googletest' "${scratch}/git-calls"
 FORGE_VERIFY_PARALLEL_LINK=1 FORGE_FIXTURE_JOBS=2 run_case 0 yes
-grep -Eq '^bash -s -- .* 2 0123456789012345678901234567890123456789$' "${scratch}/calls"
+grep -Eq '^bash -s -- .* 2 0123456789012345678901234567890123456789 1 0$' "${scratch}/calls"
 grep -Fq 'parallel_scheduler_link/run.cmake' "${scratch}/remote.sh"
 mock_archive_status=31
 run_case 31 no

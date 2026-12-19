@@ -5,7 +5,9 @@
 # Environment: FORGE_MACOS_HOST, FORGE_MACOS_REF, FORGE_MACOS_KEEP=1,
 #              FORGE_MACOS_PATH_PREFIX (default /opt/homebrew/bin:/usr/local/bin),
 #              FORGE_VERIFY_PARALLEL_LINK=1 adds the scheduler link matrix,
-#              FORGE_FIXTURE_JOBS (default 4, independent CTest projects only).
+#              FORGE_FIXTURE_JOBS (default 4, independent CTest projects only),
+#              FORGE_PROBE_JOBS (default 1, parallel configure probes need Ninja),
+#              FORGE_PREBUILD_PROBES=1 builds positive probes during the main build.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -95,6 +97,11 @@ macos_archive() {
 macos_main() {
     MACOS_HOST="${1:-${FORGE_MACOS_HOST:-}}"
     local fixture_jobs="${FORGE_FIXTURE_JOBS:-4}"
+    local probe_jobs="${FORGE_PROBE_JOBS:-1}" prebuild="${FORGE_PREBUILD_PROBES:-0}"
+    if [[ ! "${probe_jobs}" =~ ^[1-9][0-9]*$ || ! "${prebuild}" =~ ^[01]$ ]]; then
+        printf 'FORGE_PROBE_JOBS requires a positive integer and FORGE_PREBUILD_PROBES requires 0 or 1\n' >&2
+        return 2
+    fi
     if [[ ! "${fixture_jobs}" =~ ^[1-9][0-9]*$ ]]; then
         printf 'FORGE_FIXTURE_JOBS must be a positive integer\n' >&2
         return 2
@@ -163,10 +170,12 @@ macos_main() {
         fi
     fi
     path_arg=$(macos_quote "${FORGE_MACOS_PATH_PREFIX-/opt/homebrew/bin:/usr/local/bin}")
-    ssh "${MACOS_SSH_OPTIONS[@]}" "${MACOS_HOST}" "bash -s -- ${remote_arg} ${path_arg} ${fixture_jobs} ${link_candidate}" <<'REMOTE'
+    ssh "${MACOS_SSH_OPTIONS[@]}" "${MACOS_HOST}" "bash -s -- ${remote_arg} ${path_arg} ${fixture_jobs} ${link_candidate} ${probe_jobs} ${prebuild}" <<'REMOTE'
 set -euo pipefail
 root="$1"
 fixture_jobs="${3:-4}"
+probe_jobs="${5:-1}"
+prebuild="${6:-0}"
 fixture_label='^forge_fixture_parallel$'
 export PATH="${2}${2:+:}${PATH}"
 printf '[macos] check host tools\n'
@@ -197,6 +206,17 @@ else
     printf '[macos] make: %s\n' "$(command -v make)"
     command -v make >/dev/null
 fi
+if [[ "${generator}" != Ninja && "${probe_jobs}" != 1 ]]; then
+    printf '[macos] parallel configure probes require Ninja\n' >&2
+    exit 2
+fi
+run_phase() {
+    local phase="$1" started=${SECONDS} rc=0
+    shift
+    "$@" || rc=$?
+    printf '[macos] C++%s %s elapsed %ss (exit %s)\n' "${std}" "${phase}" "$((SECONDS - started))" "${rc}"
+    return "${rc}"
+}
 status=0
 for std in 23 26; do
     if [[ "${4:-off}" != off ]]; then
@@ -211,19 +231,20 @@ for std in 23 26; do
     mode_status=0
     build="${root}/build-cxx${std}"
     printf '[macos] configure C++%s\n' "${std}"
-    if cmake -S "${root}/src" -B "${build}" -G "${generator}" \
+    if run_phase configure cmake -S "${root}/src" -B "${build}" -G "${generator}" \
         -DCMAKE_CXX_COMPILER="$(xcrun --find clang++)" \
         -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_STANDARD="${std}" \
         -DFORGE_BUILD_TESTS=ON -DFORGE_BUILD_EXAMPLES=ON \
+        -DFORGE_TEST_PROBE_JOBS="${probe_jobs}" -DFORGE_TEST_PREBUILD_PROBES="${prebuild}" \
         -DFORGE_TEST_REQUIRE_LIBCPP_EXPERIMENTAL_POLICIES=ON; then
         printf '[macos] build C++%s\n' "${std}"
-        if cmake --build "${build}"; then
+        if run_phase build cmake --build "${build}"; then
             printf '[macos] test C++%s\n' "${std}"
             # Only nested projects with private build and install paths may overlap.
-            ctest --test-dir "${build}" --no-tests=error --output-on-failure \
+            run_phase test ctest --test-dir "${build}" --no-tests=error --output-on-failure \
                 -LE "${fixture_label}" -j 1 || mode_status=$?
             fixture_status=0
-            ctest --test-dir "${build}" --no-tests=ignore --output-on-failure \
+            run_phase fixtures ctest --test-dir "${build}" --no-tests=ignore --output-on-failure \
                 -L "${fixture_label}" -j "${fixture_jobs}" || fixture_status=$?
             if ((mode_status == 0)); then mode_status=${fixture_status}; fi
         else
