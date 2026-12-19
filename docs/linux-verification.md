@@ -75,6 +75,32 @@ python3 scripts/verify-linux.py --workers 3 --build-jobs 10 \
 
 收到非零退出码后，脚本停止分派新通道，等已启动的通道结束后返回非零。失败的通道不会自动重跑。独立副本不会继承原工作树的未提交文件或忽略文件。
 
+## 分给两台 Linux 主机
+
+如果有两台空闲主机，可以把运行大量嵌套工程的通道放在一台，把标准独立检查、执行库和检测器放在另一台。
+两边使用同一提交和对应的 GoogleTest 子模块。每台机器分别按可用内存和处理器数设置并发数。
+
+下面的示例使用 util-linux 的 `flock`。同一用户在一台机器的不同副本里沿用相同的本地锁文件，
+让每次完整验证独占该用户预留的机器资源。锁只协调采用这一约定的启动命令，单次验证内部仍可并行。
+`-n` 在已有验证运行时立即返回非零，此时没有启动新验证。若未设置 `XDG_RUNTIME_DIR`，
+请改用本机上该用户独有的可写目录，放在源码树之外。
+
+```bash
+# Host A
+flock -n "${XDG_RUNTIME_DIR:?}/ccforge-linux.lock" \
+  python3 scripts/verify-linux.py --lanes gcc16 llvm zig --workers 3 \
+  --build-jobs 8 --fixture-jobs 4 --probe-jobs 6 --prebuild-probes
+
+# Host B
+flock -n "${XDG_RUNTIME_DIR:?}/ccforge-linux.lock" \
+  python3 scripts/verify-linux.py --lanes std asan tsan gcc-exec --workers 4 \
+  --build-jobs 8 --fixture-jobs 4 --probe-jobs 6 --prebuild-probes
+```
+
+两条命令各自返回成功后，核对两个 `summary.tsv` 的 `head` 和 `googletest` 均与预期一致，
+七个通道各有一行且 `rc` 全为零。一个进程停止分派不会停止另一台机器的进程。保留各自的结果目录，
+比较整轮耗时时把起跑时间差也算进去。
+
 ## 读计时结果
 
 启动时会打印本次结果目录，位于 `build/review` 下。`summary.tsv` 记录两个提交号、通道、开始时间、墙钟耗时和退出码。并发通道的时间不能直接相加。每条通道的 `timing.tsv` 每行依次是 Unix 毫秒、配置名、阶段、start 或 end、退出码、耗时毫秒。最后两列在开始时为 `-`。只有开始记录的阶段尚未完成或已中断。表中 build 为主构建，test 与 fixtures 还可能包含编译和嵌套配置。
