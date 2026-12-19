@@ -1,22 +1,60 @@
-# Only the native Linux verification images opt in. The compiler and flags
-# can be replayed there without importing targets or a toolchain file.
-if(NOT CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux" OR NOT CMAKE_GENERATOR STREQUAL "Ninja"
+# These workers replay the native test configuration without importing
+# arbitrary targets or a toolchain file.
+if(NOT CMAKE_HOST_SYSTEM_NAME MATCHES "^(Linux|Darwin)$" OR NOT CMAKE_GENERATOR STREQUAL "Ninja"
         OR NOT CMAKE_BUILD_TYPE STREQUAL "Debug" OR CMAKE_TOOLCHAIN_FILE
         OR CMAKE_CROSSCOMPILING OR CMAKE_SYSROOT OR CMAKE_CXX_COMPILER_LAUNCHER)
-    message(FATAL_ERROR "Parallel test probes require native Linux Ninja Debug without a toolchain or launcher")
+    message(FATAL_ERROR "Parallel test probes require native Linux or macOS Ninja Debug without a toolchain or launcher")
+endif()
+
+set(_forge_worker_platform)
+if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
+    if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang" OR CMAKE_CXX_COMPILER_TARGET
+            OR (CMAKE_OSX_ARCHITECTURES AND NOT CMAKE_OSX_ARCHITECTURES STREQUAL CMAKE_HOST_SYSTEM_PROCESSOR))
+        message(FATAL_ERROR "Parallel macOS probes require AppleClang and a single native architecture")
+    endif()
+    # Configure the worker's compiler for the same SDK before project().
+    foreach(_key IN ITEMS CMAKE_OSX_ARCHITECTURES CMAKE_OSX_DEPLOYMENT_TARGET CMAKE_OSX_SYSROOT)
+        if(DEFINED ${_key})
+            list(APPEND _forge_worker_platform "-D${_key}=${${_key}}")
+        endif()
+    endforeach()
 endif()
 
 # These groups use independent, named pass/fail checks. No subsequent
 # configuration decision depends on their answers. Keep detection synchronous.
 set(_forge_independent_sources
-    test_execution_reject_query_mandates.cpp
-    test_execution_reject_removed_names.cpp
+    test_execution_accept_boundary_probes.cpp
+    test_execution_accept_continues_on_multi_value.cpp
+    test_execution_bulk_d1_constraints.cpp
+    test_execution_completion_site_demands.cpp
+    test_execution_connect_requirements.cpp
+    test_execution_proxy_callback_compatibility.cpp
+    test_execution_proxy_query_mandate.cpp
     test_execution_reject_adaptor_constraints.cpp
     test_execution_reject_awaitable.cpp
-    test_execution_bulk_d1_constraints.cpp
-    test_execution_task_rejections.cpp
+    test_execution_reject_empty_when_all.cpp
+    test_execution_reject_mismatched_upon_error.cpp
+    test_execution_reject_movable_operation_state.cpp
+    test_execution_reject_move_only_lvalue_sender.cpp
+    test_execution_reject_query_mandates.cpp
+    test_execution_reject_removed_names.cpp
+    test_execution_reject_spawn_error_sender.cpp
+    test_execution_reject_stopped_optional_dependent_connect.cpp
+    test_execution_reject_stopped_optional_dependent_const_connect.cpp
+    test_execution_reject_stopped_optional_dependent_signatures.cpp
+    test_execution_reject_stopped_optional_empty_value.cpp
+    test_execution_reject_stopped_optional_multi_value.cpp
+    test_execution_reject_stopped_optional_no_value.cpp
+    test_execution_reject_throwing_error_receiver.cpp
+    test_execution_reject_throwing_receiver.cpp
+    test_execution_reject_throwing_stopped_receiver.cpp
+    test_execution_stopped_optional_constraints.cpp
+    test_execution_sync_wait_mandates.cpp
+    test_execution_task_allocation_mandate.cpp
     test_execution_task_configuration.cpp
     test_execution_task_environment_rejections.cpp
+    test_execution_task_rejections.cpp
+    test_execution_task_scheduler_mandate.cpp
     test_execution_task_stop_rejections.cpp)
 
 set(_forge_batch_dir "${CMAKE_CURRENT_BINARY_DIR}/probe-batch")
@@ -70,7 +108,8 @@ function(_forge_finish_probes)
         list(APPEND _commands COMMAND /bin/sh -c [=[exec "$@" </dev/null >&2]=] worker
             "${CMAKE_COMMAND}" --log-level=WARNING
             -S "${CMAKE_CURRENT_FUNCTION_LIST_DIR}" -B "${_forge_batch_dir}/${_slot}" -G Ninja
-            "-DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}" -DCMAKE_BUILD_TYPE=Debug)
+            "-DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}" -DCMAKE_BUILD_TYPE=Debug
+            ${_forge_worker_platform})
     endforeach()
     execute_process(${_commands} RESULTS_VARIABLE _results ERROR_VARIABLE _diagnostics)
     list(LENGTH _results _finished)
