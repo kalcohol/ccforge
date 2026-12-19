@@ -86,6 +86,26 @@ awk -F '\t' '$4 == "end" {printf "%-16s %-10s %8.1f s  rc=%s\n", $2,$3,$6/1000,$
 
 在单通道脚本中也可单独设置 `FORGE_TIMING_FILE`、`FORGE_BUILD_JOBS`、`FORGE_FIXTURE_JOBS`、`FORGE_PROBE_JOBS` 及 `FORGE_PREBUILD_PROBES=1`。计时按追加方式写入。每次调用指定单独的普通文件，放在构建脚本会清理的目录之外。
 
+### 选择要调整的并发数
+
+先看最后结束的通道，再看它在哪个阶段花的时间最多。若几条通道交替领先，比较从首条启动到末条结束的时间。
+
+| 较慢的阶段 | 单独调整 | 同时观察 |
+|---|---|---|
+| `configure` | `--probe-jobs` | 独立编译检查的数量和耗时。增加进程不会加快决定后续配置的串行探测 |
+| `build` | `--build-jobs` | 编译器峰值内存。试用 `--prebuild-probes` 时合计构建和常规测试的时间 |
+| `fixtures` | `--fixture-jobs` | 最慢的嵌套项目、所有子构建的总内存和剩余时限 |
+
+只修改原生交接测试时，可在已启用 `FORGE_TEST_ENABLE_NATIVE_HANDOFF` 和扩展的构建树中单独运行独立项目。
+下面的命令保留每项原有的超时设置。常规组中的运行时检查仍需在正式验证中执行。
+
+```bash
+ctest --test-dir build/llvm -L '^forge_fixture_parallel$' -j 4 --no-tests=error --output-on-failure
+```
+
+做冷启动对照时，每次使用相同提交、工具链和配置参数的新构建目录。只改变一个并发数，
+交换先后次序再测，确认两边运行的测试集合相同。复用同一构建目录适合调试增量修改。
+
 ## 增量开发与可选编译缓存
 
 有宿主工具链时，保留同一个 Ninja 构建目录。首次配置之后可以只构建正在修改的目标。下面的命令需要可用的 LLVM 或 GCC 工具链、Ninja 和 ccache。未安装 ccache 时去掉最后一项配置参数。
