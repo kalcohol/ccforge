@@ -225,7 +225,7 @@ ctest --test-dir build/smoke -R '^example_execution_example_smoke$' --output-on-
 
 ## 可直接复用的配方
 
-每个程序使用一个独立的配方头文件。链接 `forge::recipes` 或复制其中一个头文件，
+配方头文件各自独立，示例可以组合多个配方。链接 `forge::recipes` 或复制其中一个头文件，
 详见[配方用法和取舍](../recipes/README.md)。执行类配方需要运行时示例开关和 sender 支持。
 行协议和预读窗口使用内存流，可关闭所有系统 IO 后端。
 
@@ -233,7 +233,9 @@ ctest --test-dir build/smoke -R '^example_execution_example_smoke$' --output-on-
 | --- | --- | --- | --- |
 | [`forge_recipe_async_drain`](../example/recipes/forge_recipe_async_drain_example.cpp) | 等待生产者派发的任务排空，再读取合计 | 配方＋运行时＋SENDERS | `example_forge_recipe_async_drain_smoke` |
 | [`forge_recipe_async_flush`](../example/recipes/forge_recipe_async_flush_example.cpp) | 等待日志记录写入缓冲，再在工作线程刷写，同时保留请求结果和已写字节数 | 配方＋运行时＋SENDERS | `example_forge_recipe_async_flush_smoke` |
+| [`forge_recipe_batch_import`](../example/recipes/forge_recipe_batch_import_example.cpp) | 按批次暂存输入，成功后提交，停止或失败时仍归还暂存区 | 配方＋运行时＋SENDERS | `example_forge_recipe_batch_import_smoke` |
 | [`forge_recipe_bounded_pipeline`](../example/recipes/forge_recipe_bounded_pipeline_example.cpp) | 用一个工作线程和容量为 1 的队列按顺序处理输入 | 配方＋运行时＋SENDERS | `example_forge_recipe_bounded_pipeline_smoke` |
 | [`forge_recipe_bounded_unordered`](../example/recipes/forge_recipe_bounded_unordered_example.cpp) | 限制未消费的任务数，先处理已经完成的结果 | 配方＋运行时＋SENDERS | `example_forge_recipe_bounded_unordered_smoke` |
+| [`forge_recipe_frame16`](../example/recipes/forge_recipe_frame16_example.cpp) | 在同一预读窗口中区分二进制正文、空帧与 EOF | 配方 | `example_forge_recipe_frame16_smoke` |
 | [`forge_recipe_line_protocol`](../example/recipes/forge_recipe_line_protocol_example.cpp) | 把分段收到的 PING 读成一行，回复 PONG | 配方 | `example_forge_recipe_line_protocol_smoke` |
 | [`forge_recipe_read_ahead`](../example/recipes/forge_recipe_read_ahead_example.cpp) | 保留命令行之后预读到的正文 | 配方 | `example_forge_recipe_read_ahead_smoke` |

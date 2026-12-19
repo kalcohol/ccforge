@@ -9,6 +9,7 @@
 | 用一个工作线程按顺序处理有界队列 | [bounded_pipeline.hpp](include/forge/recipes/execution/bounded_pipeline.hpp) | [容量为 1 的流水线](../example/recipes/forge_recipe_bounded_pipeline_example.cpp) |
 | 限制并发并按完成顺序消费 | [bounded_unordered.hpp](include/forge/recipes/execution/bounded_unordered.hpp) | [先处理已完成的任务](../example/recipes/forge_recipe_bounded_unordered_example.cpp) |
 | 在同步读取之间保留字节和终态 | [read_ahead.hpp](include/forge/recipes/io/read_ahead.hpp) | [读命令后切换到定长正文](../example/recipes/forge_recipe_read_ahead_example.cpp) |
+| 读写两字节长度前缀的二进制消息 | [frame16.hpp](include/forge/recipes/io/frame16.hpp) | [从同一个预读窗口读取两帧](../example/recipes/forge_recipe_frame16_example.cpp) |
 | 读写按 LF 分隔的消息，保留部分传输信息 | [line_protocol.hpp](include/forge/recipes/io/line_protocol.hpp) | [分段收到 PING，回复 PONG](../example/recipes/forge_recipe_line_protocol_example.cpp) |
 
 [所有示例](../docs/examples.md) · [Forge 实践手册](../docs/forge-cookbook.md) · [安装选项](../docs/install-options.md)
@@ -28,12 +29,23 @@ target_link_libraries(myapp PRIVATE forge::recipes)
 使用安装包时，在配置 **CC Forge 本身** 时加 `-DFORGE_INSTALL_RECIPES=ON`，
 在使用方把上面的 `include` 换成 `find_package(CCForge CONFIG REQUIRED)`。
 默认安装不含 recipes。运行下方执行类例子需要可用的 `<execution>` sender 支持和
-Forge 运行时。预读窗口和行协议只用可移植的同步流，不需要系统 IO 后端。
+Forge 运行时。预读窗口、二进制帧和行协议只用可移植的同步流，不需要系统 IO 后端。
 
 需要更改策略时，复制所需的单个头文件到自己的项目，保留 MIT 许可声明，
 改用项目自己的命名空间和包含路径，链接 `forge::forge` 即可。相应的
 [场景测试](../test/forge/runtime/) 可随实现一起迁移。下面的 C++ 片段分别放在函数体中，
 所需头文件见表中的调用示例，抛出 `std::system_error` 时再包含 `<system_error>`。
+
+## 只构建和测试配方
+
+从仓库根目录运行。首次配置需要 GoogleTest 子模块。已有开启扩展、测试和示例的构建目录时，
+可以从构建这一步开始。`forge_recipe_programs` 只构建当前配置可用的配方测试和示例。
+
+```bash
+cmake -S . -B build/recipes -DCMAKE_CXX_STANDARD=23 -DFORGE_BUILD_TESTS=ON -DFORGE_BUILD_EXAMPLES=ON
+cmake --build build/recipes --target forge_recipe_programs
+ctest --test-dir build/recipes -R '^(example_)?forge_recipe_' --no-tests=error --output-on-failure
+```
 
 ## 先排空，再读取结果
 
@@ -93,6 +105,12 @@ auto count = std::this_thread::sync_wait(forge::recipes::bounded_pipeline(
 - 任务持有队列和两个回调。调用者保持线程池、strand 及回调借用的数据有效，直到操作完成。
   一方异常或停止时，`when_all` 请求另一方停止并等待汇合。已经执行的回调不会回滚。
   调度被拒绝时，`sync_wait` 返回空结果，和正常处理零个元素不同。
+
+[分批导入](../example/recipes/forge_recipe_batch_import_example.cpp)把已到齐的多行数据按相邻区间
+送给工作线程。借用的输入要保留到流水线结束。队列容量限制等待的批次，不能限制暂存区的总大小。
+只有生产者和消费者都成功，才调度最后的提交。提交可以单独失败。外层 `scope_exit` 在归还控制权前
+清空暂存区，下一次导入即可复用。对照[日志刷写](../example/recipes/forge_recipe_async_flush_example.cpp)，
+即使请求失败，日志仍要记录那次尝试。两种策略都由调用方选择。
 
 ## 限制并发并按完成顺序消费
 
@@ -160,6 +178,32 @@ auto remaining = input.buffered();                // 5 bytes in this example
 - 底层同时返回字节和 EOF 或错误时，终态随该批最后一个字节交付。
   一次读到多条记录时，前面的完整记录可照常处理。
 - 预读会多一次内存复制。适用负载见[分段输入对照](../docs/forge-cookbook.md#用预读窗口处理分段输入)。
+
+## 两字节长度前缀
+
+消息以两个大端序字节表示正文长度，允许空正文和任意字节，最长 65535 字节。
+`read_frame16(input, storage)` 和 `write_frame16(output, payload)` 均返回
+`io_result<std::size_t, std::size_t>`。两个计数分别表示已传输的前缀字节数和正文字节数。
+结果对象保留 EOF 状态，单看错误码无法区分正常完成与 EOF。
+
+```cpp
+std::array<std::byte, 4096> bytes;
+auto frame = forge::recipes::read_frame16(input, {bytes.data(), bytes.size()});
+auto [error, prefix, size] = frame;
+if (frame) {
+    consume(std::span{bytes}.first(size));
+} else if (frame.eof() && prefix == 0) {
+    finish();
+} else {
+    discard_stream(error, prefix, size);
+}
+```
+
+上例中的 `consume`、`finish` 和 `discard_stream` 由应用提供。完整空帧是成功，前缀读到一半
+或缺少正文时遇到 EOF 是截断。读入上限取自调用方提供的缓冲区。超限时返回
+`std::errc::message_size`，只消耗前缀，正文仍在当前流中。示例选择放弃该流。
+若使用 `read_ahead`，后续读取要沿用同一个窗口，正文存储与窗口不得重叠。
+写入超长消息时不会写出前缀。短写后从头重发会重复已写部分。
 
 ## LF 行协议
 

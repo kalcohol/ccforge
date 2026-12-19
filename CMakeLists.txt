@@ -108,6 +108,10 @@ if(FORGE_IS_TOP_LEVEL)
 
     if(FORGE_BUILD_TESTS)
         enable_testing()
+        if(TARGET forge::recipes)
+            # A focused build for the registered recipe tests and smoke examples.
+            add_custom_target(forge_recipe_programs)
+        endif()
     endif()
 
     if(FORGE_BUILD_EXAMPLES)

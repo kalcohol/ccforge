@@ -11,8 +11,10 @@
 #include <forge/io/memory_stream.hpp>
 #include <string_view>
 
+bool verify_binary_record();
+
 int main() {
     forge::io::memory_read_stream input{std::string_view{"HELLO\n"}, 2};
     auto result = forge::recipes::read_line(input, 6);
-    return result && forge::io::get<1>(result) == "HELLO" ? 0 : 1;
+    return result && forge::io::get<1>(result) == "HELLO" && verify_binary_record() ? 0 : 1;
 }
