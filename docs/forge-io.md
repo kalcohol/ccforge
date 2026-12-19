@@ -238,6 +238,14 @@ late partial slot；用户 task 先完成时，它的原 value/error/EOF 状态�
 `example/forge/forge_coro_timeout_example.cpp` 用 scripted memory read 展示 task-first 与
 timer-first 两条路径。
 
+[挂起读取示例](../example/forge/forge_io_timeout_example.cpp)先在写端仍打开的空管道上启动读取。
+数据和计时器都可能先到。即使聚合结果为 `timed_out`，也应查看 `payload.first` 是否保存了读取结果。
+若有，按实际字节数处理已读数据。示例仅在没有读取结果且已知管道里有数据时才再次读取。
+正常 EOF、外部停止和超时分别处理。
+
+示例为一次会话独占两个上下文。外部线程收到终止信号后关闭 IO 入口，等待轮询线程和计时器回调退出，
+再销毁连接的操作并归还缓冲区。共享上下文的应用应由所有者统一排空，单个请求不能关闭其他请求的入口。
+
 `<forge/io/env.hpp>` 独立提供 `executor_ref` 和 `io_env`。
 `<forge/io/coro.hpp>` 包含该头文件，提供 `io_task` 及其与 sender 互通的接口。
 

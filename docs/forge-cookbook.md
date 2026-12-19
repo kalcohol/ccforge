@@ -63,6 +63,10 @@
 - 计时器停止时走停止通道。示例用 `timer_context` 执行真实等待，另用可控时钟检查截止时刻。
   缓存页、目标缓冲区和计时器都要保留到任务结束。
 
+对于已经挂起的系统读取，参考[管道读取超时](../example/forge/forge_io_timeout_example.cpp)。
+用 `with_timeout` 请求取消尚未完成的读取，等待两个操作结束。即使计时器先完成，
+读取也可能已经取走字节。先核对[读取结果](forge-io.md#组合器)再决定如何继续。
+
 ## 管理请求和会话
 
 用 [`bounded_channel<T>`](../example/forge/forge_channel_example.cpp) 传递消息。
@@ -180,9 +184,19 @@ Linux 新线程会继承创建线程的 CPU 亲和性。若初始化线程只绑
 - 对互不依赖的区间，可按[并行求和示例](../example/execution/execution_parallel_scheduler_example.cpp)
   在各块内循环，最后汇总。选择批大小时同时比较吞吐量和单条记录的完成延迟。
 
-如果任务可以乱序完成，最终结果却要按输入顺序发布，参见
-[固定批次的订单小计](../recipes/README.md#并发计算按输入顺序交付)。
-把已完成但还未发布的结果也算入预算，避免首项变慢时持续积压。
+如果任务可以乱序完成，最终结果却要按输入顺序发布，
+可选[固定批次或滑动窗口](../recipes/README.md#并发计算按输入顺序交付)。
+前者等整批检查完再发布，后者每交付一项就能补入一项。两者都把已完成但尚未发布的结果算入预算。
+
+### 给稀疏输入设置交付期限
+
+[按数量或时间分批](../example/forge/forge_timed_batch_example.cpp)使用一个外部消费线程。
+收下本批第一条样本时设定五毫秒的期限，后续样本不延长期限。凑满三条就立即交付。
+若一直没有新输入，定时器会打断本次接收，通道保持开放。消费线程恰好在截止时刻观察到新样本时，
+先交付原批，再用新样本开启下一批。时间按消费线程取到样本时计算，唤醒和调度也会带来延迟。
+
+生产者发出结束标记时，消费者交付最后一批。若观察到停止，消费者把尚未交付的样本交还调用方。
+示例的交付函数很快且不会抛异常。若交付本身也会阻塞，需要单独计算积压和等待时间。
 
 ## 限制在途任务并等待异步清理
 
@@ -327,7 +341,7 @@ auto finished = ex::when_all(std::move(result), ex::unstoppable(std::move(tail))
 - [分批读取](../example/forge/forge_io_batch_example.cpp)把固定数量的样本放在同一个 `io_task` 里。
   每次短读后继续填充剩余区域，直到装满或到达 EOF。工作线程处理最后一批中的完整样本，
   剩下的单个字节表示最后一条记录不完整。示例在外部线程等待每批完成，适用于连续到达的离线数据。
-  稀疏的实时输入还需要一条提前交付规则，避免一直等待凑满。
+  稀疏输入可借鉴[按期限交付](#给稀疏输入设置交付期限)的规则，避免一直等待凑满。
 - 在协程里，通过 `<forge/io/context_await.hpp>` [等待平台操作](../example/forge/forge_context_await_example.cpp)。
   Linux 上可以通过 [`io_env` 的停止令牌](../example/forge/forge_context_cancel_example.cpp)取消挂起的就绪等待。
   Linux 的 [`io_uring_context`](../example/forge/forge_io_uring_read_write_example.cpp) 需另行选择，直接等待完成结果。
