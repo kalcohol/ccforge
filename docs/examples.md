@@ -60,6 +60,7 @@ ctest --test-dir build/smoke -R '^example_execution_example_smoke$' --output-on-
 | --- | --- | --- | --- |
 | [`execution_example`](../example/execution/execution_example.cpp) | 用 `just` 送入 10，`then` 加一，从 `sync_wait` 的结果中取出 11 | SENDERS | `example_execution_example_smoke` |
 | [`execution_let`](../example/execution/execution_let_example.cpp) | 用 `let_value` 返回下一个 sender，将 7 乘以 3 后得到 21 | SENDERS | `example_execution_let_smoke` |
+| [`execution_lookup`](../example/execution/execution_lookup_example.cpp) | 用 `when_all_with_variant` 同时保留两次查询各自的缓存视图或带版本号的回源结果 | SENDERS | `example_execution_lookup_smoke` |
 | [`execution_combinators_example`](../example/execution/execution_combinators_example.cpp) | 用 `when_all` 一次取得整数和浮点数，再用 `spawn` 和 `join` 等待无返回值的工作 | SENDERS | `example_execution_combinators_example_smoke` |
 | [`execution_schedulers`](../example/execution/execution_schedulers_example.cpp) | 先原地执行，再用 `starts_on` 把任务交给另一线程的 `run_loop` | SENDERS | `example_execution_schedulers_smoke` |
 | [`execution_on`](../example/execution/execution_on_example.cpp) | 用两个事件循环核对 `on` 的两种形式，观察临时切换调度器后在哪个线程继续 | SENDERS | `example_execution_on_smoke` |
@@ -154,6 +155,7 @@ ctest --test-dir build/smoke -R '^example_execution_example_smoke$' --output-on-
 | [`forge_single_thread_context`](../example/forge/forge_single_thread_context_example.cpp) | 连续调度两次，检查两次返回的线程 ID 相同 | 运行时 | `example_forge_single_thread_context_smoke` |
 | [`forge_system_context`](../example/forge/forge_system_context_example.cpp) | 用 `system_context::get()` 取得共享上下文并在任务中查询线程数 | 运行时 | `example_forge_system_context_smoke` |
 | [`forge_timer_context`](../example/forge/forge_timer_context_example.cpp) | 用独立定时器的 `schedule_after` 等待一次 1 毫秒的延迟 | 运行时 | `example_forge_timer_context_smoke` |
+| [`forge_read_at`](../example/forge/forge_read_at_example.cpp) | 为固定偏移的缓存页读取设置次数和截止时间，有部分进度时直接交还调用方 | 运行时＋SENDERS | `example_forge_read_at_smoke` |
 | [`forge_runtime_context`](../example/forge/forge_runtime_context_example.cpp) | 从同一上下文取得 CPU 调度器和定时器，先计算 42，再等待定时任务 | 运行时 | `example_forge_runtime_context_smoke` |
 | [`forge_strand`](../example/forge/forge_strand_example.cpp) | 在双线程池上用 `start_detached` 提交两个写操作，等待 `strand` 并核对写入顺序 | 运行时 | `example_forge_strand_smoke` |
 
@@ -236,6 +238,7 @@ ctest --test-dir build/smoke -R '^example_execution_example_smoke$' --output-on-
 | [`forge_recipe_batch_import`](../example/recipes/forge_recipe_batch_import_example.cpp) | 按批次暂存输入，成功后提交，停止或失败时仍归还暂存区 | 配方＋运行时＋SENDERS | `example_forge_recipe_batch_import_smoke` |
 | [`forge_recipe_bounded_pipeline`](../example/recipes/forge_recipe_bounded_pipeline_example.cpp) | 用一个工作线程和容量为 1 的队列按顺序处理输入 | 配方＋运行时＋SENDERS | `example_forge_recipe_bounded_pipeline_smoke` |
 | [`forge_recipe_bounded_unordered`](../example/recipes/forge_recipe_bounded_unordered_example.cpp) | 限制未消费的任务数，先处理已经完成的结果 | 配方＋运行时＋SENDERS | `example_forge_recipe_bounded_unordered_smoke` |
+| [`forge_recipe_ordered`](../example/recipes/forge_recipe_ordered_example.cpp) | 并发计算订单行小计，每批到齐后按输入顺序发布，限制待排结果的数量 | 配方＋运行时＋SENDERS | `example_forge_recipe_ordered_smoke` |
 | [`forge_recipe_frame16`](../example/recipes/forge_recipe_frame16_example.cpp) | 在同一预读窗口中区分二进制正文、空帧与 EOF | 配方 | `example_forge_recipe_frame16_smoke` |
 | [`forge_recipe_line_protocol`](../example/recipes/forge_recipe_line_protocol_example.cpp) | 把分段收到的 PING 读成一行，回复 PONG | 配方 | `example_forge_recipe_line_protocol_smoke` |
 | [`forge_recipe_read_ahead`](../example/recipes/forge_recipe_read_ahead_example.cpp) | 保留命令行之后预读到的正文 | 配方 | `example_forge_recipe_read_ahead_smoke` |

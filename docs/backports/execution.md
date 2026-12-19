@@ -1048,6 +1048,10 @@ COMMON-DOMAIN 检查完整的 common type 默认构造表达式，不可构造�
 - [execution_example.cpp](../../example/execution/execution_example.cpp)：execution 的接口组合与完成结果。
 
 - [execution_let_example.cpp](../../example/execution/execution_let_example.cpp)：execution let 的接口组合与完成结果。
+- [execution_lookup_example.cpp](../../example/execution/execution_lookup_example.cpp) 用 `when_all_with_variant`
+  汇合两个查询。每个查询命中缓存时返回借用的视图，回源时返回字符串和版本号。
+  结果按输入顺序排列，每个位置各有一个 `variant`。示例用元组类型取值，不依赖候选的排列顺序。
+  使用缓存视图期间，调用方需保留相应的缓存条目。
 
 - [execution_on_example.cpp](../../example/execution/execution_on_example.cpp)：execution on 的接口组合与完成结果。
 
