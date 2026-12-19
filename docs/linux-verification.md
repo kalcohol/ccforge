@@ -13,6 +13,34 @@
 
 矩阵只验证启动时的提交。多项改动需要相同的验证时，可以先逐项运行相关目标，再对包含所有改动的提交运行完整矩阵。
 
+## 执行库定向预检
+
+改动适配器约束、完成位置或 `bulk` 时，先用工作树中的源码做一次小范围检查。需要
+GoogleTest 子模块。从下面三条命令中选择需要的工具链，同一份工作树内依次运行。
+
+```bash
+scripts/verify-native.sh preflight-llvm
+scripts/verify-native.sh preflight-gcc16
+scripts/verify-native.sh preflight-zig
+```
+
+[独立测试工程](../test/execution/preflight/CMakeLists.txt)编译并运行
+`adaptor_conformance`，另运行 `bulk`、`bulk_d1`、`bulk_routing`、
+`adaptor_completion_sites` 和 `nested_completion_sites`。策略对象与正式工程使用同一组
+原生探测。LLVM 和 GCC 16 使用 C++26，前者还要求 libc++ 实验策略模式，
+后者要求默认模式可用。Zig 使用 C++23，缺少实验库时显式跳过该模式。
+
+容器每次从干净的预检目录开始。使用本地编译器时可保留构建目录，增量重编。
+
+```bash
+cmake -S test/execution/preflight -B build/dev-execution -G Ninja -DCMAKE_CXX_STANDARD=23
+cmake --build build/dev-execution
+ctest --test-dir build/dev-execution --no-tests=error --output-on-failure
+```
+
+此工程只检查执行库回移。检测到宿主已有完整或部分原生 sender 时，配置会停止。
+定向检查没有覆盖完整工程的配置反例、其他测试和平台。合入前仍按变更范围运行正式验证。
+
 ## 同机并行
 
 需要 Linux、Python 3、Git、Podman、已初始化的 `3rdparty/googletest` 和干净的主仓及子模块。以下命令从仓库根执行。

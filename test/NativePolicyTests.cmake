@@ -103,9 +103,15 @@ function(forge_check_policy_gate mode)
         return()
     endif()
     forge_prepare_policy_probe(${mode})
-    forge_expect_cxx_source_compiles(FORGE_TEST_${mode}_POLICY_GATE
-        "${FORGE_TEST_POLICY_SUPPORT}/native_policy_gate.cpp" TRUE
-        "forge_native_execution.hpp disagrees with the native policy names that link (${mode})" OWNER STD)
+    # Also used by standalone projects without the full test registration.
+    set(_result FORGE_TEST_${mode}_POLICY_GATE)
+    unset(${_result} CACHE)
+    unset(${_result})
+    file(READ "${FORGE_TEST_POLICY_SUPPORT}/native_policy_gate.cpp" _source)
+    _forge_check_std_cxx_source_compiles("${_source}" ${_result})
+    if(NOT ${_result})
+        message(FATAL_ERROR "forge_native_execution.hpp disagrees with the native policy names that link (${mode})")
+    endif()
 endfunction()
 
 # Give a test target its mode. Every policy test target gets the expectations,

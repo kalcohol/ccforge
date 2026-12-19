@@ -29,6 +29,8 @@
 #   asan    LLVM/libc++ container, -std=c++26 + -fsanitize=address,undefined.
 #           Runs the execution + forge utility + Hive subsets and focused SIMD
 #           memory/operator/math/bit tests under ASan+UBSan.
+#   preflight-llvm, preflight-gcc16, preflight-zig
+#           Focused execution adaptor and bulk checks for development.
 #   all     gcc16-slim + llvm + zig + local + gcc-exec + tsan + asan (default).
 #
 # FORGE_FIXTURE_JOBS sets the parallelism for independent nested CMake tests
@@ -297,6 +299,29 @@ target_gcc16() {
     ok "gcc16 verified"
 }
 
+# A separate project keeps the full suite's registration and probes intact.
+target_preflight() {
+    local lane="$1" std=26 requirement
+    case "${lane}" in
+        llvm)  requirement=-DFORGE_TEST_REQUIRE_LIBCPP_EXPERIMENTAL_POLICIES=ON ;;
+        gcc16) requirement=-DFORGE_TEST_REQUIRE_NATIVE_POLICIES=ON ;;
+        zig)   std=23; requirement=-DFORGE_TEST_REQUIRE_LIBCPP_EXPERIMENTAL_POLICIES=OFF ;;
+    esac
+    build_image "forge-${lane}" "containers/Containerfile.${lane}"
+    forge_run_container -v "${REPO_ROOT}:/src:Z" -w /src "${forge_image_id}" bash -lc '
+        set -euo pipefail
+        source scripts/lib/verification-run.sh
+        if [[ "$1" == zig ]]; then forge_zig_limits; fi
+        scope="preflight-$1"
+        builddir="build/$scope"
+        rm -rf "${builddir}"
+        forge_timed "$scope" configure cmake -S test/execution/preflight -B "$builddir" -G Ninja \
+            -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_STANDARD="$2" "$3"
+        forge_timed "$scope" build cmake --build "$builddir"
+        forge_timed "$scope" test ctest --test-dir "$builddir" --no-tests=error --output-on-failure
+    ' bash "${lane}" "${std}" "${requirement}"
+}
+
 target_llvm() {
     build_image forge-llvm containers/Containerfile.llvm
     log "llvm/libc++: configuring + testing -std=c++26 (native dims, injected alignment)"
@@ -532,6 +557,7 @@ fi
 
 for t in "${targets[@]}"; do
     case "${t}" in
+        preflight-llvm|preflight-gcc16|preflight-zig) target_preflight "${t#preflight-}" ;;
         gcc16) target_gcc16 ;;
         gcc16-slim) target_gcc16_slim ;;
         llvm)  target_llvm ;;
