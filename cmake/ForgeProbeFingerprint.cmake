@@ -256,9 +256,11 @@ function(_forge_collect_probe_inputs out_variables out_environment language_stan
 
     get_cmake_property(_forge_variables VARIABLES)
     foreach(_forge_variable IN LISTS _forge_variables)
-        if(_forge_variable MATCHES
-                "^CMAKE_(CXX|EXE_LINKER|STATIC_LINKER)_FLAGS(_[A-Za-z0-9_]+)?$"
-                AND NOT "${${_forge_variable}}" STREQUAL "")
+        # CMake expands all if() arguments before evaluating the condition.
+        if(NOT _forge_variable MATCHES "^CMAKE_(CXX|EXE_LINKER|STATIC_LINKER)_FLAGS(_[A-Za-z0-9_]+)?$")
+            continue()
+        endif()
+        if(NOT "${${_forge_variable}}" STREQUAL "")
             # Empty dynamic flag names add no probe input. Omitting them also
             # keeps the key set stable when an unset flags variable is restored.
             list(APPEND _forge_scalar_inputs "${_forge_variable}")

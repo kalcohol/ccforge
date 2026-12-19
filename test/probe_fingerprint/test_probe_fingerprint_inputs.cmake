@@ -25,6 +25,15 @@ function(_forge_require_fingerprint_change description before after)
     endif()
 endfunction()
 
+# Expanding an unrelated variable can itself trigger a policy diagnostic.
+function(_forge_unrelated_access name access)
+    if(access STREQUAL "READ_ACCESS")
+        message(FATAL_ERROR "Probe fingerprint read unrelated variable ${name}")
+    endif()
+endfunction()
+set(FORGE_UNRELATED_SETTING "unrelated")
+variable_watch(FORGE_UNRELATED_SETTING _forge_unrelated_access)
+
 # Isolate each additive input so another setting cannot mask its normalization.
 function(_forge_check_empty_input variable_name)
     unset(${variable_name})
