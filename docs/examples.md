@@ -219,6 +219,7 @@ ctest --test-dir build/smoke -R '^example_execution_example_smoke$' --output-on-
 | [`forge_context_cancel`](../example/forge/forge_context_cancel_example.cpp) | 对已挂起的可读等待请求停止，检查接收者收到 `set_stopped` | epoll | `example_forge_context_cancel_smoke` |
 | [`forge_io_readiness`](../example/forge/forge_io_readiness_example.cpp) | 等待非阻塞管道的 `readable` 通知，再自行读取并核对字符 | 运行时＋epoll | `example_forge_io_readiness_smoke` |
 | [`forge_io_read_write`](../example/forge/forge_io_read_write_example.cpp) | 把借用的 `span` 交给异步读写操作，检查管道两端的字节数与内容 | 运行时＋epoll | `example_forge_io_read_write_smoke` |
+| [`forge_io_batch`](../example/forge/forge_io_batch_example.cpp) | 从管道分批读取双字节采样值，在工作线程求和并区分短末批和截断记录 | 运行时＋SENDERS＋epoll | `example_forge_io_batch_smoke` |
 | [`forge_io_half_close`](../example/forge/forge_io_half_close_example.cpp) | 用写半关闭标记请求结束，对端读到 EOF 后通过同一连接回复 | 运行时＋epoll | `example_forge_io_half_close_smoke` |
 | [`forge_io_pipeline`](../example/forge/forge_io_pipeline_example.cpp) | 管道可读后用 `continues_on` 切到 `strand`，读出一个字符并发到通道 | 运行时＋epoll | `example_forge_io_pipeline_smoke` |
 | [`forge_io_typed_error`](../example/forge/forge_io_typed_error_example.cpp) | 将无效描述符的就绪操作装入 `erased_sender`，通过 `wait_result` 读取 `invalid_handle` | 运行时＋epoll | `example_forge_io_typed_error_smoke` |
@@ -240,5 +241,6 @@ ctest --test-dir build/smoke -R '^example_execution_example_smoke$' --output-on-
 | [`forge_recipe_bounded_unordered`](../example/recipes/forge_recipe_bounded_unordered_example.cpp) | 限制未消费的任务数，先处理已经完成的结果 | 配方＋运行时＋SENDERS | `example_forge_recipe_bounded_unordered_smoke` |
 | [`forge_recipe_ordered`](../example/recipes/forge_recipe_ordered_example.cpp) | 并发计算订单行小计，每批到齐后按输入顺序发布，限制待排结果的数量 | 配方＋运行时＋SENDERS | `example_forge_recipe_ordered_smoke` |
 | [`forge_recipe_frame16`](../example/recipes/forge_recipe_frame16_example.cpp) | 在同一预读窗口中区分二进制正文、空帧与 EOF | 配方 | `example_forge_recipe_frame16_smoke` |
+| [`forge_recipe_dispatch`](../example/recipes/forge_recipe_dispatch_example.cpp) | 让工作线程借用完整消息，按结果编号回收缓冲区 | 配方＋运行时＋SENDERS | `example_forge_recipe_dispatch_smoke` |
 | [`forge_recipe_line_protocol`](../example/recipes/forge_recipe_line_protocol_example.cpp) | 把分段收到的 PING 读成一行，回复 PONG | 配方 | `example_forge_recipe_line_protocol_smoke` |
 | [`forge_recipe_read_ahead`](../example/recipes/forge_recipe_read_ahead_example.cpp) | 保留命令行之后预读到的正文 | 配方 | `example_forge_recipe_read_ahead_smoke` |

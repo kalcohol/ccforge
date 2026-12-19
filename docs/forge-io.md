@@ -799,6 +799,8 @@ state/record terminal release tail；仅活到 context destructor 返回并不�
 - `example/forge/forge_io_pipeline_example.cpp`：IO readiness -> strand continuation ->
   channel message。
 - `example/forge/forge_io_read_write_example.cpp`：borrowed span + async read/write convenience。
+- [分批读取示例](../example/forge/forge_io_batch_example.cpp)用显式资源分配协程帧，每次从 Linux 管道
+  取得最多三个采样值。换到工作线程后只汇总完整的采样值，单独报告 EOF 处的不完整记录。
 - [写半关闭示例](../example/forge/forge_io_half_close_example.cpp)用两个协程分别扮演客户端和服务端，双方都用 EOF 标记消息结束。
 - `example/forge/forge_context_await_example.cpp`：coroutine facade over context sender；
   Linux 下演示 await readiness 后由用户代码执行 nonblocking `read(2)`。

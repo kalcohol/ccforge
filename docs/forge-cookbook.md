@@ -311,6 +311,10 @@ auto finished = ex::when_all(std::move(result), ex::unstoppable(std::move(tail))
 两者都未计元数据。整块都要交付时，共享可省去各做一份副本的成本。选择时同时计量
 复制量和最慢消费者造成的积压，必要时[限制在途工作](#限制在途任务并等待异步清理)。
 
+[分发采样消息](../example/recipes/forge_recipe_dispatch_example.cpp)展示了短消息的一种选择。
+已知消息上限和并发数时，可以为每个在途任务预留一个缓冲区。
+读取方按实际完成的任务编号归还缓冲区。若下游要长期保留少量消息，可在归还之前只复制选中的正文。
+
 ## 从系统 IO 转到协议处理
 
 按[平台支持](forge-io.md)选择后端。调用方持有文件描述符或 `HANDLE` 和缓冲区。
@@ -320,6 +324,10 @@ auto finished = ex::when_all(std::move(result), ex::unstoppable(std::move(tail))
   通知描述符就绪，调用方执行实际读写。也可以交给
   [`async_read_some` 和 `async_write_some`](../example/forge/forge_io_read_write_example.cpp)，
   按返回的实际字节数推进位置。用 `continues_on` 把后续协议处理移交给线程池或 strand。
+- [分批读取](../example/forge/forge_io_batch_example.cpp)把固定数量的样本放在同一个 `io_task` 里。
+  每次短读后继续填充剩余区域，直到装满或到达 EOF。工作线程处理最后一批中的完整样本，
+  剩下的单个字节表示最后一条记录不完整。示例在外部线程等待每批完成，适用于连续到达的离线数据。
+  稀疏的实时输入还需要一条提前交付规则，避免一直等待凑满。
 - 在协程里，通过 `<forge/io/context_await.hpp>` [等待平台操作](../example/forge/forge_context_await_example.cpp)。
   Linux 上可以通过 [`io_env` 的停止令牌](../example/forge/forge_context_cancel_example.cpp)取消挂起的就绪等待。
   Linux 的 [`io_uring_context`](../example/forge/forge_io_uring_read_write_example.cpp) 需另行选择，直接等待完成结果。
