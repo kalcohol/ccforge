@@ -136,7 +136,7 @@ run_hive_consumers() {
 
 assert_no_os_probes() {
     local build_dir="$1"
-    if grep -Eq '^FORGE_(RUNTIME_PROBE_FINGERPRINT|PROBE_LINUX_EPOLL_EVENTFD|PROBE_LINUX_IO_URING|PROBE_WINDOWS_IOCP):' \
+    if grep -Eq '^FORGE_(RUNTIME_PROBE_FINGERPRINT|PROBE_LINUX_EPOLL_EVENTFD|PROBE_LINUX_IO_URING|PROBE_WINDOWS_IOCP|PROBE_MACOS_KQUEUE):' \
             "${build_dir}/CMakeCache.txt"; then
         log "ERROR: OS IO probe cache entries found in ${build_dir}"
         exit 1

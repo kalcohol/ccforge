@@ -44,6 +44,10 @@ static_assert([] {
 #error "forge::std must not expose include/forge extension headers"
 #endif
 
+#if defined(FORGE_HAS_FORGE_IO_BACKEND) || defined(FORGE_HAS_FORGE_IO_MACOS_KQUEUE_BACKEND)
+#error "forge::std must not select an extension IO backend"
+#endif
+
 int main() {
     auto result = std::this_thread::sync_wait(std::execution::just(7));
     if (!result || std::get<0>(*result) != 7) {

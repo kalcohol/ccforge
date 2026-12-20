@@ -4,6 +4,13 @@
 #include <forge/static_thread_pool.hpp>
 #include <forge/unique_resource.hpp>
 
+#if defined(CCFORGE_EXPECT_KQUEUE) != defined(FORGE_HAS_FORGE_IO_MACOS_KQUEUE_BACKEND)
+#error "Installed target and consumer probe disagree about macOS kqueue"
+#endif
+#if defined(FORGE_HAS_FORGE_IO_MACOS_KQUEUE_BACKEND)
+#include <forge/io/context.hpp>
+#endif
+
 #include <execution>
 #include <exception>
 #include <system_error>
@@ -63,6 +70,11 @@ struct error_code_sender {
 } // namespace
 
 int main() {
+#if defined(FORGE_HAS_FORGE_IO_MACOS_KQUEUE_BACKEND)
+    forge::io::context io;
+    io.shutdown();
+    io.wait();
+#endif
     auto just_result = std::this_thread::sync_wait(std::execution::just(42));
     if (!just_result || std::get<0>(*just_result) != 42) {
         return 1;
