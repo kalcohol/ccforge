@@ -216,8 +216,11 @@ if(FORGE_ENABLE_EXTENSIONS)
                 forge_add_threaded_example(forge/forge_io_batch_example.cpp)
                 forge_add_threaded_example(forge/forge_io_timeout_example.cpp)
             endif()
-            forge_add_threaded_example(forge/forge_io_half_close_example.cpp)
             forge_add_threaded_example(forge/forge_io_typed_error_example.cpp)
+        endif()
+
+        if(FORGE_HAS_FORGE_IO_LINUX_EPOLL_BACKEND OR FORGE_HAS_FORGE_IO_MACOS_KQUEUE_BACKEND)
+            forge_add_threaded_example(forge/forge_io_half_close_example.cpp)
         endif()
 
         if(FORGE_HAS_FORGE_IO_WINDOWS_IOCP_BACKEND)

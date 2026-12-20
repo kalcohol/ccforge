@@ -22,7 +22,7 @@
 
 // Demonstrates: frame a request by EOF and still receive the reply
 // Key APIs: forge::io::context, forge::task, forge::unique_resource
-// Requires: FORGE_ENABLE_FORGE_RUNTIME + epoll backend ; C++23
+// Requires: FORGE_ENABLE_FORGE_RUNTIME + epoll or kqueue backend ; C++23
 // See also: docs/forge-io.md
 
 #include <forge/io.hpp>
@@ -33,6 +33,7 @@
 
 #include <array>
 #include <execution>
+#include <fcntl.h>
 #include <iostream>
 #include <span>
 #include <string_view>
@@ -81,7 +82,17 @@ forge::task<void> server(forge::io::context& io, int fd) {
 
 int main() {
     int sockets[2];
+#if defined(FORGE_HAS_FORGE_IO_MACOS_KQUEUE_BACKEND)
+    require(::socketpair(AF_UNIX, SOCK_STREAM, 0, sockets) == 0);
+    // Set both flags before starting the poller.
+    for (int fd : sockets) {
+        const int flags = ::fcntl(fd, F_GETFL);
+        require(flags >= 0 && ::fcntl(fd, F_SETFL, flags | O_NONBLOCK) == 0);
+        require(::fcntl(fd, F_SETFD, FD_CLOEXEC) == 0);
+    }
+#else
     require(::socketpair(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0, sockets) == 0);
+#endif
     auto close_fd = [](int fd) noexcept { (void)::close(fd); };
     forge::unique_resource request_end{sockets[0], close_fd};
     forge::unique_resource reply_end{sockets[1], close_fd};
