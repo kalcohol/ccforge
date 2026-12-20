@@ -185,6 +185,36 @@ TEST(IoKqueueFault, PollAndDeleteFailureDrainAndCloseAdmission) {
     }
 }
 
+TEST(IoKqueueFault, DeletionFailurePreservesBothSelectedStops) {
+    auto pair = make_socketpair();
+    const int fd = pair.first.get();
+    kq::system_calls calls;
+    calls.events = [](int q, const event* in, int n, event* out, int cap, flags f, const timespec* t) {
+        if (in && (in->flags & EV_DELETE) && in->filter == EVFILT_READ) {
+            errno = EIO;
+            return -1;
+        }
+        return ::kevent64(q, in, n, out, cap, f, t);
+    };
+    worker w{calls};
+    buffer bytes{}, other{}, output{};
+    completion read, write, sibling;
+    auto a = connect(w.read(fd, bytes), receiver{read});
+    auto b = connect(w.write(fd, output), receiver{write});
+    auto c = connect(w.read(pair.second.get(), other), receiver{sibling});
+    start(a);
+    start(b);
+    start(c);
+    w.owner->cancel(fd);
+    EXPECT_TRUE(w.owner->closed());
+    w.launch();
+    sibling.expect_error(EIO);
+    read.ready.wait();
+    write.ready.wait();
+    EXPECT_TRUE(read.stopped);
+    EXPECT_TRUE(write.stopped);
+}
+
 TEST(IoKqueueFault, StopWakesAnInfiniteWaitAndSurvivesFailedNotification) {
     for (bool drop : {false, true}) {
         auto pair = make_socketpair();

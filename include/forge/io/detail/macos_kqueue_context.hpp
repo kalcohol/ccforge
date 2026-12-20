@@ -259,6 +259,9 @@ struct state {
 
     void cancel(int fd) noexcept {
         std::lock_guard lock{mutex_};
+        // Select both directions at the same point. A deletion failure
+        // closes admission but cannot change the second selected outcome.
+        const int selected_error = stopping_ ? 0 : failure_;
         for (auto filter : {EVFILT_READ, EVFILT_WRITE}) {
             auto it = slots_.find(key{fd, filter});
             if (it == slots_.end()) continue;
@@ -266,7 +269,7 @@ struct state {
                 // A completed syscall wins. This affects only an EINTR retry.
                 it->second->stop.store(true);
             } else {
-                enqueue(it, failure_);
+                enqueue(it, selected_error);
             }
         }
         wake();
