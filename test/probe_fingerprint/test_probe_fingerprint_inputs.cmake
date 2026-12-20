@@ -101,6 +101,22 @@ _forge_require_fingerprint_change(
     "macOS SDK root"
     "${_forge_osx_sysroot_a}" "${_forge_osx_sysroot_b}")
 
+# The compiler may use environment defaults when CMake leaves these empty.
+function(_forge_check_darwin_environment name)
+    set(CMAKE_SYSTEM_NAME Darwin)
+    set(CMAKE_OSX_DEPLOYMENT_TARGET "")
+    set(CMAKE_OSX_SYSROOT "")
+    set(_original "$ENV{${name}}")
+    set(ENV{${name}} "first")
+    _forge_compute_probe_fingerprint(_before 23)
+    set(ENV{${name}} "second")
+    _forge_compute_probe_fingerprint(_after 23)
+    set(ENV{${name}} "${_original}")
+    _forge_require_fingerprint_change("${name}" "${_before}" "${_after}")
+endfunction()
+_forge_check_darwin_environment(MACOSX_DEPLOYMENT_TARGET)
+_forge_check_darwin_environment(SDKROOT)
+
 set(CMAKE_CXX_COMPILER_LAUNCHER "launcher-a;--flag")
 _forge_compute_probe_fingerprint(_forge_launcher_a 23)
 set(CMAKE_CXX_COMPILER_LAUNCHER "launcher-b;--flag")

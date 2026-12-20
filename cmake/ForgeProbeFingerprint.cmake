@@ -269,9 +269,13 @@ function(_forge_collect_probe_inputs out_variables out_environment language_stan
     list(REMOVE_DUPLICATES _forge_scalar_inputs)
     list(SORT _forge_scalar_inputs)
     set(${out_variables} "${_forge_scalar_inputs}" PARENT_SCOPE)
-    set(${out_environment}
-        CL _CL_ INCLUDE CPATH CPLUS_INCLUDE_PATH CXX_INCLUDE_PATH LIB LIBPATH LIBRARY_PATH
-        PARENT_SCOPE)
+    set(_forge_environment
+        CL _CL_ INCLUDE CPATH CPLUS_INCLUDE_PATH CXX_INCLUDE_PATH LIB LIBPATH LIBRARY_PATH)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+        # When the CMake values are empty the compiler can still consult these.
+        list(APPEND _forge_environment MACOSX_DEPLOYMENT_TARGET SDKROOT)
+    endif()
+    set(${out_environment} "${_forge_environment}" PARENT_SCOPE)
 endfunction()
 
 # The module order is also the probe order. Alignment runs after the base
