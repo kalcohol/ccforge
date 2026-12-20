@@ -28,6 +28,8 @@
 
 #if defined(FORGE_HAS_FORGE_IO_LINUX_EPOLL_BACKEND)
 #include "detail/linux_context.hpp"
+#elif defined(FORGE_HAS_FORGE_IO_MACOS_KQUEUE_BACKEND)
+#include "detail/macos_kqueue_context.hpp"
 #elif defined(FORGE_HAS_FORGE_IO_WINDOWS_IOCP_BACKEND)
 #include "detail/windows_iocp_context.hpp"
 #else
