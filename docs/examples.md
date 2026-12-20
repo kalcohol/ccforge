@@ -210,7 +210,8 @@ ctest --test-dir build/smoke -R '^example_execution_example_smoke$' --output-on-
 
 ## 系统 IO
 
-[`forge::io::context`](forge-io.md) 在 Linux 上使用 epoll，在 Windows 上使用 IOCP。
+[`forge::io::context`](forge-io.md) 在 Linux 上使用 epoll，在 macOS 上使用 kqueue，在 Windows 上使用 IOCP。
+[macOS 后端](forge-io.md#macos-本地流)只接受已连接的非阻塞本地流套接字。
 `io_uring_context` 独立探测，还受 `FORGE_ENABLE_FORGE_IO_URING` 控制。
 前两个协程目标只需扩展和 epoll，其余目标还需运行时示例开关。
 
@@ -222,7 +223,7 @@ ctest --test-dir build/smoke -R '^example_execution_example_smoke$' --output-on-
 | [`forge_io_read_write`](../example/forge/forge_io_read_write_example.cpp) | 把借用的 `span` 交给异步读写操作，检查管道两端的字节数与内容 | 运行时＋epoll | `example_forge_io_read_write_smoke` |
 | [`forge_io_batch`](../example/forge/forge_io_batch_example.cpp) | 从管道分批读取双字节采样值，在工作线程求和并区分短末批和截断记录 | 运行时＋SENDERS＋epoll | `example_forge_io_batch_smoke` |
 | [`forge_io_timeout`](../example/forge/forge_io_timeout_example.cpp) | 用计时器限制挂起的管道读取，排空后确认到期时已读走的字节 | 运行时＋SENDERS＋epoll | `example_forge_io_timeout_smoke` |
-| [`forge_io_half_close`](../example/forge/forge_io_half_close_example.cpp) | 用写半关闭标记请求结束，对端读到 EOF 后通过同一连接回复 | 运行时＋epoll | `example_forge_io_half_close_smoke` |
+| [`forge_io_half_close`](../example/forge/forge_io_half_close_example.cpp) | 用写半关闭标记请求结束，对端读到 EOF 后通过同一连接回复 | 运行时＋（epoll 或 kqueue） | `example_forge_io_half_close_smoke` |
 | [`forge_io_pipeline`](../example/forge/forge_io_pipeline_example.cpp) | 管道可读后用 `continues_on` 切到 `strand`，读出一个字符并发到通道 | 运行时＋epoll | `example_forge_io_pipeline_smoke` |
 | [`forge_io_typed_error`](../example/forge/forge_io_typed_error_example.cpp) | 将无效描述符的就绪操作装入 `erased_sender`，通过 `wait_result` 读取 `invalid_handle` | 运行时＋epoll | `example_forge_io_typed_error_smoke` |
 | [`forge_io_iocp`](../example/forge/forge_io_iocp_example.cpp) | 通过 Windows 命名管道执行重叠读写，核对 `forge` 这 5 个字节 | 运行时＋IOCP | `example_forge_io_iocp_smoke` |

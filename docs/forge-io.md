@@ -7,11 +7,11 @@
 | --- | --- |
 | 可移植的字节读写、协程和测试 | 直接包含下列头文件。macOS 和 BSD 也会构建这部分测试和示例。 |
 | 等待文件描述符就绪 | Linux 上用 `forge::io::context` 的 `readable` / `writable`。 |
-| 提交一次读写，用 sender 接收实际传输量 | `forge::io::context` 在 Linux 上使用 epoll 和 eventfd，在 Windows 上使用 IOCP。 |
+| 提交一次读写，用 sender 接收实际传输量 | `forge::io::context` 在 Linux 上使用 epoll 和 eventfd，在 macOS 上使用 kqueue，在 Windows 上使用 IOCP。 |
 | 从协程直接等待完成队列 | Linux 上单独启用 `forge::io::io_uring_context`。 |
 
-系统后端保留平台自身的就绪和完成语义。macOS 和 BSD 不提供 kqueue 后端，
-也不构建对应的后端测试与示例。网络连接管理、地址解析、套接字选项和 TLS 由应用负责。
+[macOS 后端](#macos-本地流)支持已连接的非阻塞本地流套接字。其他 BSD 平台仍可使用可移植接口。
+网络连接管理、地址解析、套接字选项和 TLS 由应用负责。
 有关平台探测、取消和错误处理的取舍，见[可选后端设计原则](roadmap/forge-backend-proof-policy.md)。
 
 ## 纯 byte vocabulary
@@ -269,7 +269,7 @@ timer-first 两条路径。
 `io_env` 可以跨协程传递停止令牌、资源指针和调度器句柄。父子 `io_task` 之间使用
 对称转移。定时器和 `context` 通过适配器等待已有的 sender，io_uring 直接提供 awaitable。
 
-弃置 task 链使用常数 native stack；timer 与 epoll pending operation 可安全弃置，析构返回后不再访问其状态或借用 buffer。
+弃置任务链所用的栈空间不随链长增长。timer、epoll 与 kqueue 的源操作可安全弃置，析构返回后不再访问其状态或借用缓冲区。
 io_uring、IOCP 和 erased async stream 的 in-flight operation 不允许弃置，违反 borrowed 契约会 `std::terminate()`。
 机制说明见[IO 设计笔记](roadmap/forge-io-design-notes.md)。
 
@@ -352,8 +352,8 @@ error，`io_task` 不保存 sticky stopped 状态。
 `await_sender(sender)` 当前在源 sender 的 completion 线程上 resume coroutine，不会自动
 hop 到 `io_env.executor`。如果源 sender inline 完成，awaiter 会在 `await_suspend`
 返回后继续 coroutine，避免从 completion callback 递归 resume。经 `context_await.hpp`
-await backend operation 时，后续 coroutine body 仍可能运行在 Linux poller thread 或
-Windows IOCP completion thread 上。需要切回业务 executor 时，应显式
+等待后端操作时，协程可能在 Linux 或 macOS 的轮询线程、Windows 的 IOCP 完成线程上继续执行。
+需要切回业务 executor 时，应显式
 `co_await await_sender(env.executor.schedule())`。
 
 `await_sender` 的 source sender 还必须满足常见 sender-awaitable 的 lifetime 约束：它的
@@ -426,10 +426,9 @@ coroutine facade：
 
 ## 平台与 gate
 
-- `FORGE_ENABLE_FORGE_IO=AUTO`：Linux 或 Windows backend 可用时启用 OS
-  backend；其它平台跳过 backend context、backend examples 和 backend tests。
-- `FORGE_ENABLE_FORGE_IO=ON`：缺少 Linux `epoll/eventfd` 或 Windows IOCP 支持时
-  configure 报错。
+- `FORGE_ENABLE_FORGE_IO=AUTO` 在探测成功时启用 Linux epoll、macOS kqueue 或 Windows IOCP。
+  没有可用后端时跳过系统上下文及其测试和示例。
+- `FORGE_ENABLE_FORGE_IO=ON` 要求目标平台有可用的系统后端，否则配置失败。
 - `FORGE_ENABLE_FORGE_IO=OFF`：禁用 OS backend、`forge::io::context` 以及
   backend-specific examples/tests。`error.hpp`、`result.hpp`、`buffer.hpp`、
   `memory_stream.hpp`、`stream.hpp`、`async_stream.hpp`、`coro.hpp`、
@@ -444,6 +443,7 @@ coroutine facade：
   `<forge/io/context.hpp>`；
 - `FORGE_HAS_FORGE_IO_LINUX_EPOLL_BACKEND`：选中 Linux epoll backend，并提供
   `readable` / `writable` / `*_typed` readiness surface；
+- `FORGE_HAS_FORGE_IO_MACOS_KQUEUE_BACKEND` 表示可用[本地流字节读写](#macos-本地流)。
 - `FORGE_HAS_FORGE_IO_WINDOWS_IOCP_BACKEND`：选中 Windows IOCP backend，提供
   completion-based byte IO surface，不提供 Linux readiness surface。
 - `FORGE_HAS_FORGE_IO_URING_BACKEND`：由 gate
@@ -464,8 +464,10 @@ Portable source 应使用 per-backend macro 守卫 backend-specific API；参考
 
 forge::io::context io;
 
+#if defined(FORGE_HAS_FORGE_IO_LINUX_EPOLL_BACKEND)
 auto readable = io.readable(fd);
 auto writable = io.writable(fd);
+#endif
 
 std::array<std::byte, 4096> input;
 auto read = io.async_read_some(fd, std::span{input});
@@ -524,8 +526,10 @@ socket-like byte stream，不提供 random-access file offset 参数。`start()`
 变体：
 
 ```cpp
-auto ready = io.readable_typed(fd);              // Linux readiness only
-auto read = io.async_read_some_typed(fd, span);  // Linux fd 或 Windows HANDLE
+#if defined(FORGE_HAS_FORGE_IO_LINUX_EPOLL_BACKEND)
+auto ready = io.readable_typed(fd);
+#endif
+auto read = io.async_read_some_typed(fd, span);  // Linux or macOS fd, or Windows HANDLE
 ```
 
 typed 变体的 completion signatures 使用：
@@ -544,8 +548,7 @@ std::execution::set_error_t(forge::io::error)
 
 `error::code` 保留底层 `std::error_code`。typed wrapper 将 `std::system_error` 映射为 `forge::io::error`；其他异常映射为 `error_kind::unknown` 与 `std::errc::io_error`，保留失败分类但丢弃原始异常详情。需要完整异常诊断时使用默认 `std::exception_ptr` API。
 
-Typed sender 可以直接跨 `forge::erased_sender` 边界，并用 `forge::wait_result`
-同步消费，不需要为常见边界手写 receiver：
+Linux 的就绪 sender 可以通过 `forge::erased_sender` 擦除类型，再用 `forge::wait_result` 同步消费。
 
 ```cpp
 using ready = forge::erased_sender<
@@ -569,16 +572,13 @@ fd / `HANDLE` 都是 borrowed。`forge::io::context` 不拥有 OS handle。
 context `shutdown()` / `wait()` 之后再关闭。否则 OS 可能复用同一个 handle value，
 让 pending operation 观察到错误对象。
 
-推荐模式：
-
-1. 创建 fd 的 RAII wrapper；
-2. 启动 readiness sender；
-3. operation 完成后执行实际 syscall；
-4. shutdown/cancel/drain 后再销毁 fd wrapper。
+在创建上下文之前用 RAII 对象持有句柄。所有提交者退出后，在外部线程调用
+`shutdown()` 和 `wait()`，最后释放句柄。只想结束一个方向的等待时，使用该操作的停止令牌。
+`cancel(fd)` 会同时请求取消这个描述符上的读和写。
 
 ### 用写半关闭标记请求结束
 
-[Linux 套接字示例](../example/forge/forge_io_half_close_example.cpp)用本地 `socketpair` 模拟一次请求和响应。
+[Linux 与 macOS 共用的套接字示例](../example/forge/forge_io_half_close_example.cpp)用本地 `socketpair` 模拟一次请求和响应。
 客户端循环等待 `async_write_some` 写完请求，再调用 `shutdown(fd, SHUT_WR)`。
 服务端用非空缓冲区反复读取，直到 `async_read_some` 返回零字节，才在同一连接上回复。
 客户端仍可读出响应。这个协议每个方向只能发送一条消息，因为半关闭后该方向无法继续写入。
@@ -589,12 +589,10 @@ context `shutdown()` / `wait()` 之后再关闭。否则 OS 可能复用同一�
 `forge::io::context` 是 owning runtime primitive，析构会 `shutdown()` + `wait()`，
 因此可能阻塞。
 
-Linux 和 Windows context 都允许 receiver completion 在 poller/worker thread 上销毁该
-context：`wait()` 会避免 self-join，worker 持有的 state keepalive 会继续完成 terminal
-release。该例外只覆盖 context 自己；若 `context_options::memory` 指向非 process-lifetime
-resource（包括调用方替换过的 default resource），resource 必须在 detached worker、
-pending record 和 completion 尾部全部释放后才能销毁。最简单的安全模式仍是由外层 owner
-先 `shutdown()` / `wait()`，再按逆序销毁 context 与 resource。
+Linux、macOS 和 Windows 上的接收方都可以在工作线程的完成回调里销毁上下文。
+`wait()` 会避免等待自己，工作线程持有上下文状态直至收尾结束。这项保证只覆盖上下文自身。
+`context_options::memory` 指向的资源，包括调用方替换的默认资源，必须活过分离的工作线程、
+待处理记录和回调的最终释放。推荐由外部所有者先 `shutdown()` / `wait()`，再按逆序销毁上下文和资源。
 
 Context drain 只覆盖 context 已接受的 operation 和 poller worker，不会 join 调用方的
 submission thread。开始 teardown 前必须先停止并 join 仍可能并发调用 readiness /
@@ -602,13 +600,14 @@ read-write sender `start()` 的线程；shutdown 后被拒绝的 operation 可�
 线程内同步完成为 stopped。若 external submission 尚未 quiescent，仅调用
 `shutdown()` / `wait()` 不能保护 completion 所访问的 user state。
 
-- `close()`：关闭 ingress，拒绝新 readiness operation；已 pending operation 仍可正常
-  因 readiness 完成。若 close 后没有 pending operation，poller 会退出。
+- `close()` 关闭提交入口。已接纳的操作仍可完成，排空后轮询线程退出。单独调用
+  `close()` 之后再等待，可能仍然需要对端有进展。
 - `request_stop()`：请求取消 pending operation。若取消先赢，operation 以 `set_stopped()`
   完成；若它和 OS 成功 completion 竞态并输掉，operation 仍会交付 `set_value(...)`。
 - `shutdown()`：`close()` + `request_stop()`。
 - `wait()`：等待 poller thread 退出。若从 poller completion 内调用，会避免 self-join。
-- `cancel(fd)` / `cancel(HANDLE)`：取消该 handle 的 pending operation。
+- `cancel(fd)` / `cancel(HANDLE)` 请求取消该句柄上的操作。调用返回时仍可能有未交付的结果。
+  需要复用缓冲区或依赖字节进度时，等旧操作交付终态再提交下一项。
 
 Linux readiness operation 会观察 receiver stop token：operation `start()` 前如果 token 已请求，
 会直接 `set_stopped()`；如果 operation 已经进入 pending fd table 且 token 后续请求停止，
@@ -625,7 +624,7 @@ receiver completion 和 pending record 释放发生在 completion packet 被 pol
 
 ## Readiness 规则
 
-每个 fd 最多支持一个 pending read waiter 和一个 pending write waiter。重复提交同一
+Linux epoll 对每个 fd 最多允许一个待读操作和一个待写操作。重复提交同一
 fd/readiness kind 会让新的 operation 以 `set_error(std::exception_ptr)` 完成，内部错误为
 `std::errc::operation_in_progress`。
 
@@ -648,6 +647,56 @@ auto work = std::execution::continues_on(
         // do read(2) here
     });
 ```
+
+## macOS 本地流
+
+在支持的 macOS 目标上，`forge::io::context` 持有一个 kqueue 和一条轮询线程。
+[写半关闭示例](../example/forge/forge_io_half_close_example.cpp)展示了如何用 `socketpair` 建立连接，
+循环处理短读写，并在同一连接上收完请求后再发送响应。
+
+### 启用条件
+
+- 目标是原生 arm64 macOS，最低部署版本为 12.0。x86_64、包含它的通用二进制、模拟器和
+  Mac Catalyst 都不选择该后端。部署版本留空时，探测以编译器的实际目标为准。
+- CMake 使用目标 SDK 编译并链接探测程序。安装包在使用它的项目中重新探测。
+  启用后端后，每个包含上下文的翻译单元都要满足同样的目标条件，并能看到
+  `MSG_DONTWAIT` 与 `MSG_NOSIGNAL`。改变部署版本后请用相应设置重新配置。
+  实机覆盖见[平台验证](testing.md#macos-ssh-验证)。
+
+### 端点与字节进度
+
+提供已连接、设置了 `O_NONBLOCK` 的 `AF_UNIX/SOCK_STREAM` 描述符。TCP 套接字、管道和文件不在支持范围内。
+连接双方只传送字节，不附带控制消息。
+保持端点和非阻塞模式有效，每个方向由一个操作独占，包括通过其他描述符或另一上下文访问时。
+同一个 fd 可同时等待一次读和一次写。同向重复提交会使新操作报告 `operation_in_progress`。
+只在该方向的操作结束后执行本端半关闭。`fork` 后子进程不能沿用父进程正在运行的上下文。
+
+`async_read_some(fd, buffer)` 和 `async_write_some(fd, buffer)` 使用与 Linux 一样的字节完成签名。
+macOS 上没有单独的 `readable` 或 `writable`。启动时先处理已请求的停止，再处理空缓冲区，
+随后才检查上下文是否关闭。空缓冲区成功返回零，不等待就绪。后端不调整套接字水位，
+自定义水位时应自行验证唤醒时机。
+
+| 一次非空操作的结果 | 调用方如何继续 |
+| --- | --- |
+| 短读或短写 | 按实际字节数推进，再提交剩余部分。一次最多请求 `INT_MAX` 字节 |
+| 对端关闭写方向 | 先读完尾数据。非空读成功返回零才是 EOF |
+| 就绪后返回 `EAGAIN` 或 `EWOULDBLOCK` | 本次操作以错误结束。`_typed` 归为 `would_block`，可按应用期限重新提交 |
+| `EINTR` 且没有进展 | 后端在重试前再次检查停止 |
+| 对端已关闭且写入返回 `EPIPE` | 接收系统错误。发送使用 `MSG_NOSIGNAL`，不改进程信号处置或套接字选项 |
+
+### 取消与交付
+
+`cancel(fd)` 在返回前撤销仍在等待的读写登记。正常撤销的请求不再占用读写方向，
+已开始传输的操作仍可交付实际结果。此时可以用独立存储尝试提交下一项，其他提交者仍可先占用该方向。
+复用原缓冲区、依赖流位置或关闭句柄时，遵守[句柄生命周期](#fd--handle-lifetime句柄生命周期)。
+单项停止只针对对应请求。接纳前可以内联完成，已接纳的请求由轮询线程在内部锁外交付。
+可从终态回调内发起新工作，避免在这个线程上阻塞等待它后续才会交付的结果。
+
+`context_options::max_events` 控制一批最多取回的通知数，默认 64，零按一条处理。
+在途请求数可以超过这个值。若设置超过 `INT_MAX`，构造函数抛出 `std::length_error`。
+`context_options::memory` 指定的资源须支持并发访问，并活过所有引用它的
+sender、操作和线程。若在轮询回调中销毁上下文，尾部工作仍会继续。短寿命资源或可卸载模块应由外部
+所有者在排空后回收，避免在回调里同时销毁上下文和它借用的资源。
 
 ## Windows IOCP 规则
 
@@ -819,7 +868,7 @@ state/record terminal release tail；仅活到 context destructor 返回并不�
 
 ## 完成在哪个线程恢复
 
-异步完成时，epoll 的轮询线程、timer 的定时器线程、IOCP 工作线程和 io_uring 轮询线程通常直接恢复等待的协程。若操作在启动或检查就绪时内联完成，协程可在当前调用线程继续执行，不能一概认为会切换线程。
+异步完成时，epoll 与 kqueue 的轮询线程、timer 的定时器线程、IOCP 工作线程和 io_uring 轮询线程通常直接恢复等待的协程。若操作在启动或检查就绪时内联完成，协程可在当前调用线程继续执行，不能一概认为会切换线程。
 
 在 `io_task` 内需要业务执行器的线程归属时，使用 `co_await forge::io::await_sender(env.executor.schedule())`；`await_sender` 将 sender 桥接为 IO awaitable。该擦除路径会额外为 operation state 分配一次内存；底层 scheduler 自身的排队、调度和分配成本另计。不要在完成线程中执行长时间阻塞工作。
 
@@ -842,6 +891,7 @@ for (;;) {
 | 后端 / 边界 | 销毁在飞 operation |
 | --- | --- |
 | epoll | 安全注销，不再交付 |
+| kqueue | 撤销等待或排队中的交付，同步等待其他线程已认领的传输或交付 |
 | timer | 安全注销并同步在途交付 |
 | io_uring | 终止程序 |
 | IOCP | 终止程序 |

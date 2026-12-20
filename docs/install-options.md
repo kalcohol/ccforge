@@ -55,7 +55,7 @@ fingerprint 同时记录 toolchain 与 probe 头文件内容摘要，路径不�
 | `FORGE_INSTALL_BACKPORTDIR` | backport headers 的安装目录 |
 | `FORGE_ENABLE_FORGE_RUNTIME` | 仅控制 runtime 示例，不控制头文件或 runtime 测试 |
 | `FORGE_ENABLE_FORGE_RESOURCE_POLICY` | 控制资源策略示例与相应测试 |
-| `FORGE_ENABLE_FORGE_IO` | AUTO/ON/OFF，选择平台 backend |
+| `FORGE_ENABLE_FORGE_IO` | AUTO/ON/OFF，按目标平台选择 [epoll、kqueue 或 IOCP](forge-io.md#平台与-gate) |
 | `FORGE_ENABLE_FORGE_IO_URING` | AUTO/ON/OFF，独立启用 Linux io_uring |
 
 强制 `FORGE_FORCE_*_BACKPORT` 开关只用于诊断，会绕过原生检测并带来 ODR 风险，列表见 [native handoff](native-handoff.md)。测试组的 `FORGE_TEST_ENABLE_*` 与验证流程见[测试说明](testing.md)。打包应关闭测试和示例，避免开发依赖进入消费者配置。

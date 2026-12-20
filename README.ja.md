@@ -108,12 +108,14 @@ Forge を読み込む前に `CMAKE_CXX_STANDARD` を設定します。ソース�
 | `forge::synchronized` | `<forge/synchronized.hpp>` | [排他ロックで共有データを保護する](docs/forge-utilities.md#synchronized) |
 | `forge::unique_resource` | `<forge/unique_resource.hpp>` | [リソースの所有権と移行](docs/forge-utilities.md#unique-resource) |
 | `forge::` ランタイム | `<forge/execution.hpp>` | [スレッドプール、スコープ、チャネル、直列化、タイマー](docs/forge-utilities.md) |
-| `forge::io` | `<forge/io.hpp>` | [Linux の epoll と Windows の IOCP](docs/forge-io.md) |
+| `forge::io` | `<forge/io.hpp>` | [Linux の epoll、macOS の kqueue、Windows の IOCP](docs/forge-io.md) |
 | `forge::io` バイトストリーム | `<forge/io/coro.hpp>`, `<forge/io/memory_stream.hpp>` | [移植可能なバイトストリームとコルーチン](docs/forge-io.md#纯-byte-vocabulary) |
 | `forge::io` io_uring | `<forge/io/io_uring_context.hpp>` | [個別に選択する Linux の完了通知バックエンド](docs/forge-io.md) |
 
-macOS と BSD 向けの OS IO バックエンドはありません。個別のヘッダーをインクルードすれば、
-バイトストリームとコルーチンを使えます。Forge ではタスク、実行コンテキスト、
+macOS の kqueue バックエンドは、ネイティブ arm64 向けでデプロイメントターゲットが 12.0 以上の場合に、
+接続済みのノンブロッキング UNIX ドメインストリームソケットを扱えます。
+OS のバックエンドがなくても、個別のヘッダーからバイトストリームとコルーチンを使えます。
+Forge ではタスク、実行コンテキスト、
 実行用の補助機能、IO 層全体を実験的な機能として保守しています。詳細は
 [コンポーネントの保守状況](docs/forge-utilities.md#组件维护状态)で確認できます。
 
@@ -129,7 +131,9 @@ ctest --test-dir build/local --output-on-failure
 ```
 
 Podman があれば `scripts/verify-native.sh llvm` で LLVM コンテナの検証を実行できます。
-パッケージの検証には `scripts/verify-install-package.sh` を使います。IOCP の検証には Windows と MSVC が必要です。
+パッケージの検証には `scripts/verify-install-package.sh` を使います。arm64 Mac で kqueue を検証するには、
+`FORGE_VERIFY_MACOS_KQUEUE=1` を設定して `scripts/verify-macos-ssh.sh` を実行します。
+IOCP の検証には Windows と MSVC が必要です。
 その他の構成は[テストと検証](docs/testing.md)を参照してください。
 
 ## ドキュメント

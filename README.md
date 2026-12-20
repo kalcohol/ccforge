@@ -106,12 +106,13 @@ loaded through process exit. For a custom provider, link `forge::std` and define
 | `forge::synchronized` | `<forge/synchronized.hpp>` | [Access shared state under an exclusive lock](docs/forge-utilities.md#synchronized) |
 | `forge::unique_resource` | `<forge/unique_resource.hpp>` | [Scoped resource ownership and migration](docs/forge-utilities.md#unique-resource) |
 | `forge::` runtime utilities | `<forge/execution.hpp>` | [Pools, scopes, channels, strands and timers](docs/forge-utilities.md) |
-| `forge::io` | `<forge/io.hpp>` | [Linux epoll and Windows IOCP](docs/forge-io.md) |
+| `forge::io` | `<forge/io.hpp>` | [Linux epoll, macOS kqueue and Windows IOCP](docs/forge-io.md) |
 | `forge::io` byte IO | `<forge/io/coro.hpp>`, `<forge/io/memory_stream.hpp>` | [Portable streams and coroutines](docs/forge-io.md#纯-byte-vocabulary) |
 | `forge::io` io_uring | `<forge/io/io_uring_context.hpp>` | [Optional Linux completion backend](docs/forge-io.md), selected separately |
 
-On macOS and BSD, Forge provides portable streams and coroutines through individual headers.
-There is no OS IO backend on those platforms. Forge maintains its tasks, runtime contexts,
+On native arm64 macOS with a deployment target of 12.0 or later, kqueue supports connected
+nonblocking Unix domain stream sockets. Portable streams and coroutines are available
+through individual headers even without an OS backend. Forge maintains its tasks, runtime contexts,
 execution helpers and IO layer as experimental components. See the
 [component status table](docs/forge-utilities.md#组件维护状态) for the scope of maintenance.
 
@@ -127,8 +128,9 @@ ctest --test-dir build/local --output-on-failure
 ```
 
 Use `scripts/verify-native.sh llvm` for the LLVM container check with Podman and
-`scripts/verify-install-package.sh` for package verification. The Windows IOCP check
-requires Windows and MSVC. See [testing and verification](docs/testing.md) for other configurations.
+`scripts/verify-install-package.sh` for package verification. To check kqueue on an arm64 Mac,
+run `scripts/verify-macos-ssh.sh` with `FORGE_VERIFY_MACOS_KQUEUE=1`. The IOCP check requires
+Windows and MSVC. See [testing and verification](docs/testing.md) for setup and other configurations.
 
 ## Documentation
 

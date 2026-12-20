@@ -76,8 +76,9 @@ sender 操作状态持有到完成。任务只消费一次，不能脱离这两�
 
 ## 平台边界
 
-Linux `epoll` 与 Windows IOCP 的上下文以 sender 为基础，协程通过适配器调用它们。
-前者可单独等待文件描述符就绪，后者收到的是已提交操作的完成包。
+`forge::io::context` 以 sender 为基础，协程通过适配器调用它。
+Linux `epoll` 和 macOS `kqueue` 在就绪后执行非阻塞读写，只有前者提供单独的就绪等待。
+Windows IOCP 收到的是已提交操作的完成包。
 Linux `io_uring` 直接提供可等待对象，sender 调用方可以用 `io_task` 和 `as_sender` 桥接。
 显式桥接让每种后端只维护一套原生的操作状态、取消和排空协议。
 

@@ -44,8 +44,9 @@ Forge 为异步程序提供可组合的调度、消息传递、资源管理和�
 
 ## IO backend（IO 后端）
 
-平台层保留底层事件的含义。Linux `epoll` 报告就绪，Windows IOCP 报告完成。
-`forge::io::context` 在这两个平台上提供异步读写，只有 Linux 版本提供文件描述符的就绪等待。
+Linux `epoll` 和 macOS `kqueue` 报告就绪，Windows IOCP 报告完成。
+`forge::io::context` 在三个平台上提供异步读写，只有 Linux 版本提供文件描述符的单独就绪等待。
+macOS 的读写范围限于[已连接的非阻塞本地流套接字](../forge-io.md#macos-本地流)。
 Linux `io_uring_context` 单独提供完成通知，使用独立的功能开关。
 
 字节流、缓冲区和停止协议可以复用于其他传输介质。套接字地址解析、TLS 证书策略和应用协议由上层处理。
@@ -56,7 +57,7 @@ Linux `io_uring_context` 单独提供完成通知，使用独立的功能开关�
 ## Coroutine-native byte IO
 
 每个后端选择一个原生异步协议，其他调用方式通过显式桥接获得。
-`epoll` 和 IOCP 的基本操作返回 sender，`<forge/io/context_await.hpp>` 提供协程入口。
+`forge::io::context` 的基本操作返回 sender，`<forge/io/context_await.hpp>` 提供协程入口。
 `io_uring` 的基本操作是可等待对象，可在 `io_task` 内等待后通过 `as_sender` 组合。
 桥接保留句柄、缓冲区和环境的借用约束。`await_sender` 不自动切回原来的执行器。
 

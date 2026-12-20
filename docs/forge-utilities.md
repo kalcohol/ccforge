@@ -81,7 +81,7 @@
 但不能仅凭 `stop_possible()==false` 判空：失去 source 的 `std::stop_token` 仍保留原状态身份。
 自定义 token 按其类型和自身相等运算保存身份；擦除层不推断未知类型的跨类型空状态。
 
-使用 `<forge/io.hpp>` 时，只有配置选出 epoll 或 IOCP 后端才会暴露 `forge::io::context`。
+使用 `<forge/io.hpp>` 时，只有配置选出 epoll、kqueue 或 IOCP 后端才会暴露 `forge::io::context`。
 字节缓冲区、内存流、协程桥和组合器可直接包含各自的头文件，独立于系统后端开关。
 各后端的可用条件见 [Forge IO](forge-io.md)。
 
@@ -349,20 +349,18 @@ source `start()` 调用栈内销毁 source operation-state，异步完成时由 
 
 ## IO backend（IO 后端）
 
-- `forge::io::context`：平台 IO context。Linux backend 是 `epoll` + `eventfd`
-  readiness context，提供 `readable(fd)` / `writable(fd)` sender，以及 borrowed-span
-  `async_read_some` / `async_write_some` convenience。Windows 后端通过 IOCP 提供
-  overlapped `async_read_some` / `async_write_some`。
+`forge::io::context` 在三个平台上提供 `async_read_some` 和 `async_write_some`。
+一次读写成功时，sender 用 `set_value(std::size_t)` 交付实际字节数。错误默认通过
+`std::exception_ptr` 交付，`*_typed` 变体提供 `forge::io::error`。
 
-fd / `HANDLE` 和 buffer 都是 borrowed，调用方必须保证它们活到 operation 完成、
-`cancel(...)` 后 drain，或 context shutdown/wait 之后。Linux readiness sender 完成
-`set_value()` 只表示 fd ready，真正的 `read(2)` / `write(2)` 由用户代码执行；Linux
-async read/write convenience 和 Windows IOCP operation 完成 `set_value(std::size_t)`。
-默认 API 使用 `std::exception_ptr` 错误；`*_typed` opt-in 变体可把稳定错误分类暴露为
-`forge::io::error`。
+| 平台 | 句柄与操作 |
+| --- | --- |
+| Linux epoll | 非阻塞文件描述符。还可用 `readable(fd)` / `writable(fd)` 单独等待就绪，再自行读写 |
+| macOS kqueue | 原生 arm64、部署版本 12.0 及以上。仅限已连接的非阻塞本地流套接字 |
+| Windows IOCP | 支持重叠 IO 的 `HANDLE`。由完成包报告传输结果 |
 
-Linux 可单独启用面向协程的 `forge::io::io_uring_context`。macOS 和 BSD 上可以使用
-可移植字节流和协程接口，未提供 kqueue 后端。详细语义见 [`forge::io`](forge-io.md)。
+句柄和缓冲区都由调用方持有，取消后也要等操作结束再释放。Linux 可单独启用面向协程的
+`forge::io::io_uring_context`。详细语义见 [`forge::io`](forge-io.md)。
 
 ## 消息通道
 

@@ -345,6 +345,8 @@ auto finished = ex::when_all(std::move(result), ex::unstoppable(std::move(tail))
 - 在协程里，通过 `<forge/io/context_await.hpp>` [等待平台操作](../example/forge/forge_context_await_example.cpp)。
   Linux 上可以通过 [`io_env` 的停止令牌](../example/forge/forge_context_cancel_example.cpp)取消挂起的就绪等待。
   Linux 的 [`io_uring_context`](../example/forge/forge_io_uring_read_write_example.cpp) 需另行选择，直接等待完成结果。
+- Linux 和 macOS 上可用[本地套接字的写半关闭](../example/forge/forge_io_half_close_example.cpp)
+  标记一个请求的末尾。写完后关闭写方向，保持读方向可用，直到收到完整响应。两端均使用非阻塞模式。
 - [Windows 命名管道](../example/forge/forge_io_iocp_example.cpp)使用 IOCP 和重叠读写。
   该后端只提供完成通知。入队后可用 `cancel`、`request_stop` 或 `shutdown` 请求取消。
 

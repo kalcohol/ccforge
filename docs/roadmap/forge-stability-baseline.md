@@ -33,7 +33,7 @@ Linux 编译及测试、安装包消费检查。Linux 默认配置包括 `gcc16-
 | 分配与容量 | [内存资源](../forge-utilities.md#分配审计)覆盖哪些分配，容量用尽和分配失败如何交付 | [资源策略示例](../../example/forge/forge_resource_policy_example.cpp)、`forge_resource_policy` |
 | 关闭和排空 | [运行时契约](../forge-runtime.md)中的入口关闭、停止、等待及析构顺序，含外部提交线程 | [优雅停机](../../example/forge/forge_graceful_shutdown_example.cpp)、[有界流水线](../../example/forge/forge_bounded_pipeline_example.cpp) |
 | 操作生命周期 | [取消传播](unified-cancellation-design.md)、回调注销、完成时自毁及资源最终释放 | [停止回调验证](inplace-stop-callback-design.md)、`tsan` 与 `asan` |
-| 系统 IO | [句柄和缓冲区](../forge-io.md)借用范围、取消与正常完成并发、每种后端的排空条件 | [异步读写示例](../../example/forge/forge_io_read_write_example.cpp)、`forge_io_readiness`、`forge_io_iocp`、`io_uring` 运行测试 |
+| 系统 IO | [句柄和缓冲区](../forge-io.md)借用范围、取消与正常完成并发、每种后端的排空条件 | [异步读写示例](../../example/forge/forge_io_read_write_example.cpp)、`forge_io_readiness`、`forge_io_kqueue`、`forge_io_iocp`、`io_uring` 运行测试 |
 | 类型擦除与错误 | 值、类型化错误和停止能否分别穿过擦除层与同步消费边界 | [类型化错误示例](../../example/forge/forge_io_typed_error_example.cpp)、`forge_erased_sender`、`forge_wait_result` |
 | 可选平台接口 | 关闭时不注册相应测试和示例，安装包在消费者工具链上重新探测 | [后端设计原则](forge-backend-proof-policy.md)、`scripts/verify-install-package.sh` |
 
@@ -42,7 +42,7 @@ Linux 编译及测试、安装包消费检查。Linux 默认配置包括 `gcc16-
 
 ## IO 功能开关
 
-- `FORGE_ENABLE_FORGE_IO=AUTO` 在支持的平台注册 Linux `epoll/eventfd` 或 Windows IOCP 测试和示例。
+- `FORGE_ENABLE_FORGE_IO=AUTO` 在支持的平台注册 Linux `epoll/eventfd`、macOS `kqueue` 或 Windows IOCP 测试和示例。
   若无可用后端，`AUTO` 跳过该部分，显式 `ON` 使配置失败。
 - `FORGE_ENABLE_FORGE_IO=OFF` 禁用所有系统 IO 后端，仍应能使用内存流等纯头文件接口。
 - `FORGE_ENABLE_FORGE_IO_URING` 单独选择 Linux 完成队列后端，父开关关闭时不可显式设为 `ON`。

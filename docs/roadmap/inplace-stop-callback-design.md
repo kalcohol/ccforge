@@ -203,6 +203,7 @@ execution 测试组在所有测试平台运行；AArch64 上的 libstdc++ 与 MS
 | `io::when_all_results` / `when_any_results` / `with_timeout` | child receiver 与 downstream forwarding callback 持有 shared-state owner，覆盖 sibling stop；选出 terminal completion 后在 state mutex 外注销 downstream registration，再调用 receiver。with_timeout 复用 when_any_results。 |
 | Linux epoll | callback 持有 record/state，可同步 stopped completion 和 operation 自毁；所有 terminal channel 都先注销 registration，再调用 receiver。caller 保证正在执行的 stop 调用。 |
 | Linux io_uring | callback 在 context mutex 下排队 cancel；await_resume 先注销 registration，再向 coroutine 返回结果或抛出 stopped。context、fd、buffer、source 维持 borrowed lifetime。 |
+| macOS kqueue | 停止回调标记当前记录并通知轮询线程。交付前在锁外注销回调，调用方保证停止源覆盖停止调用。 |
 | Windows IOCP | callback 请求 CancelIoEx；completion packet 决定终态；所有 terminal channel 都先注销 registration，再调用 receiver。caller 保证正在执行的 stop 调用。 |
 | `async_scope` | shared state 持有 source；owner 不在自身 work/completion 中析构或 wait，并覆盖 stop 调用。 |
 | `wait_result` | stack state 持有 source；connected operation 先于 state 析构，没有对外 request 接口。 |
@@ -285,5 +286,5 @@ allocation replacement executable；它在 TSan 下以 77 跳过，其余 primit
 `InlineTaskCompletionAllowsReceiverSelfDestruction`、
 `EarlyCrossThreadCompletionAllowsReceiverSelfDestruction`、
 `WrapCompletionCanDestroyOperationAfterDeregistration`、
-`SynchronousConsumerCompletionCanDestroyOperation`，以及 timer、channel、epoll、IOCP 的
+`SynchronousConsumerCompletionCanDestroyOperation`，以及 timer、channel、epoll、kqueue、IOCP 的
 操作自毁和严格堆检查。

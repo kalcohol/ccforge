@@ -99,11 +99,12 @@ int main() {
 | `forge::synchronized` | `<forge/synchronized.hpp>` | [在独占锁保护下访问共享数据](docs/forge-utilities.md#synchronized) |
 | `forge::unique_resource` | `<forge/unique_resource.hpp>` | [资源所有权与迁移](docs/forge-utilities.md#unique-resource) |
 | `forge::` 运行时 | `<forge/execution.hpp>` | [线程池、作用域、通道、串行调度和定时器](docs/forge-utilities.md) |
-| `forge::io` | `<forge/io.hpp>` | [Linux epoll 与 Windows IOCP](docs/forge-io.md) |
+| `forge::io` | `<forge/io.hpp>` | [Linux epoll、macOS kqueue 与 Windows IOCP](docs/forge-io.md) |
 | `forge::io` 字节流 | `<forge/io/coro.hpp>`, `<forge/io/memory_stream.hpp>` | [可移植字节流与协程](docs/forge-io.md#纯-byte-vocabulary) |
 | `forge::io` io_uring | `<forge/io/io_uring_context.hpp>` | [单独选择的 Linux 完成通知后端](docs/forge-io.md) |
 
-macOS 和 BSD 上没有系统 IO 后端。直接包含对应头文件仍可使用可移植的字节流与协程。
+macOS 的 kqueue 后端要求原生 arm64 目标和 12.0 或更高部署版本，支持已连接的非阻塞本地流套接字。
+没有系统后端时，直接包含对应头文件仍可使用可移植的字节流与协程。
 Forge 的任务、运行时上下文、执行工具和整个 IO 层均作为实验性组件维护。具体范围见[组件维护状态](docs/forge-utilities.md#组件维护状态)。
 
 ## 验证
@@ -118,7 +119,8 @@ ctest --test-dir build/local --output-on-failure
 ```
 
 有 Podman 时可用 `scripts/verify-native.sh llvm` 运行 LLVM 容器验证。
-用 `scripts/verify-install-package.sh` 检查安装包。IOCP 验证需要 Windows 和 MSVC。
+用 `scripts/verify-install-package.sh` 检查安装包。在 arm64 Mac 上验证 kqueue 时，
+设置 `FORGE_VERIFY_MACOS_KQUEUE=1` 并运行 `scripts/verify-macos-ssh.sh`。IOCP 验证需要 Windows 和 MSVC。
 其他配置见[测试与验证](docs/testing.md)。
 
 ## 文档

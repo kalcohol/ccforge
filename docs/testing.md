@@ -307,10 +307,28 @@ untracked-not-ignored 文件，保留未提交修改；GoogleTest 单独打包�
 通过 SSH 返回；每个语言模式打印退出状态摘要，任一模式失败仍继续另一模式，最后返回
 首个非零状态。configure/build 失败时跳过该模式的后续步骤。清理失败也会使原本成功的验证失败。
 
-该 lane 覆盖 arm64、AppleClang、Apple libc++，包括 SIMD NEON 与 Hive runtime。
-macOS/BSD 没有 `forge::io` OS readiness/completion backend，对应的 backend 测试与示例
-targets 不构建；可移植的 byte-stream/coroutine targets 仍会构建。仅在 x86 上注册的
-`native_abi_*` 测试也不在此 lane 覆盖范围内。源码归档没有 Git 元数据时，
+该通道覆盖 arm64、AppleClang、Apple libc++，包括 SIMD NEON 与 Hive runtime。
+[本地流后端](forge-io.md#macos-本地流)要求原生 arm64 macOS，部署目标至少为 12.0。
+部署下限用于编译和链接判断。实机运行覆盖 macOS 27.2.1 arm64，未在 12.x 或 x86_64 上验证。
+
+命中 kqueue 探测时，脚本在每种语言模式的常规测试中核对以下项目实际通过，漏项或跳过均算失败。
+
+| CTest 名称 | 覆盖范围 |
+| --- | --- |
+| `forge_io_kqueue` | 非阻塞本地流读写、取消与退出 |
+| `forge_io_kqueue_fault` | 登记、通知及轮询等操作的失败处理 |
+| `forge_io_kqueue_config` | 同目录重配部署目标、架构、链接条件和三态选项 |
+| `forge_stop_callback_strict_lifetime_io_kqueue` | 严格停止回调生命周期检查 |
+| `example_forge_io_half_close_smoke` | 通过同一连接发送请求、写半关闭和接收响应 |
+
+验证后端时，在发送端设置 `FORGE_VERIFY_MACOS_KQUEUE=1`，要求两种语言模式都选中并执行这些项目。
+默认允许验证较低部署目标或不含此后端的版本。可移植字节流和协程测试不依赖 kqueue。
+
+```bash
+FORGE_VERIFY_MACOS_KQUEUE=1 bash scripts/verify-macos-ssh.sh "$FORGE_MACOS_HOST"
+```
+
+仅在 x86 上注册的 `native_abi_*` 测试不在此通道覆盖范围内。源码归档没有 Git 元数据时，
 `windows_ssh_transport` 先运行不依赖 Git 的断言，再以 exit 77 向 CTest 报告
 真实 Git 集成检查不可用；checkout 中缺少 Git 时仍通过独立断言。
 
@@ -707,16 +725,14 @@ resource、IO 和 erasure subsets 被独立配置。Resource-policy tests 还要
 - `FORGE_ENABLE_FORGE_IO`
 - `FORGE_ENABLE_FORGE_IO_URING`
 
-`FORGE_ENABLE_FORGE_IO=AUTO` 在平台支持时启用 Linux epoll/eventfd backend 或 Windows
-IOCP backend，其它平台跳过 OS backend tests/examples。`ON` 要求 supported backend，
-缺失时 configure 报错；`OFF` 跳过 OS backend、`forge::io::context` 和
-backend-specific tests/examples。Backend-free IO/coroutine tests 仍由
+`FORGE_ENABLE_FORGE_IO=AUTO` 在平台支持时启用 Linux epoll、macOS kqueue 或 Windows IOCP。
+其余情况跳过系统后端的测试和示例。`ON` 在没有可用后端时使配置失败。
+`OFF` 跳过系统后端、`forge::io::context` 和对应的测试与示例。可移植的字节流和协程测试仍由
 `FORGE_TEST_ENABLE_FORGE_IO` 控制。Erasure facilities 是 header-only 且总是可用；用
 `FORGE_TEST_ENABLE_FORGE_ERASURE` 控制是否运行对应测试。
 
-`FORGE_ENABLE_FORGE_IO_URING` 是不参与 portable epoll/IOCP selection 的 Linux
-completion-backend gate，但从属于父 gate `FORGE_ENABLE_FORGE_IO`：父 gate `OFF` 时
-io_uring backend 与其 tests/examples 一并关闭，`FORGE_ENABLE_FORGE_IO_URING=ON`
+`FORGE_ENABLE_FORGE_IO_URING` 单独选择 Linux 完成队列后端，受 `FORGE_ENABLE_FORGE_IO` 控制。
+父开关为 `OFF` 时，io_uring 后端与其测试和示例一并关闭。`FORGE_ENABLE_FORGE_IO_URING=ON`
 与父 gate `OFF` 的组合是 configure 错误。`AUTO` 在 Linux UAPI header、
 setup/enter/register syscall numbers、`NOP`/`READ`/`WRITE`/`ASYNC_CANCEL` 和
 `NODROP` compile probe 通过时启用；`ON` 缺任一 build requirement 会 configure 失败；
