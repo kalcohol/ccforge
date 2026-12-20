@@ -27,8 +27,7 @@
 
 #include <forge/io/combinators.hpp>
 #include <forge/io/context_await.hpp>
-#include <forge/unique_resource.hpp>
-#include "../example_support.hpp"
+#include "../forge_socket_pair.hpp"
 
 #include <algorithm>
 #include <cerrno>
@@ -36,7 +35,6 @@
 #include <cstddef>
 #include <exception>
 #include <execution>
-#include <fcntl.h>
 #include <latch>
 #include <optional>
 #include <span>
@@ -94,16 +92,9 @@ std::size_t fill(io::context& io, int fd, std::span<const std::byte> bytes) {
 enum class event { cancel, timeout, resume, race };
 
 void check(event action) {
-    int fds[2];
-    require(::socketpair(AF_UNIX, SOCK_STREAM, 0, fds) == 0);
-    auto close_fd = [](int fd) noexcept { (void)::close(fd); };
-    forge::unique_resource writer{fds[0], close_fd};
-    forge::unique_resource peer{fds[1], close_fd};
-    for (int fd : fds) {
-        const int flags = ::fcntl(fd, F_GETFL);
-        require(flags >= 0 && ::fcntl(fd, F_SETFL, flags | O_NONBLOCK) == 0);
-        require(::fcntl(fd, F_SETFD, FD_CLOEXEC) == 0);
-    }
+    auto [writer, peer] = forge_example::local_stream_pair();
+    // Size this local burst from the socket setting. Check that it
+    // actually produces a short write and fills the queue in fill().
     int capacity = 0;
     socklen_t len = sizeof(capacity);
     require(::getsockopt(writer.get(), SOL_SOCKET, SO_SNDBUF, &capacity, &len) == 0);
@@ -169,7 +160,11 @@ void check(event action) {
     read_to(sent);
     require(std::equal(received.begin(), received.begin() + seen, bytes.begin()));
     std::byte extra{};
-    require(::recv(peer.get(), &extra, 1, 0) == 0);
+    ssize_t n;
+    do {
+        n = ::recv(peer.get(), &extra, 1, 0);
+    } while (n < 0 && errno == EINTR);
+    require(n == 0);
 }
 } // namespace
 

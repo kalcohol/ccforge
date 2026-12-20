@@ -27,13 +27,11 @@
 
 #include <forge/io.hpp>
 #include <forge/task.hpp>
-#include <forge/unique_resource.hpp>
 
-#include "../example_support.hpp"
+#include "../forge_socket_pair.hpp"
 
 #include <array>
 #include <execution>
-#include <fcntl.h>
 #include <iostream>
 #include <span>
 #include <string_view>
@@ -81,21 +79,7 @@ forge::task<void> server(forge::io::context& io, int fd) {
 } // namespace
 
 int main() {
-    int sockets[2];
-#if defined(FORGE_HAS_FORGE_IO_MACOS_KQUEUE_BACKEND)
-    require(::socketpair(AF_UNIX, SOCK_STREAM, 0, sockets) == 0);
-    // Set both flags before starting the poller.
-    for (int fd : sockets) {
-        const int flags = ::fcntl(fd, F_GETFL);
-        require(flags >= 0 && ::fcntl(fd, F_SETFL, flags | O_NONBLOCK) == 0);
-        require(::fcntl(fd, F_SETFD, FD_CLOEXEC) == 0);
-    }
-#else
-    require(::socketpair(AF_UNIX, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0, sockets) == 0);
-#endif
-    auto close_fd = [](int fd) noexcept { (void)::close(fd); };
-    forge::unique_resource request_end{sockets[0], close_fd};
-    forge::unique_resource reply_end{sockets[1], close_fd};
+    auto [request_end, reply_end] = forge_example::local_stream_pair();
 
     // Keep both descriptors alive until the context has drained.
     forge::io::context io;
