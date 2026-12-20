@@ -5,6 +5,7 @@
 # Environment: FORGE_MACOS_HOST, FORGE_MACOS_REF, FORGE_MACOS_KEEP=1,
 #              FORGE_MACOS_PATH_PREFIX (default /opt/homebrew/bin:/usr/local/bin),
 #              FORGE_VERIFY_PARALLEL_LINK=1 adds the scheduler link matrix,
+#              FORGE_VERIFY_MACOS_KQUEUE=1 requires the kqueue suite in both modes,
 #              FORGE_FIXTURE_JOBS (default 4, independent CTest projects only),
 #              FORGE_PROBE_JOBS (default 1, parallel configure probes need Ninja),
 #              FORGE_PREBUILD_PROBES=1 builds positive probes during the main build.
@@ -96,6 +97,11 @@ macos_archive() {
 
 macos_main() {
     MACOS_HOST="${1:-${FORGE_MACOS_HOST:-}}"
+    local require_kqueue="${FORGE_VERIFY_MACOS_KQUEUE:-0}"
+    if [[ ! "${require_kqueue}" =~ ^[01]$ ]]; then
+        printf 'FORGE_VERIFY_MACOS_KQUEUE requires 0 or 1\n' >&2
+        return 2
+    fi
     local fixture_jobs="${FORGE_FIXTURE_JOBS:-4}"
     local probe_jobs="${FORGE_PROBE_JOBS:-1}" prebuild="${FORGE_PREBUILD_PROBES:-0}"
     if [[ ! "${probe_jobs}" =~ ^[1-9][0-9]*$ || ! "${prebuild}" =~ ^[01]$ ]]; then
@@ -170,12 +176,13 @@ macos_main() {
         fi
     fi
     path_arg=$(macos_quote "${FORGE_MACOS_PATH_PREFIX-/opt/homebrew/bin:/usr/local/bin}")
-    ssh "${MACOS_SSH_OPTIONS[@]}" "${MACOS_HOST}" "bash -s -- ${remote_arg} ${path_arg} ${fixture_jobs} ${link_candidate} ${probe_jobs} ${prebuild}" <<'REMOTE'
+    ssh "${MACOS_SSH_OPTIONS[@]}" "${MACOS_HOST}" "bash -s -- ${remote_arg} ${path_arg} ${fixture_jobs} ${link_candidate} ${probe_jobs} ${prebuild} ${require_kqueue}" <<'REMOTE'
 set -euo pipefail
 root="$1"
 fixture_jobs="${3:-4}"
 probe_jobs="${5:-1}"
 prebuild="${6:-0}"
+require_kqueue="${7:-0}"
 fixture_label='^forge_fixture_parallel$'
 export PATH="${2}${2:+:}${PATH}"
 printf '[macos] check host tools\n'
@@ -217,6 +224,24 @@ run_phase() {
     printf '[macos] C++%s %s elapsed %ss (exit %s)\n' "${std}" "${phase}" "$((SECONDS - started))" "${rc}"
     return "${rc}"
 }
+# A successful suite may still omit or skip backend tests. Check the normal
+# run once, without rerunning it or inspecting individual test diagnostics.
+check_kqueue_cases() {
+    local name
+    if ! grep -q '^FORGE_PROBE_MACOS_KQUEUE:INTERNAL=1$' "${build}/CMakeCache.txt"; then
+        printf '[macos] C++%s kqueue backend unavailable\n' "${std}"
+        if [[ "${require_kqueue}" == 1 ]]; then return 1; fi
+        return 0
+    fi
+    for name in forge_io_kqueue forge_io_kqueue_fault forge_io_kqueue_config \
+            forge_stop_callback_strict_lifetime_io_kqueue example_forge_io_half_close_smoke; do
+        if ! grep -Eq "Test +#[0-9]+: ${name} +[.]+ +Passed " "${build}/macos-tests.log"; then
+            printf '[macos] C++%s missing passing result for %s\n' "${std}" "${name}" >&2
+            return 1
+        fi
+    done
+    printf '[macos] C++%s kqueue tests and half-close example passed\n' "${std}"
+}
 status=0
 for std in 23 26; do
     if [[ "${4:-off}" != off ]]; then
@@ -242,7 +267,8 @@ for std in 23 26; do
             printf '[macos] test C++%s\n' "${std}"
             # Only nested projects with private build and install paths may overlap.
             run_phase test ctest --test-dir "${build}" --no-tests=error --output-on-failure \
-                -LE "${fixture_label}" -j 1 || mode_status=$?
+                --output-log "${build}/macos-tests.log" -LE "${fixture_label}" -j 1 || mode_status=$?
+            if ((mode_status == 0)); then check_kqueue_cases || mode_status=$?; fi
             fixture_status=0
             run_phase fixtures ctest --test-dir "${build}" --no-tests=ignore --output-on-failure \
                 -L "${fixture_label}" -j "${fixture_jobs}" || fixture_status=$?
