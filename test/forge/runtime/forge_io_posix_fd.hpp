@@ -1,6 +1,6 @@
 #pragma once
 
-#if defined(FORGE_HAS_FORGE_IO_LINUX_EPOLL_BACKEND)
+#if defined(FORGE_HAS_FORGE_IO_LINUX_EPOLL_BACKEND) || defined(FORGE_HAS_FORGE_IO_MACOS_KQUEUE_BACKEND)
 
 #include <fcntl.h>
 #include <stdexcept>
@@ -48,6 +48,8 @@ struct fd_pair {
     unique_fd second;
 };
 
+#if defined(FORGE_HAS_FORGE_IO_LINUX_EPOLL_BACKEND)
+
 inline auto make_pipe() -> fd_pair {
     int fds[2]{-1, -1};
     if (::pipe2(fds, O_NONBLOCK | O_CLOEXEC) != 0) {
@@ -67,6 +69,32 @@ inline auto make_socketpair() -> fd_pair {
     }
     return fd_pair{unique_fd{fds[0]}, unique_fd{fds[1]}};
 }
+
+#else
+
+inline void set_nonblocking(int fd) {
+    const int flags = ::fcntl(fd, F_GETFL);
+    if (flags < 0 || ::fcntl(fd, F_SETFL, flags | O_NONBLOCK) < 0) {
+        throw std::runtime_error{"fcntl O_NONBLOCK failed"};
+    }
+}
+
+inline auto make_socketpair() -> fd_pair {
+    int fds[2]{-1, -1};
+    if (::socketpair(AF_UNIX, SOCK_STREAM, 0, fds) != 0) {
+        throw std::runtime_error{"socketpair failed"};
+    }
+    fd_pair sockets{unique_fd{fds[0]}, unique_fd{fds[1]}};
+    for (int fd : fds) {
+        set_nonblocking(fd);
+        if (::fcntl(fd, F_SETFD, FD_CLOEXEC) < 0) {
+            throw std::runtime_error{"fcntl FD_CLOEXEC failed"};
+        }
+    }
+    return sockets;
+}
+
+#endif
 
 } // namespace forge_test
 

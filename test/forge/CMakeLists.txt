@@ -249,6 +249,21 @@ if(FORGE_HAS_FORGE_IO_LINUX_EPOLL_BACKEND AND FORGE_TEST_ENABLE_FORGE_IO)
     endif()
 endif()
 
+if(FORGE_HAS_FORGE_IO_MACOS_KQUEUE_BACKEND AND FORGE_TEST_ENABLE_FORGE_IO)
+    forge_add_forge_test(test_forge_io_kqueue test_forge_io_kqueue.cpp forge_io_kqueue)
+    forge_add_forge_test(test_forge_io_kqueue_fault test_forge_io_kqueue_fault.cpp forge_io_kqueue_fault)
+    add_test(
+        NAME forge_io_kqueue_config
+        COMMAND "${CMAKE_COMMAND}"
+            "-DCCFORGE_GENERATOR=${CMAKE_GENERATOR}"
+            "-DCCFORGE_COMPILER=${CMAKE_CXX_COMPILER}"
+            "-DCCFORGE_STANDARD=${CMAKE_CXX_STANDARD}"
+            "-DCCFORGE_WORK=${CMAKE_CURRENT_BINARY_DIR}/kqueue-config"
+            "-DCCFORGE_SDK=${CMAKE_OSX_SYSROOT}"
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/../source_consumer/kqueue/check.cmake")
+    set_tests_properties(forge_io_kqueue_config PROPERTIES TIMEOUT ${FORGE_TEST_TIMEOUT_SECONDS})
+endif()
+
 if(FORGE_HAS_FORGE_IO_WINDOWS_IOCP_BACKEND AND FORGE_TEST_ENABLE_FORGE_IO)
     forge_add_forge_test(test_forge_io_iocp test_forge_io_iocp.cpp forge_io_iocp)
 endif()
@@ -492,6 +507,9 @@ if(FORGE_HAS_FORGE_IO_LINUX_EPOLL_BACKEND AND FORGE_TEST_ENABLE_FORGE_IO)
             FORGE_TEST_HAS_EPOLL_CTL_WRAP=1)
         target_link_options(test_forge_stop_lifetime_io_context PRIVATE "-Wl,--wrap=epoll_ctl")
     endif()
+endif()
+if(FORGE_HAS_FORGE_IO_MACOS_KQUEUE_BACKEND AND FORGE_TEST_ENABLE_FORGE_IO)
+    forge_add_stop_lifetime_test(io_kqueue)
 endif()
 if(FORGE_HAS_FORGE_IO_WINDOWS_IOCP_BACKEND AND FORGE_TEST_ENABLE_FORGE_IO)
     forge_add_stop_lifetime_test(io_iocp)
