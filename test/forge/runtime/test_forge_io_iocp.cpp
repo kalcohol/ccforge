@@ -25,6 +25,7 @@
 #undef FORGE_TEST_EXPECT_WIN32_LEAN_AND_MEAN_UNDEFINED
 
 #include "forge_counting_resource.hpp"
+#include "forge_io_composition.hpp"
 #include "operation_destroy.hpp"
 #include <execution>
 #include <algorithm>
@@ -517,6 +518,11 @@ private:
 };
 
 } // namespace
+
+TEST(IoIocpTest, ComposesWithThreadPoolAndChannel) {
+    auto pipe = make_pipe_pair();
+    forge_test::check_io_composition(pipe.server.get(), pipe.client.get());
+}
 
 TEST(IoIocpTest, EmptyContextDestroysCleanly) {
     forge::io::context ctx;

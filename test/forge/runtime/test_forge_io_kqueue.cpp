@@ -7,6 +7,7 @@
 
 #include "../../stop_completion_probe.hpp"
 #include "forge_counting_resource.hpp"
+#include "forge_io_composition.hpp"
 #include "forge_io_posix_fd.hpp"
 #include "operation_destroy.hpp"
 
@@ -123,6 +124,11 @@ void drain_fill(int fd) {
         ASSERT_TRUE(errno == EAGAIN || errno == EWOULDBLOCK);
         return;
     }
+}
+
+TEST(IoKqueueTest, ComposesWithThreadPoolAndChannel) {
+    auto pair = forge_test::make_socketpair();
+    forge_test::check_io_composition(pair.first.get(), pair.second.get());
 }
 
 TEST(IoKqueueTest, StopPrecedesEmptyBufferAndEmptyPrecedesClosed) {

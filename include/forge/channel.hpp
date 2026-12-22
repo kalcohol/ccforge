@@ -723,7 +723,7 @@ struct __send_op {
     void start() & noexcept {
         auto st = state;
         auto rec = record;
-        if (__stop_requested(rec->rcvr)) {
+        if (::forge::__channel_detail::__stop_requested(rec->rcvr)) {
             rec->complete_stopped();
             return;
         }
@@ -758,7 +758,7 @@ struct __recv_op {
     void start() & noexcept {
         auto st = state;
         auto rec = record;
-        if (__stop_requested(rec->rcvr)) {
+        if (::forge::__channel_detail::__stop_requested(rec->rcvr)) {
             rec->complete_stopped();
             return;
         }

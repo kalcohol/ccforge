@@ -2,6 +2,7 @@
 #include "../../stop_completion_probe.hpp"
 #include <gtest/gtest.h>
 #include <forge/channel.hpp>
+#include <forge/static_thread_pool.hpp>
 #include "forge_counting_resource.hpp"
 #include "operation_destroy.hpp"
 #include <execution>
@@ -266,6 +267,28 @@ TEST(ChannelTest, SendThenRecvDeliversValue) {
     ASSERT_TRUE(sent.has_value());
     ASSERT_TRUE(received.has_value());
     EXPECT_EQ(std::get<0>(*received), 42);
+}
+
+TEST(ChannelTest, ComposesWithThreadPool) {
+    forge::static_thread_pool pool{1};
+    auto scheduler = pool.get_scheduler();
+    forge::bounded_channel<int> channel{1};
+
+    ASSERT_TRUE(forge::sync_wait(std::execution::starts_on(scheduler, channel.async_send(1))));
+    auto first = forge::sync_wait(std::execution::starts_on(scheduler, channel.async_recv()));
+    ASSERT_TRUE(first);
+    EXPECT_EQ(std::get<0>(*first), 1);
+
+    ASSERT_TRUE(channel.try_send(2));
+    auto second = forge::sync_wait(std::execution::continues_on(channel.async_recv(), scheduler));
+    ASSERT_TRUE(second);
+    EXPECT_EQ(std::get<0>(*second), 2);
+
+    ASSERT_TRUE(channel.try_send(3));
+    auto third = forge::sync_wait(std::execution::when_all(
+        std::execution::schedule(scheduler), channel.async_recv()));
+    ASSERT_TRUE(third);
+    EXPECT_EQ(std::get<0>(*third), 3);
 }
 
 TEST(ChannelTest, RecordsDeregisterBeforeCompletionReleasesSource) {

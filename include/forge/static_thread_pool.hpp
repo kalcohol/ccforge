@@ -590,7 +590,7 @@ bool __stop_requested(const R& rcvr) noexcept {
 
 template<class R>
 inline void __op<R>::start() & noexcept {
-    if (__stop_requested(__rcvr)) {
+    if (::forge::__pool_detail::__stop_requested(__rcvr)) {
         std::execution::set_stopped(std::move(__rcvr));
         return;
     }

@@ -5,6 +5,7 @@
 #include <forge/io.hpp>
 #include <forge/wait_result.hpp>
 #include "forge_counting_resource.hpp"
+#include "forge_io_composition.hpp"
 #include "forge_io_posix_fd.hpp"
 #include "operation_destroy.hpp"
 #include <execution>
@@ -384,6 +385,11 @@ using typed_read_op_t = std::execution::connect_result_t<
     typed_size_receiver>;
 static_assert(std::execution::operation_state<raw_read_op_t>);
 static_assert(std::execution::operation_state<typed_read_op_t>);
+
+TEST(IoContextTest, ComposesWithThreadPoolAndChannel) {
+    auto pair = forge_test::make_socketpair();
+    forge_test::check_io_composition(pair.first.get(), pair.second.get());
+}
 
 TEST(IoContextTest, EmptyContextDestroysCleanly) {
     forge::io::context ctx;

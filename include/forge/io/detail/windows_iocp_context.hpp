@@ -725,7 +725,7 @@ struct __op {
                 record->complete_stopped();
                 return;
             }
-            if (__stop_requested(record->rcvr)) {
+            if (::forge::io::__detail::__stop_requested(record->rcvr)) {
                 record->complete_stopped();
                 return;
             }
