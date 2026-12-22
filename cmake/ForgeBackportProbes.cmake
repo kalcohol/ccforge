@@ -149,6 +149,35 @@ if(MSVC)
 endif()
 unset(_forge_standard_option)
 
+# Reuse selected marker results even on a warm configure. A failed probe
+# cannot distinguish a missing name from an unusable compiler or linker.
+function(_forge_partial_advice output feature)
+    if(feature STREQUAL "SIMD")
+        set(keys MACRO VEC MASK)
+        set(names __cpp_lib_simd "std::simd::basic_vec<float>" std::simd::basic_mask)
+        set(advice "Test the SIMD operations you need, such as std::simd::sin or std::simd::partial_gather_from.")
+    elseif(feature STREQUAL "SENDERS")
+        set(keys MACRO FACTORY GET_SCHEDULER_ALLOCATOR GET_SCHEDULER_ALLOCATOR_TYPE)
+        set(names __cpp_lib_senders "std::execution::just(1)" std::get_scheduler_allocator std::get_scheduler_allocator_t)
+        set(advice "Check completion signatures and link a program using your scheduler and wait calls.")
+    else()
+        set(${output} "" PARENT_SCOPE)
+        return()
+    endif()
+    set(unconfirmed "")
+    foreach(key name IN ZIP_LISTS keys names)
+        if(NOT FORGE_${feature}_PARTIAL_${key})
+            list(APPEND unconfirmed "${name}")
+        endif()
+    endforeach()
+    set(detail " FORGE_${feature}_FULL did not pass.")
+    if(unconfirmed)
+        list(JOIN unconfirmed ", " unconfirmed)
+        string(APPEND detail " Individual checks did not confirm ${unconfirmed}.")
+    endif()
+    set(${output} "${detail} ${advice} See docs/native-handoff.md#partial." PARENT_SCOPE)
+endfunction()
+
 # Three-state decision helper for each backportable feature.
 #
 #   full    = the COMPLETE required API surface compiles natively
@@ -176,11 +205,17 @@ macro(_forge_decide _disp _suffix _full _partial)
     elseif(${_partial})
         target_compile_definitions(${FORGE_BACKPORT_TARGET} INTERFACE FORGE_HAS_NATIVE_${_suffix}=1)
         message(STATUS "CC Forge probe: ${_suffix}=PARTIAL")
+        _forge_partial_advice(_forge_advice "${_suffix}")
         set(_forge_force_warning "")
         if(NOT "${ARGN}" STREQUAL "NO_FORCE")
             set(_forge_force_warning " FORGE_FORCE_${_suffix}_BACKPORT remains a diagnostic-only switch and may fail to compile or violate the ODR on this toolchain.")
         endif()
-        message(WARNING "CC Forge: ${_disp} native support is present but INCOMPLETE in C++${_forge_std} mode; Forge stands aside to avoid ODR conflicts. Wait for the toolchain to finish it or select a language mode where these declarations are absent.${_forge_force_warning}")
+        message(WARNING
+            "CC Forge: ${_disp} native support is present but INCOMPLETE in C++${_forge_std} mode. "
+            "Forge stands aside to avoid ODR conflicts.${_forge_advice} "
+            "Wait for the toolchain to finish it or select a language mode where these declarations are absent."
+            "${_forge_force_warning}")
+        unset(_forge_advice)
         unset(_forge_force_warning)
     else()
         set(FORGE_NEEDS_BACKPORT TRUE)

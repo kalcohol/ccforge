@@ -49,13 +49,18 @@ if(NOT configure_result EQUAL 0)
     message(FATAL_ERROR "${SIMD_CASE} std::simd handoff configure failed:\n${configure_log}")
 endif()
 
+string(REGEX REPLACE "[ \t\r\n]+" " " warnings "${configure_error}")
 if(SIMD_CASE STREQUAL "cpp26")
     if(NOT configure_log MATCHES "CC Forge probe: SIMD=COMPLETE"
-            OR configure_log MATCHES "std::simd native support is present but INCOMPLETE")
+            OR configure_log MATCHES "std::simd native support is present but INCOMPLETE"
+            OR warnings MATCHES "FORGE_SIMD_FULL did not pass")
         message(FATAL_ERROR "C++26 std::simd must pass the complete probe:\n${configure_log}")
     endif()
 elseif(NOT configure_log MATCHES "CC Forge probe: SIMD=PARTIAL"
-        OR NOT configure_log MATCHES "std::simd native support is present but INCOMPLETE")
+        OR NOT warnings MATCHES "std::simd native support is present but INCOMPLETE"
+        OR NOT warnings MATCHES "FORGE_SIMD_FULL did not pass"
+        OR NOT warnings MATCHES "Individual checks did not confirm .*std::simd::basic_mask"
+        OR warnings MATCHES "std::simd::basic_vec")
     message(FATAL_ERROR "partial std::simd must warn and stand aside:\n${configure_log}")
 endif()
 
