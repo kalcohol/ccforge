@@ -58,6 +58,44 @@ class ZigBudgetTests(unittest.TestCase):
         self.assertEqual(levels.split(), "7 7 7 unset 7 7 1 3 1 unset unset".split())
 
 
+class NativeGccTests(unittest.TestCase):
+    def test_execution_modes(self):
+        # Capture the two real runner invocations at the container boundary.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            scripts = root / "scripts"
+            original = Path(__file__).resolve().parent
+            shutil.copytree(original / "lib", scripts / "lib")
+            runner = shutil.copy(original / "verify-native.sh", scripts)
+            podman = root / "podman"
+            podman.write_text(r"""#!/usr/bin/env bash
+set -eu
+case "$1" in
+    build)
+        [[ "$2" == --iidfile ]]
+        printf '%064d' 1 > "$3" ;;
+    run)
+        while [[ "$1" != build/gcc-exec* ]]; do shift; done
+        printf '%s\n' "$@" > "$1.args" ;;
+    *) exit 2 ;;
+esac
+""")
+            podman.chmod(0o755)
+            subprocess.run([runner, "gcc-exec23", "gcc-exec"], check=True, timeout=10,
+                           env={"PATH": os.environ["PATH"], "PODMAN": str(podman)},
+                           stdout=subprocess.DEVNULL)
+            args23, args26 = [(root / "build" / (key + ".args")).read_text().splitlines()
+                              for key in ("gcc-exec23", "gcc-exec")]
+            self.assertEqual(args23[:2], ["build/gcc-exec23", "23"])
+            self.assertEqual(args26[:2], ["build/gcc-exec", "26"])
+            args23.remove("-DCMAKE_CXX_FLAGS_DEBUG=-O2 -UNDEBUG")
+            self.assertEqual(args23[2:], args26[2:])
+            for group in ("EXECUTION", "FORGE", "FORGE_RUNTIME", "FORGE_RESOURCE",
+                          "FORGE_IO", "FORGE_ERASURE"):
+                self.assertIn(f"-DFORGE_TEST_ENABLE_{group}=ON", args23)
+            self.assertIn("-DFORGE_TEST_REQUIRE_NATIVE_POLICIES=ON", args23)
+
+
 class LinuxDriverTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
