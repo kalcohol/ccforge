@@ -165,6 +165,7 @@ ctest --test-dir build/smoke -R '^example_execution_example_smoke$' --output-on-
 | CMake 目标与源码 | 示例做了什么 | 构建条件 | CTest 冒烟测试 |
 | --- | --- | --- | --- |
 | [`forge_mg`](../example/practice/forge_mg_example.cpp) | 在三维周期网格上分别用串行和双线程计算，核对四次 V 循环后的残差 | 运行时＋SENDERS＋mdspan＋SUBMDSPAN＋LINALG | `example_forge_mg_smoke` |
+| [`forge_cholesky`](../example/practice/forge_cholesky_example.cpp) | 将正定矩阵按 3、3、2 分块，原地分解并核对下三角因子 | 运行时＋SENDERS＋mdspan＋SUBMDSPAN＋LINALG | `example_forge_cholesky_smoke` |
 
 `forge_mg` 用 `mdspan` 表示各层网格。对边长至少为 16 的网格，双线程版本沿 z 轴
 把输出分成两块，每块只写自己的内部点。`when_all` 等两块都算完，才用 `submdspan`
@@ -175,6 +176,15 @@ ctest --test-dir build/smoke -R '^example_execution_example_smoke$' --output-on-
 算法见 [NAS Parallel Benchmarks 的 MG 说明](https://www.nas.nasa.gov/assets/nas/pdf/techreports/1994/rnr-94-007.pdf#page=16)，
 参考值取自 [NPB 3.4.4](https://www.nas.nasa.gov/assets/npb/NPB3.4.4.tar.gz)。
 示例只校验数值结果，不提供基准计时。
+
+`forge_cholesky` 从已知下三角矩阵 `L` 构造 `A = L Lᵀ`。每一轮先在调用线程分解对角块，
+再把下方的块行交替分给两个任务，求解当前块列。两个任务的写入区域互不重叠。
+调用线程在池外用 `std::this_thread::sync_wait` 等待 `when_all`，随后两路只读已完成的块列，
+按相同的行分工更新右下方矩阵的下三角。第二次汇合后才开始下一轮。
+
+示例离线检查 8×8 矩阵的分块结果与串行结果相同，下三角等于 `L`，上三角保持原值。
+这组小整数可精确计算，一般浮点输入需要另选误差界。程序还验证尾块出现非正主元和线程池
+停止接纳时的返回值。分解失败时，已写入的块不会回滚。
 
 ### 管理任务和请求
 
