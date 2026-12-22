@@ -160,6 +160,22 @@ ctest --test-dir build/smoke -R '^example_execution_example_smoke$' --output-on-
 | [`forge_runtime_context`](../example/forge/forge_runtime_context_example.cpp) | 从同一上下文取得 CPU 调度器和定时器，先计算 42，再等待定时任务 | 运行时 | `example_forge_runtime_context_smoke` |
 | [`forge_strand`](../example/forge/forge_strand_example.cpp) | 在双线程池上用 `start_detached` 提交两个写操作，等待 `strand` 并核对写入顺序 | 运行时 | `example_forge_strand_smoke` |
 
+### 实践中的并行计算
+
+| CMake 目标与源码 | 示例做了什么 | 构建条件 | CTest 冒烟测试 |
+| --- | --- | --- | --- |
+| [`forge_mg`](../example/practice/forge_mg_example.cpp) | 在三维周期网格上分别用串行和双线程计算，核对四次 V 循环后的残差 | 运行时＋SENDERS＋mdspan＋SUBMDSPAN＋LINALG | `example_forge_mg_smoke` |
+
+`forge_mg` 用 `mdspan` 表示各层网格。对边长至少为 16 的网格，双线程版本沿 z 轴
+把输出分成两块，每块只写自己的内部点。`when_all` 等两块都算完，才用 `submdspan`
+取出边界平面，用 `linalg::copy` 更新周期边界。更小的网格直接在调用线程上计算。
+
+直接运行 `forge_mg` 会选择 S 级（32³），运行 `forge_mg W` 可验算 W 级（128³）。
+程序离线运行，分别检查两次求解的残差均方根与参考值的相对误差是否在 `1e-8` 以内。
+算法见 [NAS Parallel Benchmarks 的 MG 说明](https://www.nas.nasa.gov/assets/nas/pdf/techreports/1994/rnr-94-007.pdf#page=16)，
+参考值取自 [NPB 3.4.4](https://www.nas.nasa.gov/assets/npb/NPB3.4.4.tar.gz)。
+示例只校验数值结果，不提供基准计时。
+
 ### 管理任务和请求
 
 [运行时契约](forge-runtime.md)区分关闭、停止和等待。
