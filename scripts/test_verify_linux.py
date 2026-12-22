@@ -103,7 +103,7 @@ class LinuxDriverTests(unittest.TestCase):
     def test_default_matrix(self):
         self.assertEqual(self.invoke(), 0)
         self.assertEqual(self.events.read_text().splitlines(),
-                         [f"{x} verify-native.sh {x}" for x in "llvm gcc16 gcc-exec zig asan tsan".split()]
+                         [f"{x} verify-native.sh {x}" for x in "llvm gcc16 gcc-exec gcc-exec23 zig asan tsan".split()]
                          + ["std verify-standard-only.sh llvm"])
         self.assertFalse(list(self.root.glob("build/review/linux-*/*/source")))
 

@@ -15,7 +15,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 GTEST = Path("3rdparty/googletest")
-LANES = ("llvm", "gcc16", "gcc-exec", "zig", "asan", "tsan", "std")
+LANES = ("llvm", "gcc16", "gcc-exec", "gcc-exec23", "zig", "asan", "tsan", "std")
 
 
 def positive(value):
@@ -28,7 +28,7 @@ def positive(value):
 def options():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--lanes", nargs="+", choices=LANES, default=LANES,
-                        help="default: all seven lanes (std runs standard-only on LLVM)")
+                        help="default: all lanes (std runs standard-only on LLVM)")
     parser.add_argument("--workers", type=positive, default=1, help="concurrent lanes (default: 1)")
     parser.add_argument("--build-jobs", type=positive, help="per lane (default: available CPUs / lanes)")
     parser.add_argument("--fixture-jobs", type=positive, default=4, help="per lane (default: 4)")

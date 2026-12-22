@@ -23,6 +23,9 @@
 #   gcc-exec
 #           GCC 16 container, -std=c++26. Execution and forge utility tests
 #           on libstdc++ without SIMD test probes.
+#   gcc-exec23
+#           The same GCC execution and Forge suite at the C++23 floor, with
+#           optimization enabled and assertions retained (-O2 -UNDEBUG).
 #   tsan    LLVM/libc++ container, -std=c++26 + -fsanitize=thread. Runs the
 #           execution + forge utility subsets under ThreadSanitizer
 #           (data-race / deadlock check).
@@ -31,7 +34,7 @@
 #           memory/operator/math/bit tests under ASan+UBSan.
 #   preflight-llvm, preflight-gcc16, preflight-zig
 #           Focused execution adaptor and bulk checks for development.
-#   all     gcc16-slim + llvm + zig + local + gcc-exec + tsan + asan (default).
+#   all     gcc16-slim + llvm + zig + local + gcc-exec + gcc-exec23 + tsan + asan (default).
 #
 # FORGE_FIXTURE_JOBS sets the parallelism for independent nested CMake tests
 # in full suites (default: 4). FORGE_BUILD_JOBS optionally limits cmake --build.
@@ -394,15 +397,23 @@ target_gcc16_slim() {
 }
 
 target_gcc_exec() {
+    local lane="$1" std=26
+    local -a flags=()
+    if [[ "$lane" == gcc-exec23 ]]; then
+        std=23
+        # Replace the Debug flags for this build alone. Release normally
+        # defines NDEBUG and would discard assertions in the tests.
+        flags+=("-DCMAKE_CXX_FLAGS_DEBUG=-O2 -UNDEBUG")
+    fi
     build_image forge-gcc16 containers/Containerfile.gcc16
-    log "gcc-exec: configuring + testing execution + forge utilities on GCC/libstdc++"
-    container_run "${forge_image_id}" build/gcc-exec 26 "${FORGE_EXECUTION_AND_FORGE_TEST_ARGS[@]}" \
+    log "${lane}: execution + Forge on GCC/libstdc++ at C++${std}"
+    container_run "${forge_image_id}" "build/${lane}" "${std}" "${flags[@]}" "${FORGE_EXECUTION_AND_FORGE_TEST_ARGS[@]}" \
         -DFORGE_TEST_ENABLE_FORGE_RUNTIME=ON \
         -DFORGE_TEST_ENABLE_FORGE_RESOURCE=ON \
         -DFORGE_TEST_ENABLE_FORGE_IO=ON \
         -DFORGE_TEST_ENABLE_FORGE_ERASURE=ON \
         -DFORGE_TEST_REQUIRE_NATIVE_POLICIES=ON
-    ok "gcc-exec verified (execution + forge utilities on libstdc++)"
+    ok "${lane} verified (execution + Forge on libstdc++ at C++${std})"
 }
 
 target_tsan() {
@@ -552,7 +563,7 @@ target_asan() {
 
 targets=("$@")
 if [[ ${#targets[@]} -eq 0 ]]; then
-    targets=(gcc16-slim llvm zig local gcc-exec tsan asan)
+    targets=(gcc16-slim llvm zig local gcc-exec gcc-exec23 tsan asan)
 fi
 
 for t in "${targets[@]}"; do
@@ -563,10 +574,10 @@ for t in "${targets[@]}"; do
         llvm)  target_llvm ;;
         zig)   target_zig ;;
         local) target_local ;;
-        gcc-exec) target_gcc_exec ;;
+        gcc-exec|gcc-exec23) target_gcc_exec "$t" ;;
         tsan)  target_tsan ;;
         asan)  target_asan ;;
-        all)   target_gcc16_slim; target_llvm; target_zig; target_local; target_gcc_exec; target_tsan; target_asan ;;
+        all)   target_gcc16_slim; target_llvm; target_zig; target_local; target_gcc_exec gcc-exec; target_gcc_exec gcc-exec23; target_tsan; target_asan ;;
         *)     fail "unknown target: ${t}" ;;
     esac
 done
