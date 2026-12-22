@@ -233,6 +233,7 @@ if(FORGE_ENABLE_EXTENSIONS)
             forge_add_threaded_example(forge/forge_io_half_close_example.cpp)
             if(_forge_senders_available)
                 forge_add_threaded_example(forge/forge_io_write_drain_example.cpp)
+                forge_add_threaded_example(forge/forge_io_shared_reads_example.cpp)
             endif()
         endif()
 

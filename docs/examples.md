@@ -240,6 +240,7 @@ ctest --test-dir build/smoke -R '^example_execution_example_smoke$' --output-on-
 | [`forge_io_batch`](../example/forge/forge_io_batch_example.cpp) | 从管道分批读取双字节采样值，在工作线程求和并区分短末批和截断记录 | 运行时＋SENDERS＋epoll | `example_forge_io_batch_smoke` |
 | [`forge_io_timeout`](../example/forge/forge_io_timeout_example.cpp) | 用计时器限制挂起的管道读取，排空后确认到期时已读走的字节 | 运行时＋SENDERS＋epoll | `example_forge_io_timeout_smoke` |
 | [`forge_io_half_close`](../example/forge/forge_io_half_close_example.cpp) | 用写半关闭标记请求结束，对端读到 EOF 后通过同一连接回复 | 运行时＋（epoll 或 kqueue） | `example_forge_io_half_close_smoke` |
+| [`forge_io_shared_reads`](../example/forge/forge_io_shared_reads_example.cpp) | 保持一条连接挂起，逐次回收另一条连接的限时读操作 | 运行时＋SENDERS＋（epoll 或 kqueue） | `example_forge_io_shared_reads_smoke` |
 | [`forge_io_write_drain`](../example/forge/forge_io_write_drain_example.cpp) | 让对端暂停读取，核对取消、超时和恢复写入后的实际进度 | 运行时＋SENDERS＋（epoll 或 kqueue） | `example_forge_io_write_drain_smoke` |
 | [`forge_io_pipeline`](../example/forge/forge_io_pipeline_example.cpp) | 管道可读后用 `continues_on` 切到 `strand`，读出一个字符并发到通道 | 运行时＋epoll | `example_forge_io_pipeline_smoke` |
 | [`forge_io_typed_error`](../example/forge/forge_io_typed_error_example.cpp) | 将无效描述符的就绪操作装入 `erased_sender`，通过 `wait_result` 读取 `invalid_handle` | 运行时＋epoll | `example_forge_io_typed_error_smoke` |
