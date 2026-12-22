@@ -876,6 +876,13 @@ state/record terminal release tail；仅活到 context destructor 返回并不�
 
 异步完成时，epoll 与 kqueue 的轮询线程、timer 的定时器线程、IOCP 工作线程和 io_uring 轮询线程通常直接恢复等待的协程。若操作在启动或检查就绪时内联完成，协程可在当前调用线程继续执行，不能一概认为会切换线程。
 
+`with_timeout` 中的 `winner` 只表示哪一方先被接受。即使读取先完成，组合操作也要等定时器
+响应停止，后续代码可能在定时器线程上恢复。要访问只归某个线程所有的会话状态，
+应在访问前显式切回该线程。在 `forge::task` 中，若 `session` 是负责该会话的
+`forge::single_thread_context`，可在等待组合结果后执行
+`co_await std::execution::schedule(session.get_scheduler());`。这个调度只决定本次恢复的位置，
+再次挂起后还要按新的等待对象判断。
+
 在 `io_task` 内需要业务执行器的线程归属时，使用 `co_await forge::io::await_sender(env.executor.schedule())`；`await_sender` 将 sender 桥接为 IO awaitable。该擦除路径会额外为 operation state 分配一次内存；底层 scheduler 自身的排队、调度和分配成本另计。不要在完成线程中执行长时间阻塞工作。
 
 ## EOF 循环
