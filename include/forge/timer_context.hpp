@@ -133,99 +133,15 @@ struct __when {
     }
 };
 
-class __callable {
-public:
-    __callable() noexcept = default;
-    ~__callable() noexcept { reset(); }
+// Both terminal paths target the same receiver. The queued item keeps
+// the connection's allocation alive through delivery, even if a completion
+// destroys the operation on the timer thread.
+struct __completion {
+    virtual void complete_value() noexcept = 0;
+    virtual void complete_stopped() noexcept = 0;
 
-    __callable(const __callable&) = delete;
-    __callable& operator=(const __callable&) = delete;
-
-    __callable(__callable&& other) noexcept
-        : ptr_(std::exchange(other.ptr_, nullptr))
-        , memory_(std::exchange(other.memory_, nullptr))
-        , ops_(std::exchange(other.ops_, nullptr))
-    {}
-
-    auto operator=(__callable&& other) noexcept -> __callable& {
-        if (this == &other) {
-            return *this;
-        }
-        reset();
-        ptr_ = std::exchange(other.ptr_, nullptr);
-        memory_ = std::exchange(other.memory_, nullptr);
-        ops_ = std::exchange(other.ops_, nullptr);
-        return *this;
-    }
-
-    template<class F>
-    [[nodiscard]] static auto make(std::pmr::memory_resource* memory, F&& fn)
-        -> __callable {
-        using fn_t = std::decay_t<F>;
-        static_assert(std::is_nothrow_invocable_v<fn_t&>,
-            "timer completion callables must be noexcept");
-        static_assert(std::is_nothrow_destructible_v<fn_t>,
-            "timer completion callable destructors must be noexcept");
-        using model_t = __model<fn_t>;
-
-        memory = normalize_memory_resource(memory);
-        std::pmr::polymorphic_allocator<> alloc{memory};
-        auto* storage = alloc.new_object<model_t>(std::forward<F>(fn));
-        return __callable{storage, memory, &__ops_for<fn_t>};
-    }
-
-    void operator()() noexcept {
-        if (ops_) {
-            ops_->call(ptr_);
-        }
-    }
-
-    void reset() noexcept {
-        if (!ops_) {
-            return;
-        }
-        ops_->destroy(ptr_, memory_);
-        ptr_ = nullptr;
-        memory_ = nullptr;
-        ops_ = nullptr;
-    }
-
-private:
-    struct __ops {
-        void (*call)(void*) noexcept;
-        void (*destroy)(void*, std::pmr::memory_resource*) noexcept;
-    };
-
-    template<class F>
-    struct __model {
-        explicit __model(F fn)
-            : fn_(std::move(fn))
-        {}
-
-        F fn_;
-    };
-
-    template<class F>
-    inline static constexpr __ops __ops_for{
-        [](void* ptr) noexcept {
-            static_cast<__model<F>*>(ptr)->fn_();
-        },
-        [](void* ptr, std::pmr::memory_resource* memory) noexcept {
-            std::pmr::polymorphic_allocator<>{memory}.delete_object(static_cast<__model<F>*>(ptr));
-        }};
-
-    __callable(
-        void* ptr,
-        std::pmr::memory_resource* memory,
-        const __ops* ops) noexcept
-        : ptr_(ptr)
-        , memory_(memory)
-        , ops_(ops)
-    {}
-
-    void* ptr_ = nullptr;
-    std::pmr::memory_resource* memory_ = nullptr;
-    const __ops* ops_ = nullptr;
+protected:
+    ~__completion() = default;
 };
 
 struct __stop_callback_fn {
@@ -241,8 +157,7 @@ struct __item {
 
     std::chrono::steady_clock::time_point deadline;
     any_stop_token stop_token;
-    __callable complete_value;
-    __callable complete_stopped;
+    std::shared_ptr<__completion> completion;
     std::optional<callback_t> stop_callback;
     std::atomic<bool> stop_requested{false};
     std::atomic<bool> delivered{false};
@@ -257,19 +172,18 @@ struct __item {
 
     void deliver_value() noexcept {
         stop_callback.reset();
-        complete_value();
+        completion->complete_value();
         finish_delivery();
     }
 
     void deliver_stopped() noexcept {
         stop_callback.reset();
-        complete_stopped();
+        completion->complete_stopped();
         finish_delivery();
     }
 
     void finish_delivery() noexcept {
-        complete_value.reset();
-        complete_stopped.reset();
+        completion.reset();
         delivered.store(true, std::memory_order_release);
     }
 
@@ -304,12 +218,12 @@ struct __item {
 };
 
 template<class R>
-struct __op_data {
+struct __op_data final : __completion {
     explicit __op_data(R rcvr)
         : rcvr_(std::move(rcvr))
     {}
 
-    void complete_value() noexcept {
+    void complete_value() noexcept override {
         completing_thread_.store(
             std::this_thread::get_id(), std::memory_order_relaxed);
         if (done_.exchange(true, std::memory_order_acq_rel)) {
@@ -318,7 +232,7 @@ struct __op_data {
         std::execution::set_value(std::move(rcvr_));
     }
 
-    void complete_stopped() noexcept {
+    void complete_stopped() noexcept override {
         completing_thread_.store(
             std::this_thread::get_id(), std::memory_order_relaxed);
         if (done_.exchange(true, std::memory_order_acq_rel)) {
@@ -722,14 +636,8 @@ inline void __op<R>::start() & noexcept {
             : std::allocate_shared<__item>(
                   std::pmr::polymorphic_allocator<__item>{
                       default_memory_resource()});
-        auto* memory = state_ ? state_->memory : default_memory_resource();
         item_->deadline = when_.resolve_at_start();
-        item_->complete_value = __callable::make(
-            memory,
-            [data] noexcept { data->complete_value(); });
-        item_->complete_stopped = __callable::make(
-            memory,
-            [data] noexcept { data->complete_stopped(); });
+        item_->completion = data;
 
         decltype(auto) env = std::execution::get_env(data->rcvr_);
         auto token = std::get_stop_token(env);

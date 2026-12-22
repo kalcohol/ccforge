@@ -16,6 +16,7 @@
 #include <semaphore>
 #include <thread>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -278,50 +279,50 @@ TEST(TimerContextTest, AllocationFailureCompletesStopped) {
     ctx.wait();
 }
 
-TEST(TimerContextTest, AllocatorBackedCallableUsesProvidedResource) {
-    forge_test::counting_resource resource;
-    bool called = false;
-
-    struct large_callable {
-        bool* called;
+TEST(TimerContextTest, LargeReceiverUsesConnectionStorage) {
+    struct large_receiver : timer_receiver {
         std::array<std::byte, 256> padding{};
 
-        void operator()() noexcept {
-            *called = true;
+        void set_value() && noexcept {
+            EXPECT_EQ(padding.back(), std::byte{42});
+            std::move(static_cast<timer_receiver&>(*this)).set_value();
         }
     };
 
+    forge_test::counting_resource resource;
     {
-        auto before = resource.allocations();
-        auto callable = forge::__timer_detail::__callable::make(
-            &resource,
-            large_callable{&called});
-
+        forge::timer_context ctx{forge::timer_context_options{.memory = &resource}};
+        timer_state state;
+        large_receiver receiver{{&state}};
+        receiver.padding.back() = std::byte{42};
+        const auto before = resource.allocations();
+        auto op = std::execution::connect(ctx.schedule_after(0ms), std::move(receiver));
         EXPECT_GT(resource.allocations(), before);
-        callable();
-        EXPECT_TRUE(called);
+        std::execution::start(op);
+        ASSERT_TRUE(wait_done(state));
+        ctx.wait();
+        EXPECT_TRUE(state.value);
+        EXPECT_FALSE(state.stopped);
     }
-
-    EXPECT_EQ(resource.allocations(), resource.deallocations());
+    EXPECT_EQ(resource.outstanding(), 0u);
 }
 
-TEST(TimerContextTest, TimerCallbackStorageUsesCustomMemoryResource) {
+TEST(TimerContextTest, WarmQueueAllocatesOnlyTheTimerItemAtStart) {
     forge_test::counting_resource resource;
-
     {
-        forge::timer_context ctx{
-            forge::timer_context_options{.memory = &resource}};
+        forge::timer_context ctx{forge::timer_context_options{.memory = &resource}};
+        // Grow the queue before measuring. One pending timer can then
+        // reuse its capacity independently of the vector's growth policy.
+        ASSERT_TRUE(forge::sync_wait(ctx.schedule_after(0ms)));
+        ctx.wait();
 
         timer_state state;
         auto op = std::execution::connect(
             ctx.schedule_after(1h),
             timer_receiver{&state});
-
-        auto before_start = resource.allocations();
+        const auto before = resource.allocations();
         std::execution::start(op);
-        auto after_start = resource.allocations();
-
-        EXPECT_GE(after_start - before_start, 3u);
+        EXPECT_EQ(resource.allocations() - before, 1u);
 
         ctx.shutdown();
         ASSERT_TRUE(wait_done(state));
@@ -329,8 +330,7 @@ TEST(TimerContextTest, TimerCallbackStorageUsesCustomMemoryResource) {
         EXPECT_TRUE(state.stopped);
         ctx.wait();
     }
-
-    EXPECT_EQ(resource.allocations(), resource.deallocations());
+    EXPECT_EQ(resource.outstanding(), 0u);
 }
 
 TEST(TimerContextTest, ScheduleAfterDoesNotCompleteBeforeDeadline) {

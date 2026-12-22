@@ -215,8 +215,8 @@ terminal completion 尾部释放；容量通知回调也持有共享 state，因
   block；pending send/recv 使用 record 内嵌链，不另行分配。
 - `strand` 使用 resource 控制 state、pending queue、stop 批次、receiver record 和
   runner keepalive node；容量 waiter 内嵌在 state 中，注册和通知不额外分配。
-- `timer_context` 使用 resource 控制 state、timer op data、timer item control block、
-  timer queue 和 timer callback callable record。
+- `timer_context` 使用 resource 分配上下文状态、接收者数据、定时器队列项及队列存储。
+  到期和停止两条路径共用连接时创建的接收者数据。
 - `runtime_context` 会把 resource 传给内部 `static_thread_pool` 和
   `timer_context`。`resource_context` 还会把同一 resource 传给内部 `async_scope`
   spawned op-state。
@@ -226,7 +226,7 @@ terminal completion 尾部释放；容量通知回调也持有共享 state，因
 | 组件 | resource 控制的路径 | 未控制的路径 | 参考示例 |
 | --- | --- | --- | --- |
 | static_thread_pool | state、队列节点、task callable record | worker 对象与 OS 线程 | `forge_thread_pool` |
-| timer_context | state、op data、timer item、队列、callback record | OS 线程；stop-token 擦除与 callback 注册走全局堆 | `forge_timer_context` |
+| timer_context | 上下文状态、接收者数据、队列项、队列存储 | OS 线程；stop-token 擦除与 callback 注册走全局堆 | `forge_timer_context` |
 | runtime_context | 转发给 pool 和 timer | 无独立分配策略 | `forge_runtime_context` |
 | resource_context | 转发给 runtime 和 scope | 无独立分配策略 | `forge_resource_context` |
 | bounded_channel | state、buffer、send/recv record | 用户 T 的内部存储；stop-token 擦除与 callback 注册走全局堆，pending 链内嵌 | `forge_channel` |
@@ -278,10 +278,10 @@ stoppable token（例如 `inplace_stop_token`）时才能使用这两种 schedul
   `schedule_after` 的延迟锚定在操作 `start()` 的时刻而非 sender 组合时刻：sender 在
   队列里滞留多久都不吞噬延迟（`with_timeout`/`async_sleep_for` 因此对延迟启动同样
   成立）。`schedule_at` 是绝对时限，组合时即换算为 steady deadline。
-  `timer_context_options{.memory = resource}` 可控制 state、timer op data、timer item
-  control block、timer queue 和 timer callback callable record 分配；`wait()` 会等待已
-  接受 timer 操作完成。timer sender 只有 value/stopped completion；item 或 callback
-  storage 分配失败也完成为 stopped，不保留 allocation exception。
+  `timer_context_options{.memory = resource}` 控制定时器使用的内存资源。
+  `connect` 为接收者分配存储，分配失败时抛出异常。`start` 创建队列项，
+  队列项持有接收者直到交付完成。启动时分配失败会通过 `set_stopped` 交付。
+  定时器只交付值或停止。`wait()` 等待整个上下文已接受的操作完成。
   - 入队后取消使用 per-item stop callback 唤醒 worker。callback 只标记 item 并通知
     condition variable；真正的 value/stopped completion 仍由 timer worker 在线程外部锁
     之外执行，且 completion 前会先销毁 callback registration，避免 stop callback 与

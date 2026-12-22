@@ -12,6 +12,7 @@
 #include <condition_variable>
 #include <memory>
 #include <mutex>
+#include <new>
 #include <thread>
 #include <tuple>
 
@@ -174,7 +175,7 @@ TEST(ResourceContextTest, OptionsConstructorUsesCustomMemoryResourceForRuntimeQu
     EXPECT_EQ(resource.allocations(), resource.deallocations());
 }
 
-TEST(ResourceContextTest, CallbackConstructionFailureReleasesPoolAndTimerStorage) {
+TEST(ResourceContextTest, CallbackConstructionFailureReleasesPoolStorage) {
     struct move_error {};
     struct callback {
         callback() = default;
@@ -186,9 +187,19 @@ TEST(ResourceContextTest, CallbackConstructionFailureReleasesPoolAndTimerStorage
     EXPECT_THROW((void)forge::__pool_detail::__task::make(callback{}, &resource), move_error);
     EXPECT_EQ(resource.allocations(), 1u);
     EXPECT_EQ(resource.outstanding(), 0u);
+}
 
-    EXPECT_THROW((void)forge::__timer_detail::__callable::make(&resource, callback{}), move_error);
-    EXPECT_EQ(resource.allocations(), 2u);
+TEST(ResourceContextTest, TimerReceiverAllocationFailureLeavesNoOutstandingStorage) {
+    forge_test::fail_next_resource resource;
+    {
+        forge::timer_context ctx{forge::timer_context_options{.memory = &resource}};
+        resource_timer_state state;
+        const auto live = resource.outstanding();
+        resource.fail_next_allocation();
+        EXPECT_THROW((void)std::execution::connect(
+            ctx.schedule_after(1h), resource_timer_receiver{&state}), std::bad_alloc);
+        EXPECT_EQ(resource.outstanding(), live);
+    }
     EXPECT_EQ(resource.outstanding(), 0u);
 }
 
