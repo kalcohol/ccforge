@@ -265,5 +265,6 @@ ctest --test-dir build/smoke -R '^example_execution_example_smoke$' --output-on-
 | [`forge_recipe_frame16`](../example/recipes/forge_recipe_frame16_example.cpp) | 在同一预读窗口中区分二进制正文、空帧与 EOF | 配方 | `example_forge_recipe_frame16_smoke` |
 | [`forge_recipe_dispatch`](../example/recipes/forge_recipe_dispatch_example.cpp) | 让工作线程借用完整消息，按结果编号回收缓冲区 | 配方＋运行时＋SENDERS | `example_forge_recipe_dispatch_smoke` |
 | [`forge_recipe_socket_frames`](../example/recipes/forge_recipe_socket_frames_example.cpp) | 从本地套接字预读二进制帧，按实际长度复制给有界并发任务 | 配方＋运行时＋SENDERS＋（epoll 或 kqueue） | `example_forge_recipe_socket_frames_smoke` |
+| [`forge_recipe_chat`](../example/recipes/forge_recipe_chat_example.cpp) | 向两个本地客户端广播消息，隔离慢端积压，关闭时分别排空 | 配方＋运行时＋SENDERS＋（epoll 或 kqueue） | `example_forge_recipe_chat_smoke` |
 | [`forge_recipe_line_protocol`](../example/recipes/forge_recipe_line_protocol_example.cpp) | 把分段收到的 PING 读成一行，回复 PONG | 配方 | `example_forge_recipe_line_protocol_smoke` |
 | [`forge_recipe_read_ahead`](../example/recipes/forge_recipe_read_ahead_example.cpp) | 保留命令行之后预读到的正文 | 配方 | `example_forge_recipe_read_ahead_smoke` |
