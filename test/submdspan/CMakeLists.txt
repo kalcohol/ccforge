@@ -9,10 +9,11 @@ function(forge_check_submdspan_cxx_source_compiles result_var source_file)
 endfunction()
 
 function(forge_expect_submdspan_cxx_source_compiles result_var source_name should_compile failure_message)
-    # These assertions have no configuration consumers. Use the detection
-    # helper above for any result needed by a subsequent check.
+    # Only this directory's terminal assertions may use its queue. Callers
+    # outside that directory still need their result immediately.
+    get_property(_has_queue DIRECTORY PROPERTY FORGE_BATCH_SIZE SET)
     set(_forge_independent_probe OFF)
-    if(FORGE_TEST_PROBE_JOBS GREATER 1 AND NOT "FORGE" IN_LIST ARGN)
+    if(_has_queue AND NOT "FORGE" IN_LIST ARGN)
         set(_forge_independent_probe ON)
     endif()
     set(CMAKE_REQUIRED_INCLUDES "")
@@ -22,6 +23,14 @@ function(forge_expect_submdspan_cxx_source_compiles result_var source_name shoul
         ${should_compile}
         "${failure_message}"
         ${ARGN})
+    # A queued assertion populates the cache at directory exit. Remove any
+    # stale normal binding so that it cannot hide the eventual result.
+    if(DEFINED CACHE{${result_var}})
+        get_property(_forge_probe_result CACHE ${result_var} PROPERTY VALUE)
+        set(${result_var} "${_forge_probe_result}" PARENT_SCOPE)
+    else()
+        unset(${result_var} PARENT_SCOPE)
+    endif()
 endfunction()
 
 function(forge_expect_submdspan_positive_control result_var source_name failure_message)
