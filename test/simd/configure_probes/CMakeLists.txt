@@ -1,3 +1,7 @@
+if(FORGE_TEST_PROBE_JOBS GREATER 1)
+    include("${CMAKE_CURRENT_SOURCE_DIR}/../../probe_batch/Queue.cmake")
+endif()
+
 forge_add_simd_configure_probe(
     FORGE_SIMD_REJECTS_NONSTANDARD_WHERE
     "reject_nonstandard_where.cpp"

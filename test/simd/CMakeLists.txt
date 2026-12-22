@@ -16,6 +16,11 @@ function(forge_add_simd_compile_probe target_name source_name)
 endfunction()
 
 function(forge_add_simd_configure_probe result_var source_name should_compile failure_message)
+    # Only terminal checks use this helper. Capability detection stays synchronous.
+    set(_forge_independent_probe OFF)
+    if(FORGE_TEST_PROBE_JOBS GREATER 1 AND NOT "FORGE" IN_LIST ARGN)
+        set(_forge_independent_probe ON)
+    endif()
     set(CMAKE_REQUIRED_INCLUDES "")
     forge_expect_cxx_source_compiles(
         ${result_var}

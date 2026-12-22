@@ -9,6 +9,12 @@ function(forge_check_submdspan_cxx_source_compiles result_var source_file)
 endfunction()
 
 function(forge_expect_submdspan_cxx_source_compiles result_var source_name should_compile failure_message)
+    # These assertions have no configuration consumers. Use the detection
+    # helper above for any result needed by a subsequent check.
+    set(_forge_independent_probe OFF)
+    if(FORGE_TEST_PROBE_JOBS GREATER 1 AND NOT "FORGE" IN_LIST ARGN)
+        set(_forge_independent_probe ON)
+    endif()
     set(CMAKE_REQUIRED_INCLUDES "")
     forge_expect_cxx_source_compiles(
         ${result_var}
@@ -16,8 +22,6 @@ function(forge_expect_submdspan_cxx_source_compiles result_var source_name shoul
         ${should_compile}
         "${failure_message}"
         ${ARGN})
-    get_property(_forge_probe_result CACHE ${result_var} PROPERTY VALUE)
-    set(${result_var} "${_forge_probe_result}" PARENT_SCOPE)
 endfunction()
 
 function(forge_expect_submdspan_positive_control result_var source_name failure_message)
@@ -53,6 +57,10 @@ if(FORGE_SUBMDSPAN_HAS_MDSPAN_HEADER)
     if(FORGE_FORCE_CONSTANT_WRAPPER_BACKPORT
             OR (NOT FORGE_CONSTANT_WRAPPER_FULL AND NOT FORGE_CONSTANT_WRAPPER_PARTIAL))
         set(_forge_constant_wrapper_backport_tests ON)
+    endif()
+
+    if(FORGE_TEST_PROBE_JOBS GREATER 1 AND _forge_padded_backport_tests)
+        include("${CMAKE_CURRENT_SOURCE_DIR}/../probe_batch/Queue.cmake")
     endif()
 
     # These sources assert Forge-specific overloads and depend on all three backports.

@@ -20,8 +20,8 @@ if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
     endforeach()
 endif()
 
-# These groups use independent, named pass/fail checks. No subsequent
-# configuration decision depends on their answers. Keep detection synchronous.
+# Execution selects individual files. SIMD and submdspan opt in through
+# dedicated assertion helpers. Each directory owns and drains its own queue.
 set(_forge_independent_sources
     test_execution_accept_boundary_probes.cpp
     test_execution_accept_continues_on_multi_value.cpp
@@ -98,7 +98,7 @@ function(_forge_finish_probes)
     if(_count LESS _workers)
         set(_workers "${_count}")
     endif()
-    message(STATUS "Checking ${_count} independent execution probes in ${_workers} workers")
+    message(STATUS "Checking ${_count} independent compile probes in ${_workers} workers")
     math(EXPR _last "${_workers} - 1")
     # execute_process starts all COMMANDs concurrently but connects their
     # streams as a pipeline. Detach each worker from its neighbours so that
@@ -114,7 +114,7 @@ function(_forge_finish_probes)
     execute_process(${_commands} RESULTS_VARIABLE _results ERROR_VARIABLE _diagnostics)
     list(LENGTH _results _finished)
     if(NOT _finished EQUAL _workers OR NOT _results MATCHES "^0(;0)*$")
-        message(FATAL_ERROR "Execution probe workers failed (${_results})\n${_diagnostics}")
+        message(FATAL_ERROR "Compile probe workers failed (${_results})\n${_diagnostics}")
     endif()
     foreach(_slot RANGE ${_last})
         set(_dir "${_forge_batch_dir}/${_slot}")
