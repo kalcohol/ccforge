@@ -34,6 +34,8 @@
 #           memory/operator/math/bit tests under ASan+UBSan.
 #   preflight-llvm, preflight-gcc16, preflight-zig
 #           Focused execution adaptor and bulk checks for development.
+#   preflight-probes
+#           LLVM C++26: compare serial and parallel SIMD and submdspan test configurations.
 #   all     gcc16-slim + llvm + zig + local + gcc-exec + gcc-exec23 + tsan + asan (default).
 #
 # FORGE_FIXTURE_JOBS sets the parallelism for independent nested CMake tests
@@ -302,6 +304,16 @@ target_gcc16() {
     ok "gcc16 verified"
 }
 
+target_preflight_probes() {
+    local jobs="${FORGE_PROBE_JOBS:-2}"
+    [[ "${jobs}" != 1 ]] || fail "preflight-probes requires FORGE_PROBE_JOBS >= 2"
+    build_image forge-llvm containers/Containerfile.llvm
+    forge_run_container -v "${REPO_ROOT}:/src:Z" -w /src "${forge_image_id}" \
+        bash scripts/lib/probe-preflight.sh "${jobs}" "${FORGE_SIMD_ONLY_TEST_ARGS[@]}" \
+        -DFORGE_TEST_ENABLE_SUBMDSPAN=ON -DFORGE_TEST_ENABLE_MDSPAN_ALIGNMENT=OFF \
+        -DFORGE_ENABLE_EXTENSIONS=OFF
+}
+
 # A separate project keeps the full suite's registration and probes intact.
 target_preflight() {
     local lane="$1" std=26 requirement
@@ -568,6 +580,7 @@ fi
 
 for t in "${targets[@]}"; do
     case "${t}" in
+        preflight-probes) target_preflight_probes ;;
         preflight-llvm|preflight-gcc16|preflight-zig) target_preflight "${t#preflight-}" ;;
         gcc16) target_gcc16 ;;
         gcc16-slim) target_gcc16_slim ;;
