@@ -277,7 +277,8 @@ C++23 和 C++26 的 configure/build/test，启用 tests 与 examples。每种语
 设为 1 可串行复核。两组都会执行，任一组失败都会使该语言模式失败。
 
 配置、构建和两组测试会分别报告耗时与退出码。使用原生单架构 AppleClang
-和 Ninja 时，可让独立的执行库编译检查并行，并在主构建中预编译正向探针。
+和 Ninja 时，可并行执行 `execution`、`simd` 和 `submdspan` 的独立编译检查，
+也可在主构建中预编译正向探针。
 
 ```bash
 FORGE_PROBE_JOBS=5 FORGE_PREBUILD_PROBES=1 bash scripts/verify-macos-ssh.sh "$FORGE_MACOS_HOST"

@@ -64,7 +64,7 @@ python3 scripts/verify-linux.py --workers 3 --build-jobs 10 \
 | `--workers` | 同时运行的独立通道数，默认 1 |
 | `--build-jobs` | 每条通道主构建的并发数，默认按可用逻辑处理器数除以通道并发数，最少 1 |
 | `--fixture-jobs` | 每条通道中带并行标签的独立嵌套测试并发数，默认 4 |
-| `--probe-jobs` | 每条通道配置时独立的公开 execution 检查使用的工作进程数，默认 1 |
+| `--probe-jobs` | 每条通道配置时供 `execution`、`simd` 和 `submdspan` 独立编译检查使用的工作进程数，默认 1 |
 | `--prebuild-probes` | 主构建同时构建正向编译探针，保留原有逐项 CTest、依赖及构建锁，默认关闭 |
 | `--keep` | 通过后保留工作副本。失败时自动保留 |
 
@@ -147,6 +147,6 @@ ctest --test-dir build/dev -R '^unique_resource_runtime$' --no-tests=error --out
 
 [开发缓存](../scripts/dev-ccache.cmake)在配置结束时给构建目标加编译启动器，保留已有的目标启动器。它按编译器内容和预处理结果检查复用条件。配置探针和原生头依赖扫描仍按原流程运行。保持 Debug 构建路径稳定，跨目录不保证命中。完整验收入口不启用这个脚本。
 
-Linux 原生 Ninja Debug 配置还可手动设置 `-DFORGE_TEST_PROBE_JOBS=4` 和 `-DFORGE_TEST_PREBUILD_PROBES=ON`。并行配置只对列明的独立公开检查生效。涉及配置决策、额外链接库或链接目录的检查继续同步运行。交叉编译、指定工具链文件或全局编译启动器时，请保留默认的单进程设置。显式启用并行探针会让这些配置报错。验证驱动自身的隔离和失败传播可运行 `python3 -B scripts/test_verify_linux.py`。
+Linux 原生 Ninja Debug 配置还可手动设置 `-DFORGE_TEST_PROBE_JOBS=4` 和 `-DFORGE_TEST_PREBUILD_PROBES=ON`。并行配置只对独立的公开编译检查生效。执行库按源文件清单选择，SIMD 和 `submdspan` 只并行核对预期成功或失败的断言。每个目录在结束前收齐结果，三个目录依次使用同一份并发预算。涉及配置决策、额外链接库或链接目录的检查继续同步运行。交叉编译、指定工具链文件或全局编译启动器时，请保留默认的单进程设置。显式启用并行探针会让这些配置报错。验证驱动自身的隔离和失败传播可运行 `python3 -B scripts/test_verify_linux.py`。
 
 AppleClang 对应的设置见 [macOS SSH 验证](testing.md#macos-ssh-验证)。
