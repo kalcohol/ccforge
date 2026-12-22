@@ -74,6 +74,32 @@ Forge 的核心设计目标：**当未来标准库原生提供相同能力后，
 声明时才注入 backport。包含 `<hive>` 后 backport 提供 `__cpp_lib_hive >= 202502L`；
 不承诺只包含 `<version>` 就能发现该宏。详见 [Hive 说明](backports/hive.md)。
 
+### PARTIAL
+
+`SIMD=PARTIAL` 或 `SENDERS=PARTIAL` 时，警告会指出未通过的完整检查，
+并列出部分单项检查未能确认的名字或表达式。即使单项都通过，组合、链接或其他检查仍可能失败。
+这些信息复用当前配置的结果，没有列出的操作仍需按应用需要验证。
+
+| 完整检查 | 警告采用的单项检查 | 应用可以再检查什么 |
+| --- | --- | --- |
+| [`FORGE_SIMD_FULL`](../cmake/probes/ForgeProbeSimd.cmake) | `__cpp_lib_simd`、`basic_vec<float>` 和 `basic_mask` 模板 | 实际元素类型、向量宽度、数学函数和内存访问方式 |
+| [`FORGE_SENDERS_FULL`](../cmake/probes/ForgeProbeExecution.cmake) | `__cpp_lib_senders`、`std::execution::just(1)`、`std::get_scheduler_allocator` 及其类型 | 带实际环境的完成签名、调度器和等待调用，编译后还要链接 |
+
+例如，GCC 16.2 验证镜像在 C++26 模式下报告 `SIMD=PARTIAL`，并设置 `FORGE_HAS_NATIVE_SIMD=1`。
+这时 `std::simd::reduce` 可以对 `std::simd::vec<float, 4>` 求和，
+但 `std::simd::sin` 和 `std::simd::partial_gather_from` 的调用无法编译。
+可以将实际用到的调用放在带 `main` 的 `check.cpp` 中，复用应用的编译选项和链接依赖。
+只用标准接口时，最小目标可以写成
+
+```cmake
+add_executable(check_usage EXCLUDE_FROM_ALL check.cpp)
+target_link_libraries(check_usage PRIVATE forge::std)
+```
+
+在应用的构建目录运行 `cmake --build . --target check_usage`。
+如果缺少需要的操作，换用满足需求的工具链，或在独立目录中验证另一种语言模式。
+已有原生声明时保持强制注入关闭，避免重复声明和 ODR 冲突。
+
 ## 回归验证口径
 
 Native handoff 的回归应优先看“是否正确让位”和“是否正确注册/不注册对应测试”，不要依赖单个全局 CTest 数量：
