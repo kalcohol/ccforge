@@ -8,6 +8,7 @@
 |---|---|
 | 检查文档、目录分层或示例登记 | 运行 `scripts/audit-source-style.sh` 和 `scripts/audit-docs-and-examples.sh` |
 | 修改一个实现或测试，尽快取得反馈 | 在开发目录中只构建相关目标，用具名 CTest 检查，再补相邻的正反例 |
+| 调整 SIMD 或 `submdspan` 编译检查、工作进程或结果回传 | 先跑[编译检查预检](#编译检查预检) |
 | 比较 GCC 与 LLVM | 用 `--lanes llvm gcc-exec` 验证 C++26 执行库，原生让位另选 `gcc16` |
 | 检查最低语言模式下的优化构建 | 用 `--lanes gcc-exec23` 运行 C++23 执行库与 Forge 扩展测试，保留断言 |
 | 标准与扩展分层、配置或模型变化 | 依[验证说明](testing.md)补齐标准独立验证、最低 CMake 版本、平台、链接或模型检查 |
@@ -42,6 +43,24 @@ ctest --test-dir build/dev-execution --no-tests=error --output-on-failure
 
 此工程只检查执行库回移。检测到宿主已有完整或部分原生 sender 时，配置会停止。
 定向检查没有覆盖完整工程的配置反例、其他测试和平台。合入前仍按变更范围运行正式验证。
+
+## 编译检查预检
+
+修改测试配置时，可以先在 LLVM 容器里比较 `simd` 和 `submdspan` 的两种配置方式。
+需要 GoogleTest 子模块，在仓库根目录运行。
+
+```bash
+scripts/verify-native.sh preflight-probes
+```
+
+脚本先运行 [`submdspan` 配置自测](../test/submdspan/verify_test_gates.cmake)，
+覆盖原生能力组合、预期编译结果和调用方取得的返回值。通过后以 C++26、Ninja Debug
+配置两个独立的空目录。先为每组启用多个工作进程，再按默认串行配置，比较具名探测结果
+和 CTest 登记名称。两组都必须实际分配并行工作。
+
+此预检的并行配置默认用两个工作进程。可用 `FORGE_PROBE_JOBS=4 scripts/verify-native.sh preflight-probes`
+调整，并发数至少为 2。普通通道仍默认串行。预检只配置测试工程，不构建测试程序，
+也不加入 `all` 或完整矩阵。失败时保留日志中标出的构建目录。合入前仍须按改动范围完成相关验证。
 
 ## 同机并行
 
