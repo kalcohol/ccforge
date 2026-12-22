@@ -52,6 +52,16 @@ struct dependent : source<> {
     static consteval auto get_completion_signatures() { return value{}; }
 };
 
+// The member body is only valid for receivers that handle the extra error.
+// A result query must still work for a receiver without that completion.
+struct delayed_body : source<> {
+    template<class R>
+    auto connect(R r) const noexcept -> operation {
+        static_assert(requires { std::move(r).set_error(extra{}); });
+        return {};
+    }
+};
+
 struct delayed : source<> {
     template<class, class E>
     static consteval auto get_completion_signatures() {
@@ -137,6 +147,7 @@ static_assert(queryable<exact<ex::env<>>, volatile volatile_destination, operati
 using full = receiver<environment, true>;
 static_assert(queryable<source<>, dest, operation>);
 static_assert(queryable<delayed, dest, operation>);
+static_assert(queryable<delayed_body, dest, operation>);
 static_assert(queryable<source<operation&>, full, operation&>);
 static_assert(queryable<source<int>, full, int>);
 static_assert(queryable<dependent, receiver<environment&>, operation>);
@@ -189,6 +200,7 @@ int main() {
     static_assert(std::same_as<decltype(ex::get_completion_signatures<source<>>()), more>);
     static_assert(std::same_as<decltype(ex::get_completion_signatures<source<>, environment>()), more>);
     (void)ex::connect(source<>{}, full{});
+    (void)ex::connect(delayed_body{}, full{});
     (void)ex::connect(dependent{}, dest{});
     (void)ex::connect(exact<environment>{}, full{});
     (void)ex::connect(exact<environment&>{}, receiver<environment&, true>{});

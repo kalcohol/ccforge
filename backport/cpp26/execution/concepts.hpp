@@ -1372,23 +1372,30 @@ consteval bool __connect_noexcept() {
            __direct_noexcept<__transformed_sender_for_t<S, R>, R>();
 }
 
+// Querying a connection must not instantiate a member's body just to
+// deduce the type of the forwarding call. A child receiver's completions
+// may rely on the enclosing operation before all children can connect.
 template<class S, class R>
-    requires __direct_connectable<S, R>
-decltype(auto) __direct_connect(S&& s, R&& r)
-    noexcept(__direct_noexcept<S, R>()) {
-    if constexpr (__member_connect<S, R>) {
-        return static_cast<S&&>(s).connect(static_cast<R&&>(r));
-    } else {
-#if defined(__cpp_impl_coroutine) && __cpp_impl_coroutine >= 201902L
-        return __forge_awaitable::__connect_awaitable<std::decay_t<S>, std::decay_t<R>>(
-            static_cast<S&&>(s), static_cast<R&&>(r));
-#endif
-    }
+    requires __member_connect<S, R>
+auto __direct_connect(S&& s, R&& r)
+    noexcept(__nothrow_member_connect<S, R>)
+    -> decltype(static_cast<S&&>(s).connect(static_cast<R&&>(r))) {
+    return static_cast<S&&>(s).connect(static_cast<R&&>(r));
 }
+
+#if defined(__cpp_impl_coroutine) && __cpp_impl_coroutine >= 201902L
+template<class S, class R>
+    requires (!__member_connect<S, R>) &&
+             __forge_awaitable::__connect_awaitable_available<S, R>
+decltype(auto) __direct_connect(S&& s, R&& r) {
+    return __forge_awaitable::__connect_awaitable<std::decay_t<S>, std::decay_t<R>>(
+        static_cast<S&&>(s), static_cast<R&&>(r));
+}
+#endif
 
 template<class S, class R>
     requires __connectable<S, R>
-using __connect_result_t = decltype(__direct_connect(
+using __connect_result_t = decltype(__forge_domain::__direct_connect(
     std::declval<__transformed_sender_for_t<S, R>>(), std::declval<R>()));
 
 } // namespace __forge_domain
