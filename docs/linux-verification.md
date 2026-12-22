@@ -8,7 +8,8 @@
 |---|---|
 | 检查文档、目录分层或示例登记 | 运行 `scripts/audit-source-style.sh` 和 `scripts/audit-docs-and-examples.sh` |
 | 修改一个实现或测试，尽快取得反馈 | 在开发目录中只构建相关目标，用具名 CTest 检查，再补相邻的正反例 |
-| 比较 GCC 与 LLVM | 用 `--lanes llvm gcc-exec` 验证 execution，原生让位另选 `gcc16` |
+| 比较 GCC 与 LLVM | 用 `--lanes llvm gcc-exec` 验证 C++26 执行库，原生让位另选 `gcc16` |
+| 检查最低语言模式下的优化构建 | 用 `--lanes gcc-exec23` 运行 C++23 执行库与 Forge 扩展测试，保留断言 |
 | 标准与扩展分层、配置或模型变化 | 依[验证说明](testing.md)补齐标准独立验证、最低 CMake 版本、平台、链接或模型检查 |
 
 矩阵只验证启动时的提交。多项改动需要相同的验证时，可以先逐项运行相关目标，再对包含所有改动的提交运行完整矩阵。
@@ -51,12 +52,12 @@ ctest --test-dir build/dev-execution --no-tests=error --output-on-failure
 python3 scripts/verify-linux.py --lanes llvm gcc-exec --workers 2 \
   --build-jobs 8 --fixture-jobs 3 --probe-jobs 4 --prebuild-probes
 
-# All seven lanes, at most three at a time
+# All eight lanes, at most three at a time
 python3 scripts/verify-linux.py --workers 3 --build-jobs 10 \
   --fixture-jobs 4 --probe-jobs 6 --prebuild-probes
 ```
 
-不指定 `--lanes` 时运行 llvm、gcc16、gcc-exec、zig、asan、tsan 和 std。std 调用 `scripts/verify-standard-only.sh llvm`。其中 gcc16 包含完整原生让位、示例和 C++23 子配置。传统入口的 `all` 包含宿主机编译和 gcc16-slim，覆盖范围不同。
+不指定 `--lanes` 时运行 llvm、gcc16、gcc-exec、gcc-exec23、zig、asan、tsan 和 std。std 调用 `scripts/verify-standard-only.sh llvm`。其中 gcc16 包含完整原生让位、示例和 C++23 SIMD 子配置。传统入口的 `all` 包含宿主机编译和 gcc16-slim，覆盖范围不同。
 
 | 参数 | 作用与默认值 |
 |---|---|
@@ -93,12 +94,12 @@ flock -n "${XDG_RUNTIME_DIR:?}/ccforge-linux.lock" \
 
 # Host B
 flock -n "${XDG_RUNTIME_DIR:?}/ccforge-linux.lock" \
-  python3 scripts/verify-linux.py --lanes std asan tsan gcc-exec --workers 4 \
+  python3 scripts/verify-linux.py --lanes std asan tsan gcc-exec gcc-exec23 --workers 5 \
   --build-jobs 8 --fixture-jobs 4 --probe-jobs 6 --prebuild-probes
 ```
 
 两条命令各自返回成功后，核对两个 `summary.tsv` 的 `head` 和 `googletest` 均与预期一致，
-七个通道各有一行且 `rc` 全为零。一个进程停止分派不会停止另一台机器的进程。保留各自的结果目录，
+八个通道各有一行且 `rc` 全为零。一个进程停止分派不会停止另一台机器的进程。保留各自的结果目录，
 比较整轮耗时时把起跑时间差也算进去。
 
 ## 读计时结果

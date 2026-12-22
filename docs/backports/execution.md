@@ -1074,8 +1074,8 @@ COMMON-DOMAIN 检查完整的 common type 默认构造表达式，不可构造�
 ## 验证
 
 `scripts/verify-native.sh tsan` 与 `scripts/verify-native.sh asan` 分别覆盖 execution
-子集的 ThreadSanitizer 与 ASan+UBSan 路径；`gcc-exec` 覆盖 libstdc++ 上的
-execution-only 路径。
+子集的 ThreadSanitizer 与 ASan+UBSan 路径。`gcc-exec23` 和 `gcc-exec` 分别在
+libstdc++ 上以 C++23 和 C++26 验证执行库和 Forge 扩展。前者启用 `-O2` 并保留断言。
 
 ## 已移除扩展与迁移
 

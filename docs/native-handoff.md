@@ -109,7 +109,7 @@ Native handoff 的回归应优先看“是否正确让位”和“是否正确�
   fixture 降为 PARTIAL；仅提供该查询的类型、仅提供对象、或同时提供两者的独立 fixture
   也都必须命中 PARTIAL。
 - `scripts/verify-native.sh llvm` / `zig` 覆盖 backport inject path。
-- `scripts/verify-native.sh gcc-exec` 单独覆盖 libstdc++ 上的 `std::execution` backport，因为主流标准库还没有稳定 native `std::execution` 实现。
+- `scripts/verify-native.sh gcc-exec23 gcc-exec` 在 libstdc++ 上分别以 C++23 和 C++26 验证 `std::execution` 回移及依赖它的扩展。
 - `scripts/probe-stdexec-feasibility.sh` 只是可选 reference probe。它可以帮助比较 sender/receiver 语义，但 stdexec 使用 `stdexec::` surface，不能证明 Forge `<execution>` 已经完成 native handoff。
 
 改动 `forge.cmake` probe、wrapper guard 或 feature macro 时，至少运行对应的 native stand-aside lane 和 inject-path lane，并检查相关测试/示例的注册形态。

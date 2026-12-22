@@ -207,7 +207,7 @@ FORGE_VERIFY_FLOOR_SKIP_DOC_AUDIT=1 scripts/verify-selfhosted-floor.sh
 完整验证入口：
 
 ```bash
-scripts/verify-native.sh [gcc16|gcc16-slim|llvm|zig|local|gcc-exec|tsan|asan|all]
+scripts/verify-native.sh [gcc16|gcc16-slim|llvm|zig|local|gcc-exec|gcc-exec23|tsan|asan|all]
 ```
 
 `FORGE_TEST_ENABLE_MDSPAN_ALIGNMENT` 的初始值跟随 `FORGE_TEST_ENABLE_SUBMDSPAN`。
@@ -235,14 +235,18 @@ scripts/verify-native.sh [gcc16|gcc16-slim|llvm|zig|local|gcc-exec|tsan|asan|all
   单翻译单元检查；配置时启用 linalg 测试组（包含 configure probes），但不构建或运行其测试目标；
   省去完整 Hive suite、嵌套配置测试、示例与 C++23 SIMD suite。
   默认验证使用此精简入口；需要完整覆盖时显式运行 `gcc16`
-- `gcc-exec`：GCC 16 容器，覆盖 libstdc++ 上的 `std::execution` backport 与全部
+- `gcc-exec`：GCC 16 容器，使用 C++26 覆盖 libstdc++ 上的 `std::execution` backport 与全部
   `forge::` runtime、resource、IO、erasure 测试子组，不跑 SIMD probes。
   io_uring 保留默认 `AUTO` 能力探测和 runtime exit 77 跳过规则
+- `gcc-exec23` 使用同一镜像和测试组，在 `build/gcc-exec23` 中以 C++23 构建。
+  主工程的 Debug 编译选项为 `-O2 -UNDEBUG`，便于在启用优化时核对断言。
+  两条通道都要求原生执行策略可用。可用 `scripts/verify-native.sh gcc-exec23 gcc-exec`
+  依次验证两种语言模式
 - `tsan`：LLVM/libc++ 容器，`-fsanitize=thread`，覆盖 execution 与 `forge::` 扩展子集
 - `asan`：LLVM/libc++ 容器，`-fsanitize=address,undefined`，覆盖 execution、
   `forge::` 扩展子集与 Hive runtime/compile/model，并额外运行 7 个 focused SIMD
   memory/operator/math/special-math/bit tests；脚本精确校验选中数量，零匹配不能通过
-- `all`（无参数时的默认值）：`gcc16-slim + llvm + zig + local + gcc-exec + tsan + asan`
+- `all`（无参数时的默认值）：`gcc16-slim + llvm + zig + local + gcc-exec + gcc-exec23 + tsan + asan`
 
 `llvm`、`zig`、`local` 以及 `gcc16` 的 C++26 测试流程先串行运行其余测试，
 再并行运行带 `forge_fixture_parallel` 标签的独立 native-handoff 嵌套项目测试。
@@ -595,8 +599,7 @@ execution policy。Forge 使用 `forge::std_parallel_scheduler`，后端不可�
   declaration-free `<simd>` 上的 backport inject path。
 - `scripts/verify-native.sh llvm` 和 `scripts/verify-native.sh zig` 检查仍缺这些特性
   的工具链上的 backport inject path。
-- `scripts/verify-native.sh gcc-exec` 是当前 libstdc++ execution backport lane；native
-  `std::execution` 还不是常规 mainstream lane。
+- `gcc-exec23` 与 `gcc-exec` 分别检查 libstdc++ 上的 C++23 和 C++26 执行库回移。
 - `<execution>` 的完整原生探针还要在常量求值中取得固定签名与依赖环境的签名，
   核对 `sender_in`、`dependent_sender` 和 `completion_signatures_of_t`。
   单独声明 `get_completion_signatures`、`dependent_sender` 或 `dependent_sender_error`
@@ -983,7 +986,7 @@ scripts/verify-install-package.sh --standard-only build/install-package-standard
 
 ## 示例与负面编译测试的解释
 
-无编译器主机请显式选择容器目标 `scripts/verify-native.sh gcc16 llvm zig gcc-exec tsan asan`，排除依赖主机工具链的 `local`；不要使用包含 local 的默认 all。
+无编译器主机请显式选择容器目标 `scripts/verify-native.sh gcc16 llvm zig gcc-exec gcc-exec23 tsan asan`，排除依赖主机工具链的 `local`；不要使用包含 local 的默认 all。
 同一工作树中的容器流程串行执行。跨通道并行用 [Linux 独立副本入口](linux-verification.md)。镜像对应关系见[容器说明](../containers/README.md)。
 负面编译测试分为两类：固定工作草案规则（例如 noexcept completion、receiver 不抛异常移动）与固定 Forge 自身子集偏差（例如 creation 时延迟验证的形状）。测试通过只说明拒绝了该输入，不代表所有拒绝都是标准规则。
 
@@ -1470,7 +1473,7 @@ policy 对象时 configure 明示原因，并注册可见的 `linalg_execution_p
 skip。没有 death-test 支持的平台仅跳过 terminate cases。TBB 可用时由 linalg helpers 链接。
 
 完整 `scripts/verify-native.sh llvm`、`zig`、`gcc16` 运行新 linalg 组；`gcc16-slim`
-只配置，`gcc-exec`、`tsan`、`asan` 关闭 linalg。macOS 完整 lane 保留 linalg。
+只配置，`gcc-exec`、`gcc-exec23`、`tsan`、`asan` 关闭 linalg。macOS 完整 lane 保留 linalg。
 Windows 主配置启用 linalg，IO 和 SIMD 专用构建保持关闭。CMake 通过
 `FORGE_MSVC_EXECUTION_HEADER` 加载原生策略。可在已配置的构建目录中运行
 `ctest -R '^linalg_' --output-on-failure` 聚焦该组；policy skip 必须结合 configure 记录解释。
@@ -1589,7 +1592,7 @@ mdspan）核对上述 CTest 均已注册，且对应目标的编译和链接选�
 
 Lane 断言通过两个 CMake 选项表达，默认关闭：
 
-- `FORGE_TEST_REQUIRE_NATIVE_POLICIES`：默认模式必须有全部四个对象。`gcc16`、`gcc-exec`
+- `FORGE_TEST_REQUIRE_NATIVE_POLICIES`：默认模式必须有全部四个对象。`gcc16`、`gcc-exec`、`gcc-exec23`
   和 Windows 主配置开启。普通构建不作此要求，没有 `<execution>` 或只有三个 C++17 对象的
   标准库照常配置。
 - `FORGE_TEST_REQUIRE_LIBCPP_EXPERIMENTAL_POLICIES`：`EXPERIMENTAL` 模式必须可用（四个
