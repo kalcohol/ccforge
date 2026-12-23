@@ -20,7 +20,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-// Demonstrates: linalg simd
+// Demonstrates: dot product and Euclidean norm
 // Key APIs: std::mdspan, std::linalg::dot
 // Requires: LINALG: injected backport or complete native; mdspan ; C++23
 // See also: docs/backports/linalg.md
@@ -38,11 +38,11 @@ int main() {
     std::mdspan xv(x, std::extents<int, N>{});
     std::mdspan yv(y, std::extents<int, N>{});
 
-    // dot product (SIMD fast path when simd backport available)
+    // The dot product can use the SIMD backport for complete vectors.
     double d = std::linalg::dot(xv, yv, 0.0);
     forge_example::require(std::abs(d - N) < 1e-10);
 
-    // vector_two_norm (SIMD fast path)
+    // The norm uses safe scaling in the backport.
     float fdata[4] = {3.0f, 4.0f, 0.0f, 0.0f};
     std::mdspan fv(fdata, std::extents<int, 4>{});
     float nrm = std::linalg::vector_two_norm(fv);

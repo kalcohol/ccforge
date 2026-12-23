@@ -178,13 +178,17 @@ policy 版本。
 
 ### SIMD 加速
 
-BLAS Level 1 归约操作（`dot`、`vector_abs_sum`）以及 `copy`、`scale` 在 Forge
-`std::simd` 可用时自动使用 SIMD 加速路径。
-`matrix_vector_product`（GEMV）内层循环也已 SIMD 化。
+当 `<simd>` 也由 Forge 回移时，部分重载会显式使用[向量运算](simd.md#性能特征与归约顺序)。
+它们按完整向量处理连续元素，余下的元素逐个处理。输入要满足各自的类型和布局条件，
+并使用默认访问器。例如，`float` 输入可走以下路径。
 
-支持非复数标准算术类型中的 SIMD-friendly 子集；实际启用路径要求 contiguous
-layout/default accessor。验证入口见[测试说明](../testing.md)；跨架构支持须以对应工具链实际运行结果为准。
+- 一维 `copy`、`scale`、`dot` 和 `vector_abs_sum` 可以分组读取。`dot` 的两个输入和累加类型
+  需要一致，`scale` 的缩放因子也要与元素同型。
+- `matrix_vector_product(A, x, y)` 要求三者元素类型一致，矩阵使用 `layout_right`，
+  才能沿每行连续读取。`vector_two_norm` 使用前述安全缩放算法。
 
+当标准库接管 `<simd>` 时，Forge 的 `<linalg>` 仍可用普通循环计算。编译器也可以
+自动向量化这些循环，以及下述矩阵乘法中相互独立的累加。验算方法见[测试说明](../testing.md)。
 
 ### 性能特征
 

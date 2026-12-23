@@ -89,8 +89,15 @@ libstdc++ lane 充当 fallback oracle。
 
 ### 性能特征与归约顺序
 
-逐元素算术、连续 load/store 与 `select` 的实现便于编译器自动向量化；
-实际代码生成取决于工具链、ISA、向量宽度与调用上下文，不保证使用特定指令。
+回移的 `basic_vec` 用数组保存元素。运行时的加、减、乘、除会按编译目标、元素类型和
+向量宽度选择[算术实现](../../backport/cpp26/simd/detail/vector_ops.hpp)。
+例如，启用 AVX2 的 GCC 和 Clang 可以用 `vector_size` 扩展一次乘 8 个 `float`。
+各运算覆盖的类型和宽度不同。常量求值以及未匹配的组合走逐元素循环。
+
+向量算术和归约是两步。例如 `reduce(x * y)` 可以并行得到各项乘积，再按元素顺序
+相加。编译器也可自行展开循环或将多个标量运算合成向量指令。具体代码生成取决于
+目标架构、优化选项和调用上下文，接口不保证使用特定指令。
+
 `basic_mask<Bytes, Abi>` 使用普通无符号整数数组存储；`Bytes` 为 1、2、4、8 时，
 每个 lane 分别使用 `uint8_t`、`uint16_t`、`uint32_t`、`uint64_t`，值仅为零或全一。
 `Bytes == 16`（例如 `complex<double>` 的 mask）使用 `uint64_t` lane，
