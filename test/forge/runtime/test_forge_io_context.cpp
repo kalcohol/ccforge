@@ -657,6 +657,8 @@ TEST(IoContextTest, AbandonRacesConcurrentCompletion) {
 
 TEST(IoContextTest, AbandonRacesConcurrentByteDelivery) {
     forge::io::context ctx;
+    auto fence = make_pipe();
+    write_byte(fence.second.get());
 
     // Same interleaving sweep for the byte path, which additionally writes
     // into a borrowed buffer during delivery. Reusing the buffer right
@@ -677,8 +679,23 @@ TEST(IoContextTest, AbandonRacesConcurrentByteDelivery) {
             }
         }
         buffer.fill(std::byte{0xFF});
+        const auto settled = [&] {
+            std::lock_guard lk{state->mtx};
+            EXPECT_FALSE(state->error);
+            return std::pair{state->value, state->bytes};
+        }();
+
+        // Let the poller finish its current batch before the next round
+        // can reuse the descriptor. The fence stays readable throughout.
+        ASSERT_TRUE(forge::sync_wait(ctx.readable(fence.first.get())).has_value());
         std::lock_guard lk{state->mtx};
+        EXPECT_EQ(state->value, settled.first);
+        EXPECT_EQ(state->bytes, settled.second);
         EXPECT_FALSE(state->error);
+        EXPECT_FALSE(state->stopped);
+        for (const auto byte : buffer) {
+            EXPECT_EQ(byte, std::byte{0xFF});
+        }
     }
 
     ctx.shutdown();
