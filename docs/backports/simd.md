@@ -58,7 +58,7 @@ P3772R2 的 `bit_reverse`、`bit_repeat`、`bit_compress` 和 `bit_expand`
   `reduce_min_index`/`reduce_max_index`、`chunk`/`cat`、`permute`、`select`
 - **创建与可见性**：`iota<T>` variable template、两个 `basic_vec` deduction guides，
   以及 `[simd.syn]` 要求加入顶层 `std` overload set 的 math/bit/complex declarations
-- **参考实现**：逐元素运算依赖编译器自动向量化；mask/select、浮点归约和数学函数不保证生成向量代码
+- [性能特征与归约顺序](#性能特征与归约顺序)说明默认宽度、显式向量算术和逐元素回退路径。
 
 special-math 向量重载在有效域内逐 lane 遵循对应的标量特殊函数语义。
 [simd.math] 对标量域错误所对应的 lane 不规定结果，也不保证通过 `errno` 报告。
@@ -93,6 +93,21 @@ libstdc++ lane 充当 fallback oracle。
 向量宽度选择[算术实现](../../backport/cpp26/simd/detail/vector_ops.hpp)。
 例如，启用 AVX2 的 GCC 和 Clang 可以用 `vector_size` 扩展一次乘 8 个 `float`。
 各运算覆盖的类型和宽度不同。常量求值以及未匹配的组合走逐元素循环。
+
+回移的 [`std::simd::vec<float>` 默认宽度](../../backport/cpp26/simd/base.hpp)由编译目标决定，
+不在运行时探测 CPU。下表按编译器预定义宏的匹配顺序排列，仅适用于 Forge 提供 `<simd>` 的情况。
+
+| 编译目标 | 默认 `float` 元素数 |
+| --- | ---: |
+| x86 启用 AVX-512F | 16 |
+| x86 启用 AVX 或 AVX2 | 8 |
+| x86 启用 SSE2、Arm 启用 NEON、AArch64，或 MSVC 的 x64 和 ARM64 目标 | 4 |
+| 其余目标，包括启用 V 扩展的 RISC-V | 1 |
+
+默认宽度与实际执行的指令宽度可以不同。GCC 和 Clang 的 `float`、`double` 算术路径在
+128 位和 256 位下有显式向量加减乘除，在 512 位下只有显式向量加减。
+AArch64 启用 SVE 时仍沿用固定宽度。RISC-V 上可以显式使用 `vec<float, 8>`，
+编译器有机会把逐元素循环向量化。回移没有专门的 SVE 或 RVV 实现。
 
 向量算术和归约是两步。例如 `reduce(x * y)` 可以并行得到各项乘积，再按元素顺序
 相加。编译器也可自行展开循环或将多个标量运算合成向量指令。具体代码生成取决于

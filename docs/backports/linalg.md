@@ -182,10 +182,13 @@ policy 版本。
 它们按完整向量处理连续元素，余下的元素逐个处理。输入要满足各自的类型和布局条件，
 并使用默认访问器。例如，`float` 输入可走以下路径。
 
-- 一维 `copy`、`scale`、`dot` 和 `vector_abs_sum` 可以分组读取。`dot` 的两个输入和累加类型
-  需要一致，`scale` 的缩放因子也要与元素同型。
-- `matrix_vector_product(A, x, y)` 要求三者元素类型一致，矩阵使用 `layout_right`，
-  才能沿每行连续读取。`vector_two_norm` 使用前述安全缩放算法。
+- 一维视图使用 `layout_left` 或 `layout_right` 时，`copy`、`scale`、`dot` 和不带初值的
+  `vector_abs_sum(x)` 可以分组读取。`copy` 的输出也要满足相同的布局和访问器条件，
+  且输出元素与输入同型。`dot` 的两个输入和累加类型需要一致，`scale` 的缩放因子也要与元素同型。
+- `matrix_vector_product(A, x, y)` 的显式向量路径要求三者元素类型一致，且 `A` 使用
+  `layout_right`，以便沿每行连续读取。其他受支持的布局仍可使用普通循环。
+
+`vector_two_norm` 使用前述安全缩放算法。
 
 当标准库接管 `<simd>` 时，Forge 的 `<linalg>` 仍可用普通循环计算。编译器也可以
 自动向量化这些循环，以及下述矩阵乘法中相互独立的累加。验算方法见[测试说明](../testing.md)。
