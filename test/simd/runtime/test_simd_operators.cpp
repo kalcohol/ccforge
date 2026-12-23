@@ -3,6 +3,8 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <functional>
+#include <span>
 
 namespace {
 
@@ -20,6 +22,33 @@ V load_vec(const std::array<T, N>& values) {
 int4 make_int4(int v0, int v1, int v2, int v3) {
     const std::array<int, 4> data{{v0, v1, v2, v3}};
     return load_vec<int4>(data);
+}
+
+template<class Op>
+float sum_two_blocks(const float* x, const float* y) {
+    float sum = 0;
+    for (int i = 0; i < 8; i += 4) {
+        const float4 a{std::span<const float, 4>{x + i, 4}};
+        const float4 b{std::span<const float, 4>{y + i, 4}};
+        sum += std::simd::reduce(Op{}(a, b));
+    }
+    return sum;
+}
+
+TEST(SimdOperatorsTest, ArithmeticUsesBothConsecutiveBlocks) {
+    const float x[] = {-3, -2, -1, 0, 1, 2, 3, 4};
+    const float y[] = {-4, -3, -2, -1, 0, 1, 2, -4};
+    const float divisors[] = {-4, -2, -1, -1, 1, 2, 2, -4};
+
+    // Exercise the loads at runtime, even in optimized builds.
+    auto* volatile add = sum_two_blocks<std::plus<>>;
+    auto* volatile sub = sum_two_blocks<std::minus<>>;
+    auto* volatile mul = sum_two_blocks<std::multiplies<>>;
+    auto* volatile div = sum_two_blocks<std::divides<>>;
+    EXPECT_EQ(add(x, y), -7.0f);
+    EXPECT_EQ(sub(x, y), 15.0f);
+    EXPECT_EQ(mul(x, y), 12.0f);
+    EXPECT_EQ(div(x, divisors), 5.25f);
 }
 
 TEST(SimdOperatorsTest, UnaryOperatorsApplyPerLane) {

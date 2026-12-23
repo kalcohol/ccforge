@@ -104,8 +104,9 @@ libstdc++ lane 充当 fallback oracle。
 | x86 启用 SSE2、Arm 启用 NEON、AArch64，或 MSVC 的 x64 和 ARM64 目标 | 4 |
 | 其余目标，包括启用 V 扩展的 RISC-V | 1 |
 
-默认宽度与实际执行的指令宽度可以不同。GCC 和 Clang 的 `float`、`double` 算术路径在
-128 位和 256 位下有显式向量加减乘除，在 512 位下只有显式向量加减。
+默认宽度与实际执行的指令宽度可以不同。对 `float`、`double`，GCC 和 Clang 的向量扩展在
+128 位和 256 位下可处理加减乘除，在 512 位下只处理加减。32 位 Arm 上的 Clang
+使用逐元素算术，编译器仍可自动向量化。该选择不改变 NEON 目标上的默认元素数。
 AArch64 启用 SVE 时仍沿用固定宽度。RISC-V 上可以显式使用 `vec<float, 8>`，
 编译器有机会把逐元素循环向量化。回移没有专门的 SVE 或 RVV 实现。
 

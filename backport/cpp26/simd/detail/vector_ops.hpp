@@ -36,7 +36,11 @@ namespace __detail {
 // vector_size takes TOTAL BYTES, not element count.
 
 #if defined(__GNUC__) || defined(__clang__)
-#if defined(__SSE2__) || defined(__ARM_NEON) || defined(__aarch64__)
+// Optimized Clang builds on 32-bit Arm can give incorrect reductions
+// across consecutive blocks. Use the same element loops in every translation
+// unit on this target, keeping the public vector width unchanged.
+#if defined(__SSE2__) || defined(__aarch64__) || \
+    (defined(__ARM_NEON) && !(defined(__clang__) && defined(__arm__)))
 typedef float  __attribute__((vector_size(16))) __vec_f32x4;
 typedef double __attribute__((vector_size(16))) __vec_f64x2;
 typedef int    __attribute__((vector_size(16))) __vec_i32x4;
