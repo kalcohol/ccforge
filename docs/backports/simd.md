@@ -248,6 +248,20 @@ element-wise equal，包含 `sqrt` 的函数组则只要求
 实际异常行为受工具链的浮点环境支持和编译选项约束。
 NaN、无穷、signed zero 与 subnormal 按既有标量语义处理；不提供 FTZ/DAZ 模式切换。
 
+### 在新的目标平台验证数学函数
+
+部分特殊函数回移使用 `long double` 计算中间结果，即使输入和返回类型是 `float`
+或 `double`。`numeric_limits<long double>::digits` 描述类型的精度，无法说明最终
+链接到的 `log`、`exp` 和 `sqrt` 实现能保留多少有效位。交叉编译时，目标运行库和
+链接方式也会影响结果。
+
+使用回移时，可以先在目标环境运行
+[`test_simd_math_primitives`](../../test/simd/runtime/test_simd_math_primitives.cpp)。
+它只检查标量数学函数。再用相同编译和链接选项运行 `test_simd_math_special` 及其他
+`simd_math_` 测试，核对回移路径。启用向量指令或通过基本算术测试都不能替代这一步。
+
+### 基准测量
+
 独立基准及同核配对构建/运行命令见
 [SIMD benchmark protocol](../../test/simd/benchmark/MEASUREMENT_PROTOCOL.txt)。
 基准不注册到默认 CTest；使用同一源码、工具链与 ISA 构建基线和候选，
