@@ -260,7 +260,9 @@ dot product 路径；`layout_stride`、packed layout 和非 default accessor 保
 
 - [linalg_level3_example.cpp](../../example/numerics/linalg_level3_example.cpp)：linalg level3 的接口组合与完成结果。
 
-- [linalg_simd_example.cpp](../../example/numerics/linalg_simd_example.cpp)：linalg simd 的接口组合与完成结果。
+- [点积与二范数](../../example/numerics/linalg_simd_example.cpp)只需线性代数和多维视图。
+
+- [残差平方和](../../example/numerics/linalg_residual_example.cpp)先用 `matrix_vector_product` 计算预测值，再用 `std::simd::reduce` 累加每组误差的平方。
 
 - [linalg_views_example.cpp](../../example/numerics/linalg_views_example.cpp)：linalg views 的接口组合与完成结果。
 

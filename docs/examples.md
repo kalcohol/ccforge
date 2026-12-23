@@ -122,12 +122,15 @@ ctest --test-dir build/smoke -R '^example_execution_example_smoke$' --output-on-
 [`simd`](backports/simd.md) 的扩展示例使用回移版本的拼写，
 标为 `NATIVE_INCOMPATIBLE`，正常配置仅在注入 SIMD 回移时生成。
 [`linalg`](backports/linalg.md) 的点积示例可以独立于 SIMD 示例构建。
+`linalg_residual` 同时使用 `<linalg>` 和 `<simd>`。若其中一项仅有[部分原生支持](native-handoff.md)，
+CMake 会跳过该目标。下游仍可按需检查自己用到的向量构造、乘法和归约等表达式。
 
 | CMake 目标与源码 | 示例做了什么 | 构建条件 | CTest 冒烟测试 |
 | --- | --- | --- | --- |
 | [`simd_example`](../example/numerics/simd_example.cpp) | 逐项相加两个四元素向量，用 `reduce_count` 统计左侧较大的两个位置 | SIMD | `example_simd_example_smoke` |
 | [`simd_complete_example`](../example/numerics/simd_complete_example.cpp) | 读写不足一个向量的尾部，转换元素类型，用掩码计数、倒序排列并拆分再拼接向量 | SIMD 回移 | `example_simd_complete_example_smoke` |
 | [`linalg_simd_example`](../example/numerics/linalg_simd_example.cpp) | 用一组数和对应的倒数做点积，再验证向量 (3, 4, 0, 0) 的二范数为 5 | LINALG＋mdspan | `example_linalg_simd_example_smoke` |
+| [`linalg_residual`](../example/numerics/linalg_residual_example.cpp) | 用矩阵向量乘法预测 2、4、7 个观测值，按四个一组计算残差平方和，尾组补零并用整数结果核对 | LINALG＋SIMD＋mdspan | `example_linalg_residual_smoke` |
 | [`linalg_level2`](../example/numerics/linalg_level2_example.cpp) | 用 `matrix_vector_product` 将 3×3 矩阵乘以列向量，得到 (8, 6, 17) | LINALG＋mdspan | `example_linalg_level2_smoke` |
 | [`linalg_level3`](../example/numerics/linalg_level3_example.cpp) | 用 `matrix_product` 将 3×3 矩阵右乘单位矩阵，逐项核对输出 | LINALG＋mdspan | `example_linalg_level3_smoke` |
 | [`linalg_views`](../example/numerics/linalg_views_example.cpp) | 把原矩阵的 `scaled` 和 `transposed` 视图分别乘以同一向量，比较结果 | LINALG＋mdspan | `example_linalg_views_smoke` |

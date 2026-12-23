@@ -36,7 +36,7 @@ P3772R2 的 `bit_reverse`、`bit_repeat`、`bit_compress` 和 `bit_expand`
 
 `ForgeProbeSimd.cmake` 检查三项 C++26 宏和一组代表性调用，包括归约、数学函数、
 `popcount`、复数、加载、存储、聚集、散射和排列。通过后使用原生 `<simd>`，
-启用 `simd_example`。若只检测到部分原生支持，则警告并让位，跳过两个 SIMD 示例。
+启用 `simd_example`。若只检测到部分原生支持，则警告并让位，跳过依赖 SIMD 的示例。
 两种原生路径均由宿主决定其余功能和宏。没有原生支持时注入回移，
 同时启用 `simd_complete_example` 及包含后续功能的回移测试。
 
@@ -308,6 +308,8 @@ const V result = std::simd::select(selector, values, V(0.0f));
 - [simd_complete_example.cpp](../../example/numerics/simd_complete_example.cpp)：SIMD 内存、mask 与排列（标准拼写）。
 
 - [simd_example.cpp](../../example/numerics/simd_example.cpp)：simd 的接口组合与完成结果。
+
+- [残差平方和](../../example/numerics/linalg_residual_example.cpp)用向量构造器为尾组补零，归约时只累加有效观测的贡献。还需 `<mdspan>` 和 `<linalg>` 支持。
 
 ## 验证
 
