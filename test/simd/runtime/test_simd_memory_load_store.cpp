@@ -5,6 +5,7 @@
 #include <array>
 #include <cstdint>
 #include <span>
+#include <type_traits>
 #include <vector>
 
 namespace {
@@ -146,9 +147,9 @@ TEST(SimdMemoryLoadStoreTest, PartialLoadAndStoreSupportMaskedContiguousRangeOve
     std::array<int, 4> output{{9, 9, 9, 9}};
     const std::span<const int, 4> input_view(input);
     std::span<int, 4> output_view(output);
-    const default_int::mask_type selected(0b0101u);
+    const mask4 selected(0b0101u);
 
-    const auto value = std::simd::partial_load(input_view, selected);
+    const auto value = std::simd::partial_load<int4>(input_view, selected);
     std::simd::partial_store(value, output_view, selected);
 
     EXPECT_EQ(lane(value, 0), 3);
@@ -159,6 +160,28 @@ TEST(SimdMemoryLoadStoreTest, PartialLoadAndStoreSupportMaskedContiguousRangeOve
     EXPECT_EQ(output[1], 9);
     EXPECT_EQ(output[2], 7);
     EXPECT_EQ(output[3], 9);
+}
+
+TEST(SimdMemoryLoadStoreTest, MaskedRangeDeducesDefaultWidthIndependentlyOfExtent) {
+    const std::array<int, 5> input{{3, 5, 7, 11, 13}};
+    std::array<int, 5> output{{9, 9, 9, 9, 9}};
+    const auto input_view = std::span{input}.first<4>();
+    auto output_view = std::span{output}.first<4>();
+    const default_int::mask_type selected(0x5555u);
+
+    const auto value = std::simd::partial_load(input_view, selected);
+    static_assert(std::is_same_v<decltype(value), const default_int>);
+    std::simd::partial_store(value, output_view, selected);
+
+    constexpr auto width = static_cast<std::size_t>(default_int::size);
+    for (std::size_t i = 0; i < width; ++i) {
+        const bool active = i < input_view.size() && i % 2 == 0;
+        EXPECT_EQ(lane(value, static_cast<std::simd::__simd_size_type>(i)), active ? input[i] : 0);
+    }
+    for (std::size_t i = 0; i < output.size(); ++i) {
+        const bool active = i < width && i < output_view.size() && i % 2 == 0;
+        EXPECT_EQ(output[i], active ? input[i] : 9);
+    }
 }
 
 TEST(SimdMemoryLoadStoreTest, PartialLoadAndStoreSupportMaskedIteratorSentinelOverloads) {
