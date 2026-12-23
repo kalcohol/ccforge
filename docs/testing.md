@@ -941,9 +941,16 @@ GCC 16.2 和 libstdc++ 16，以 C++23 Release 构建。其他验证结束后运�
 `test/source_consumer`。独立项目 `test/install_consumer` 通过 `find_package(CCForge CONFIG REQUIRED)`
 加载移动后的安装包。测试同时检查标准头、可选后端源码与 CMake 配置，并验证纯标准安装。
 
-源码消费和显式安装了配方的包都执行两种调用方式。第一种只链接 `forge::recipes`，
-第二种将行协议头复制到下游后只链接 `forge::forge`。测试还会确认默认安装不含配方，
-开启配方的包移动后仍可用，且下游关闭扩展时不创建配方目标。
+三种源码入口和移动后的可选配方包都运行两个目标。每个[配方](../recipes/README.md)
+使用独立的翻译单元，首先包含被测头文件。即使启用了合并编译，这两个目标也单独编译各源文件。
+
+- `ccforge_recipe` 直接链接 `forge::recipes`。
+- `ccforge_copied_recipe` 只链接 `forge::forge`。每个源文件旁仅复制对应的一个配方头，
+  并检查原配方包含目录未从依赖传入。
+
+两种用法都验证行协议、二进制帧和预读窗口。支持 sender 时还验证异步排空、有界流水线和
+乱序任务的并发上限与结果。部分原生 sender 让位时，两个目标仍可单独构建并运行同步流配方。
+默认安装不含配方，下游关闭扩展时不创建配方目标。
 
 四条路径都检查消费者没有创建 GoogleTest target。安装测试还会检查安装目录中没有
 GoogleTest artifact。`3rdparty/googletest` 只用于 CC Forge 自身的顶层测试构建，普通

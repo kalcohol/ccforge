@@ -3,21 +3,23 @@ if(NOT TARGET forge::recipes)
     message(FATAL_ERROR "Expected the optional forge::recipes target")
 endif()
 get_target_property(_root forge::recipes INTERFACE_INCLUDE_DIRECTORIES)
-foreach(_header IN ITEMS execution/async_drain execution/bounded_pipeline execution/bounded_unordered
-                         io/line_protocol io/read_ahead io/frame16)
-    if(NOT EXISTS "${_root}/forge/recipes/${_header}.hpp")
-        message(FATAL_ERROR "Missing recipe: ${_header}")
-    endif()
-endforeach()
-
-set(_recipe_sources "${CMAKE_CURRENT_LIST_DIR}/recipe.cpp" "${CMAKE_CURRENT_LIST_DIR}/recipe_frame.cpp")
-set_source_files_properties(${_recipe_sources} PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)
-add_executable(ccforge_recipe ${_recipe_sources})
+add_executable(ccforge_recipe)
 target_link_libraries(ccforge_recipe PRIVATE forge::recipes)
 
-configure_file("${_root}/forge/recipes/io/line_protocol.hpp" local_line.hpp COPYONLY)
-configure_file("${_root}/forge/recipes/io/frame16.hpp" local_frame.hpp COPYONLY)
-add_executable(ccforge_copied_recipe ${_recipe_sources})
-target_include_directories(ccforge_copied_recipe PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+add_executable(ccforge_copied_recipe)
 target_compile_definitions(ccforge_copied_recipe PRIVATE CCFORGE_COPIED_RECIPE)
 target_link_libraries(ccforge_copied_recipe PRIVATE forge::forge)
+
+# Each translation unit sees its own recipe first. In the copied build, put
+# just that header next to the source, without a shared recipe include path.
+set_target_properties(ccforge_recipe ccforge_copied_recipe PROPERTIES UNITY_BUILD OFF)
+foreach(_header IN ITEMS execution/async_drain execution/bounded_pipeline execution/bounded_unordered
+                         io/line_protocol io/read_ahead io/frame16)
+    get_filename_component(_name "${_header}" NAME)
+    set(_source "${CMAKE_CURRENT_LIST_DIR}/recipe_${_name}.cpp")
+    set(_copy "${CMAKE_CURRENT_BINARY_DIR}/copied/${_name}")
+    configure_file("${_root}/forge/recipes/${_header}.hpp" "${_copy}/local_recipe.hpp" COPYONLY)
+    configure_file("${_source}" "${_copy}/recipe_${_name}.cpp" COPYONLY)
+    target_sources(ccforge_recipe PRIVATE "${_source}")
+    target_sources(ccforge_copied_recipe PRIVATE "${_copy}/recipe_${_name}.cpp")
+endforeach()

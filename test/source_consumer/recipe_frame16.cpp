@@ -3,7 +3,7 @@
 #if __has_include(<forge/recipes/io/frame16.hpp>)
 #error A forge::forge consumer must not inherit the recipes include root
 #endif
-#include "local_frame.hpp"
+#include "local_recipe.hpp"
 #else
 #include <forge/recipes/io/frame16.hpp>
 #endif
