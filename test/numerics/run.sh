@@ -37,11 +37,15 @@ mv "$work/prefix" "$work/relocated"
 build="$work/consumer"
 cmake -S test/numerics -B "$build" "${common[@]}" \
     -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS_DEBUG="-O0 -gline-tables-only" \
-    -DCCForge_DIR="$work/relocated/lib/cmake/CCForge"
+    -DNUMERIC_SUITE="$suite" -DCCForge_DIR="$work/relocated/lib/cmake/CCForge"
 workloads=(projected_covariance sliding_window)
 args=()
 tests=()
 case "$suite" in
+    lengths)
+        # Four CPU settings, two compiler modes and two application cases.
+        expected=16
+        ;;
     smoke)
         names=("${workloads[@]}" test_simd_operators test_simd_memory_load_store
             test_simd_math_primitives test_simd_math_special test_linalg_level1

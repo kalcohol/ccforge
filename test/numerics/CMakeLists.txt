@@ -7,6 +7,20 @@ if(TARGET forge::forge OR NOT CMAKE_CROSSCOMPILING OR NOT CMAKE_CROSSCOMPILING_E
 endif()
 
 enable_testing()
+foreach(target IN ITEMS projected_covariance sliding_window)
+    add_executable(${target} ${target}.cpp)
+    target_link_libraries(${target} PRIVATE forge::std)
+    if(NOT NUMERIC_SUITE STREQUAL "lengths")
+        add_test(NAME ${target} COMMAND ${target})
+    endif()
+    target_compile_options(${target} PRIVATE -O3)
+endforeach()
+
+if(NUMERIC_SUITE STREQUAL "lengths")
+    include(VectorLengths.cmake)
+    return()
+endif()
+
 set(test_root "${CMAKE_CURRENT_SOURCE_DIR}/..")
 set(gtest "${test_root}/../3rdparty/googletest/googletest")
 add_library(gtest_main STATIC "${gtest}/src/gtest-all.cc" "${gtest}/src/gtest_main.cc")
@@ -39,10 +53,3 @@ endforeach()
 # Keep the bitwise reference and the kernels on the same floating-point
 # settings as test/linalg/CMakeLists.txt.
 target_compile_options(test_linalg_product_layouts PRIVATE -O3 -fno-fast-math -ffp-contract=off)
-
-foreach(target IN ITEMS projected_covariance sliding_window)
-    add_executable(${target} ${target}.cpp)
-    target_link_libraries(${target} PRIVATE forge::std)
-    add_test(NAME ${target} COMMAND ${target})
-    target_compile_options(${target} PRIVATE -O3)
-endforeach()
