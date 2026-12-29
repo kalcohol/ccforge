@@ -34,6 +34,12 @@ foreach(source IN LISTS algorithms)
     endif()
 endforeach()
 
+# Exercise the hot matrix kernels with optimization. The exhaustive layout
+# sweep also takes several minutes per emulated CPU without it.
+# Keep the bitwise reference and the kernels on the same floating-point
+# settings as test/linalg/CMakeLists.txt.
+target_compile_options(test_linalg_product_layouts PRIVATE -O3 -fno-fast-math -ffp-contract=off)
+
 add_executable(projected_covariance projected_covariance.cpp)
 target_link_libraries(projected_covariance PRIVATE forge::std)
 add_test(NAME projected_covariance COMMAND projected_covariance)
