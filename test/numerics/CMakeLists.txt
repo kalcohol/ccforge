@@ -40,7 +40,9 @@ endforeach()
 # settings as test/linalg/CMakeLists.txt.
 target_compile_options(test_linalg_product_layouts PRIVATE -O3 -fno-fast-math -ffp-contract=off)
 
-add_executable(projected_covariance projected_covariance.cpp)
-target_link_libraries(projected_covariance PRIVATE forge::std)
-add_test(NAME projected_covariance COMMAND projected_covariance)
-target_compile_options(projected_covariance PRIVATE -O3)
+foreach(target IN ITEMS projected_covariance sliding_window)
+    add_executable(${target} ${target}.cpp)
+    target_link_libraries(${target} PRIVATE forge::std)
+    add_test(NAME ${target} COMMAND ${target})
+    target_compile_options(${target} PRIVATE -O3)
+endforeach()

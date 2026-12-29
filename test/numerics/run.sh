@@ -38,11 +38,12 @@ build="$work/consumer"
 cmake -S test/numerics -B "$build" "${common[@]}" \
     -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS_DEBUG="-O0 -gline-tables-only" \
     -DCCForge_DIR="$work/relocated/lib/cmake/CCForge"
+workloads=(projected_covariance sliding_window)
 args=()
 tests=()
 case "$suite" in
     smoke)
-        names=(projected_covariance test_simd_operators test_simd_memory_load_store
+        names=("${workloads[@]}" test_simd_operators test_simd_memory_load_store
             test_simd_math_primitives test_simd_math_special test_linalg_level1
             test_linalg_level3)
         expected=${#names[@]}
@@ -50,8 +51,10 @@ case "$suite" in
         tests=(-R "^($(IFS='|'; echo "${names[*]}"))$")
         ;;
     full)
-        # The projected covariance case takes the place of the policy-only program.
-        programs=(test/simd/runtime/test_*.cpp test/linalg/runtime/test_*.cpp)
+        programs=("${workloads[@]}" test/simd/runtime/test_*.cpp)
+        for source in test/linalg/runtime/test_*.cpp; do
+            [[ "$source" == */test_linalg_execution_policy.cpp ]] || programs+=("$source")
+        done
         expected=${#programs[@]}
         ;;
     *) exit 2 ;;
