@@ -1,0 +1,56 @@
+# Invoked inside the cross-compilation image by scripts/verify-numerics.sh.
+set -euo pipefail
+target=$1
+suite=$2
+jobs=$3
+case "$target" in
+    aarch64) isa=aarch64; cpu=cortex-a72; march=armv8-a ;;
+    sve) isa=aarch64; cpu=max; march=armv8-a+sve ;;
+    riscv64) isa=riscv64; cpu=rv64,v=false; march=rv64gc ;;
+    rvv) isa=riscv64; cpu=rv64,v=true,vlen=256,elen=64,vext_spec=v1.0; march=rv64gcv ;;
+    *) exit 2 ;;
+esac
+sysroot=/opt/targets/${isa/aarch64/arm64}
+emulator=("qemu-$isa" -cpu "$cpu" -L "$sysroot")
+emulator_list=$(IFS=';'; echo "${emulator[*]}")
+mkdir -p build
+work=$(mktemp -d "/src/build/numerics-$target.XXXXXXXX")
+echo "Numeric checks: $target $suite in $work"
+clang++-19 --version
+"qemu-$isa" --version
+common=(-G Ninja -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR="$isa"
+    -DCMAKE_SYSROOT="$sysroot" -DCMAKE_CXX_COMPILER=clang++-19
+    -DCMAKE_CXX_COMPILER_TARGET="$isa-linux-gnu"
+    -DCMAKE_CXX_FLAGS="-stdlib=libc++ -march=$march"
+    -DCMAKE_EXE_LINKER_FLAGS=-fuse-ld=lld-19
+    -DCMAKE_CXX_STANDARD=23 -DCMAKE_CXX_STANDARD_REQUIRED=ON -DCMAKE_CXX_EXTENSIONS=OFF
+    -DCMAKE_CROSSCOMPILING_EMULATOR="$emulator_list"
+    -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DFORGE_ENABLE_EXTENSIONS=OFF)
+
+cmake -S . -B "$work/package" "${common[@]}" -DCMAKE_BUILD_TYPE=Release -DFORGE_BUILD_TESTS=OFF \
+    -DFORGE_BUILD_EXAMPLES=ON -DFORGE_ENABLE_INSTALL=ON -DCMAKE_INSTALL_LIBDIR=lib
+cmake --build "$work/package" --parallel "$jobs" --target linalg_residual
+"${emulator[@]}" "$work/package/example/linalg_residual"
+cmake --install "$work/package" --prefix "$work/prefix"
+mv "$work/prefix" "$work/relocated"
+
+build="$work/consumer"
+cmake -S test/numerics -B "$build" "${common[@]}" \
+    -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS_DEBUG="-O0 -gline-tables-only" \
+    -DCCForge_DIR="$work/relocated/lib/cmake/CCForge"
+args=()
+tests=()
+case "$suite" in
+    smoke)
+        names=(projected_covariance test_simd_operators test_simd_memory_load_store
+            test_simd_math_primitives test_simd_math_special test_linalg_level1
+            test_linalg_product_layouts)
+        args=(--target "${names[@]}")
+        tests=(-R "^($(IFS='|'; echo "${names[*]}"))$")
+        ;;
+    full) ;;
+    *) exit 2 ;;
+esac
+cmake --build "$build" --parallel "$jobs" "${args[@]}"
+ctest --test-dir "$build" -j "$jobs" --no-tests=error --timeout 600 \
+    --output-junit "$work/results.xml" --output-on-failure "${tests[@]}"
