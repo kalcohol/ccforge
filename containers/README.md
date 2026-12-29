@@ -9,4 +9,5 @@ lane 内容、运行命令、工作树隔离要求与支持范围统一见[测�
 | zig | forge-zig | Containerfile.zig |
 | tsan | forge-tsan | Containerfile.tsan |
 | asan | forge-asan | Containerfile.asan |
+| [aarch64 / sve / riscv64 / rvv](../docs/testing.md#aarch64-和-risc-v-数值验证) | forge-numerics | Containerfile.numerics |
 | local | 主机工具链 | 无 |

@@ -268,6 +268,39 @@ podman run --rm --userns=keep-id -v "$PWD:/src:Z" -w /src ...
 
 这样可以避免 root-owned build artifacts 和 orphaned containers。
 
+## AArch64 和 RISC-V 数值验证
+
+在 Linux x86-64 主机上安装 Podman 并初始化 `3rdparty/googletest` 子模块。
+首次构建镜像需要联网，测试容器离线运行。同一份工作树内串行运行下列命令。
+默认使用 4 个构建和测试作业，内存紧张时可设 `FORGE_BUILD_JOBS=1`。
+
+```bash
+scripts/verify-numerics.sh aarch64 smoke
+scripts/verify-numerics.sh sve smoke
+scripts/verify-numerics.sh riscv64 full
+scripts/verify-numerics.sh rvv full
+```
+
+四个目标均可选择 `smoke`（默认）或 `full`。镜像使用 Clang 19、目标架构的
+libc++ 和 C++23。QEMU 用户态分别运行 Armv8-A、Armv8-A 加 SVE、
+RV64GC（关闭 V）以及 RV64GCV（VLEN 为 256 位）。这些检查覆盖目标 ABI
+和指定 CPU 配置下的数值结果，不能说明真机吞吐或某个循环使用了哪些指令。
+
+脚本先运行 `linalg_residual`，再移动只含标准层的安装树。独立消费工程从新位置
+查找 CCForge，链接 `forge::std` 并要求 SIMD 与 linalg 两个回移都生效。
+[投影协方差](../test/numerics/projected_covariance.cpp)用带步长的矩阵乘法直接写入
+按字段组织的数据，随后用不同向量宽度筛选并归约，按整数参考值检查尾段和掩码写入。
+残差和投影程序都以 `-O3` 编译，GoogleTest 程序以 `-O0` 编译。
+
+- `smoke` 运行投影程序以及 6 个覆盖运算、内存、数学函数和线性代数的测试程序。
+- `full` 运行投影程序以及 SIMD 和 linalg 的运行时测试。目标 libc++ 配置没有执行策略对象，
+  因此不包含 `test_linalg_execution_policy`。编译期探针和原生交接仍由常规通道检查。
+
+脚本打印本次的 `build/numerics-<目标>.<随机后缀>` 目录。`results.xml` 记录消费工程
+实际运行的程序，`package/` 和 `consumer/` 下的 `compile_commands.json` 可核对编译参数。
+若要在 x86-64 上区分自动向量化与归约分组的影响，请另见
+[点积与逐元素乘法的测量方法](../test/linalg/benchmark/MEASUREMENT_PROTOCOL.txt)。
+
 ## macOS SSH 验证
 
 `bash scripts/verify-macos-ssh.sh` 通过 `FORGE_MACOS_HOST` 指定 SSH 主机，依次运行
