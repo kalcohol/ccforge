@@ -44,13 +44,25 @@ case "$suite" in
     smoke)
         names=(projected_covariance test_simd_operators test_simd_memory_load_store
             test_simd_math_primitives test_simd_math_special test_linalg_level1
-            test_linalg_product_layouts)
+            test_linalg_level3)
+        expected=${#names[@]}
         args=(--target "${names[@]}")
         tests=(-R "^($(IFS='|'; echo "${names[*]}"))$")
         ;;
-    full) ;;
+    full)
+        # The projected covariance case takes the place of the policy-only program.
+        programs=(test/simd/runtime/test_*.cpp test/linalg/runtime/test_*.cpp)
+        expected=${#programs[@]}
+        ;;
     *) exit 2 ;;
 esac
 cmake --build "$build" --parallel "$jobs" "${args[@]}"
 ctest --test-dir "$build" -j "$jobs" --no-tests=error --timeout 600 \
     --output-junit "$work/results.xml" --output-on-failure "${tests[@]}"
+
+# A nonempty CTest selection can still omit tests or report skipped cases.
+ran=$(grep -c '^[[:space:]]*<testcase .*status="run"' "$work/results.xml" || true)
+if [[ "$ran" != "$expected" ]]; then
+    echo "Expected $expected numeric programs to run, got $ran" >&2
+    exit 1
+fi
