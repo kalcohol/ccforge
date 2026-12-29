@@ -4,7 +4,7 @@ list(GET CMAKE_CROSSCOMPILING_EMULATOR 0 qemu)
 foreach(target IN ITEMS vector_length vector_length_control)
     add_executable(${target} vector_length.cpp)
     target_link_libraries(${target} PRIVATE forge::std)
-    target_compile_options(${target} PRIVATE -O3 -fno-fast-math -ffp-contract=off -save-temps=obj)
+    target_compile_options(${target} PRIVATE -O3 -g0 -fno-fast-math -ffp-contract=off -save-temps=obj)
 endforeach()
 target_compile_options(vector_length_control PRIVATE -fno-vectorize -fno-slp-vectorize)
 
