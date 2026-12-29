@@ -1,7 +1,7 @@
 Linalg 基准运行说明
 ==================
 
-这些独立程序观察 matrix_product 和 in-place TRMM 的成本，不注册为 CTest，
+measure_products.cpp 观察 matrix_product 和 in-place TRMM 的成本，不注册为 CTest，
 不设固定性能阈值。要求提供基础 <mdspan>、支持 C++23 的编译器及标准库，
 并且没有原生 <linalg> 声明，以确保使用两套 backport 头文件。
 
@@ -43,3 +43,31 @@ test/linalg/benchmark/ 的 tracked 及非 ignored untracked 输入，保留已�
 采样顺序和异常批次。缺失元数据明确标注。只比较同一主机、同一核心、同一
 工具链的一次配对运行，报告绝对耗时分布与配对比值，不筛选有利样本。
 checksum 用于防止无用计算消除，不能替代参考实现正确性测试。
+
+点积和逐元素乘法的向量化对照
+------------------------------
+
+dot/ 是独立的 C++23 工程，不参与常规构建。它对同一份回移头、输入和指令集比较
+正常优化与关闭循环、基本块自动向量化的结果。适用环境为 Linux x86-64 AVX2、
+GCC 或 Clang、CMake、Ninja、objdump 和 taskset。目标通过 forge::std 选择标准头，
+必须同时使用 SIMD 与 linalg 回移。请在仓库根目录选择允许的空闲逻辑 CPU 运行。
+
+CXX=g++ bash test/linalg/benchmark/dot/run.sh prepare 2
+CXX=clang++ CXXFLAGS=-stdlib=libc++ bash test/linalg/benchmark/dot/run.sh prepare 2
+
+每次准备会打印独立目录 build/dot/run.XXXXXXXX，保存源码快照、编译命令、
+摘要和两份反汇编，并在指定核心上先核对结果。检查 *.asm 中六个函数和计时循环，
+确认实际指令和循环内的调用。分别对两个目录采样，将路径替换为准备步骤的输出。
+
+bash test/linalg/benchmark/dot/run.sh sample build/dot/run.XXXXXXXX 12
+
+循环逐元素乘法与固定八路乘法单独对比。点积对比普通累加、每八项先求和的循环、
+八路乘法加 reduce 和 linalg::dot。分组循环有助于区分累加顺序变化与向量指令的影响。
+正常优化也可能自动向量化分组循环。两种构建都不保证生成特定指令，请勿启用快速数学。
+小整数输入、乘积和各部分和均能用 float 精确表示。样本包括不足一组、整组和带尾段
+的长度。每次计时前预热，计时包含函数调用和编译器屏障，输出检查在计时外。
+
+采样会检查当前脚本与准备时的快照是否一致。每轮交替正常与对照的先后，每两轮反转函数顺序。保留每次 samples.XXXXXXXX 目录，
+其中 raw.csv 的 ns 是 iterations 次调用的总时间，除以 iterations 和 n 得每元素耗时。
+仅 complete 文件存在时才算一次完整运行。比较同一轮、同长度数据，保留绝对耗时分布
+和配对比值。关闭自动向量化不禁用显式向量运算或循环展开。沿用上面的环境记录要求。
