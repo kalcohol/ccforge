@@ -2,8 +2,11 @@
 
 #include <linalg>
 #include <gtest/gtest.h>
-#include <complex>
+#include <array>
 #include <cmath>
+#include <complex>
+#include <limits>
+#include <type_traits>
 #include <utility>
 
 namespace linalg_conformance {
@@ -408,6 +411,17 @@ void scalar_cases(const Calls& calls) {
         double xd[]{2.0};
         std::mdspan x(xd, std::extents<int, 1>{});
         EXPECT_EQ(calls.vector_idx_abs_max(x), 0u);
+
+        // Logical indices 2 and 3 tie in one-norm. Euclidean magnitude would select 3.
+        using C = std::complex<double>;
+        using E = std::dextents<short, 1>;
+        using V = std::mdspan<const C, E, std::layout_stride>;
+        const C data[]{{1, 0}, {900, 0}, {2, 0}, {800, 0}, {-4, 3}, {500, 0}, {7, 0}};
+        const V strided(data, V::mapping_type(E(4), std::array{2}));
+        const V empty(data, V::mapping_type(E(0), std::array{2}));
+        static_assert(std::is_same_v<decltype(calls.vector_idx_abs_max(strided)), V::size_type>);
+        EXPECT_EQ(calls.vector_idx_abs_max(strided), 2u);
+        EXPECT_EQ(calls.vector_idx_abs_max(empty), std::numeric_limits<V::size_type>::max());
     }
     { // 14: apply_givens_rotation(x, y, c, s)
         SCOPED_TRACE("14: apply_givens_rotation");

@@ -4,6 +4,8 @@
 
 #include <array>
 #include <cstdint>
+#include <iterator>
+#include <ranges>
 #include <span>
 #include <type_traits>
 #include <vector>
@@ -58,6 +60,24 @@ TEST(SimdMemoryLoadStoreTest, PartialLoadZeroFillsTailLanes) {
     EXPECT_EQ(lane(value, 1), 9);
     EXPECT_EQ(lane(value, 2), 0);
     EXPECT_EQ(lane(value, 3), 0);
+}
+
+TEST(SimdMemoryLoadStoreTest, CountedRangeClipsMemoryButNotSubsequentReductions) {
+    const int input[]{7, 11, 13, 17};
+    const auto src = std::ranges::subrange(std::counted_iterator(input, 2), std::default_sentinel);
+    const auto selected = make_int4(1, 0, 1, 1) != int4(0);
+    const auto value = std::simd::partial_load<int4>(src, selected);
+    EXPECT_EQ(lane(value, 1), 0);
+    EXPECT_EQ(lane(value, 3), 0);
+
+    // Selected lanes past the input are zero and still participate in reduce_min.
+    EXPECT_EQ(std::simd::reduce_min(value, selected), 0);
+    EXPECT_EQ(std::simd::reduce_min(value, selected & (make_int4(0, 1, 2, 3) < int4(2))), 7);
+
+    std::array<int, 4> output{9, 9, 9, 9};
+    auto dst = std::ranges::subrange(std::counted_iterator(output.data(), 3), std::default_sentinel);
+    std::simd::partial_store(value, dst, selected);
+    EXPECT_EQ(output, (std::array<int, 4>{7, 9, 0, 9}));
 }
 
 TEST(SimdMemoryLoadStoreTest, PartialStorePreservesElementsBeyondCount) {
