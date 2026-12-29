@@ -270,7 +270,7 @@ podman run --rm --userns=keep-id -v "$PWD:/src:Z" -w /src ...
 
 ## AArch64 和 RISC-V 数值验证
 
-在 Linux x86-64 主机上安装 Podman 并初始化 `3rdparty/googletest` 子模块。
+在 Linux x86-64 主机上安装 Podman。运行 `smoke` 或 `full` 前还需初始化 `3rdparty/googletest` 子模块。
 首次构建镜像需要联网，测试容器离线运行。同一份工作树内串行运行下列命令。
 默认使用 4 个构建和测试作业，内存紧张时可设 `FORGE_BUILD_JOBS=1`。
 
@@ -279,10 +279,12 @@ scripts/verify-numerics.sh aarch64 smoke
 scripts/verify-numerics.sh sve smoke
 scripts/verify-numerics.sh riscv64 full
 scripts/verify-numerics.sh rvv full
+scripts/verify-numerics.sh sve lengths
+scripts/verify-numerics.sh rvv lengths
 ```
 
 四个目标均可选择 `smoke`（默认）或 `full`。镜像使用 Clang 19、目标架构的
-libc++ 和 C++23。QEMU 用户态分别运行 Armv8-A、Armv8-A 加 SVE、
+libc++ 和 C++23。这两组测试用 QEMU 用户态分别运行 Armv8-A、Armv8-A 加 SVE、
 RV64GC（关闭 V）以及 RV64GCV（VLEN 为 256 位）。这些检查覆盖目标 ABI
 和指定 CPU 配置下的数值结果，不能说明真机吞吐或某个循环使用了哪些指令。
 
@@ -293,15 +295,24 @@ RV64GC（关闭 V）以及 RV64GCV（VLEN 为 256 位）。这些检查覆盖目
 [滑动窗口](../test/numerics/sliding_window.cpp)在有行间填充的二维数据上移动 3×3 滤波器。
 每次移动窗口并修改一小块输入后，复用未受影响的重叠区域，重新计算边缘和受影响的单元。
 测试逐格对照完整重算的结果，同时检查重算量和填充区。
-残差、投影、滑动窗口及完整集合中的矩阵乘法布局穷举程序以 `-O3` 编译，其他测试以 `-O0` 编译。
-布局穷举与常规测试一样关闭快速数学和浮点收缩，逐位核对结果。
+残差、投影和滑动窗口均以 `-O3` 编译。矩阵乘法布局穷举程序仅在 `full` 中运行，
+同样使用 `-O3`，并关闭快速数学和浮点收缩，逐位核对结果。`smoke` 和 `full` 中其余测试以 `-O0` 编译。
 
 - `smoke` 运行投影和滑动窗口，以及 6 个覆盖运算、内存、数学函数和线性代数的测试程序。
 - `full` 运行投影和滑动窗口，以及 SIMD 和 linalg 的运行时测试。目标 libc++ 配置没有执行策略对象，
   因此不包含 `test_linalg_execution_policy`。编译期探针和原生交接仍由常规通道检查。
+- `lengths` 仅用于 `sve` 和 `rvv`，无需 GoogleTest。每个目标只构建一次，在 128、256、512、1024 位
+  四种模拟向量长度下分别运行投影、滑动窗口和两个版本的[向量长度检查程序](../test/numerics/vector_length.cpp)，
+  共 16 项。检查程序读取运行时向量长度，核对 0 至 257 个元素的逐元素乘积、写入范围和点积。
+  两个版本均使用 `-O3`，对照版本额外关闭循环和 SLP 自动向量化。
 
 脚本打印本次的 `build/numerics-<目标>.<随机后缀>` 目录。`results.xml` 记录消费工程
 实际运行的程序，`package/` 和 `consumer/` 下的 `compile_commands.json` 可核对编译参数。
+`lengths` 还在 `consumer/CMakeFiles/vector_length.dir/` 和 `consumer/CMakeFiles/vector_length_control.dir/`
+中保留 `vector_length.s`。可对照 `product_default`、`product_eight` 与 `inner_product` 的汇编，
+区分编译期元素数、生成的指令和运行时向量长度。关闭自动向量化仍允许显式向量运算。
+汇编只能说明当前构建生成了哪些指令，实际执行的分支和耗时还需在目标设备上测量。
+
 若要在 x86-64 上区分自动向量化与归约分组的影响，请另见
 [点积与逐元素乘法的测量方法](../test/linalg/benchmark/MEASUREMENT_PROTOCOL.txt)。
 
