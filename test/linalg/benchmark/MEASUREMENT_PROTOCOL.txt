@@ -71,3 +71,19 @@ bash test/linalg/benchmark/dot/run.sh sample build/dot/run.XXXXXXXX 12
 其中 raw.csv 的 ns 是 iterations 次调用的总时间，除以 iterations 和 n 得每元素耗时。
 仅 complete 文件存在时才算一次完整运行。比较同一轮、同长度数据，保留绝对耗时分布
 和配对比值。关闭自动向量化不禁用显式向量运算或循环展开。沿用上面的环境记录要求。
+
+列主序矩阵向量乘法
+------------------
+
+用同一套配对脚本选择三参数 matrix_vector_product。选用支持 mdspan 的 C++23 工具链，
+把 BASE_REF 换成要对照的版本，并确认两套头都选择 linalg 回移。
+
+CPU=2 CXX=g++ BASE_REF=3524a3ce BENCHMARK=gemv ROUNDS=6 SAMPLES=3 bash test/linalg/benchmark/run_paired.sh
+
+默认 SIZE=0 运行一组矩形和方形矩阵，含小矩阵、短列、整块及余行。
+SIZE 为 1 到 4096 时仅比较指定边长的方阵。每个形状都测 float、double，
+分别使用 layout_left 和列间带七个填充元素的 layout_left_padded。
+输入、乘积和各部分和均为可精确表示的小整数。预热与每次计时后逐行核对输出。
+每行 JSON 中 ns 是 calls 次调用的总时间，含调用与编译器屏障，比较时先除以 calls。
+按相同类型、布局、行列数在同一轮中配对，分别保留绝对耗时和比值。
+未设置 BENCHMARK 时仍运行原有的矩阵乘法及三角乘法基准。

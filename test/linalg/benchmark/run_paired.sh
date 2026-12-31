@@ -9,6 +9,11 @@ BASE_REF=${BASE_REF:-c37fd4b}
 SAMPLES=${SAMPLES:-5}
 ROUNDS=${ROUNDS:-5}
 SIZE=${SIZE:-0}
+case ${BENCHMARK:-products} in
+    products) source_name=measure_products.cpp ;;
+    gemv) source_name=measure_gemv.cpp ;;
+    *) echo "BENCHMARK must be products or gemv" >&2; exit 2 ;;
+esac
 mkdir -p build/linalg-benchmark
 out=$(mktemp -d "$root/build/linalg-benchmark/run-XXXXXXXX")
 printf 'Run directory: %s\n' "$out"
@@ -36,7 +41,8 @@ git archive "$base_commit" backport | tar -x -C "$out/base"
 printf 'CPU=%s\nCXX=%s\nSIZE=%s\nSAMPLES=%s\nROUNDS=%s\n' \
     "$CPU" "$CXX" "$SIZE" "$SAMPLES" "$ROUNDS" > "$out/settings.txt"
 "$CXX" --version > "$out/compiler.txt"
-source_file="$out/branch/test/linalg/benchmark/measure_products.cpp"
+printf 'source=%s\n' "$source_name" >> "$out/settings.txt"
+source_file="$out/branch/test/linalg/benchmark/$source_name"
 "$CXX" -std=c++23 -O3 -DNDEBUG -ffp-contract=off -I"$out/base/backport" \
     "$source_file" -o "$out/measure_base"
 "$CXX" -std=c++23 -O3 -DNDEBUG -ffp-contract=off -I"$out/branch/backport" \
