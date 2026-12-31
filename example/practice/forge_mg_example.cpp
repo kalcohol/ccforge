@@ -38,6 +38,7 @@
 #include <iostream>
 #include <linalg>
 #include <mdspan>
+#include <span>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -143,28 +144,32 @@ double interpolate(grid coarse, int z, int y, int x) {
     return sum / count;
 }
 
-// One V-cycle returns a correction and reuses r as residual workspace.
-cube correction(sweep apply, grid r) {
-    const int n = r.extent(0) - 2;
-    cube result(n);
-    grid d = result.view();
-    if (n > 2) {
-        // Restrict the residual, solve at half resolution, then add
-        // the interpolated correction to the zero initial guess.
-        cube coarse(n / 2);
-        apply(coarse.view(), [=](int z, int y, int x) {
-            return project(r, 2 * z, 2 * y, 2 * x);
-        });
-        cube lower = correction(apply, coarse.view());
-        grid c = lower.view();
-        apply(d, [=](int z, int y, int x) { return interpolate(c, z, y, x); });
-        apply(r, [=](int z, int y, int x) {
-            return r[z, y, x] - laplacian(d, z, y, x);
-        });
+// Keep the two work grids at each resolution across all four V-cycles.
+struct level {
+    cube residual, change;
+    explicit level(int n) : residual(n), change(n) {}
+};
+
+void correct(sweep apply, std::span<level> levels) {
+    grid r = levels.front().residual.view(), d = levels.front().change.view();
+    // The previous correction can still be here. Overwrite every cell
+    // before using this level to compute a new correction.
+    if (levels.size() == 1) {
+        apply(d, [=](int z, int y, int x) { return smooth(r, z, y, x); });
+        return;
     }
-    // On the coarsest grid smoothing alone gives the correction.
+    // Restrict the residual, solve at half resolution, then interpolate.
+    auto coarse = levels.subspan(1);
+    apply(coarse.front().residual.view(), [=](int z, int y, int x) {
+        return project(r, 2 * z, 2 * y, 2 * x);
+    });
+    correct(apply, coarse);
+    grid c = coarse.front().change.view();
+    apply(d, [=](int z, int y, int x) { return interpolate(c, z, y, x); });
+    apply(r, [=](int z, int y, int x) {
+        return r[z, y, x] - laplacian(d, z, y, x);
+    });
     apply(d, [=](int z, int y, int x) { return d[z, y, x] + smooth(r, z, y, x); });
-    return result;
 }
 
 // NPB assigns -1 and +1 to the ten smallest and ten largest draws.
@@ -197,8 +202,10 @@ void seed(grid rhs) {
 }
 
 double solve(int n, sweep apply) {
-    cube forcing(n), solution(n), residual(n);
-    grid b = forcing.view(), u = solution.view(), r = residual.view();
+    cube forcing(n), solution(n);
+    std::vector<level> levels;
+    for (int side = n; side >= 2; side /= 2) levels.emplace_back(side);
+    grid b = forcing.view(), u = solution.view(), r = levels.front().residual.view();
     seed(b);
     // Solve A u = b. Refresh the residual b - A u after every correction.
     auto error = [=](int z, int y, int x) {
@@ -206,8 +213,8 @@ double solve(int n, sweep apply) {
     };
     apply(r, error);
     for (int iteration = 0; iteration < 4; ++iteration) {
-        cube change = correction(apply, r);
-        grid d = change.view();
+        correct(apply, levels);
+        grid d = levels.front().change.view();
         apply(u, [=](int z, int y, int x) { return u[z, y, x] + d[z, y, x]; });
         apply(r, error);
     }

@@ -170,7 +170,9 @@ CMake 会跳过该目标。下游仍可按需检查自己用到的向量构造�
 | [`forge_mg`](../example/practice/forge_mg_example.cpp) | 在三维周期网格上分别用串行和双线程计算，核对四次 V 循环后的残差 | 运行时＋SENDERS＋mdspan＋SUBMDSPAN＋LINALG | `example_forge_mg_smoke` |
 | [`forge_cholesky`](../example/practice/forge_cholesky_example.cpp) | 将正定矩阵按 3、3、2 分块，原地分解并核对下三角因子 | 运行时＋SENDERS＋mdspan＋SUBMDSPAN＋LINALG | `example_forge_cholesky_smoke` |
 
-`forge_mg` 用 `mdspan` 表示各层网格。对边长至少为 16 的网格，双线程版本沿 z 轴
+`forge_mg` 在求解前为每种分辨率分配残差和修正量网格，四次 V 循环复用这些存储。
+每次递归用 `span` 把余下的层传给下一步，用 `mdspan` 访问本层数据。
+从最粗层开始，每层都先覆盖上一轮的修正量。对边长至少为 16 的网格，双线程版本沿 z 轴
 把输出分成两块，每块只写自己的内部点。`when_all` 等两块都算完，才用 `submdspan`
 取出边界平面，用 `linalg::copy` 更新周期边界。更小的网格直接在调用线程上计算。
 
