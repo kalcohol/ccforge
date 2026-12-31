@@ -538,6 +538,13 @@ inline constexpr bool __is_simd_accelerable_v =
     !std::is_same_v<T, char> && !std::is_same_v<T, signed char> &&
     !std::is_same_v<T, unsigned char>;
 
+// Zero denotes an unknown layout: never infer contiguity from runtime strides.
+template<class Layout> inline constexpr int __product_order = 0;
+template<> inline constexpr int __product_order<layout_right> = 1;
+template<> inline constexpr int __product_order<layout_left> = 2;
+template<size_t P> inline constexpr int __product_order<layout_right_padded<P>> = 1;
+template<size_t P> inline constexpr int __product_order<layout_left_padded<P>> = 2;
+
 template<class Layout>
 inline constexpr bool __is_contiguous_layout_v =
     std::is_same_v<Layout, std::layout_right> ||

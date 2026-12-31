@@ -23,6 +23,7 @@
 #pragma once
 
 #include "level1.hpp"
+#include <array>
 #if defined(__cpp_lib_mdspan)
 
 namespace std::linalg {
@@ -30,6 +31,34 @@ namespace std::linalg {
 // ──────────────────────────────────────────────────────────────────────────
 // BLAS Level 2 — [linalg.algs.blas2]
 // ──────────────────────────────────────────────────────────────────────────
+
+namespace __detail {
+
+// Visit adjacent rows of each column together, keeping each reduction
+// in ascending column order. Only plain, homogeneous storage comes here.
+template<class AView, class XView, class YView>
+void __column_gemv(AView A, XView x, YView y) {
+    using idx_t = typename AView::index_type;
+    using ElemT = typename AView::value_type;
+    const idx_t rows = A.extent(0), cols = A.extent(1);
+    constexpr idx_t block = 16;
+    auto apply_rows = [&](idx_t first, idx_t count) {
+        std::array<ElemT, block> sums{};
+        for (idx_t j = 0; j < cols; ++j) {
+            const ElemT weight = x[j];
+            for (idx_t i = 0; i < count; ++i)
+                sums[i] += A[first + i, j] * weight;
+        }
+        for (idx_t i = 0; i < count; ++i)
+            y[first + i] = sums[i];
+    };
+    // Give the compiler a constant inner bound for every complete block.
+    idx_t first = 0;
+    for (; rows - first >= block; first += block)
+        apply_rows(first, block);
+    if (first != rows) apply_rows(first, rows - first);
+}
+} // namespace __detail
 
 // matrix_vector_product — y = A*x  [linalg.algs.blas2.gemv]
 template<class AExtents, class ALayout, class AAccessor,
@@ -50,6 +79,18 @@ void matrix_vector_product(
     using ElemT = std::remove_const_t<typename AAccessor::element_type>;
     using XElemT = std::remove_const_t<typename XAccessor::element_type>;
     using YElemT = std::remove_const_t<typename YAccessor::element_type>;
+    if constexpr (__detail::__product_order<ALayout> == 2 &&
+                  __detail::__is_contiguous_layout_v<XLayout> &&
+                  __detail::__is_contiguous_layout_v<YLayout> &&
+                  __detail::__is_default_accessor<AAccessor>::value &&
+                  __detail::__is_default_accessor<XAccessor>::value &&
+                  __detail::__is_default_accessor<YAccessor>::value &&
+                  (std::is_same_v<ElemT, float> || std::is_same_v<ElemT, double>) &&
+                  std::is_same_v<ElemT, XElemT> && std::is_same_v<ElemT, YElemT>) {
+        // Small products avoid setting up a block.
+        if (A.extent(0) >= 32)
+            return __detail::__column_gemv(A, x, y);
+    }
 #if __LINALG_HAS_SIMD
     if constexpr (std::is_same_v<ElemT, XElemT> &&
                   std::is_same_v<ElemT, YElemT> &&

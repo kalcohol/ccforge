@@ -3,6 +3,7 @@
 #include <mdspan>
 #include <array>
 #include <complex>
+#include <limits>
 
 namespace {
 
@@ -63,6 +64,58 @@ TEST(LinalgLevel2Gemv, LayoutLeftAndLayoutStrideInputs) {
     std::mdspan<double, extents_t, std::layout_stride> stride(stride_data, mapping);
     std::linalg::matrix_vector_product(stride, x, y);
     expect_vector_near(y, {14.0, 32.0});
+}
+
+namespace {
+template<class T, class Layout>
+void check_column_gemv() {
+    using E = std::dextents<short, 2>;
+    using matrix = std::mdspan<const T, E, Layout>;
+    constexpr T large = T(1ULL << std::numeric_limits<T>::digits);
+    std::array<T, 136 * 17> data{};
+    std::array<T, 17> weights{};
+    for (int rows : {0, 1, 31, 32, 33, 47, 48, 63, 64, 65, 129}) {
+        for (int cols : {0, 1, 2, 3, 7, 8, 9, 17}) {
+            SCOPED_TRACE(::testing::Message() << rows << " x " << cols);
+            const typename matrix::mapping_type map{E(rows, cols)};
+            data.fill(T(-333));
+            std::array<T, 131> out{};
+            out.fill(T(-999));
+            std::array<int, 129> expected{};
+            for (int j = 0; j < cols; ++j) {
+                weights[j] = T(1 << (j % 3));
+                for (int i = 0; i < rows; ++i) {
+                    const int value = (i + 3 * j) % 13 - 6;
+                    data[map(i, j)] = T(value);
+                    expected[i] += value * (1 << (j % 3));
+                }
+            }
+            // The last row distinguishes ascending accumulation from regrouping.
+            if (rows && cols >= 3) {
+                for (int j = 0; j < cols; ++j)
+                    data[map(rows - 1, j)] = T{};
+                data[map(rows - 1, 0)] = large;
+                data[map(rows - 1, 1)] = T(0.5);
+                data[map(rows - 1, 2)] = -large / T(4);
+                expected[rows - 1] = 0;
+            }
+            std::linalg::matrix_vector_product(
+                matrix(data.data(), map),
+                std::mdspan<const T, std::dextents<int, 1>>(weights.data(), cols),
+                std::mdspan(out.data() + 1, rows));
+            EXPECT_EQ(out.front(), T(-999));
+            for (int i = 0; i < rows; ++i) EXPECT_EQ(out[i + 1], T(expected[i]));
+            for (int i = rows + 1; i < 131; ++i) EXPECT_EQ(out[i], T(-999));
+        }
+    }
+}
+} // namespace
+
+TEST(LinalgLevel2Gemv, ColumnMajorProductsKeepReductionOrderAndOutputBounds) {
+    check_column_gemv<float, std::layout_left>();
+    check_column_gemv<double, std::layout_left>();
+    check_column_gemv<float, std::layout_left_padded<8>>();
+    check_column_gemv<double, std::layout_left_padded<8>>();
 }
 
 TEST(LinalgLevel2Gemv, MixedElementTypesUseScalarFallback) {

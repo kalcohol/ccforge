@@ -34,13 +34,6 @@ namespace std::linalg {
 
 namespace __detail {
 
-// Zero denotes an unknown layout: never infer contiguity from runtime strides.
-template<class Layout> inline constexpr int __product_order = 0;
-template<> inline constexpr int __product_order<layout_right> = 1;
-template<> inline constexpr int __product_order<layout_left> = 2;
-template<size_t P> inline constexpr int __product_order<layout_right_padded<P>> = 1;
-template<size_t P> inline constexpr int __product_order<layout_left_padded<P>> = 2;
-
 // Keep arbitrary user accessors on the scalar traversal, including when nested
 // in a view. All paths access elements through mdspan, without pointer arithmetic.
 template<class Acc> inline constexpr bool __product_plain_accessor = false;
