@@ -1730,6 +1730,11 @@ ctest --test-dir build/local -R '^forge_(manual_time|coro_stack|coro_frames)$' -
   在何处释放。字节数包括创建时的附加存储，编译器可能省略帧分配。ASan 和 TSan 下由运行时
   接管分配函数，仅检查执行和析构。
 
+若要比较通道的逐条接收、先尝试接收和连续消费，可运行独立的
+[通道接收与调度测量](../test/forge/benchmark/CHANNEL_MEASUREMENT.txt)。
+它固定消息数和缓存容量，分别记录非阻塞接收的命中次数、异步接收后的线程位置、
+消费端调度次数和总耗时。
+
 若要比较调度位置和帧释放位置，可运行独立的
 [io_task 分配与调度测量](../test/forge/benchmark/MEASUREMENT_PROTOCOL.txt)。
 它分别观测同线程、任务内切换线程和转交整个任务三条路径。计时和内存计数分轮执行，
