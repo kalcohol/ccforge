@@ -114,9 +114,10 @@ struct __record_queue {
 
     auto remove(const pointer& record) noexcept -> pointer {
         pointer* link = &head;
-        pointer previous;
+        // The chain owns the predecessor while the state mutex is held.
+        const pointer* previous = nullptr;
         while (*link && *link != record) {
-            previous = *link;
+            previous = link;
             link = &(*link)->next;
         }
         if (!*link) {
@@ -126,7 +127,11 @@ struct __record_queue {
         auto removed = std::move(*link);
         *link = std::move(removed->next);
         if (!*link) {
-            tail = std::move(previous);
+            if (previous) {
+                tail = *previous;
+            } else {
+                tail.reset();
+            }
         }
         return removed;
     }

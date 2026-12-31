@@ -915,6 +915,42 @@ TEST(ChannelTest, PostEnqueueReceiverStopCompletesPendingSend) {
     EXPECT_FALSE(channel.try_recv().has_value());
 }
 
+TEST(ChannelTest, CancelingTailRecvPreservesFifoOnAppend) {
+    forge::bounded_channel<int> channel{0};
+    std::inplace_stop_source first_stop, second_stop;
+    auto first = std::make_shared<recv_state<int>>();
+    auto second = std::make_shared<recv_state<int>>();
+    auto third = std::make_shared<recv_state<int>>();
+    auto fourth = std::make_shared<recv_state<int>>();
+    auto fifth = std::make_shared<recv_state<int>>();
+    auto a = std::execution::connect(channel.async_recv(), recv_receiver<int>{first});
+    auto b = std::execution::connect(channel.async_recv(), recv_receiver<int>{second});
+    auto c = std::execution::connect(channel.async_recv(),
+        stopped_recv_receiver<int>{third, &first_stop});
+    auto d = std::execution::connect(channel.async_recv(),
+        stopped_recv_receiver<int>{fourth, &second_stop});
+    auto e = std::execution::connect(channel.async_recv(), recv_receiver<int>{fifth});
+
+    std::execution::start(a);
+    std::execution::start(b);
+    std::execution::start(c);
+    // The new tail is first an interior node, then the only node.
+    first_stop.request_stop();
+    std::execution::start(d);
+    EXPECT_TRUE(channel.try_send(11));
+    second_stop.request_stop();
+    std::execution::start(e);
+    EXPECT_TRUE(channel.try_send(22));
+    EXPECT_TRUE(channel.try_send(33));
+    channel.close();
+
+    EXPECT_EQ(first->value, 11);
+    EXPECT_EQ(second->value, 22);
+    EXPECT_TRUE(third->stopped && !third->value);
+    EXPECT_TRUE(fourth->stopped && !fourth->value);
+    EXPECT_EQ(fifth->value, 33);
+}
+
 TEST(ChannelTest, CancelingMiddlePendingSendPreservesFifo) {
     forge::bounded_channel<int> channel{0};
     std::inplace_stop_source middle_stop;
