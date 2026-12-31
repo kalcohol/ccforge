@@ -45,6 +45,11 @@ constexpr bool check_chunk_part(const Part& part, const Mask& whole, int& offset
     return true;
 }
 
+// Share the closure type across all mask sizes and lane representations.
+constexpr auto lane_generator(std::uint64_t x) {
+    return [x](auto i) { return ((x >> int(i)) & 1u) != 0; };
+}
+
 template<std::size_t Bytes, int N>
 constexpr bool check_mask(std::uint64_t x, std::uint64_t y) {
     using Mask = M<Bytes, N>;
@@ -56,7 +61,7 @@ constexpr bool check_mask(std::uint64_t x, std::uint64_t y) {
     static_assert(std::is_nothrow_constructible_v<Mask, bool>);
     static_assert(has_unary_vectors<Mask> == (Bytes <= 8));
     const Mask a(x), b(y), empty, full(true);
-    const Mask generated([x](auto i) { return ((x >> int(i)) & 1u) != 0; });
+    const Mask generated(lane_generator(x));
     const Mask masks[]{a, b, !a, a && b, a || b, a & b, a | b, a ^ b,
         a == b, a != b, a < b, a <= b, a > b, a >= b,
         ds::select(a, b, !b), ds::select(a, true, false), ds::select(a, false, true),
