@@ -179,9 +179,9 @@ masked 形式跳过未选中 lane，不向非空归约注入 identity；空 mask
 直接消费的比较结果生成的 mask 留在栈上，并把 float ×4 比较标量化。
 GCC 与其他编译器保留从首个选中 lane 之后开始的循环。
 masked `reduce_min`/`reduce_max` 在空 mask 时分别返回 `numeric_limits<T>::max()` /
-`numeric_limits<T>::lowest()`。`all_of`/`any_of` 在 GCC 使用整数 lane 的可预测早退出，
-与旧 `bool` 表示生成的算法相同；其他编译器使用无分支的整数 AND/OR 累积，
-便于生成 compare/pack/movemask 或 AND/OR tree；`none_of` 对 `any_of` 取反。
+`numeric_limits<T>::lowest()`。`all_of`/`any_of` 在 GCC 和 MSVC 上逐个检查整数 lane，
+结果确定时立即返回。其他编译器（包括 clang-cl）使用无分支的整数 AND/OR 累积，
+便于生成 compare/pack/movemask 或 AND/OR tree。`none_of` 对 `any_of` 取反。
 `reduce_count` 在 Clang 且启用 AVX2 与 POPCNT 时，对 4 或 8 个 4-byte lane 与 4 个 8-byte lane
 用 movemask 与 popcnt 计数：32 字节的 mask 在 Clang 19 及以上的运行期直接取各 lane 的符号位；
 16 字节的 mask 仍先与全一比较。在 Clang 19.1.7 `-O3` 下观察到，比较运算的中间表示把 16 字节 mask

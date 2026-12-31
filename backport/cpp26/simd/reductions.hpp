@@ -246,11 +246,10 @@ namespace __detail {
 
 template<bool All, size_t Bytes, class Abi>
 constexpr bool mask_test(const basic_mask<Bytes, Abi>& value) noexcept {
-    // Both early-decided and full-scan inputs were measured: GCC keeps a
-    // predictable early exit, the same algorithm as the bool representation.
-    // Other compilers get a branch-free reduction mapping to compare/pack/
-    // movemask sequences or AND/OR trees.
-#if defined(__GNUC__) && !defined(__clang__)
+    // GCC benefits from early exits. Use the same loop on MSVC, where
+    // optimized builds can miscompile the all-ones AND reduction.
+    // Clang (including clang-cl) keeps the branch-free AND/OR tree.
+#if (defined(__GNUC__) || defined(_MSC_VER)) && !defined(__clang__)
     for (__simd_size_type i = 0; i < basic_mask<Bytes, Abi>::size; ++i) {
         if ((mask_lane(value, i) != 0) != All) return !All;
     }
