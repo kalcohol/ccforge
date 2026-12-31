@@ -1,0 +1,64 @@
+通道接收与调度
+==============
+
+measure_channel.cpp 比较生产与消费各占一个工作线程时，先尝试非阻塞接收和
+连续消费对一条有界数据流的影响。程序只用公开接口，独立于 CTest。
+从仓库根目录构建临时项目，使用支持 Forge 扩展的工具链。
+
+mkdir -p build/review/channel-client
+cat >build/review/channel-client/CMakeLists.txt <<'CMAKE'
+cmake_minimum_required(VERSION 3.20)
+project(MeasureChannel LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+include("${FORGE_ROOT}/forge.cmake")
+add_executable(measure_channel "${FORGE_ROOT}/test/forge/benchmark/measure_channel.cpp")
+target_link_libraries(measure_channel PRIVATE forge::forge)
+CMAKE
+cmake -G Ninja -S build/review/channel-client -B build/review/channel-release \
+      -DFORGE_ROOT="$PWD" -DCMAKE_CXX_STANDARD=23 -DCMAKE_BUILD_TYPE=Release
+cmake --build build/review/channel-release
+build/review/channel-release/measure_channel 10000 2 8 0
+
+参数可以从末尾省略。上面的命令给出了默认值。程序输出带表头的 TSV。
+
+- messages 为每轮消息数，范围 1 到 10000000。
+- capacity 为通道可缓存的消息数，范围 0 到 1000000。0 允许直接交接。
+- limit 为每组消息数，范围 1 到 1000000。最后一组可以较短。
+- first 为首先测量的策略编号，范围 0 到 2。其余按下列顺序循环。
+
+同一进程复用两个单线程池。各策略先预热 min(messages, 1000) 条，再用新通道计时。
+生产者依次发送从 0 开始的整数，先 try_send，未成功才 async_send，异步发送后
+重新调度到生产线程。消费者按已知总数退出，逐条核对顺序与处理线程。
+
+0  always  每条都用 async_recv，随后调度到消费线程。
+1  probe   每组首条照旧，其余先 try_recv，落空才 async_recv。每条都调度。
+2  drain   接收规则同 probe。只有 try_recv 成功时直接处理，其间没有其他挂起点。
+
+limit=1 时三种策略的接收与调度次数相同，可以用来估计波动。
+比较 always 和 probe 可以观察先尝试接收的代价。比较 probe 和 drain 可以观察
+减少调度的效果。策略会改变双方相遇的时机，不能把两次耗时之差除以次数
+当作单次调用的成本。
+
+- async_sends 是生产者走异步发送的次数。生产者显式调度 1 + async_sends 次。
+- probes 是非阻塞接收次数，hits 是其中取得值的次数，可能直接接到等待中的发送。
+  异步接收次数为 messages - hits。使用异步接口不一定发生挂起。
+- remote_receives 是异步接收返回后，当前线程与消费线程不同的次数。
+  其中可能包含首次接收。这个数不能用来推算内核的上下文切换次数。
+- schedules 只计消费端的显式调度。drain 为 messages - hits，其余为 messages。
+  longest 是两次调度之间或最后一次调度后连续处理的最大条数，最多为 limit。
+- elapsed_ns 从创建两项任务前计至 sync_wait(when_all(...)) 返回，包含顺序和
+  线程检查，不含通道与线程池的构造、销毁。没有逐条计时，也没有独立的消费取消。
+
+例如在同一容量下轮换起始顺序，保留每轮结果。重复运行时请另选输出目录。
+
+mkdir build/review/channel-pairs
+for round in {0..8}; do
+    for limit in 1 2 8; do
+        build/review/channel-release/measure_channel 20000 2 "$limit" "$((round % 3))" \
+            >"build/review/channel-pairs/$round-$limit.tsv" || exit 1
+    done
+done
+
+记录提交、工具链、优化选项、CPU 集合和并发负载。在相同消息数、容量和分组下
+逐轮比较耗时与计数。按应用的输入节奏和工作量另测交付延迟及其他任务的等待时间。
+计时结果不设通过阈值。
