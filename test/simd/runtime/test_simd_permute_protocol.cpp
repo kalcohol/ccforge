@@ -246,6 +246,31 @@ TEST(SimdPermuteProtocol, TheSuppliedMapIsBorrowedWithoutCopyOrDefaultConstructi
     }
 }
 
+TEST(SimdPermuteProtocol, RepeatedIndicesResizeBothDataAndSelection) {
+    using indices7 = std::simd::vec<short, 7>;
+    using result7 = std::simd::resize_t<7, int4>;
+    const auto data = load_vec<int4>(std::array{9, -13, -17, 23});
+    const auto indices = load_vec<indices7>(std::array<short, 7>{3, 1, 3, 0, 2, 1, 0});
+    const auto values = std::simd::permute(data, indices);
+    const auto bits = std::simd::permute(data > int4(0), indices);
+    static_assert(std::same_as<decltype(values), const result7>);
+    static_assert(std::same_as<decltype(bits), const std::simd::resize_t<7, int4::mask_type>>);
+
+    // The transformed mask need not have the ABI of the result vector's mask.
+    const result7::mask_type selected(bits);
+    const auto packed = std::simd::compress(values, selected, -8);
+    const auto original = load_vec<result7>(std::array{1, 2, 3, 4, 5, 6, 7});
+    const auto restored = std::simd::expand(packed, selected, original);
+    constexpr std::array reordered{23, -13, 23, 9, -17, -13, 9};
+    constexpr std::array expected{23, 23, 9, 9, -8, -8, -8};
+    for (int i = 0; i < 7; ++i) {
+        EXPECT_EQ(values[i], reordered[i]);
+        EXPECT_EQ(bits[i], reordered[i] > 0);
+        EXPECT_EQ(packed[i], expected[i]);
+        EXPECT_EQ(restored[i], reordered[i] > 0 ? reordered[i] : i + 1);
+    }
+}
+
 TEST(SimdPermuteProtocol, ScalarMapsPreserveZeroAndUninitSentinels) {
     const int4 values = load_vec<int4>(std::array<int, 4>{{10, 20, 30, 40}});
     const auto map = [](size_type index) {

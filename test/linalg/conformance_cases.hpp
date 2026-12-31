@@ -506,6 +506,19 @@ void scalar_cases(const Calls& calls) {
         std::mdspan z(zd, std::extents<int, 1>{});
         calls.matrix_vector_product(A, x, y, z);
         EXPECT_EQ(zd[0], 7.0);
+
+        // The scaled addend aliases the destination, including its non-unit stride.
+        using matrix = std::mdspan<const float, std::extents<int, 2, 3>, std::layout_stride>;
+        using vector = std::mdspan<double, std::extents<int, 3>, std::layout_stride>;
+        const float data[]{1, 2, 3, -99, 4, 5, 6};
+        const double weights[]{3, -1};
+        std::array<double, 6> result{2, 91, -1, 92, 4, 93};
+        const matrix padded(data, matrix::mapping_type(matrix::extents_type{}, std::array{4, 1}));
+        const vector out(result.data(), vector::mapping_type(vector::extents_type{}, std::array{2}));
+        calls.matrix_vector_product(
+            std::linalg::scaled(0.5, std::linalg::transposed(padded)),
+            std::mdspan(weights, std::extents<int, 2>{}), std::linalg::scaled(3.0, out), out);
+        EXPECT_EQ(result, (std::array<double, 6>{5.5, 91, -2.5, 92, 13.5, 93}));
     }
     { // 24: triangular_matrix_vector_product(A, t, d, x)
         SCOPED_TRACE("24: triangular_matrix_vector_product");
