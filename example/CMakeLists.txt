@@ -95,6 +95,7 @@ forge_add_standard_example(RANGES_INDICES ranges_indices containers/ranges_indic
 forge_add_standard_example(RANGES_CACHE_LATEST ranges_cache_latest containers/ranges_cache_latest_example.cpp)
 forge_add_standard_example(SATURATION_ARITHMETIC saturation_arithmetic numerics/saturation_arithmetic_example.cpp)
 forge_add_standard_example(SIMD simd_example numerics/simd_example.cpp SKIP77)
+forge_add_standard_example(SIMD simd_scanline_example numerics/simd_scanline_example.cpp)
 forge_add_standard_example(SIMD simd_complete_example numerics/simd_complete_example.cpp SKIP77)
 
 # Standard examples share the same three-state gate as downstream consumers.
