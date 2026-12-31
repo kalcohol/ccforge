@@ -255,6 +255,30 @@ TEST(SimdMemoryLoadStoreTest, ConvertFlagEnablesTypeChangingPartialStore) {
     EXPECT_FLOAT_EQ(output[3], 4.0f);
 }
 
+TEST(SimdMemoryLoadStoreTest, NarrowedStoreUsesOnlyTheSelectedPrefix) {
+    const std::array<std::uint8_t, 4> input{0, 255, 127, 128};
+    const uint4 indices([](auto i) { return static_cast<unsigned>(i); });
+    for (unsigned n = 0; n <= input.size(); ++n) {
+        SCOPED_TRACE(n);
+        const auto values = std::simd::partial_load<uint4>(std::span(input).first(n));
+        // Zero is selected, so exclude the zero-filled lanes past the input.
+        const auto selected = (indices < uint4(n)) & (values != uint4(127u));
+        const auto packed = std::simd::compress(values + uint4(1u), selected);
+
+        std::array<std::uint8_t, 6> output{};
+        output.fill(37);
+        auto expected = output;
+        unsigned count = 0;
+        for (unsigned i = 0; i < n; ++i) {
+            EXPECT_EQ(values[i], input[i]);
+            if (input[i] != 127) expected[1 + count++] = static_cast<std::uint8_t>(input[i] + 1);
+        }
+        ASSERT_EQ(std::simd::reduce_count(selected), count);
+        std::simd::partial_store(packed, std::span(output).subspan(1, count), std::simd::flag_convert);
+        EXPECT_EQ(output, expected);
+    }
+}
+
 TEST(SimdMemoryLoadStoreTest, ValuePreservingConversionsDoNotRequireConvertFlag) {
     std::array<int, 4> input{{1, 2, 3, 4}};
     std::array<long long, 4> output{{0, 0, 0, 0}};

@@ -272,8 +272,10 @@ TEST(SimdRuntimeTest, CompressAndExpandRearrangeLanesUsingMask) {
     const auto packed = std::simd::compress(values, selected);
     EXPECT_EQ(packed[0], 10);
     EXPECT_EQ(packed[1], 30);
-    EXPECT_EQ(packed[2], 0);
-    EXPECT_EQ(packed[3], 0);
+    // Only the overload with an explicit fill specifies the remaining lanes.
+    const auto filled = std::simd::compress(values, selected, 0);
+    EXPECT_EQ(filled[2], 0);
+    EXPECT_EQ(filled[3], 0);
 
     const auto expanded = std::simd::expand(packed, selected);
     EXPECT_EQ(expanded[0], 10);
@@ -302,8 +304,9 @@ TEST(SimdRuntimeTest, CompressAndExpandHandleAllFalseMasks) {
     const mask4 selected(0u);
 
     const auto packed = std::simd::compress(values, selected);
-    EXPECT_EQ(packed[0], 0);
-    EXPECT_EQ(packed[3], 0);
+    const auto filled = std::simd::compress(values, selected, 0);
+    EXPECT_EQ(filled[0], 0);
+    EXPECT_EQ(filled[3], 0);
 
     const auto expanded = std::simd::expand(packed, selected);
     EXPECT_EQ(expanded[0], 0);

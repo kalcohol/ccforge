@@ -190,8 +190,9 @@ TEST(SimdMaskTest, CompressAndExpandSupportMaskValues) {
     const auto packed = std::simd::compress(values, selected);
     EXPECT_FALSE(packed[0]);
     EXPECT_TRUE(packed[1]);
-    EXPECT_FALSE(packed[2]);
-    EXPECT_FALSE(packed[3]);
+    const auto filled = std::simd::compress(values, selected, false);
+    EXPECT_FALSE(filled[2]);
+    EXPECT_FALSE(filled[3]);
 
     const auto expanded = std::simd::expand(packed, selected, original);
     EXPECT_FALSE(expanded[0]);
