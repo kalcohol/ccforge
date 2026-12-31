@@ -4,7 +4,7 @@ set -euo pipefail
 export GIT_OPTIONAL_LOCKS=0
 
 if (( $# < 2 )); then
-    echo 'usage: bash test/simd/benchmark/run_paired.sh CPU CXX [extra compiler flags...]' >&2
+    echo 'usage: [BENCHMARK=simd|pixels] bash test/simd/benchmark/run_paired.sh CPU CXX [extra compiler flags...]' >&2
     exit 2
 fi
 cpu=$1
@@ -12,7 +12,12 @@ cxx=$2
 shift 2
 [[ $cpu =~ ^[0-9]+$ ]] || exit 2
 base=${BASE_REF:-c37fd4b}
-iterations=${ITERATIONS:-1000000}
+case ${BENCHMARK:-simd} in
+    simd) source_name=measure_simd.cpp; default_iterations=1000000 ;;
+    pixels) source_name=measure_pixels.cpp; default_iterations=5 ;;
+    *) echo 'BENCHMARK must be simd or pixels' >&2; exit 2 ;;
+esac
+iterations=${ITERATIONS:-$default_iterations}
 pairs=${PAIRS:-10}
 [[ $iterations =~ ^[1-9][0-9]*$ && $pairs =~ ^[1-9][0-9]*$ ]] || exit 2
 root=$(git rev-parse --show-toplevel)
@@ -38,6 +43,7 @@ cp -RL "$root/test/simd/benchmark" "$out/harness"
 git diff --binary "$base_commit" -- backport > "$out/branch.patch"
 {
     date -u
+    printf 'source=%s\n' "$source_name"
     uname -a
     lscpu
     taskset -pc $$
@@ -51,7 +57,7 @@ git diff --binary "$base_commit" -- backport > "$out/branch.patch"
     printf '\ncommon_flags=-std=c++23 -O3 -DNDEBUG\n'
     cat "$out/snapshots.sha256"
 } > "$out/metadata.txt"
-source_file="$out/harness/measure_simd.cpp"
+source_file="$out/harness/$source_name"
 "$cxx" -std=c++23 -O3 -DNDEBUG "$@" -I"$out/base-source/backport" "$source_file" -o "$out/base"
 "$cxx" -std=c++23 -O3 -DNDEBUG "$@" -I"$out/candidate-source/backport" "$source_file" -o "$out/branch"
 sha256sum "$source_file" "$out/base" "$out/branch" > "$out/sha256.txt"

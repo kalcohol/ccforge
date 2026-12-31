@@ -70,3 +70,37 @@ full_reduce_min_index 仅最后一个 lane 为真，full_reduce_max_index 仅第
 保留所有原始样本及异常批次，报告绝对耗时、分布和配对比值。
 换主机、核心、ISA、工具链或系统环境后，两边都重新构建与运行。
 正确性与性能结果分别报告；没有固定提速阈值。
+
+像素读写和筛选
+--------------
+BENCHMARK=pixels 选择 measure_pixels.cpp。ITERATIONS 表示每个样本处理整幅图的次数，
+默认 5。未设置 BENCHMARK 时仍运行 measure_simd.cpp，默认迭代 1000000 次。
+首次试跑可用 HEAD 作两边的输入，检查结果并估计同一实现的测量波动。
+比较候选时将 BASE_REF 换成已有 compress 和相关内存接口的基线提交。
+
+BENCHMARK=pixels BASE_REF=HEAD PAIRS=2 bash test/simd/benchmark/run_paired.sh 2 g++
+
+每次运行输出 110 行 simd_pixels。每行 ns 是 iterations 次完整处理的总时间。
+用 ns / iterations / pixels 得到每个活动像素的纳秒数。固定输入为三张八位平面，
+每行 1001 个活动像素，行距 1030 字节，共 129 行。逻辑位置不含行尾填充。
+每组比较普通 C++ 循环 plain 和 4、8、16 路向量的三种访问方式。
+plain 也允许编译器自动向量化。partial 对每块使用部分读写。
+split 只给 unchecked 传入恰好一整块的范围，remaining 则传入本行剩余范围。
+后两种仅在剩余量足够时使用 unchecked，最后不足一块的部分仍走 partial。
+压缩后始终只存有效前缀。所有模式都在计时外核对结果，包括填充与未使用的空间。
+
+各操作独立计时，均含输入和输出访问。
+  widen   读取八位平面，写成 32 位无符号整数。
+  narrow  读取 32 位无符号整数，保留低八位写回。
+  gray    将 RGB 扩宽，计算 (77 R + 150 G + 29 B + 128) / 256 的整数商，写回八位灰度。
+  select  读取预先计算的灰度，输出大于等于 threshold 的逻辑位置，保持行内顺序。
+  image   一次遍历完成灰度写回和位置输出，不在两步之间重新加载完整平面。
+
+select 和 image 分别使用 0、128、216 三个阈值，hits 为每幅图的命中总数。
+select_grouped 与 select_spread 另用阈值 128。前者把每行的命中移到行首，
+后者把相同的命中均匀分散在该行。三种排列逐行保留相同的灰度直方图。
+对不做筛选的操作，threshold 和 hits 都记为 0。
+
+按 op、mode、lanes、threshold 和 sample 配对，核对 hits 和输入规模一致后再比较。
+各操作的内存流量和编译器优化机会不同，不能相加来预测 image 的耗时。
+位置输出已预分配，不含下游限流、分次交付或分配成本。
