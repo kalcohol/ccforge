@@ -55,7 +55,7 @@ P3772R2 的 `bit_reverse`、`bit_repeat`、`bit_compress` 和 `bit_expand`
   （含 flags、mask、range 重载），以及 `partial_gather_from` /
   `unchecked_gather_from` / `partial_scatter_to` / `unchecked_scatter_to`
 - **归约与排列**：scalar/vector `reduce`、`reduce_min`/`reduce_max`、
-  `reduce_min_index`/`reduce_max_index`、`chunk`/`cat`、`permute`、`select`
+  `reduce_min_index`/`reduce_max_index`、`chunk`/`cat`、`permute`、`select`、`compress`/`expand`
 - **创建与可见性**：`iota<T>` variable template、两个 `basic_vec` deduction guides，
   以及 `[simd.syn]` 要求加入顶层 `std` overload set 的 math/bit/complex declarations
 - [性能特征与归约顺序](#性能特征与归约顺序)说明默认宽度、显式向量算术和逐元素回退路径。
@@ -84,6 +84,40 @@ libstdc++ lane 充当 fallback oracle。
 `ellint_3` / `comp_ellint_3` 在一般模数路径使用 Carlson `RF` / `RJ`，
 负 characteristic 通过保留 complement 的解析变换处理；极端完整端点的
 退避由相对误差界控制。零模数路径使用闭式表达式并显式区分极点两侧。
+
+### 处理不足一组的输入
+
+`unchecked_load` 和 `unchecked_store` 要求传入的范围至少有一整组元素。
+已知长度足够时，可以一次处理完整的一组。对于最后不足一组的数据，改用
+`partial_load` 和 `partial_store`。部分加载会把缺少的位置补零。
+筛选条件能选中零时，要同时判断位置是否属于输入。
+
+例如，下面的函数从至多 8 个字节中选出不小于阈值的值，按原顺序写回。
+调用方提供独立的输出空间，长度至少等于输入长度。返回值是实际写入的字节数。
+
+```cpp
+#include <cstddef>
+#include <cstdint>
+#include <simd>
+#include <span>
+
+std::size_t filter_block(std::span<const std::uint8_t> input,
+                         std::span<std::uint8_t> output, std::uint32_t threshold) {
+    namespace sx = std::simd;
+    using V = sx::vec<std::uint32_t, 8>;
+    const auto values = sx::partial_load<V>(input);
+    const V lane([](auto i) { return static_cast<std::uint32_t>(i); });
+    const auto valid = lane < V(static_cast<std::uint32_t>(input.size()));
+    const auto keep = valid & (values >= V(threshold));
+    const auto count = static_cast<std::size_t>(sx::reduce_count(keep));
+    sx::partial_store(sx::compress(values, keep), output.first(count), sx::flag_convert);
+    return count;
+}
+```
+
+两参数 `compress` 只有前 `count` 个位置的值由选择结果确定。若还要使用其余位置，
+可用三参数形式显式传入填充值。这里加载时把字节扩宽成 32 位无符号整数，
+写回时用 `flag_convert` 允许窄化。该标记不提供饱和运算。
 
 ## 限制与偏差
 
@@ -270,6 +304,11 @@ NaN、无穷、signed zero 与 subnormal 按既有标量语义处理；不提供
 通过 `taskset` 绑到同一可用核心并交错采样。结果仅反映记录的环境和负载。
 性能优化仅在配对测量证实目标负载受益后采纳；需要同时检查不同类型、
 向量宽度与 mask 分布，不能由单个 kernel 的收益推断整体收益。
+
+处理图像或其他按行存放的数据时，可用 `BENCHMARK=pixels` 分别测量扩宽、窄化、
+计算灰度和筛选位置，再与一次遍历的结果对照。
+[像素基准](../../test/simd/benchmark/measure_pixels.cpp)还在每行命中数相同的条件下
+改变命中位置的排列，便于检查筛选成本是否依赖输入分布。
 
 ### Native ABI 的类型标识
 
