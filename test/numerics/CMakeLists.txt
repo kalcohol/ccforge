@@ -37,7 +37,7 @@ function(forge_add_simd_runtime_test target source)
 endfunction()
 add_subdirectory("${FORGE_SIMD_RUNTIME_DIR}" simd)
 
-# The target libc++ configuration has no execution policy objects.
+# Use the same set on both toolchains. The target libc++ has no policy objects.
 file(GLOB algorithms CONFIGURE_DEPENDS "${test_root}/linalg/runtime/*.cpp")
 foreach(source IN LISTS algorithms)
     get_filename_component(target "${source}" NAME_WE)

@@ -4,15 +4,24 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 usage() {
-    echo "Usage: $0 {aarch64|sve|riscv64|rvv} [smoke|full]" >&2
-    echo "       $0 {sve|rvv} lengths" >&2
+    echo "Usage: $0 {aarch64|sve|riscv64|rvv} [smoke|full] [clang|gcc16]" >&2
+    echo "       $0 {sve|rvv} lengths [clang|gcc16]" >&2
+    echo "Set FORGE_NUMERICS_NO_RELAX=1 only with rvv and gcc16." >&2
     exit 2
 }
 
-[[ $# -ge 1 && $# -le 2 ]] || usage
+[[ $# -ge 1 && $# -le 3 ]] || usage
 target=$1
+compiler=${3:-clang}
+no_relax=${FORGE_NUMERICS_NO_RELAX:-0}
 suite=${2:-smoke}
 case "$target" in aarch64|sve|riscv64|rvv) ;; *) usage ;; esac
+case "$compiler" in clang|gcc16) ;; *) usage ;; esac
+case "$no_relax" in
+    0) ;;
+    1) [[ "$compiler" == gcc16 && "$target" == rvv ]] || usage ;;
+    *) usage ;;
+esac
 case "$suite" in
     smoke|full) ;;
     lengths) [[ "$target" == sve || "$target" == rvv ]] || usage ;;
@@ -28,6 +37,10 @@ fi
 PODMAN=${PODMAN:-podman}
 source scripts/lib/verification-run.sh
 forge_prepare_run
-forge_build_image numerics forge-numerics containers/Containerfile.numerics
+if [[ "$compiler" == gcc16 ]]; then
+    forge_build_image numerics forge-numerics-gcc16 containers/Containerfile.numerics-gcc16
+else
+    forge_build_image numerics forge-numerics containers/Containerfile.numerics
+fi
 forge_run_container --network=none -v "$PWD:/src:Z" -w /src "$forge_image_id" \
-    bash test/numerics/run.sh "$target" "$suite" "$jobs"
+    bash test/numerics/run.sh "$target" "$suite" "$jobs" "$compiler" "$no_relax"

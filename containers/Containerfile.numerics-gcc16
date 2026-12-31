@@ -1,0 +1,11 @@
+# GCC cross compilers and target C++ libraries from the same Debian suite.
+FROM docker.io/library/debian:sid
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        cmake ninja-build qemu-user \
+        g++-16-aarch64-linux-gnu g++-16-riscv64-linux-gnu \
+        libc6-dev-arm64-cross libc6-dev-riscv64-cross \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /src
