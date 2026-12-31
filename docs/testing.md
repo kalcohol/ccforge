@@ -281,10 +281,16 @@ scripts/verify-numerics.sh riscv64 full
 scripts/verify-numerics.sh rvv full
 scripts/verify-numerics.sh sve lengths
 scripts/verify-numerics.sh rvv lengths
+scripts/verify-numerics.sh sve lengths gcc16
+scripts/verify-numerics.sh rvv smoke gcc16
 ```
 
-四个目标均可选择 `smoke`（默认）或 `full`。镜像使用 Clang 19、目标架构的
-libc++ 和 C++23。这两组测试用 QEMU 用户态分别运行 Armv8-A、Armv8-A 加 SVE、
+四个目标均可选择 `smoke`（默认）或 `full`。第三个参数选择独立的 C++23 交叉工具链镜像。
+默认的 `clang` 使用 Clang 19 和目标架构的 libc++ 动态库。`gcc16` 使用 Debian sid 的
+GCC 16 和 libstdc++，静态链接目标程序。两种镜像各自提供编译器、标准库和 QEMU，
+版本可能不同。复验前记录镜像和工具版本，不能仅凭结果差异判断成因。
+
+这两组测试用 QEMU 用户态分别运行 Armv8-A、Armv8-A 加 SVE、
 RV64GC（关闭 V）以及 RV64GCV（VLEN 为 256 位）。这些检查覆盖目标 ABI
 和指定 CPU 配置下的数值结果，不能说明真机吞吐或某个循环使用了哪些指令。
 
@@ -299,17 +305,29 @@ RV64GC（关闭 V）以及 RV64GCV（VLEN 为 256 位）。这些检查覆盖目
 同样使用 `-O3`，并关闭快速数学和浮点收缩，逐位核对结果。`smoke` 和 `full` 中其余测试以 `-O0` 编译。
 
 - `smoke` 运行投影和滑动窗口，以及 6 个覆盖运算、内存、数学函数和线性代数的测试程序。
-- `full` 运行投影和滑动窗口，以及 SIMD 和 linalg 的运行时测试。目标 libc++ 配置没有执行策略对象，
-  因此不包含 `test_linalg_execution_policy`。编译期探针和原生交接仍由常规通道检查。
+- `full` 运行投影和滑动窗口，以及 SIMD 和 linalg 的运行时测试。两种工具链选取相同的程序，
+  均排除目标 libc++ 配置无法运行的 `test_linalg_execution_policy`。程序内部的 GoogleTest 用例
+  可随标准库变化，例如原生标量特殊函数可用时，部分回退测试不注册或跳过。
+  编译期探针和原生交接仍由常规通道检查。
 - `lengths` 仅用于 `sve` 和 `rvv`，无需 GoogleTest。每个目标只构建一次，在 128、256、512、1024 位
   四种模拟向量长度下分别运行投影、滑动窗口和两个版本的[向量长度检查程序](../test/numerics/vector_length.cpp)，
   共 16 项。检查程序读取运行时向量长度，核对 0 至 257 个元素的逐元素乘积、写入范围和点积。
   两个版本均使用 `-O3`，对照版本额外关闭循环和 SLP 自动向量化。
 
+若 GCC 16 的 RVV 静态链接在大型测试上耗时过长，可单独比较关闭链接松弛的构建。
+
+```bash
+FORGE_NUMERICS_NO_RELAX=1 scripts/verify-numerics.sh rvv full gcc16
+```
+
+该选项仅限 `rvv` 与 `gcc16` 组合，为可执行文件的链接器添加 `--no-relax`。
+它会改变生成的程序，复核默认构建时请移除该选项。
+
 脚本打印本次的 `build/numerics-<目标>.<随机后缀>` 目录。`results.xml` 记录消费工程
 实际运行的程序，`package/` 和 `consumer/` 下的 `compile_commands.json` 可核对编译参数。
 `lengths` 还在 `consumer/CMakeFiles/vector_length.dir/` 和 `consumer/CMakeFiles/vector_length_control.dir/`
-中保留 `vector_length.s`。可对照 `product_default`、`product_eight` 与 `inner_product` 的汇编，
+中保留汇编文件，Clang 生成 `vector_length.s`，GCC 生成 `vector_length.cpp.s`。
+可对照 `product_default`、`product_eight` 与 `inner_product` 的汇编，
 区分编译期元素数、生成的指令和运行时向量长度。关闭自动向量化仍允许显式向量运算。
 汇编只能说明当前构建生成了哪些指令，实际执行的分支和耗时还需在目标设备上测量。
 
