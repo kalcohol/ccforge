@@ -14,6 +14,13 @@ std::mdspan v(data, std::extents<int, 3>{});
 auto sum = std::linalg::dot(v, v);
 ```
 
+已有复数 Cholesky 分解 `A = L L*` 时，可用下三角因子 `L` 和它的共轭转置 `L*` 解 `A x = b`。
+用 `layout_blas_packed<lower_triangle_t, column_major_t>` 按列压缩存储 `L`。
+先用 `triangular_matrix_vector_solve` 的 `lower_triangle` 形式把 `L y = b` 的解写入工作向量。
+再把 `conjugate_transposed(L)` 作为 `upper_triangle` 传入原位重载，解 `L* x = y`。
+两步都使用 `explicit_diagonal`，共用同一份因子数据。
+[求解测试](../../test/linalg/runtime/test_linalg_level2.cpp)中的工作向量用 `layout_stride` 跨步访问。
+
 ## 特性宏
 
 注入 backport 时，`<linalg>` 按工作草案定义 `__cpp_lib_linalg = 202511L`。强制注入时也使用该值，包括原生头已公布旧值的情况。原生探测先于 backport 注入，让位时由标准库提供宏。[version.syn](https://eel.is/c++draft/version.syn)
@@ -21,11 +28,24 @@ auto sum = std::linalg::dot(v, v);
 
 ## Native 让位
 
-原生探测使用特性宏和实际 API 声明作为让位依据。没有特性宏且仅声明空 `std::linalg` 命名空间时仍注入 backport。`FORGE_FORCE_LINALG_BACKPORT` 只用于诊断，具有 ODR 风险。[native handoff](../native-handoff.md)
+CMake 用特性宏、代表性算法调用和布局声明[探测原生支持](../../cmake/probes/ForgeProbeLinalg.cmake)。
+检测到部分原生实现时会告警并整组让位，下游需单独检查所用的重载。
+仅声明空 `std::linalg` 命名空间且没有特性宏时仍注入 backport。
+`FORGE_FORCE_LINALG_BACKPORT` 只用于诊断，具有 ODR 风险。详见[原生让位](../native-handoff.md)。
 
 ## 覆盖范围
 
-以下函数族包含当前 [synopsis](https://eel.is/c++draft/linalg.syn) 的 84 个非 policy 函数模板和 78 个 policy 函数模板；policy 入口受原生 policy 对象可用性门控。
+下表按 [N5070 的 `<linalg>` 概要](https://github.com/cplusplus/draft/blob/151c8078e9bcf5599bbb83a7ba489fea7391a73b/source/numerics.tex#L10819-L11585)
+统计公开自由函数模板。策略重载要求宿主库提供原生执行策略对象。
+各重载接受的类型、布局和执行方式见[限制与偏差](#限制与偏差)。
+
+| 函数组 | 函数名 | 无执行策略 | 带执行策略 |
+| --- | ---: | ---: | ---: |
+| 视图变换 | 4 | 4 | 0 |
+| BLAS Level 1（含矩阵范数与 Givens 旋转） | 14 | 23 | 21 |
+| BLAS Level 2 | 11 | 25 | 25 |
+| BLAS Level 3 | 12 | 32 | 32 |
+| 合计 | 41 | 84 | 78 |
 
 **BLAS Level 1：** `copy`、`scale`、`swap_elements`、`add`、`dot`、`dotc`、
 `vector_two_norm`、`vector_abs_sum`、`vector_idx_abs_max`、
@@ -67,7 +87,6 @@ auto sum = std::linalg::dot(v, v);
   [mdspan.layout.rightpad.cons](https://eel.is/c++draft/mdspan.layout.rightpad.cons) 与
   [mdspan.layout.stride.cons](https://eel.is/c++draft/mdspan.layout.stride.cons)。
 - 依赖 C++23 `<mdspan>`，在无 `<mdspan>` 的工具链上（如 GCC 13）优雅跳过。
-- 当原生 `<linalg>` 可用时，backport 自动禁用。
 - 不链接系统 BLAS；SIMD 是 Forge 自身的可选实现细节。policy 行为见下节。
 - Level 1、Level 2、Level 3 与辅助视图有直接回归测试。
 - Level 2/3 rank-update 采用当前 draft 的 overwrite/update 分离：不带输入矩阵 `E` 的重载覆盖输出矩阵，带 `E` 的重载计算 `A = E + update`。
