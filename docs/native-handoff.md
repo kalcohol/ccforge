@@ -17,39 +17,41 @@ Forge 的核心设计目标：**当未来标准库原生提供相同能力后，
 
 ## 工具链原生进度
 
-下表使用 Linux 验证镜像中的工具链。CMake 配置关闭编译器语言扩展和
-`FORGE_ENABLE_EXTENSIONS`，未强制注入。GCC 16.2、LLVM 19.1 和 Zig
-在 C++23 模式下的探测结果相同，合并为一列。
+表中使用 `CMAKE_CXX_STANDARD` 选择语言模式，关闭编译器语言扩展和
+`FORGE_ENABLE_EXTENSIONS`，未强制注入。GCC 16.2、LLVM 19.1、Zig、AppleClang 21
+和 MSVC 19.52 在 CMake 选择 C++23 时的探测结果相同，合并为一列。
+下游项目也应检查实际选择的编译选项。比如该版本的 MSVC 在这组配置下将
+`__cplusplus` 报告为 `202400L`。请以应用所用工具链的探测结果为准。
 
 **完整原生**表示通过仓库对这一组接口的探测。**部分原生**也使用工具链自己的声明，
 具体表达式是否可用要看该工具链。**回移**表示使用仓库实现，范围及偏差见各组件文档。
 探测验证的是选用哪份实现，不能证明它满足整章标准。
 
-| 设施 | 配置输出中的名称 | 三组 C++23 | GCC 16 C++26 | LLVM 19 C++26 |
-| --- | --- | --- | --- | --- |
-| [SIMD](backports/simd.md) | `SIMD` | 回移 | 部分原生 | 回移 |
-| [发送者与接收者](backports/execution.md) | `SENDERS` | 回移 | 回移 | 回移 |
-| [标准 task](#execution-的-task-cohort) | `TASK` | 回移 | 回移 | 回移 |
-| 并行调度前端 | `PARALLEL_SCHEDULER` | 回移 | 回移 | 回移 |
-| 并行调度后端替换接口 | `PARALLEL_SPI` | 回移 | 回移 | 回移 |
-| [constant_wrapper](backports/mdspan.md) | `CONSTANT_WRAPPER` | 回移 | 部分原生 | 回移 |
-| [function_ref](backports/function-ref.md) | `FUNCTION_REF` | 回移 | 部分原生 | 回移 |
-| [饱和运算](backports/saturation-arithmetic.md) | `SATURATION_ARITHMETIC` | 回移 | 完整原生 | 回移 |
-| [hive](backports/hive.md) | `HIVE` | 回移 | 回移 | 回移 |
-| [可选引用](backports/inplace-vector.md) | `OPTIONAL_REF` | 回移 | 完整原生 | 回移 |
-| [views::as_input](backports/as-input.md) | `RANGES_AS_INPUT` | 回移 | 部分原生 | 回移 |
-| [views::indices](backports/indices.md) | `RANGES_INDICES` | 回移 | 完整原生 | 回移 |
-| [views::cache_latest](backports/cache-latest.md) | `RANGES_CACHE_LATEST` | 回移 | 部分原生 | 回移 |
-| [views::concat](backports/concat.md) | `RANGES_CONCAT` | 回移 | 部分原生 | 回移 |
-| [inplace_vector](backports/inplace-vector.md) | `INPLACE_VECTOR` | 回移 | 完整原生 | 回移 |
-| [indirect](backports/value-ownership.md) | `INDIRECT` | 回移 | 部分原生 | 回移 |
-| [polymorphic](backports/value-ownership.md) | `POLYMORPHIC` | 回移 | 完整原生 | 回移 |
-| [is_sufficiently_aligned](backports/mdspan.md) | `IS_SUFFICIENTLY_ALIGNED` | 回移 | 完整原生 | 回移 |
-| [dims](backports/mdspan.md) | `DIMS` | 回移 | 完整原生 | 完整原生 |
-| [aligned_accessor](backports/mdspan.md) | `ALIGNED_ACCESSOR` | 回移 | 完整原生 | 回移 |
-| [带填充的布局](backports/mdspan.md) | `MDSPAN_PADDED_LAYOUTS` | 回移 | 部分原生 | 回移 |
-| [submdspan](backports/mdspan.md) | `SUBMDSPAN` | 回移 | 完整原生 | 回移 |
-| [linalg](backports/linalg.md) | `LINALG` | 回移 | 回移 | 回移 |
+| 设施 | 配置输出中的名称 | 五组 C++23 | GCC 16 C++26 | LLVM 19 C++26 | AppleClang 21 C++26 |
+| --- | --- | --- | --- | --- | --- |
+| [SIMD](backports/simd.md) | `SIMD` | 回移 | 部分原生 | 回移 | 回移 |
+| [发送者与接收者](backports/execution.md) | `SENDERS` | 回移 | 回移 | 回移 | 回移 |
+| [标准 task](#execution-的-task-cohort) | `TASK` | 回移 | 回移 | 回移 | 回移 |
+| 并行调度前端 | `PARALLEL_SCHEDULER` | 回移 | 回移 | 回移 | 回移 |
+| 并行调度后端替换接口 | `PARALLEL_SPI` | 回移 | 回移 | 回移 | 回移 |
+| [constant_wrapper](backports/mdspan.md) | `CONSTANT_WRAPPER` | 回移 | 部分原生 | 回移 | 回移 |
+| [function_ref](backports/function-ref.md) | `FUNCTION_REF` | 回移 | 部分原生 | 回移 | 回移 |
+| [饱和运算](backports/saturation-arithmetic.md) | `SATURATION_ARITHMETIC` | 回移 | 完整原生 | 回移 | 回移 |
+| [hive](backports/hive.md) | `HIVE` | 回移 | 回移 | 回移 | 回移 |
+| [可选引用](backports/inplace-vector.md) | `OPTIONAL_REF` | 回移 | 完整原生 | 回移 | 部分原生 |
+| [views::as_input](backports/as-input.md) | `RANGES_AS_INPUT` | 回移 | 部分原生 | 回移 | 回移 |
+| [views::indices](backports/indices.md) | `RANGES_INDICES` | 回移 | 完整原生 | 回移 | 完整原生 |
+| [views::cache_latest](backports/cache-latest.md) | `RANGES_CACHE_LATEST` | 回移 | 部分原生 | 回移 | 回移 |
+| [views::concat](backports/concat.md) | `RANGES_CONCAT` | 回移 | 部分原生 | 回移 | 回移 |
+| [inplace_vector](backports/inplace-vector.md) | `INPLACE_VECTOR` | 回移 | 完整原生 | 回移 | 回移 |
+| [indirect](backports/value-ownership.md) | `INDIRECT` | 回移 | 部分原生 | 回移 | 回移 |
+| [polymorphic](backports/value-ownership.md) | `POLYMORPHIC` | 回移 | 完整原生 | 回移 | 回移 |
+| [is_sufficiently_aligned](backports/mdspan.md) | `IS_SUFFICIENTLY_ALIGNED` | 回移 | 完整原生 | 回移 | 完整原生 |
+| [dims](backports/mdspan.md) | `DIMS` | 回移 | 完整原生 | 完整原生 | 完整原生 |
+| [aligned_accessor](backports/mdspan.md) | `ALIGNED_ACCESSOR` | 回移 | 完整原生 | 回移 | 完整原生 |
+| [带填充的布局](backports/mdspan.md) | `MDSPAN_PADDED_LAYOUTS` | 回移 | 部分原生 | 回移 | 回移 |
+| [submdspan](backports/mdspan.md) | `SUBMDSPAN` | 回移 | 完整原生 | 回移 | 回移 |
+| [linalg](backports/linalg.md) | `LINALG` | 回移 | 回移 | 回移 | 回移 |
 
 - `PARALLEL_SCHEDULER=BACKPORT` 表示有调度前端。最终程序可直接链接
   `forge::std_parallel_scheduler` 选用默认后端，也可[自行提供查询函数](roadmap/execution-conformance-ledger.md#i2a-parallel-frontend-with-a-supplied-backend)。
