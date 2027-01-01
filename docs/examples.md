@@ -201,16 +201,19 @@ CMake 会跳过该目标。下游仍可按需检查自己用到的向量构造�
 
 | CMake 目标与源码 | 示例做了什么 | 构建条件 | CTest 冒烟测试 |
 | --- | --- | --- | --- |
-| [`forge_sample_log`](../example/practice/forge_sample_log_example.cpp) | 在读取线程与统计线程之间传递可变长度的记录块 | 运行时＋SENDERS | `example_forge_sample_log_smoke` |
-| [`forge_subscribers`](../example/practice/forge_subscribers_example.cpp) | 让快、慢两个订阅者分别排队，核对正常排空和期限到达时的交付 | 运行时＋SENDERS | `example_forge_subscribers_smoke` |
+| [`forge_sample_log`](../example/practice/forge_sample_log_example.cpp) | 在读取线程与统计线程之间传递可变长度的记录块 | 运行时＋SENDERS＋协程 | `example_forge_sample_log_smoke` |
+| [`forge_subscribers`](../example/practice/forge_subscribers_example.cpp) | 让快、慢两个订阅者分别排队，核对正常排空和期限到达时的交付 | 运行时＋SENDERS＋协程 | `example_forge_subscribers_smoke` |
 
 `forge_sample_log` 不带参数时执行自检。运行 `forge_sample_log samples.bin` 可读取文件。
 每块以一个字节表示样本数（1 至 255），随后每个字节是一项百分比（0 至 100）。
 例如十六进制字节 `03 19 64 19` 表示 25、100、25，输出 `25 2` 和 `100 1` 两行。
-读取前先申请额度，收到完整的输入才公布统计结果。通道最多排队两块，信号量另将读取中、
+先读块长，再申请额度并读取样本，正常到达文件末尾才输出统计结果。
+文件读取在专用线程上同步完成，停止请求无法打断正在阻塞的读取，输入应为有限文件。
+通道最多排队两块，信号量另将读取中、
 已排队和统计中的样本总量限制在 255 字节，不计容器开销和流的内部缓冲。
 
-`forge_subscribers` 为每位订阅者保留一个在途发送和两个排队位置。
+`forge_subscribers` 用容量为零的通道模拟等待对端接收的写操作。
+每位订阅者可以保留一个在途发送和两个排队位置。
 慢订阅者排满时，快订阅者仍能接收下一条。停止接纳后，示例分别让对端读完和让期限立即到达，
 核对七条已接纳消息里实际交付了几条。定时任务在写入组之外运行，因此可以在等待排空时请求停止。
 
