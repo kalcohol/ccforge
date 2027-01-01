@@ -94,7 +94,9 @@ else()
             endif()
             string(REGEX REPLACE "_(old_)?task$" "" variant "${FIXTURE}")
             string(TOUPPER "${variant}" variant)
-            string(APPEND options "#define FIXTURE_${variant}\n")
+            # A different scheduler declaration changes <execution>, not
+            # <version>. Keep unrelated feature probes on their real inputs.
+            file(WRITE "${generated}/fixture_variant.hpp" "#define FIXTURE_${variant}\n")
         endif()
     endif()
     if(macro)

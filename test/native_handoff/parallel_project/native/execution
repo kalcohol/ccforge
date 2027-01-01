@@ -19,6 +19,7 @@ struct receiver_proxy;
 #endif
 
 #if defined(FIXTURE_PARALLEL)
+#include <fixture_variant.hpp>
 #include <memory>
 #include <optional>
 #include <span>
