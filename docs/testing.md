@@ -336,7 +336,7 @@ FORGE_NUMERICS_NO_RELAX=1 scripts/verify-numerics.sh rvv full gcc16
 
 ## macOS SSH 验证
 
-`bash scripts/verify-macos-ssh.sh` 通过 `FORGE_MACOS_HOST` 指定 SSH 主机，依次运行
+`bash scripts/verify-macos-ssh.sh` 通过 `FORGE_MACOS_HOST` 指定 SSH 主机，默认依次运行
 C++23 和 C++26 的 configure/build/test，启用 tests 与 examples。每种语言模式先串行
 运行常规测试，再并行运行带 `forge_fixture_parallel` 标签、各自使用独立构建目录和
 安装目录的嵌套项目。发送端可设置 `FORGE_FIXTURE_JOBS` 指定并发数，默认 4，
@@ -349,6 +349,14 @@ C++23 和 C++26 的 configure/build/test，启用 tests 与 examples。每种语
 ```bash
 FORGE_PROBE_JOBS=5 FORGE_PREBUILD_PROBES=1 bash scripts/verify-macos-ssh.sh "$FORGE_MACOS_HOST"
 ```
+
+两种语言模式的配置耗时较长且远端有空闲资源时，可再设置 `FORGE_MACOS_PARALLEL_CONFIGURE=1`。
+脚本把同一份源码和 GoogleTest 分别解包到两个目录，并行配置 C++23 和 C++26。
+`FORGE_PROBE_JOBS` 对每个目录单独生效。例如每档设为 5 时，两档合计最多使用 10 个探测工作进程。
+请为第二份源码留出磁盘空间，并按两组编译器同时工作的内存需求选择并发数。
+
+两次配置都结束后，脚本按 C++23、C++26 的顺序输出对应配置日志，构建并测试配置成功的模式。
+任一模式失败都会使整轮失败。启用 `FORGE_VERIFY_PARALLEL_LINK=1` 时，脚本保持原来的串行顺序。
 
 `FORGE_PROBE_JOBS` 默认为 1，使用 Make 时请保持该值。决定后续配置的探测
 始终串行。`FORGE_PREBUILD_PROBES` 默认为 0，设为 1 仍保留逐项 CTest
