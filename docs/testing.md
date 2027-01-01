@@ -1465,41 +1465,24 @@ analysis and rejects passing cyclic graphs without whole-graph analysis.
 
 ## Protocol model check（协议模型检验）
 
-[formal/](../formal/README.md) 保存不进入 CMake test build 的协议模型。
-[split](../formal/split/README.md) 锁定 `<forge/split.hpp>`，覆盖惰性缓存广播、共享所有权与 abandonment；[when_all](../formal/when_all/README.md) 覆盖 child credit、取消与结果仲裁；[run_loop](../formal/run_loop/README.md) 覆盖 queue/wait 与 teardown；[sync_wait](../formal/sync_wait/README.md) 覆盖 result publication 与 stack lifetime；[spawn](../formal/spawn/README.md) 覆盖 detached state 与 allocator/association 顺序；[associate](../formal/associate/README.md) 覆盖 sender/operation association 与 receiver 自毁；[spawn_future](../formal/spawn_future/README.md) 覆盖 future 的完成、取消及所有权；[counting_scope](../formal/counting_scope/README.md) 覆盖 join、scope stop 和 fused callback；[stop_token](../formal/stop_token/README.md) 覆盖底层 stop 协议。
-Python explicit-state checker 要求 **Python 3.9+**，标准库即可；此要求独立于既有 helper 的 Python 3.6+ 要求。
+[协议模型索引](../formal/README.md#模型索引)列出每个模型的适用范围和运行规模。
+例如，[task_frame](../formal/task_frame/README.md) 只锁定标准 `task` 的终止协议，
+[proxy_stop_adapter](../formal/proxy_stop_adapter/README.md) 检查停止请求的代理转发。
+平台调用、编译器生成的协程代码与扩展层的 `forge::task` 另需实际测试。
+
+模型独立于 CMake 测试构建，要求 Python 3.9+ 和标准库。在仓库根目录列出全部入口，
+然后选择一个模型。`--check-source` 检查源码、检查器、预期记录和源码片段的一致性。
+`quick` 和 `full` 分别探索代表性配置和所声明的全部配置。模型只覆盖给定的输入和边界。
 
 ```bash
-python3 -B formal/split/check.py --check-source
-python3 -B formal/split/check.py --tier quick
-python3 -B formal/split/check.py --tier full --jobs 8
+python3 -B formal/engine/discover.py
 python3 -B formal/when_all/check.py --check-source
 python3 -B formal/when_all/check.py --tier quick
 python3 -B formal/when_all/check.py --tier full --jobs 8
-python3 -B formal/run_loop/check.py --check-source
-python3 -B formal/run_loop/check.py --tier quick
-python3 -B formal/run_loop/check.py --tier full --jobs 8
-python3 -B formal/sync_wait/check.py --check-source
-python3 -B formal/sync_wait/check.py --tier quick
-python3 -B formal/sync_wait/check.py --tier full --jobs 8
-python3 -B formal/spawn/check.py --check-source
-python3 -B formal/spawn/check.py --tier quick
-python3 -B formal/spawn/check.py --tier full --jobs 8
-python3 -B formal/associate/check.py --check-source
-python3 -B formal/associate/check.py --tier quick
-python3 -B formal/associate/check.py --tier full --jobs 8
-python3 -B formal/spawn_future/check.py --check-source
-python3 -B formal/spawn_future/check.py --tier quick
-python3 -B formal/spawn_future/check.py --tier full --jobs 8
-python3 -B formal/counting_scope/check.py --check-source
-python3 -B formal/counting_scope/check.py --tier quick
-python3 -B formal/counting_scope/check.py --tier full --jobs 8
-python3 -B formal/parallel_backend/check.py --check-source
-python3 -B formal/parallel_backend/check.py --tier full --jobs 8
-python3 -B formal/stop_token/check.py --check-source
-python3 -B formal/stop_token/check.py --tier quick
-python3 -B formal/stop_token/check.py --tier full --jobs 8
 ```
+
+默认并行后端还可[回放保存的执行路径](../formal/README.md#回放并行后端的执行路径)，
+核对一个完整档次的日志。该步骤不写入源码锁，也不改变再鉴定要求。
 
 文档审计检查 source lock；verification floor 默认运行每个模型的 quick tier，
 可用 `FORGE_VERIFY_FLOOR_SKIP_FORMAL=1` 跳过。lock 只检测变更；更新前必须审查

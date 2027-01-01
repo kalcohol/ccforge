@@ -40,6 +40,33 @@ python3 -B formal/stop_token/check.py --steps
 
 证明和必要的重放通过后，运行 quick，附书面评估刷新锁，复查 `--check-source` 并更新证据。在最终提交上再次用原基准提交号执行只读比较。脚本从 Git 读取基准源码和锁，并核对刷新后的锁与证据摘要。无法证明等价、改变实现或改动模型时走完整流程。
 
+## 回放并行后端的执行路径
+
+在仓库根目录生成一份快速档日志，再用[回放工具](../scripts/replay_witness.py)
+重放其中保存的公平性见证。让 Python 保持断言开启。
+
+```bash
+python3 -B formal/parallel_backend/check.py --check-source
+python3 -B formal/parallel_backend/check.py --tier quick
+python3 -B scripts/replay_witness.py --tier quick build/formal/parallel_backend/quick/results.jsonl
+```
+
+程序检查所选档次的记录是否齐全，核对配置、覆盖信息和预期结果。
+对于每条见证，它从初始状态执行已保存的步骤，检查循环是否回到起点。
+输出依次统计配置总数、带见证的配置数和重放的路径数。
+一项配置可能包含多条路径。经过 `--only` 筛选的不完整日志不能用来回放整个档次。
+
+[完整再鉴定](parallel_backend/REQUALIFICATION.md#5-compare-the-model-and-replay-its-witnesses)
+使用同一工具。将[辅助脚本路径](parallel_backend/README.md#witness-replay)
+设为 `H="$PWD/scripts/replay_witness.py"`。默认档次为 `full`，沿用该次运行的 `Q` 目录。
+
+```bash
+H="$PWD/scripts/replay_witness.py"
+python3 -B "$H" "$Q/full-refresh/results.jsonl"
+```
+
+回放只核对模型中的选择和结果。排空检查、源码变体重放以及签发日志与证据的对应检查仍按再鉴定流程执行。
+
 ## 添加模型
 
 创建独立模型目录及 README，声明边界、内存与库假设、性质、mutants 和 negative controls。Python 模型采用相同 CLI，并提供 configure、initial、key/state、successors、state/terminal violations、blocked/aborted、describe、describe_initial、metrics 与 coverage callbacks（initial rendering 未提供时采用中性默认值）。保持 successor 顺序确定，worker 自行初始化配置；一个 expected record 对应一个完整配置。
