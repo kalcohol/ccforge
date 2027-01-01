@@ -347,6 +347,45 @@ auto finished = ex::when_all(std::move(result), ex::unstoppable(std::move(tail))
 | 每批最多 13 字节 | 8193 | 632 |
 | 每批 1 字节 | 8193 | 8193 |
 
+### 成批解析定长记录
+
+如果每条记录恰好 8 字节，可以直接用 `read_some` 填充一个 64 字节的窗口。
+每次把窗口中的完整记录一起交给 `consume`，只将不足一条的尾段移到开头。
+即便最后一次读取同时报告 EOF 或错误，也先处理这次带回的字节。
+
+```cpp
+#include <forge/io/memory_stream.hpp>
+#include <array>
+#include <cstring>
+#include <string_view>
+
+template<class Stream, class Consume, class Finish>
+void read_records(Stream& input, Consume consume, Finish finish) {
+    constexpr std::size_t width = 8;
+    std::array<char, 64> window{};
+    std::size_t used = 0;
+    for (;;) {
+        auto r = input.read_some(forge::io::mutable_buffer{
+            window.data() + used, window.size() - used});
+        const auto n = forge::io::get<1>(r);
+        used += n;
+        const auto full = used / width * width;
+        if (full) consume(std::string_view{window.data(), full});
+        used -= full;
+        if (!r || n == 0) {
+            finish(r, std::string_view{window.data() + full, used});
+            return;
+        }
+        if (full && used) std::memmove(window.data(), window.data() + full, used);
+    }
+}
+```
+
+两个回调都只在调用期间借用窗口。需要留给其他线程的字节应在返回前复制。
+`finish` 收到最后一次读取结果和没有凑满一条的尾段。遇到 EOF 时可据此区分正常结束
+和记录截断。这里约定非空读取成功但返回零字节时也把控制权交还调用方，
+由它决定是否重试，避免循环空转。
+
 ### 共享切片还是复制
 
 同一条消息要解析、转发，还要留存一个字段。先看**谁最后用完全文**。
