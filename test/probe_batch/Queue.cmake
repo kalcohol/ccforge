@@ -26,8 +26,10 @@ set(_forge_independent_sources
     test_execution_accept_boundary_probes.cpp
     test_execution_accept_continues_on_multi_value.cpp
     test_execution_bulk_d1_constraints.cpp
+    test_execution_bulk_policy_pipe.cpp
     test_execution_completion_site_demands.cpp
     test_execution_connect_requirements.cpp
+    test_execution_parallel_scheduler.cpp
     test_execution_proxy_callback_compatibility.cpp
     test_execution_proxy_query_mandate.cpp
     test_execution_reject_adaptor_constraints.cpp
@@ -54,8 +56,38 @@ set(_forge_independent_sources
     test_execution_task_configuration.cpp
     test_execution_task_environment_rejections.cpp
     test_execution_task_rejections.cpp
+    test_execution_task_scheduler_bulk_error.cpp
     test_execution_task_scheduler_mandate.cpp
+    test_execution_task_scheduler_transform.cpp
     test_execution_task_stop_rejections.cpp)
+
+# FindThreads can prove that libc supplies pthreads and create an empty
+# interface target. Only that case needs no worker-side target or link flags.
+# Keep nontrivial thread requirements, TBB and other libraries in the parent.
+function(_forge_check_empty_threads out)
+    set(${out} OFF PARENT_SCOPE)
+    if(NOT CMAKE_HAVE_LIBC_PTHREAD OR NOT "${CMAKE_THREAD_LIBS_INIT}" STREQUAL ""
+            OR NOT TARGET Threads::Threads)
+        return()
+    endif()
+    get_target_property(_type Threads::Threads TYPE)
+    get_target_property(_imported Threads::Threads IMPORTED)
+    if(NOT _imported OR NOT _type STREQUAL "INTERFACE_LIBRARY")
+        return()
+    endif()
+    foreach(_property IN ITEMS ALIASED_TARGET INTERFACE_COMPILE_DEFINITIONS
+            INTERFACE_COMPILE_FEATURES INTERFACE_COMPILE_OPTIONS INTERFACE_INCLUDE_DIRECTORIES
+            INTERFACE_SYSTEM_INCLUDE_DIRECTORIES INTERFACE_LINK_DIRECTORIES INTERFACE_LINK_OPTIONS
+            INTERFACE_LINK_LIBRARIES INTERFACE_LINK_LIBRARIES_DIRECT INTERFACE_LINK_LIBRARIES_DIRECT_EXCLUDE
+            INTERFACE_LINK_DEPENDS INTERFACE_POSITION_INDEPENDENT_CODE INTERFACE_PRECOMPILE_HEADERS
+            INTERFACE_SOURCES)
+        get_property(_set TARGET Threads::Threads PROPERTY ${_property} SET)
+        if(_set)
+            return()
+        endif()
+    endforeach()
+    set(${out} ON PARENT_SCOPE)
+endfunction()
 
 set(_forge_batch_dir "${CMAKE_CURRENT_BINARY_DIR}/probe-batch")
 file(REMOVE_RECURSE "${_forge_batch_dir}")

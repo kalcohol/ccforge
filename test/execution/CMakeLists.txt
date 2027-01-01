@@ -4,6 +4,7 @@ set(FORGE_EXECUTION_TEST_SUPPORT_DIR "${FORGE_EXECUTION_TEST_ROOT}/../support/ex
 
 if(FORGE_TEST_PROBE_JOBS GREATER 1)
     include("${CMAKE_CURRENT_SOURCE_DIR}/../probe_batch/Queue.cmake")
+    _forge_check_empty_threads(_forge_empty_threads)
 endif()
 
 function(forge_add_execution_runtime_test target_name source_name test_name)
@@ -32,6 +33,10 @@ function(forge_expect_execution_cxx_source_compiles result_var source_name shoul
     set(_forge_independent_probe OFF)
     if(source_name IN_LIST _forge_independent_sources AND NOT "FORGE" IN_LIST ARGN)
         set(_forge_independent_probe ON)
+        if(_forge_empty_threads AND CMAKE_REQUIRED_LIBRARIES STREQUAL "Threads::Threads"
+                AND NOT CMAKE_REQUIRED_LINK_DIRECTORIES)
+            set(CMAKE_REQUIRED_LIBRARIES "")
+        endif()
     endif()
     set(CMAKE_REQUIRED_INCLUDES
         "${FORGE_EXECUTION_TEST_ROOT}/compile"
