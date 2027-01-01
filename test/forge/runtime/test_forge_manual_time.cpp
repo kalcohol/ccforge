@@ -1,6 +1,10 @@
 #include "forge_manual_clock.hpp"
+#include <forge/async_scope.hpp>
+#include <forge/async_semaphore.hpp>
 #include <forge/channel.hpp>
+#include <forge/scope_exit.hpp>
 #include <forge/split.hpp>
+#include <forge/task.hpp>
 #include <gtest/gtest.h>
 
 #include <array>
@@ -50,6 +54,111 @@ struct recording_receiver {
         return std::execution::env{std::execution::prop(std::get_stop_token_t{}, token)};
     }
 };
+
+#if defined(__cpp_impl_coroutine) && __cpp_impl_coroutine >= 201902L
+
+struct timed_writes {
+    manual_clock clock;
+    forge::async_semaphore budget{3};
+    forge::bounded_channel<int> output{1};
+    std::vector<int> admitted;
+    std::vector<int> awake;
+    std::vector<int> accepted;
+    std::array<int, 3> retired{};
+};
+
+struct write_error {};
+
+forge::task<void> timed_write(timed_writes& state, int id, std::size_t weight, bool fail = false) {
+    forge::scope_exit done{[&]() noexcept { ++state.retired[id]; }};
+    [[maybe_unused]] auto quota = co_await state.budget.acquire(weight);
+    state.admitted.push_back(id);
+    co_await state.clock.schedule_after(1ms);
+    state.awake.push_back(id);
+    if (fail) throw write_error{};
+    co_await state.output.async_send(id);
+    state.accepted.push_back(id);
+}
+
+TEST(ForgeManualTimeTest, ScopeDrainsTimedWritersAndReturnsAllCredits) {
+    enum class action { drain, close_channel, stop_timer, stop_send, fail };
+    for (auto mode : {action::drain, action::close_channel, action::stop_timer,
+                      action::stop_send, action::fail}) {
+        SCOPED_TRACE(static_cast<int>(mode));
+        timed_writes state;
+        forge::async_scope scope;
+        EXPECT_TRUE(scope.spawn(timed_write(state, 0, 2)));
+        EXPECT_TRUE(scope.spawn(timed_write(state, 1, 3, mode == action::fail)));
+        EXPECT_TRUE(scope.spawn(timed_write(state, 2, 1)));
+        scope.close();
+
+        // One spare credit cannot bypass the writer waiting for all three.
+        EXPECT_EQ(state.admitted, std::vector{0});
+        state.clock.advance(1ms);
+        EXPECT_EQ(state.admitted, (std::vector{0, 1}));
+        EXPECT_EQ(state.accepted, std::vector{0});
+
+        // The middle writer owns all the credits. Stop it on either side
+        // of the timer callback while the channel is still full.
+        state.clock.elapse(1ms);
+        if (mode == action::stop_timer) scope.request_stop();
+        EXPECT_TRUE(state.clock.step());
+        if (mode == action::stop_send) scope.request_stop();
+        if (mode == action::close_channel) state.output.close();
+        const auto awake_before_drain = mode == action::stop_timer
+            ? std::vector{0} : std::vector{0, 1};
+        EXPECT_EQ(state.awake, awake_before_drain);
+        EXPECT_EQ(state.accepted, std::vector{0});
+
+        // Graceful close preserves the first message. An unblocked send
+        // can fill the slot again and hand its permit to the last writer.
+        EXPECT_EQ(state.output.try_recv(), 0);
+        state.clock.advance(1ms);
+        if (mode == action::drain) {
+            EXPECT_EQ(state.output.try_recv(), 1);
+            EXPECT_EQ(state.output.try_recv(), 2);
+            EXPECT_EQ(state.accepted, (std::vector{0, 1, 2}));
+        } else if (mode == action::fail) {
+            EXPECT_EQ(state.output.try_recv(), 2);
+            EXPECT_EQ(state.accepted, (std::vector{0, 2}));
+        } else {
+            EXPECT_EQ(state.accepted, std::vector{0});
+        }
+        EXPECT_FALSE(state.output.try_recv());
+        // Stop callback order may vary. A cancelled tail must never pass
+        // its timer, even if cancellation of the blocked send freed quota.
+        if (mode == action::stop_send || mode == action::stop_timer) {
+            EXPECT_EQ(state.awake, awake_before_drain);
+        } else {
+            EXPECT_EQ(state.awake, (std::vector{0, 1, 2}));
+        }
+        EXPECT_EQ(state.retired, (std::array{1, 1, 1}));
+        EXPECT_TRUE(state.clock.empty());
+
+        // Also drain on assertion failures before the scope's blocking wait.
+        scope.shutdown();
+        state.output.shutdown();
+        state.clock.request_stop();
+        state.clock.run_ready();
+        scope.wait();
+        if (mode == action::fail) {
+            EXPECT_THROW(scope.rethrow_if_error(), write_error);
+        } else {
+            EXPECT_FALSE(scope.first_error());
+        }
+
+        completion returned;
+        auto verify = std::execution::connect(std::execution::then(state.budget.acquire(3),
+            [](forge::async_semaphore::permit p) { return static_cast<int>(p.weight()); }),
+            recording_receiver{&returned});
+        std::execution::start(verify);
+        EXPECT_EQ(returned.counts(), completed);
+        EXPECT_EQ(returned.received, 3);
+        state.budget.close();
+    }
+}
+
+#endif
 
 TEST(ForgeManualTimeTest, EqualDeadlinesStayFifoWhenSharedSenderReschedules) {
     manual_clock clock;
