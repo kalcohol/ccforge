@@ -1,6 +1,8 @@
 #include <forge/execution_extensions.hpp>
 #include <gtest/gtest.h>
 #include "completion_agent.hpp"
+#include "operation_destroy.hpp"
+#include <forge/scope_exit.hpp>
 #include <forge/task.hpp>
 #include <forge/channel.hpp>
 #include <forge/static_thread_pool.hpp>
@@ -11,6 +13,7 @@
 #include <memory>
 #include <optional>
 #include <stdexcept>
+#include <string>
 #include <thread>
 #include <tuple>
 #include <type_traits>
@@ -529,6 +532,126 @@ void check_stopped_sources() {
             }
         }
     }
+}
+
+// A coroutine parameter lives until frame destruction. Locals unwind earlier
+// on value and error, but a stopped await leaves the coroutine suspended.
+struct task_trace {
+    std::string events;
+    forge::bounded_channel<int> input{1};
+    std::inplace_stop_source stop;
+
+    void record(const char* event) noexcept {
+        if (!events.empty()) events += ' ';
+        events += event;
+    }
+};
+
+template<class T, class Parameter>
+forge::task<T> trace_task(task_trace& trace, bool fail, Parameter) {
+    trace.record("enter");
+    forge::scope_exit local{[&]() noexcept {
+        trace.record(std::uncaught_exceptions() ? "unwind" : "leave");
+    }};
+    int value = co_await trace.input.async_recv();
+    trace.record("resume");
+    if (fail) throw task_marker_error{};
+    if constexpr (std::is_void_v<T>) co_return;
+    else co_return value;
+}
+
+struct trace_receiver {
+    using receiver_concept = std::execution::receiver_tag;
+    task_trace* trace;
+    forge_test::destroy_context_base* dispose;
+
+    auto get_env() const noexcept {
+        return std::execution::prop(std::get_stop_token, trace->stop.get_token());
+    }
+    void finish(const char* result) noexcept {
+        auto* saved = trace;
+        saved->record(result);
+        if (dispose) dispose->destroy();
+        // The receiver can be gone. The trace belongs to the caller.
+        saved->record("return");
+    }
+    void set_value() && noexcept { finish("value"); }
+    void set_value(int value) && noexcept {
+        EXPECT_EQ(value, 42);
+        finish("value");
+    }
+    void set_error(std::exception_ptr error) && noexcept {
+        EXPECT_THROW(std::rethrow_exception(error), task_marker_error);
+        finish("error");
+    }
+    void set_stopped() && noexcept { finish("stop"); }
+};
+
+enum class input_action { send, fail, close, cancel };
+enum class input_time { unconnected, unstarted, ready, waiting, worker };
+
+template<class T>
+void drive_task(task_trace& trace, input_time when, input_action action, bool destroy_inside) {
+    auto task = trace_task<T>(trace, action == input_action::fail,
+        forge::scope_exit{[&]() noexcept { trace.record("release"); }});
+    if (when == input_time::unconnected) return;
+
+    using op = std::execution::connect_result_t<forge::task<T>, trace_receiver>;
+    bool disposed = false;
+    forge_test::operation_destroy_context<op> storage{&disposed};
+    storage.emplace_from([&] {
+        return std::execution::connect(std::move(task),
+            trace_receiver{&trace, destroy_inside ? &storage : nullptr});
+    });
+    EXPECT_TRUE(trace.events.empty());
+    if (when == input_time::unstarted) return;
+
+    auto complete = [&] {
+        if (action == input_action::close) trace.input.close();
+        else if (action == input_action::cancel) EXPECT_TRUE(trace.stop.request_stop());
+        else EXPECT_TRUE(trace.input.try_send(42));
+    };
+    if (when == input_time::ready) complete();
+    std::execution::start(storage.get());
+    if (when != input_time::ready) EXPECT_EQ(trace.events, "enter");
+    if (when == input_time::waiting) complete();
+    if (when == input_time::worker) std::thread{complete}.join();
+    EXPECT_EQ(disposed, destroy_inside);
+}
+
+template<class T>
+void check_task_lifetimes() {
+    using enum input_action;
+    using enum input_time;
+    auto observe = [](input_time when, input_action action, bool destroy_inside) {
+        task_trace trace;
+        trace.events.reserve(64);
+        drive_task<T>(trace, when, action, destroy_inside);
+        return trace.events;
+    };
+
+    EXPECT_EQ(observe(unconnected, send, false), "release");
+    EXPECT_EQ(observe(unstarted, send, false), "release");
+    for (auto when : {ready, waiting, worker}) {
+        SCOPED_TRACE(static_cast<int>(when));
+        EXPECT_EQ(observe(when, send, true), "enter resume leave value release return");
+        EXPECT_EQ(observe(when, send, false), "enter resume leave value return release");
+        EXPECT_EQ(observe(when, fail, true), "enter resume unwind error release return");
+        EXPECT_EQ(observe(when, fail, false), "enter resume unwind error return release");
+        for (auto stop : {close, cancel}) {
+            SCOPED_TRACE(static_cast<int>(stop));
+            EXPECT_EQ(observe(when, stop, true), "enter stop leave release return");
+            EXPECT_EQ(observe(when, stop, false), "enter stop return leave release");
+        }
+    }
+}
+
+TEST(TaskTest, ValueTaskSeparatesLocalAndParameterDestruction) {
+    check_task_lifetimes<int>();
+}
+
+TEST(TaskTest, VoidTaskSeparatesLocalAndParameterDestruction) {
+    check_task_lifetimes<void>();
 }
 
 } // namespace
