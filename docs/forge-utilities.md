@@ -387,6 +387,14 @@ channel 会把该 pending operation 从队列移除并在 mutex 外完成 `set_s
 stoppable token 的 pending operation 仍由 value、`close()` 或 channel-level
 `request_stop()` 完成。
 
+接收方取走消息，或为等待中的发送方腾出位置并把它的消息放入缓冲后，该次发送就已成功。
+接收回调可能先于发送回调运行。此时即使在接收回调内请求取消已成功的发送，
+也不会把发送结果改成 `set_stopped()`。如果此时调用 `request_stop()`，
+缓冲中尚未读取的消息仍会被丢弃。发送成功只表示通道已接受消息。
+
+[通道协议模型](../formal/channel/README.md)检查容量为 0 和 1 的有限场景，
+包括等待顺序、取消、关闭和回调再次进入通道。使用者仍需保证操作状态存活到完成。
+
 这些设施的 schedule/timer operation state 应按 sender/receiver 常规约定保持存活直到完成；
 它们不是 cancel-on-destroy 句柄。`runtime_context::wait()` 不是无界 quiescence 协议：
 如果回调递归地持续提交新 CPU/timer work，调用方仍应自行定义停止条件。
