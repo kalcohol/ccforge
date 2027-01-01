@@ -449,6 +449,10 @@ auto work = std::execution::continues_on(budget.acquire(4096), worker)
 
 完整示例见[按字节数限制三个并行任务](../example/forge/forge_async_semaphore_example.cpp)。
 
+[加权信号量模型](../formal/async_semaphore/README.md)检查容量为 1 至 3 的有限场景。
+例如，接收器归还额度后又取消队首申请，信号量要等接收器返回，再根据最新队列决定下一个结果。
+模型假设接收器会返回，不保证任意负载下的等待时间。
+
 ## Async drain
 
 [单线程流水线示例](../example/forge/forge_async_drain_example.cpp)把生产者和它派发的子工作
