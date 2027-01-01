@@ -160,6 +160,12 @@ awk -F '\t' '$4 == "end" {printf "%-16s %-10s %8.1f s  rc=%s\n", $2,$3,$6/1000,$
 ctest --test-dir build/llvm -L '^forge_fixture_parallel$' -j 4 --no-tests=error --output-on-failure
 ```
 
+调度器交接测试（如 `native_handoff_parallel_native_cxx26`）会在同一构建目录里依次更换模拟厂商库，
+检查先前的探测结果能否正确更新。并行运行时以整个 CTest 测试项为单位，保留项内的切换顺序。
+若某一项接近时限，可用 `ctest -R` 单独运行该项，对照各步的 `*-configure.log` 和其他通道的 `timing.tsv`。
+如果最慢的几步恰好与其他通道的配置或构建重叠，先试调 `--workers` 或将这些通道错开运行。
+`--fixture-jobs` 限制每条通道内同时运行的夹具数。调低它时，其他通道仍可同时配置和构建。
+
 做冷启动对照时，每次使用相同提交、工具链和配置参数的新构建目录。只改变一个并发数，
 交换先后次序再测，确认两边运行的测试集合相同。复用同一构建目录适合调试增量修改。
 
