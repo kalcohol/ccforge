@@ -1,0 +1,22 @@
+# Negative configuration       Required first failure
+lose_waiter.weighted           AS3
+stale_prev.middle              AS1
+stale_tail.tail                AS1
+bypass.weighted                AS2
+grant_closed.closed            AS2
+forget_pre.pre                 AS2
+lose_stop.cancel_head          AS2
+pending_first.nested_stops     AS2
+revoke.arm                     AS2
+free_grant.weighted            AS4
+double_credit.weighted         AS4
+copy_owner.move                AS4
+clear_guard.return_first       AS5
+stop_early.return_first        AS7
+keep_lock.weighted             AS5
+ignore_wait.arm                AS6
+omit.weighted                  AS2
+repeat.weighted                AS2
+substitute.weighted            AS2
+stall.weighted                 AS9
+repeat_error.start_error       AS8

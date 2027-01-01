@@ -1,0 +1,31 @@
+{
+  "assessment": "Reviewed bidirectional waiter mutations, cancellation before and after submit, the guard across receiver reentry, quota debits before delivery, move assignment and release, callback reset and the direct registration error path. Under SC with live state and returning callbacks, all 25 finite scripts match independent admission and delivery expectations. The 16 mutants and five controls trigger their named checks. No weak-memory, lifetime or cross-semaphore claim.\nSource sites cover each emitted edge label. Verified the corrected stop site in the reviewed step table with identical outcomes.",
+  "checker_digest": "ae357d3aa12594eb6bb73ca1a2d72ed1aea1a613a86391dba14302a3b0bb1f85",
+  "configuration_count": 46,
+  "date": "2027-01-02",
+  "expected_digest": "1452af4b3dad72e0e5a9f27f8f6e36f249b8ee2a546c722e992074b159c7231d",
+  "last_full_qualification": {
+    "assessment": "Reviewed bidirectional waiter mutations, cancellation before and after submit, the guard across receiver reentry, quota debits before delivery, move assignment and release, callback reset and the direct registration error path. Under SC with live state and returning callbacks, all 25 finite scripts match independent admission and delivery expectations. The 16 mutants and five controls trigger their named checks. No weak-memory, lifetime or cross-semaphore claim.\nSource sites cover each emitted edge label. Verified the corrected stop site in the reviewed step table with identical outcomes.",
+    "checker_digest": "ae357d3aa12594eb6bb73ca1a2d72ed1aea1a613a86391dba14302a3b0bb1f85",
+    "configuration_count": 46,
+    "date": "2027-01-02",
+    "expected_digest": "1452af4b3dad72e0e5a9f27f8f6e36f249b8ee2a546c722e992074b159c7231d",
+    "outcome_summary": {
+      "fail": 21,
+      "pass": 25
+    },
+    "python": "3.13.13",
+    "source_digest": "41448bbdd194ce6c9e58238784003e29a495e2dd646f90bc0c6785fb858a8294",
+    "source_digest_mode": "sha256-crlf-to-lf-bytes-v4",
+    "tier": "full"
+  },
+  "outcome_summary": {
+    "fail": 21,
+    "pass": 25
+  },
+  "python": "3.13.13",
+  "source": "include/forge/async_semaphore.hpp",
+  "source_digest": "41448bbdd194ce6c9e58238784003e29a495e2dd646f90bc0c6785fb858a8294",
+  "source_digest_mode": "sha256-crlf-to-lf-bytes-v4",
+  "tier": "full"
+}
