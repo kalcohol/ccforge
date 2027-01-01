@@ -1,0 +1,22 @@
+# Negative configuration          First failing check
+stale_tail.unlink_tail            CH1
+lose_suffix.unlink_middle         CH1
+last_writer.writers               CH2
+last_reader.readers               CH2
+omit_promotion.buffered           CH2
+reverse_pair.buffered             CH8
+discard_on_close.drain            CH3
+keep_on_stop.discard              CH3
+ignore_ready.race_read            CH3
+early_return.try_pair             CH8
+stop_after_claim.cancel_recv      CH4
+ignore_removal.cancel_send        CH2
+skip_recheck.cancel_send          CH2
+dispatch_locked.stop_nested       CH7
+swallow_error.promote_error       CH5
+bypass.gap                        CH3
+consume_rejected.try_buffer       CH6
+drop_completion.close_nested      CH6
+duplicate.rendezvous              CH4
+change_value.writers              CH5
+stall.rendezvous                  CH9

@@ -1,0 +1,31 @@
+{
+  "assessment": "Compared __record_queue head, tail and next updates, __state admission and promotion, close and request_stop detachment, and __actions dispatch order with the capacity-zero and capacity-one scripts. Checked flag publication, post-link recheck and callback unlink against both record types under SC. Single-actor replays and all named failures agree. The model checks unique claims before done.exchange and assumes live objects and working callback deregistration. It omits weak memory and allocator internals.",
+  "checker_digest": "46ae6f654328285e99c367d01288e6e780cb678778657d2d81f90ae75e49d6ae",
+  "configuration_count": 44,
+  "date": "2027-01-01",
+  "expected_digest": "3d63f85e9ecb386a909903e2bb124e65a7f0dac87045eb0e88470a2525b4eb9b",
+  "last_full_qualification": {
+    "assessment": "Compared __record_queue head, tail and next updates, __state admission and promotion, close and request_stop detachment, and __actions dispatch order with the capacity-zero and capacity-one scripts. Checked flag publication, post-link recheck and callback unlink against both record types under SC. Single-actor replays and all named failures agree. The model checks unique claims before done.exchange and assumes live objects and working callback deregistration. It omits weak memory and allocator internals.",
+    "checker_digest": "46ae6f654328285e99c367d01288e6e780cb678778657d2d81f90ae75e49d6ae",
+    "configuration_count": 44,
+    "date": "2027-01-01",
+    "expected_digest": "3d63f85e9ecb386a909903e2bb124e65a7f0dac87045eb0e88470a2525b4eb9b",
+    "outcome_summary": {
+      "fail": 21,
+      "pass": 23
+    },
+    "python": "3.13.13",
+    "source_digest": "19b7c6cd5bfdd277cf216237172a52184b8b3734946ecd71fd97d1ee8d96d91a",
+    "source_digest_mode": "sha256-crlf-to-lf-bytes-v4",
+    "tier": "full"
+  },
+  "outcome_summary": {
+    "fail": 21,
+    "pass": 23
+  },
+  "python": "3.13.13",
+  "source": "include/forge/channel.hpp",
+  "source_digest": "19b7c6cd5bfdd277cf216237172a52184b8b3734946ecd71fd97d1ee8d96d91a",
+  "source_digest_mode": "sha256-crlf-to-lf-bytes-v4",
+  "tier": "full"
+}
