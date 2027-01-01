@@ -208,6 +208,35 @@ TEST(LinalgLevel2TriangularSolve, UpperLowerAndImplicitUnitDiagonal) {
     expect_vector_near(unit_x, {1.0, 2.0, 3.0});
 }
 
+TEST(LinalgLevel2TriangularSolve, PackedComplexFactorAndAdjointUseStridedWorkspace) {
+    namespace la = std::linalg;
+    using packed = la::layout_blas_packed<la::lower_triangle_t, la::column_major_t>;
+    using extents = std::extents<int, 3>;
+
+    // Solve L L* x = b with one packed factor. The columns have lengths 3, 2, 1.
+    const complex factor[]{{2, 0}, {1, 1}, {2, -1}, {4, 0}, {-1, 2}, {1, 0}};
+    std::mdspan<const complex, std::extents<int, 3, 3>, packed> lower(factor);
+    const complex rhs[]{{26, 16}, {-19, 33}, {38, -11}};
+    std::mdspan b(rhs, extents{});
+    const complex guard{101, -37};
+    complex storage[]{guard, guard, guard, guard, guard};
+    std::layout_stride::mapping<extents> mapping(extents{}, std::array<int, 1>{2});
+    std::mdspan<complex, extents, std::layout_stride> work(storage, mapping);
+
+    la::triangular_matrix_vector_solve(lower, la::lower_triangle, la::explicit_diagonal, b, work);
+    expect_complex_near(work[0], {13, 8});
+    expect_complex_near(work[1], {-6, 3});
+    expect_complex_near(work[2], {4, 1});
+
+    la::triangular_matrix_vector_solve(
+        la::conjugate_transposed(lower), la::upper_triangle, la::explicit_diagonal, work);
+    expect_complex_near(work[0], {2, -1});
+    expect_complex_near(work[1], {-1, 3});
+    expect_complex_near(work[2], {4, 1});
+    EXPECT_EQ(storage[1], guard);
+    EXPECT_EQ(storage[3], guard);
+}
+
 TEST(LinalgLevel2SymmetricProduct, UpperLowerAndUpdateForms) {
     double upper_data[] = {1.0, 2.0, 3.0, 100.0, 4.0, 5.0, 100.0, 100.0, 6.0};
     double lower_data[] = {1.0, 100.0, 100.0, 2.0, 4.0, 100.0, 3.0, 5.0, 6.0};
