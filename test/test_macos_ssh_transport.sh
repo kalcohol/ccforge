@@ -119,19 +119,21 @@ export mock_cleanup_signal=0 mock_output_failure=0 mock_real_cleanup=0 mock_extr
 export mock_path_newline=1
 export mock_remote=/tmp/ccforge-macos.ABC12345
 export FORGE_MACOS_REF='' FORGE_MACOS_KEEP=0
-unset FORGE_MACOS_PATH_PREFIX FORGE_FIXTURE_JOBS FORGE_VERIFY_PARALLEL_LINK FORGE_PROBE_JOBS FORGE_PREBUILD_PROBES FORGE_VERIFY_MACOS_KQUEUE
+unset FORGE_MACOS_PATH_PREFIX FORGE_FIXTURE_JOBS FORGE_VERIFY_PARALLEL_LINK FORGE_PROBE_JOBS FORGE_PREBUILD_PROBES FORGE_VERIFY_MACOS_KQUEUE FORGE_MACOS_PARALLEL_CONFIGURE
 run_case 0 yes
 grep -Fq 'for std in 23 26' "${scratch}/remote.sh"
 grep -Fq -- '-DFORGE_BUILD_TESTS=ON -DFORGE_BUILD_EXAMPLES=ON' "${scratch}/remote.sh"
 grep -Fq 'ctest --test-dir' "${scratch}/remote.sh"
 grep -Fq "'/opt/homebrew/bin:/usr/local/bin'" "${scratch}/calls"
-grep -Eq '^bash -s -- .* 4 off 1 0 0$' "${scratch}/calls"
+grep -Eq '^bash -s -- .* 4 off 1 0 0 0$' "${scratch}/calls"
 FORGE_FIXTURE_JOBS=2 run_case 0 yes
-grep -Eq '^bash -s -- .* 2 off 1 0 0$' "${scratch}/calls"
-FORGE_FIXTURE_JOBS=3 FORGE_PROBE_JOBS=5 FORGE_PREBUILD_PROBES=1 FORGE_VERIFY_MACOS_KQUEUE=1 run_case 0 yes
-grep -Eq '^bash -s -- .* 3 off 5 1 1$' "${scratch}/calls"
+grep -Eq '^bash -s -- .* 2 off 1 0 0 0$' "${scratch}/calls"
+FORGE_MACOS_PARALLEL_CONFIGURE=1 FORGE_FIXTURE_JOBS=3 FORGE_PROBE_JOBS=5 FORGE_PREBUILD_PROBES=1 FORGE_VERIFY_MACOS_KQUEUE=1 run_case 0 yes
+grep -Eq '^bash -s -- .* 3 off 5 1 1 1$' "${scratch}/calls"
 grep -Fq -- '-DFORGE_TEST_PROBE_JOBS="${probe_jobs}" -DFORGE_TEST_PREBUILD_PROBES="${prebuild}"' "${scratch}/remote.sh"
 for value in 2 -1 abc; do
+    FORGE_MACOS_PARALLEL_CONFIGURE="${value}" run_case 2 no
+    [[ ! -s "${scratch}/calls" ]]
     FORGE_VERIFY_MACOS_KQUEUE="${value}" run_case 2 no
     [[ ! -s "${scratch}/calls" ]]
     FORGE_PREBUILD_PROBES="${value}" run_case 2 no
@@ -164,8 +166,8 @@ FORGE_MACOS_REF='topic with spaces'
 run_case 0 yes
 grep -Fq -- '--verify --end-of-options topic with spaces^{commit}' "${scratch}/git-calls"
 grep -Fq ':3rdparty/googletest' "${scratch}/git-calls"
-FORGE_VERIFY_PARALLEL_LINK=1 FORGE_FIXTURE_JOBS=2 run_case 0 yes
-grep -Eq '^bash -s -- .* 2 0123456789012345678901234567890123456789 1 0 0$' "${scratch}/calls"
+FORGE_MACOS_PARALLEL_CONFIGURE=1 FORGE_VERIFY_PARALLEL_LINK=1 FORGE_FIXTURE_JOBS=2 run_case 0 yes
+grep -Eq '^bash -s -- .* 2 0123456789012345678901234567890123456789 1 0 0 0$' "${scratch}/calls"
 grep -Fq 'parallel_scheduler_link/run.cmake' "${scratch}/remote.sh"
 mock_archive_status=31
 run_case 31 no
@@ -311,6 +313,25 @@ case "${0##*/}:$*" in
             *) stage=test ;;
         esac ;;
 esac
+# Neither configure may finish until the other mode has started.
+if [[ "${meet:-0}" == 1 ]]; then
+    if [[ "${stage}" == configure ]]; then
+        case "$*" in
+            *'/src -B '*'/build-cxx23 '*) mode=23 other=26 ;;
+            *'/src-26 -B '*'/build-cxx26 '*) mode=26 other=23 ;;
+            *) exit 91 ;;
+        esac
+        : >"${scratch}/started-${mode}"
+        for ((i=0; i<100; ++i)); do
+            [[ -f "${scratch}/started-${other}" ]] && break
+            sleep 0.05
+        done
+        [[ -f "${scratch}/started-${other}" ]] || exit 92
+        : >"${scratch}/ready-${mode}"
+    elif [[ "${stage}" == build ]]; then
+        [[ -f "${scratch}/ready-23" && -f "${scratch}/ready-26" ]] || exit 93
+    fi
+fi
 if [[ -n "${stage}" && "${stage}" == "${mock_fail_stage:-}" ]]; then
     case "$*" in
         *build-cxx23*) exit "${mock_fail23:-0}" ;;
@@ -340,6 +361,11 @@ for tool in xcrun cmake ctest ninja; do
 done
 grep -q '\[macos\] verification passed' "${scratch}/remote-output"
 
+meet=1 PATH=/usr/bin:/bin /bin/bash "${scratch}/remote.sh" "${scratch}/remote-root" \
+    "${scratch}/tools" 2 off 1 0 0 1 >"${scratch}/remote-output" 2>&1
+[[ -f "${scratch}/ready-23" && -f "${scratch}/ready-26" ]]
+[[ "$(wc -l <"${scratch}/ctest-calls")" -eq 8 ]]
+
 # Each mode reports its own result; failures never suppress the other mode.
 for mock_fail_stage in configure build test fixtures; do
     export mock_fail_stage
@@ -352,22 +378,24 @@ for mock_fail_stage in configure build test fixtures; do
         esac
         expected=${mock_fail23}
         if [[ "${expected}" == 0 ]]; then expected=${mock_fail26}; fi
-        actual=0
-        PATH=/usr/bin:/bin /bin/bash "${scratch}/remote.sh" "${scratch}/remote-root" \
-            "${scratch}/tools" >"${scratch}/remote-output" 2>&1 || actual=$?
-        [[ "${actual}" == "${expected}" ]]
-        grep -qxF "[macos] C++23 summary: exit ${mock_fail23}" "${scratch}/remote-output"
-        grep -qxF "[macos] C++26 summary: exit ${mock_fail26}" "${scratch}/remote-output"
-        ! grep -q 'verification passed' "${scratch}/remote-output"
-        for std in 23 26; do
-            if [[ "${failed_mode}" == "${std}" || "${failed_mode}" == both ]]; then
-                if [[ "${mock_fail_stage}" == configure ]]; then
-                    ! grep -q "\\[macos\\] build C++${std}" "${scratch}/remote-output"
+        for parallel in 0 1; do
+            actual=0
+            PATH=/usr/bin:/bin /bin/bash "${scratch}/remote.sh" "${scratch}/remote-root" \
+                "${scratch}/tools" 2 off 1 0 0 "${parallel}" >"${scratch}/remote-output" 2>&1 || actual=$?
+            [[ "${actual}" == "${expected}" ]]
+            grep -qxF "[macos] C++23 summary: exit ${mock_fail23}" "${scratch}/remote-output"
+            grep -qxF "[macos] C++26 summary: exit ${mock_fail26}" "${scratch}/remote-output"
+            ! grep -q 'verification passed' "${scratch}/remote-output"
+            for std in 23 26; do
+                if [[ "${failed_mode}" == "${std}" || "${failed_mode}" == both ]]; then
+                    if [[ "${mock_fail_stage}" == configure ]]; then
+                        ! grep -q "\\[macos\\] build C++${std}" "${scratch}/remote-output"
+                    fi
+                    if [[ "${mock_fail_stage}" != test && "${mock_fail_stage}" != fixtures ]]; then
+                        ! grep -q "\\[macos\\] test C++${std}" "${scratch}/remote-output"
+                    fi
                 fi
-                if [[ "${mock_fail_stage}" != test && "${mock_fail_stage}" != fixtures ]]; then
-                    ! grep -q "\\[macos\\] test C++${std}" "${scratch}/remote-output"
-                fi
-            fi
+            done
         done
     done
 done
