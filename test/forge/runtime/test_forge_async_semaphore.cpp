@@ -194,6 +194,41 @@ TEST(AsyncSemaphore, InlineCloseRejectsTailWithoutRevokingCurrentPermit) {
     EXPECT_FALSE(b.grant);
 }
 
+TEST(AsyncSemaphore, InlineReturnAndStopRecheckTheWeightedQueueAfterDelivery) {
+    enum class order { return_only, stop_first, return_first };
+    for (auto action : {order::return_only, order::stop_first, order::return_first}) {
+        SCOPED_TRACE(static_cast<int>(action));
+        semaphore budget{3};
+        auto held = take(budget, 3);
+        std::inplace_stop_source stop;
+        outcome lead, big, small;
+        auto a = ex::connect(budget.acquire(2) | ex::then([&](permit current) {
+            // One unit is available, but the head needs all three.
+            if (action == order::stop_first) stop.request_stop();
+            current.release();
+            if (action == order::return_first) stop.request_stop();
+            EXPECT_EQ(big.values + big.stopped + big.errors, 0);
+            EXPECT_EQ(small.values + small.stopped + small.errors, 0);
+            return current;
+        }), receiver{&lead});
+        auto b = ex::connect(budget.acquire(3), receiver{&big, stop.get_token()});
+        auto c = ex::connect(budget.acquire(1), receiver{&small});
+        ex::start(a);
+        ex::start(b);
+        ex::start(c);
+        held.release();
+
+        EXPECT_EQ(lead.values, 1);
+        EXPECT_EQ(big.stopped, action != order::return_only);
+        EXPECT_EQ(big.values, action == order::return_only);
+        EXPECT_EQ(small.values, action != order::return_only);
+        big.grant.reset();
+        EXPECT_EQ(small.values, 1);
+        EXPECT_EQ(big.errors + small.errors + small.stopped, 0);
+        budget.close();
+    }
+}
+
 TEST(AsyncSemaphore, CompletionMayDestroyItsOwnOperation) {
     for (bool cancel : {false, true}) {
         semaphore budget{1};
