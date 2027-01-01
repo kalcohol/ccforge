@@ -605,6 +605,9 @@ check_formal_sources() {
 
 check_no_private_paths
 check_formal_sources
+if ! python3 -I -B scripts/test_replay_witness.py; then
+    fail "parallel backend witness replay self-test failed"
+fi
 check_example_refs_exist
 check_all_examples_are_indexed
 check_forge_header_refs_exist
