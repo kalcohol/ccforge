@@ -181,7 +181,7 @@ struct __actions {
 // Only the tail accepts writes, even after the head becomes partially empty.
 template<class T>
 class __block_queue {
-    static constexpr std::size_t width = sizeof(T) <= 8 ? 8 : 4;
+    static constexpr std::size_t width = (sizeof(T) <= 8) ? 8 : 4;
     struct link {
         link* next = nullptr;
         unsigned char first = 0;
@@ -280,7 +280,7 @@ public:
 // A send-only queue need not support storing T in an optional.
 template<class T>
 inline constexpr bool __group_messages =
-    sizeof(T) <= 16 && !std::is_same_v<T, std::nullopt_t> &&
+    (sizeof(T) <= 16) && !std::is_same_v<T, std::nullopt_t> &&
     !std::is_same_v<T, std::in_place_t> &&
     !std::uses_allocator_v<T, std::pmr::polymorphic_allocator<T>>;
 
@@ -595,9 +595,9 @@ struct __send_record final : __send_base<T> {
             return false;
         }
         if constexpr (requires {
-                          any_stop_token{
+                          any_stop_token(
                               std::get_stop_token(
-                                  std::execution::get_env(rcvr))};
+                                  std::execution::get_env(rcvr)));
                       }) {
             try {
                 auto token = any_stop_token{
@@ -682,9 +682,9 @@ struct __recv_record final : __recv_base<T> {
             return false;
         }
         if constexpr (requires {
-                          any_stop_token{
+                          any_stop_token(
                               std::get_stop_token(
-                                  std::execution::get_env(rcvr))};
+                                  std::execution::get_env(rcvr)));
                       }) {
             try {
                 auto token = any_stop_token{
@@ -781,7 +781,7 @@ struct __send_sender {
     std::shared_ptr<__state<T>> state;
     std::optional<T> value;
 
-    template<class Self, class Env = std::execution::env<>>
+    template<class Self, class Env = std::execution::env<> >
     static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_value_t(),
@@ -804,7 +804,7 @@ struct __recv_sender {
 
     std::shared_ptr<__state<T>> state;
 
-    template<class Self, class Env = std::execution::env<>>
+    template<class Self, class Env = std::execution::env<> >
     static constexpr auto get_completion_signatures() noexcept
         -> std::execution::completion_signatures<
             std::execution::set_value_t(T),
