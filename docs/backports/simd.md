@@ -1,6 +1,7 @@
 # `std::simd` backport 说明
 
-`std::simd` 以 C++26 的 `[simd.syn]` 为原生让位基线。回移实现还提供下文列出的 C++29 功能。
+`std::simd` 以 C++26 的 [`<simd>` 提要（N5050）](https://github.com/cplusplus/draft/blob/n5050/source/numerics.tex#L16789-L17613)
+为接口基线。回移实现还提供下文列出的 C++29 功能。
 
 ## 如何使用
 
@@ -32,11 +33,16 @@ P3793R2 的 `shl` / `shr` 对应 `__cpp_lib_simd_bitops >= 202606L`，
 P3772R2 的 `bit_reverse`、`bit_repeat`、`bit_compress` 和 `bit_expand`
 对应 `__cpp_lib_simd_bitops >= 202607L`。需要这些功能的调用方应分别检查对应宏。
 
+[C++29 工作草案 N5070](https://github.com/cplusplus/draft/blob/n5070/source/numerics.tex#L16924-L16930)
+还为 `clmul` 增加了向量重载，有独立的 `__cpp_lib_simd_clmul` 宏。
+Forge 回移未提供这项功能，C++26 原生探测也不要求它。
+
 ## Native 让位
 
 `ForgeProbeSimd.cmake` 检查三项 C++26 宏和一组代表性调用，包括归约、数学函数、
 `popcount`、复数、加载、存储、聚集、散射和排列。通过后使用原生 `<simd>`，
-启用 `simd_example` 和 `simd_scanline_example`。若只检测到部分原生支持，则警告并让位，跳过依赖 SIMD 的示例。
+启用 `simd_example` 和 `simd_scanline_example`。这里的“完整原生”只表示通过上述探测。
+若只检测到部分原生支持，则警告并让位，跳过依赖 SIMD 的示例。
 两种原生路径均由宿主决定其余功能和宏。没有原生支持时注入回移，
 同时启用 `simd_complete_example` 及包含后续功能的回移测试。
 
@@ -295,6 +301,10 @@ element-wise equal，包含 `sqrt` 的函数组则只要求
 实际异常行为受工具链的浮点环境支持和编译选项约束。
 NaN、无穷、signed zero 与 subnormal 按既有标量语义处理；不提供 FTZ/DAZ 模式切换。
 
+部分 `constexpr` 向量重载调用宿主的标量 `<cmath>`。例如，在常量表达式中使用向量
+`frexp` 或 `modf`，还需要编译器和标准库支持相应标量调用的常量求值。
+使用时可用 `static_assert` 检查所需的类型和实参。
+
 ### 在新的目标平台验证数学函数
 
 部分特殊函数回移使用 `long double` 计算中间结果，即使输入和返回类型是 `float`
@@ -304,8 +314,16 @@ NaN、无穷、signed zero 与 subnormal 按既有标量语义处理；不提供
 
 使用回移时，可以先在目标环境运行
 [`test_simd_math_primitives`](../../test/simd/runtime/test_simd_math_primitives.cpp)。
-它只检查标量数学函数。再用相同编译和链接选项运行 `test_simd_math_special` 及其他
-`simd_math_` 测试，核对回移路径。启用向量指令或通过基本算术测试都不能替代这一步。
+它只检查标量数学函数。再用相同的编译和链接选项检查向量结果。
+
+- [`test_simd_math_values`](../../test/simd/runtime/test_simd_math_values.cpp)
+  在二进制 IEC 60559 环境下用已知精确值检查 `frexp` 的两个结果、`ldexp` 还原、
+  `modf` 的整数和小数部分，以及 `fma` 避免中间舍入后得到的精确残差。
+  样本包括有符号零和最小正非正规数。
+  这些检查要求保留有符号零和渐进下溢。请使用默认浮点环境（MSVC 默认 `/fp:precise`），
+  避免 `-ffast-math`、`/fp:fast` 和 FTZ/DAZ。
+- `test_simd_math_special` 及其他 `simd_math_` 测试覆盖特殊函数和边界值。
+  应在目标平台上按前文所述区分宿主标量实现与 Forge 回移路径。
 
 ### 基准测量
 

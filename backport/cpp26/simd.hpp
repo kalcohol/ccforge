@@ -53,7 +53,7 @@
 #define FORGE_BACKPORT_SIMD_HPP_INCLUDED 1
 #endif
 
-// Feature-test macro: CC Forge simd backport covers the full [simd.syn] API surface.
+// These macros cover the C++26 baseline plus P3319R6, P3793R2 and P3772R2.
 #if !defined(__cpp_lib_simd)
 #define __cpp_lib_simd 202606L
 #endif

@@ -1,9 +1,8 @@
 #include <simd>
 
-// CC Forge simd backport now covers the full [simd.syn] API surface.
-// Verify the feature-test macro IS defined when backport is active.
+// Check the feature-test macros advertised by the injected backport.
 #if defined(FORGE_BACKPORT_SIMD_HPP_INCLUDED) && !defined(__cpp_lib_simd)
-#error CC Forge simd backport must define __cpp_lib_simd (full wording coverage achieved).
+#error CC Forge simd backport must define __cpp_lib_simd.
 #endif
 #if defined(FORGE_BACKPORT_SIMD_HPP_INCLUDED) && !defined(__cpp_lib_simd_bitops)
 #error CC Forge simd backport must define __cpp_lib_simd_bitops.
