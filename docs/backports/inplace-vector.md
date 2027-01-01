@@ -63,6 +63,10 @@ int main() {
 
 构造检查优先使用标准的 `reference_constructs_from_temporary` 或编译器内建。两者均缺失时，某些用户自定义的常量引用转换会被保守拒绝。返回值对象的 `transform` 使用工具链的 C++23 单子操作。
 
+若要把 `optional<T&>` 的值用作常量模板实参，请用目标编译器直接验证。
+[标准草案对引用特化的结构化类型要求](https://github.com/cplusplus/draft/blob/n5070/source/utilities.tex#L4903-L4912)
+涉及模板实参的等价性。回移支持常量求值的操作，但不保证该特化能作为结构化类型使用。
+
 此回移不替换普通 `optional<T>`、工厂函数和格式化设施。它保留厂商的 `__cpp_lib_optional` 数值，不能据此判断回移是否可用。使用时可通过 CMake 编译检查目标表达式。引入 `<inplace_vector>` 后，容器回移定义 `__cpp_lib_inplace_vector` 为 `202603L`。项目不覆盖 `<version>`。
 
 ## 工具链交接
