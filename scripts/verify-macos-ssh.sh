@@ -6,6 +6,7 @@
 #              FORGE_MACOS_PATH_PREFIX (default /opt/homebrew/bin:/usr/local/bin),
 #              FORGE_VERIFY_PARALLEL_LINK=1 adds the scheduler link matrix,
 #              FORGE_VERIFY_MACOS_KQUEUE=1 requires the kqueue suite in both modes,
+#              FORGE_MACOS_PARALLEL_CONFIGURE=1 configures both modes concurrently,
 #              FORGE_FIXTURE_JOBS (default 4, independent CTest projects only),
 #              FORGE_PROBE_JOBS (default 1, parallel configure probes need Ninja),
 #              FORGE_PREBUILD_PROBES=1 builds positive probes during the main build.
@@ -97,6 +98,11 @@ macos_archive() {
 
 macos_main() {
     MACOS_HOST="${1:-${FORGE_MACOS_HOST:-}}"
+    local parallel_configure="${FORGE_MACOS_PARALLEL_CONFIGURE:-0}"
+    if [[ ! "${parallel_configure}" =~ ^[01]$ ]]; then
+        printf 'FORGE_MACOS_PARALLEL_CONFIGURE requires 0 or 1\n' >&2
+        return 2
+    fi
     local require_kqueue="${FORGE_VERIFY_MACOS_KQUEUE:-0}"
     if [[ ! "${require_kqueue}" =~ ^[01]$ ]]; then
         printf 'FORGE_VERIFY_MACOS_KQUEUE requires 0 or 1\n' >&2
@@ -167,6 +173,10 @@ macos_main() {
     done
     local path_arg link_candidate=off
     if [[ "${FORGE_VERIFY_PARALLEL_LINK:-0}" == 1 ]]; then
+        if [[ "${parallel_configure}" == 1 ]]; then
+            printf '[macos] scheduler link verification keeps both modes serial\n'
+            parallel_configure=0
+        fi
         if [[ -n "${commit:-}" ]]; then
             link_candidate="${commit}"
         else
@@ -176,13 +186,14 @@ macos_main() {
         fi
     fi
     path_arg=$(macos_quote "${FORGE_MACOS_PATH_PREFIX-/opt/homebrew/bin:/usr/local/bin}")
-    ssh "${MACOS_SSH_OPTIONS[@]}" "${MACOS_HOST}" "bash -s -- ${remote_arg} ${path_arg} ${fixture_jobs} ${link_candidate} ${probe_jobs} ${prebuild} ${require_kqueue}" <<'REMOTE'
+    ssh "${MACOS_SSH_OPTIONS[@]}" "${MACOS_HOST}" "bash -s -- ${remote_arg} ${path_arg} ${fixture_jobs} ${link_candidate} ${probe_jobs} ${prebuild} ${require_kqueue} ${parallel_configure}" <<'REMOTE'
 set -euo pipefail
 root="$1"
 fixture_jobs="${3:-4}"
 probe_jobs="${5:-1}"
 prebuild="${6:-0}"
 require_kqueue="${7:-0}"
+parallel_configure="${8:-0}"
 fixture_label='^forge_fixture_parallel$'
 export PATH="${2}${2:+:}${PATH}"
 printf '[macos] check host tools\n'
@@ -202,9 +213,13 @@ done
 xcrun --find clang++
 cmake --version
 ctest --version
-mkdir -p "${root}/src/3rdparty/googletest"
-tar -xzf "${root}/src.tgz" -C "${root}/src"
-tar -xzf "${root}/gtest.tgz" -C "${root}/src/3rdparty/googletest"
+unpack_source() {
+    local src="$1"
+    mkdir -p "${src}/3rdparty/googletest"
+    tar -xzf "${root}/src.tgz" -C "${src}"
+    tar -xzf "${root}/gtest.tgz" -C "${src}/3rdparty/googletest"
+}
+unpack_source "${root}/src"
 generator='Unix Makefiles'
 if command -v ninja >/dev/null 2>&1; then generator=Ninja; fi
 if [[ "${generator}" == Ninja ]]; then
@@ -242,6 +257,39 @@ check_kqueue_cases() {
     done
     printf '[macos] C++%s kqueue tests and half-close example passed\n' "${std}"
 }
+configure_mode() {
+    local std="$1" src="$2" build="${root}/build-cxx$1"
+    printf '[macos] configure C++%s\n' "${std}"
+    run_phase configure cmake -S "${src}" -B "${build}" -G "${generator}" \
+        -DCMAKE_CXX_COMPILER="$(xcrun --find clang++)" \
+        -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_STANDARD="${std}" \
+        -DFORGE_BUILD_TESTS=ON -DFORGE_BUILD_EXAMPLES=ON \
+        -DFORGE_TEST_PROBE_JOBS="${probe_jobs}" -DFORGE_TEST_PREBUILD_PROBES="${prebuild}" \
+        -DFORGE_TEST_REQUIRE_LIBCPP_EXPERIMENTAL_POLICIES=ON
+}
+
+# The two projects use independent source and build trees. Reap both
+# configures before building anything and replay their logs in mode order.
+if [[ "${parallel_configure}" == 1 ]]; then
+    unpack_source "${root}/src-26"
+    configure_mode 23 "${root}/src" </dev/null >"${root}/configure-23.log" 2>&1 &
+    pid23=$!
+    configure_mode 26 "${root}/src-26" </dev/null >"${root}/configure-26.log" 2>&1 &
+    pid26=$!
+    rc23=0 rc26=0
+    wait "${pid23}" || rc23=$?
+    wait "${pid26}" || rc26=$?
+fi
+
+prepare_build() {
+    if [[ "${parallel_configure}" == 0 ]]; then
+        configure_mode "${std}" "${root}/src"
+    else
+        cat "${root}/configure-${std}.log" || return $?
+        if [[ "${std}" == 23 ]]; then return "${rc23}"; fi
+        return "${rc26}"
+    fi
+}
 status=0
 for std in 23 26; do
     if [[ "${4:-off}" != off ]]; then
@@ -255,13 +303,7 @@ for std in 23 26; do
     fi
     mode_status=0
     build="${root}/build-cxx${std}"
-    printf '[macos] configure C++%s\n' "${std}"
-    if run_phase configure cmake -S "${root}/src" -B "${build}" -G "${generator}" \
-        -DCMAKE_CXX_COMPILER="$(xcrun --find clang++)" \
-        -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_STANDARD="${std}" \
-        -DFORGE_BUILD_TESTS=ON -DFORGE_BUILD_EXAMPLES=ON \
-        -DFORGE_TEST_PROBE_JOBS="${probe_jobs}" -DFORGE_TEST_PREBUILD_PROBES="${prebuild}" \
-        -DFORGE_TEST_REQUIRE_LIBCPP_EXPERIMENTAL_POLICIES=ON; then
+    if prepare_build; then
         printf '[macos] build C++%s\n' "${std}"
         if run_phase build cmake --build "${build}"; then
             printf '[macos] test C++%s\n' "${std}"
