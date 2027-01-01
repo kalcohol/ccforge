@@ -168,8 +168,13 @@ CMake 会跳过该目标。下游仍可按需检查自己用到的向量构造�
 
 | CMake 目标与源码 | 示例做了什么 | 构建条件 | CTest 冒烟测试 |
 | --- | --- | --- | --- |
+| [`forge_film_scan`](../example/practice/forge_film_scan_example.cpp) | 将灰度负片反相并顺时针旋转 90°，每次核对一批完整的输出行 | 运行时＋SENDERS＋mdspan＋SUBMDSPAN＋SIMD＋LINALG | `example_forge_film_scan_smoke` |
 | [`forge_mg`](../example/practice/forge_mg_example.cpp) | 在三维周期网格上分别用串行和双线程计算，核对四次 V 循环后的残差 | 运行时＋SENDERS＋mdspan＋SUBMDSPAN＋LINALG | `example_forge_mg_smoke` |
 | [`forge_cholesky`](../example/practice/forge_cholesky_example.cpp) | 将正定矩阵按 3、3、2 分块，原地分解并核对下三角因子 | 运行时＋SENDERS＋mdspan＋SUBMDSPAN＋LINALG | `example_forge_cholesky_smoke` |
+
+`forge_film_scan` 处理按行对齐的 29 × 13 图像。两个任务各自处理互不重叠的图块，
+在小块内用 SIMD 反相并颠倒行序，再用 `linalg::copy` 将行主序图块写入列主序视图，完成转置。
+`when_all` 返回后才能交出这些输出行。示例每次都按原图坐标独立验算像素，并检查行尾填充和待写区域。
 
 `forge_mg` 在求解前为每种分辨率分配残差和修正量网格，四次 V 循环复用这些存储。
 每次递归用 `span` 把余下的层传给下一步，用 `mdspan` 访问本层数据。
@@ -191,6 +196,23 @@ CMake 会跳过该目标。下游仍可按需检查自己用到的向量构造�
 示例离线检查 8×8 矩阵的分块结果与串行结果相同，下三角等于 `L`，上三角保持原值。
 这组小整数可精确计算，一般浮点输入需要另选误差界。程序还验证尾块出现非正主元和线程池
 停止接纳时的返回值。分解失败时，已写入的块不会回滚。
+
+### 有界流水线与停机
+
+| CMake 目标与源码 | 示例做了什么 | 构建条件 | CTest 冒烟测试 |
+| --- | --- | --- | --- |
+| [`forge_sample_log`](../example/practice/forge_sample_log_example.cpp) | 在读取线程与统计线程之间传递可变长度的记录块 | 运行时＋SENDERS | `example_forge_sample_log_smoke` |
+| [`forge_subscribers`](../example/practice/forge_subscribers_example.cpp) | 让快、慢两个订阅者分别排队，核对正常排空和期限到达时的交付 | 运行时＋SENDERS | `example_forge_subscribers_smoke` |
+
+`forge_sample_log` 不带参数时执行自检。运行 `forge_sample_log samples.bin` 可读取文件。
+每块以一个字节表示样本数（1 至 255），随后每个字节是一项百分比（0 至 100）。
+例如十六进制字节 `03 19 64 19` 表示 25、100、25，输出 `25 2` 和 `100 1` 两行。
+读取前先申请额度，收到完整的输入才公布统计结果。通道最多排队两块，信号量另将读取中、
+已排队和统计中的样本总量限制在 255 字节，不计容器开销和流的内部缓冲。
+
+`forge_subscribers` 为每位订阅者保留一个在途发送和两个排队位置。
+慢订阅者排满时，快订阅者仍能接收下一条。停止接纳后，示例分别让对端读完和让期限立即到达，
+核对七条已接纳消息里实际交付了几条。定时任务在写入组之外运行，因此可以在等待排空时请求停止。
 
 ### 管理任务和请求
 
