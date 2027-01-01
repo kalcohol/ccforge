@@ -118,6 +118,11 @@ auto count = std::this_thread::sync_wait(forge::recipes::bounded_pipeline(
 [示例](../example/recipes/forge_recipe_bounded_unordered_example.cpp)中第一个任务等待回复。
 第二个任务结束并交付结果后，第三个任务才获准开始，三个结果的提交编号依次为 1、2、0。
 
+[逐行处理](../example/recipes/forge_recipe_borrowed_rows_example.cpp)展示了输入缓冲区会被下一次读取覆盖时的做法。
+在 `next()` 里就把借用的 `string_view` 复制成 `string`，再按值传给协程。只复制视图不会延长数据的寿命，
+等到协程恢复后再复制可能已经读到了下一行。空行仍是一条记录，只有输入耗尽才返回 `std::nullopt`。
+并发上限只约束任务及其结果。如果输入层有预读，提前结束后还想继续读取，请保留原来的预读器和未消费的字节。
+
 - 在可阻塞的外部线程调用。每次 `next()` 返回一个尚未启动的 `std::optional<forge::task<T>>`，
   空值结束输入。任务在调用线程启动，需并行计算时在任务内调度到工作线程。
   `next` 和 `consume` 都由调用线程串行执行，不能阻塞等待后续输入或尚未交付的结果。

@@ -276,6 +276,7 @@ CMake 会跳过该目标。下游仍可按需检查自己用到的向量构造�
 | [`forge_recipe_batch_import`](../example/recipes/forge_recipe_batch_import_example.cpp) | 按批次暂存输入，成功后提交，停止或失败时仍归还暂存区 | 配方＋运行时＋SENDERS | `example_forge_recipe_batch_import_smoke` |
 | [`forge_recipe_bounded_pipeline`](../example/recipes/forge_recipe_bounded_pipeline_example.cpp) | 用一个工作线程和容量为 1 的队列按顺序处理输入 | 配方＋运行时＋SENDERS | `example_forge_recipe_bounded_pipeline_smoke` |
 | [`forge_recipe_bounded_unordered`](../example/recipes/forge_recipe_bounded_unordered_example.cpp) | 限制未消费的任务数，先处理已经完成的结果 | 配方＋运行时＋SENDERS | `example_forge_recipe_bounded_unordered_smoke` |
+| [`forge_recipe_borrowed_rows`](../example/recipes/forge_recipe_borrowed_rows_example.cpp) | 在读取下一行前保存当前行，分别验证读到末尾和提前停止 | 配方＋运行时＋SENDERS | `example_forge_recipe_borrowed_rows_smoke` |
 | [`forge_recipe_ordered`](../example/recipes/forge_recipe_ordered_example.cpp) | 并发计算订单行小计，每批到齐后按输入顺序发布，限制待排结果的数量 | 配方＋运行时＋SENDERS | `example_forge_recipe_ordered_smoke` |
 | [`forge_recipe_window`](../example/recipes/forge_recipe_window_example.cpp) | 按页码交付渲染结果，每发布一页就可补入一页，最多两页尚未发布 | 配方＋运行时＋SENDERS | `example_forge_recipe_window_smoke` |
 | [`forge_recipe_frame16`](../example/recipes/forge_recipe_frame16_example.cpp) | 在同一预读窗口中区分二进制正文、空帧与 EOF | 配方 | `example_forge_recipe_frame16_smoke` |

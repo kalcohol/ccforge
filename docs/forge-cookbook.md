@@ -9,6 +9,7 @@
 - [异步排空](../example/recipes/forge_recipe_async_drain_example.cpp)适合能阻塞等待的调用线程。生产者结束后，仍要等它派发的工作完成。
 - [有界流水线](../example/recipes/forge_recipe_bounded_pipeline_example.cpp)在同一条 `strand` 上按顺序处理数据。下游跟不上时，生产者会挂起。
 - [有界乱序任务](../example/recipes/forge_recipe_bounded_unordered_example.cpp)按完成顺序交付结果，消费完一项再补入下一项。
+- [借用行缓冲区](../example/recipes/forge_recipe_borrowed_rows_example.cpp)在读取下一行前把当前行按值交给任务，允许下一行先完成。
 - [分批导入](../example/recipes/forge_recipe_batch_import_example.cpp)只在流水线成功后提交，退出前清空暂存区。
 - [二进制消息](../example/recipes/forge_recipe_frame16_example.cpp)用调用方给出的缓冲区限制正文长度，分别报告前缀和正文的传输进度。
 - [按行读写](../example/recipes/forge_recipe_line_protocol_example.cpp)在同步流上用 LF 分隔消息。需要异步读写或其他帧格式时，可参考下表中的协议示例。
