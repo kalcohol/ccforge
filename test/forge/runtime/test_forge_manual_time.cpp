@@ -5,6 +5,7 @@
 #include <forge/scope_exit.hpp>
 #include <forge/split.hpp>
 #include <forge/task.hpp>
+#include <forge/timer_context.hpp>
 #include <gtest/gtest.h>
 
 #include <array>
@@ -59,8 +60,10 @@ struct recording_receiver {
 
 #if defined(__cpp_impl_coroutine) && __cpp_impl_coroutine >= 201902L
 
+template<class Clock = manual_clock>
 struct timed_writes {
-    manual_clock clock;
+    Clock clock;
+    std::chrono::milliseconds delay{1};
     forge::async_semaphore budget{3};
     forge::bounded_channel<int> output{1};
     std::vector<int> admitted;
@@ -71,11 +74,13 @@ struct timed_writes {
 
 struct write_error {};
 
-forge::task<void> timed_write(timed_writes& state, int id, std::size_t weight, bool fail = false) {
+template<class Clock>
+forge::task<void> timed_write(timed_writes<Clock>& state, int id, std::size_t weight,
+                              bool fail = false) {
     forge::scope_exit done{[&]() noexcept { ++state.retired[id]; }};
     [[maybe_unused]] auto quota = co_await state.budget.acquire(weight);
     state.admitted.push_back(id);
-    co_await state.clock.schedule_after(1ms);
+    co_await state.clock.schedule_after(state.delay);
     state.awake.push_back(id);
     if (fail) throw write_error{};
     co_await state.output.async_send(id);
@@ -217,6 +222,70 @@ TEST(ForgeManualTimeTest, BlockedWriterCompletesOnceWhenStopRacesWithReceive) {
             EXPECT_NE(mode, order::receive_first);
             EXPECT_EQ(writer.counts(), stopped);
             EXPECT_EQ(state.accepted, std::vector{0});
+        }
+        EXPECT_FALSE(state.output.try_recv());
+    }
+}
+
+TEST(ForgeTimerDeliveryTest, DueWriterCompletesOnceWhenStopRacesWithDispatch) {
+    enum class order { stop_first, dispatch_first, race };
+    for (auto mode : {order::stop_first, order::dispatch_first, order::race}) {
+        SCOPED_TRACE(static_cast<int>(mode));
+        timed_writes<forge::timer_context> state;
+        state.delay = 0ms;
+        completion writer, returned;
+        std::latch entered{1};
+        std::latch ready{2};
+        forge::async_scope blocker, scope;
+        auto verify = std::execution::connect(std::execution::then(state.budget.acquire(3),
+            [](forge::async_semaphore::permit p) { return static_cast<int>(p.weight()); }),
+            recording_receiver{&returned});
+
+        // Hold the only timer worker outside the writer's stop scope.
+        forge::scope_exit unblock{[&]() noexcept { ready.count_down(); }};
+        ASSERT_TRUE(blocker.spawn(state.clock.schedule_after(0ms)
+            | std::execution::then([&]() noexcept {
+                  entered.count_down();
+                  ready.arrive_and_wait();
+              })));
+        entered.wait();
+        ASSERT_TRUE(scope.spawn(timed_write(state, 0, 3)
+            | std::execution::then([&]() noexcept { ++writer.values; })
+            | std::execution::upon_stopped([&]() noexcept { ++writer.stops; })));
+        scope.close();
+        std::execution::start(verify);
+        EXPECT_EQ(state.admitted, std::vector{0});
+        EXPECT_TRUE(state.awake.empty());
+        EXPECT_EQ(writer.counts(), pending);
+        EXPECT_EQ(returned.counts(), pending);
+
+        if (mode == order::stop_first) scope.request_stop();
+        unblock.release();
+        ready.arrive_and_wait();
+        if (mode == order::race) scope.request_stop();
+        state.clock.wait();
+        if (mode == order::dispatch_first) scope.request_stop();
+
+        EXPECT_EQ(writer.values + writer.stops, 1);
+        EXPECT_EQ(returned.counts(), completed);
+        EXPECT_EQ(returned.received, 3);
+        EXPECT_EQ(state.retired[0], 1);
+        state.output.close();
+        state.budget.close();
+        scope.wait();
+        EXPECT_FALSE(scope.first_error());
+        // Stop can also arrive after the timer but before the send.
+        if (mode == order::stop_first) EXPECT_TRUE(state.awake.empty());
+        if (auto message = state.output.try_recv()) {
+            EXPECT_NE(mode, order::stop_first);
+            EXPECT_EQ(*message, 0);
+            EXPECT_EQ(writer.counts(), completed);
+            EXPECT_EQ(state.awake, std::vector{0});
+            EXPECT_EQ(state.accepted, std::vector{0});
+        } else {
+            EXPECT_NE(mode, order::dispatch_first);
+            EXPECT_EQ(writer.counts(), stopped);
+            EXPECT_TRUE(state.accepted.empty());
         }
         EXPECT_FALSE(state.output.try_recv());
     }
