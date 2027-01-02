@@ -1,4 +1,5 @@
 forge_add_runtime_test(test_function_ref function_ref_test.cpp function_ref_runtime OWNER STD)
+target_sources(test_function_ref PRIVATE apply_pair.cpp)
 
 if(FORGE_HAS_FUNCTION_REF_BACKPORT OR FORGE_FUNCTION_REF_FULL)
     target_compile_definitions(test_function_ref PRIVATE FORGE_TEST_FUNCTION_REF_ASSIGNMENT=1)

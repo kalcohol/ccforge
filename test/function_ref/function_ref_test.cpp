@@ -1,11 +1,15 @@
 #include <functional>
+#include <utility>
 
 #include <concepts>
 #include <memory>
 #include <type_traits>
-#include <utility>
 
 #include <gtest/gtest.h>
+
+namespace function_ref_test {
+void apply_pair(std::function_ref<void(int) noexcept> apply) noexcept;
+}
 
 namespace {
 
@@ -101,6 +105,16 @@ TEST(FunctionRef, DeducesMemberAndBoundFreeFunctionSignatures) {
     EXPECT_EQ(read_const(), 12);
     std::function_ref null_ok(std::cw<&read_or_zero>, static_cast<const accumulator*>(nullptr));
     EXPECT_EQ(null_ok(), 0);
+}
+
+TEST(FunctionRef, PassesBoundMemberAcrossTranslationUnits) {
+    struct recorder {
+        int digits = 0;
+        void append(int digit) noexcept { digits = digits * 10 + digit; }
+    };
+    recorder target;
+    function_ref_test::apply_pair({std::cw<&recorder::append>, target});
+    EXPECT_EQ(target.digits, 34);
 }
 
 TEST(FunctionRef, ForwardsMoveOnlyArgumentsAndDiscardsResults) {
