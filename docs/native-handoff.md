@@ -172,10 +172,6 @@ GCC、Clang、AppleClang 和 Zig 使用 `-include`，MSVC frontend 使用 `/FI`�
 `__cplusplus` 时生效；即使 generator 将强制包含选项传给混合 target 的 C 源文件，
 C translation unit 也不会执行语言检查。
 
-PRIVATE 依赖的边界由 CMake 决定。例如 library 通过 PRIVATE 链接 `forge::forge`，
-该 library 自身的 C++ 编译接受检查；只链接此 library、未接收 Forge 编译要求的
-executable 可以使用 C++20。若 executable 也使用 Forge，应显式链接相应 Forge target。
-
 同一次 configure 中，重复引入 Forge 必须使用相同设置。
 `CMAKE_REQUIRED_*` 等附加 flags、include / library 列表的未定义与空值视为等价；
 `CMAKE_CXX_EXTENSIONS` 仍独立参与比较，因为 GNU 扩展方言可能改变标准库 feature macros。
@@ -192,6 +188,33 @@ executable 可以使用 C++20。若 executable 也使用 Forge，应显式链接
 partial-native 工具链上，Forge 仍严格让位。依赖该标准 surface 完整实现的 examples
 会跳过注册，而不是强行混入 backport；完整原生和无原生声明的 inject path 仍构建这些
 examples。
+
+## 库和应用之间的语言要求
+
+如果库的公开头文件需要 Forge，在 `target_link_libraries` 中用 `PUBLIC` 传递相应目标，
+纯头文件库用 `INTERFACE`。只有实现文件用到 Forge 时可以选 `PRIVATE`。
+例如，`target_link_libraries(codec PRIVATE forge::forge)` 让 `codec` 自身接受检查。
+即使 `codec` 是静态库，传给应用的链接依赖也不会因此传递 Forge 的编译选项。
+若接口兼容 C++20，应用可以使用 C++20，前提是没有其他路径传来 Forge 编译要求。
+应用自身使用 Forge 时应直接链接相应目标。
+
+应用使用已编译的库时，`find_package(CCForge)` 只会为当前构建重新探测。
+生成的校验头无法核对已有库当初的编译选项。
+如果项目要求多个库和应用请求相同的 C++ 标准，可以用
+[兼容接口属性](https://cmake.org/cmake/help/v3.20/prop_tgt/COMPATIBLE_INTERFACE_STRING.html)
+让 CMake 在生成时检查这一约定。下面的 `ACME_CXX` 由项目自行命名，
+两端都通过 `include(forge.cmake)` 或 `find_package(CCForge)` 获取探测设置。
+
+```cmake
+# In each producer, before exporting the library.
+set_property(TARGET codec PROPERTY INTERFACE_ACME_CXX "${FORGE_PROBE_CXX_STANDARD}")
+set_property(TARGET codec APPEND PROPERTY COMPATIBLE_INTERFACE_STRING ACME_CXX)
+
+# In the consuming project, on the application that links these libraries.
+set_property(TARGET app PROPERTY ACME_CXX "${FORGE_PROBE_CXX_STANDARD}")
+```
+
+CMake 只比较已设置的值。请求标准相同也不能保证标准库版本、功能开关或 ABI 一致。
 
 ## `<execution>` 的 task cohort
 
