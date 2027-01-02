@@ -170,6 +170,23 @@ elseif(CASE STREQUAL "promotion")
     target_link_libraries(consumer PRIVATE language)
 endif()
 
+if(CASE STREQUAL "promotion")
+    # Test the next era even on hosts where CMake cannot request C++2d.
+    # Keep the actual compiler macros and switch only the probe expectation.
+    file(READ "${CMAKE_BINARY_DIR}/CMakeFiles/CCForgeLanguageGuard.h" _guard)
+    if(_guard MATCHES "probes used C[+][+]2d")
+        set(FORGE_PROBE_LANGUAGE_ERA 26)
+        set(FORGE_PROBE_LANGUAGE_MODE 26)
+    else()
+        set(FORGE_PROBE_LANGUAGE_ERA 29)
+        set(FORGE_PROBE_LANGUAGE_MODE 2d)
+    endif()
+    configure_file("${FORGE_SOURCE}/cmake/ForgeLanguageGuard.h.in" other.h @ONLY)
+    file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/other.cpp" "#include \"other.h\"\nint main() {}\n")
+    add_executable(other EXCLUDE_FROM_ALL "${CMAKE_CURRENT_BINARY_DIR}/other.cpp")
+    target_link_libraries(other PRIVATE forge::std language)
+endif()
+
 if(CASE STREQUAL "c_language")
     target_sources(consumer PRIVATE c_guard.c)
     # Compile C directly with the generated guard pre-included, independently

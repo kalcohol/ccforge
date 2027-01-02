@@ -162,10 +162,12 @@ Forge 时，应使用独立 build tree。
 GCC、Clang、AppleClang 和 Zig 使用 `-include`，MSVC frontend 使用 `/FI`。
 安装包在 consumer build tree 重新生成该头，单配置与多配置 generator 使用同一检查。
 
-检查使用 `__cplusplus`（MSVC 使用 `_MSVC_LANG`）识别实际 C++23 / C++26 语言阶段，
-兼容 draft 宏值及 `/std:c++latest`，不要求等于最终 ISO 宏值。判断以 probe 和实际
-translation unit 的有效语言模式为准：例如 probe 使用 C++26 时，target 的
-`CXX_STANDARD=23` 经自身或传递的 `cxx_std_26` 提升到 C++26，仍可正常编译。
+检查读取 `__cplusplus`，定义了 `_MSVC_LANG` 时优先用后者。语言阶段按实际宏值划分，
+包括草案值与 `/std:c++latest`。C++23 之后的值中，小于 `202700L` 的归入 C++26，
+从 `202700L` 起归入实验性 C++2d 及以后。这是区分编译模式的约定，不表示
+支持 `CMAKE_CXX_STANDARD=29`，也无法识别宏值相同的不同标准库选项。
+例如 probe 使用 C++26 时，target 的 `CXX_STANDARD=23` 经自身或传递的
+`cxx_std_26` 提升到相同阶段，仍可正常编译。
 校验头无需手动包含，不引入声明，也不保留辅助 macro。整个头仅在定义
 `__cplusplus` 时生效；即使 generator 将强制包含选项传给混合 target 的 C 源文件，
 C translation unit 也不会执行语言检查。

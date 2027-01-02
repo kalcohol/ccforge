@@ -118,7 +118,7 @@ else()
         if(_result EQUAL 0 OR NOT _log MATCHES "CC Forge language standard mismatch")
             message(FATAL_ERROR "Expected language guard failure:\n${_log}")
         endif()
-        foreach(_text "consumer uses C[+][+]26" "probes used C[+][+]23"
+        foreach(_text "consumer uses C[+][+](26|2d)" "probes used C[+][+]23"
                 "CMAKE_CXX_STANDARD=23" "align consumer compile features and flags")
             if(NOT _log MATCHES "${_text}")
                 message(FATAL_ERROR "Incomplete guard diagnostic (${_text}):\n${_log}")
@@ -126,5 +126,13 @@ else()
         endforeach()
     elseif(NOT _result EQUAL 0)
         message(FATAL_ERROR "Consistent consumer failed to build:\n${_out}\n${_err}")
+    elseif(CASE STREQUAL "promotion")
+        execute_process(COMMAND "${CMAKE_COMMAND}" --build "${BINARY_DIR}"
+            --config "${TEST_CONFIG}" --target other
+            RESULT_VARIABLE _result OUTPUT_VARIABLE _out ERROR_VARIABLE _err)
+        if(_result EQUAL 0 OR NOT "${_out}\n${_err}" MATCHES
+                "CC Forge language standard mismatch: consumer uses C[+][+](26, probes used C[+][+]2d|2d or later, probes used C[+][+]26)")
+            message(FATAL_ERROR "Expected a C++26 / C++2d guard rejection:\n${_out}\n${_err}")
+        endif()
     endif()
 endif()

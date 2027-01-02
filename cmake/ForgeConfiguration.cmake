@@ -182,29 +182,35 @@ function(_forge_add_language_guard)
         set(_option "/std:c++latest")
     endif()
     set(CMAKE_REQUIRED_FLAGS "${CMAKE_REQUIRED_FLAGS} ${_option}")
-    unset(_FORGE_PROBE_LANGUAGE_AFTER_23 CACHE)
-    check_cxx_source_compiles("
-        #if defined(_MSVC_LANG)
-        #define FORGE_LANGUAGE _MSVC_LANG
-        #else
-        #define FORGE_LANGUAGE __cplusplus
-        #endif
-        static_assert(FORGE_LANGUAGE > 202302L);
-        int main() { return 0; }
-    " _FORGE_PROBE_LANGUAGE_AFTER_23)
-    if(_FORGE_PROBE_LANGUAGE_AFTER_23)
-        set(FORGE_PROBE_LANGUAGE_MODE 26)
+    # Try the requested era first. A later draft flag or /std:c++latest
+    # can make the effective mode different. Compile the actual guard for
+    # each candidate, so this also works with static try_compile and LTO.
+    if(CMAKE_CXX_STANDARD EQUAL 23)
+        set(_eras 23 26 29)
     else()
-        set(FORGE_PROBE_LANGUAGE_MODE 23)
+        set(_eras 26 29 23)
     endif()
     set(_header "${CMAKE_BINARY_DIR}/CMakeFiles/CCForgeLanguageGuard.h")
-    configure_file("${FORGE_CMAKE_DIR}/ForgeLanguageGuard.h.in" "${_header}" @ONLY)
-    # A failed compiler invocation must not masquerade as a C++23 result.
-    unset(_FORGE_PROBE_LANGUAGE_VALID CACHE)
-    check_cxx_source_compiles("
-        #include \"${_header}\"
-        int main() { return 0; }
-    " _FORGE_PROBE_LANGUAGE_VALID)
+    set(_candidate "${CMAKE_BINARY_DIR}/CMakeFiles/CCForgeLanguageProbe.h")
+    foreach(FORGE_PROBE_LANGUAGE_ERA IN LISTS _eras)
+        set(FORGE_PROBE_LANGUAGE_MODE "${FORGE_PROBE_LANGUAGE_ERA}")
+        if(FORGE_PROBE_LANGUAGE_ERA EQUAL 29)
+            set(FORGE_PROBE_LANGUAGE_MODE 2d)
+        endif()
+        # Do not touch the consumer header if reconfiguration first tries
+        # a different era and eventually selects the same one.
+        configure_file("${FORGE_CMAKE_DIR}/ForgeLanguageGuard.h.in" "${_candidate}" @ONLY)
+        unset(_FORGE_PROBE_LANGUAGE_VALID)
+        unset(_FORGE_PROBE_LANGUAGE_VALID CACHE)
+        check_cxx_source_compiles("
+            #include \"${_candidate}\"
+            int main() { return 0; }
+        " _FORGE_PROBE_LANGUAGE_VALID)
+        if(_FORGE_PROBE_LANGUAGE_VALID)
+            configure_file("${FORGE_CMAKE_DIR}/ForgeLanguageGuard.h.in" "${_header}" @ONLY)
+            break()
+        endif()
+    endforeach()
     if(NOT _FORGE_PROBE_LANGUAGE_VALID)
         message(FATAL_ERROR
             "CC Forge could not validate the probe language mode; check the C++ compiler, CMAKE_CXX_STANDARD and probe flags.")
