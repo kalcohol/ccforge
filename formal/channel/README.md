@@ -1,8 +1,8 @@
 # Bounded channel protocol
 
 This checker explores the admission and completion decisions of
-[`forge::bounded_channel`](../../include/forge/channel.hpp) at capacities zero
-and one. It tracks distinct messages, waiting operations and the callbacks
+[`forge::bounded_channel`](../../include/forge/channel.hpp) at capacities zero,
+one and two. It tracks distinct messages, waiting operations and the callbacks
 owed to each caller. In particular, a send can already own an acceptance
 while another actor closes the channel or discards its buffered message.
 
@@ -45,6 +45,16 @@ inside a larger step.
 - The shutdown script issues `close` then `stop` from one actor, allowing
   other actors to run in between. The race scripts also exercise separate
   callers. Detached chains produce one stopped delivery per waiter.
+- At capacity two, the resident-message scripts offer P1 and P2, start
+  S3 and S4, receive once, then try three more reads. In the absence of
+  cancellation or shutdown, receiving P1 admits S3 **behind** P2.
+  The `pending_tail` markers require a shutdown while S3 is buffered but
+  still owed its callback, with S4 still queued. In `close_resident` and
+  `stop_resident` the first receiver enters shutdown and a separate actor
+  can cancel S3. [The C++ regression](../../test/forge/runtime/test_forge_channel.cpp)
+  `ReceiveCanStopTheSelectedSenderAndCloseBeforeItsCompletion` requests
+  cancellation from that receiver before shutdown. In `race_resident`
+  independent actors can close and stop at any point, even before P1.
 
 ## Checks and limits
 
@@ -92,8 +102,8 @@ python3 -B formal/channel/check.py --tier quick --jobs 4
 python3 -B formal/channel/check.py --tier full --jobs 4
 ```
 
-Quick covers seven positive scripts. Full covers all 23 and visits 8,719
-positive states across 21,431 transitions. Both tiers also run 17 targeted
+Quick covers eight positive scripts. Full covers all 26 and visits 9,854
+positive states across 23,338 transitions. Both tiers also run 18 targeted
 [mutants](mutants.py) and four negative controls that drop, duplicate,
 substitute or stall a result. Each negative search stops at the first
 failure. The [manifest](sensitivity.txt) fixes the required check for each

@@ -4,6 +4,7 @@ lose_suffix.unlink_middle         CH1
 last_writer.writers               CH2
 last_reader.readers               CH2
 omit_promotion.buffered           CH2
+prepend_promotion.close_resident  CH3
 reverse_pair.buffered             CH8
 discard_on_close.drain            CH3
 keep_on_stop.discard              CH3

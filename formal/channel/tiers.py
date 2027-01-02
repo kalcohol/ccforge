@@ -16,6 +16,7 @@ def negatives():
         case("writers", mut="last_writer"),
         case("readers", mut="last_reader"),
         case("buffered", mut="omit_promotion"),
+        case("close_resident", mut="prepend_promotion"),
         case("buffered", mut="reverse_pair"),
         case("drain", mut="discard_on_close"),
         case("discard", mut="keep_on_stop"),

@@ -12,6 +12,9 @@ class Script:
     fail: str = ""            # one named async send fails on buffer insertion
 
 
+# Preload two messages, queue two more, then read and inspect the remainder.
+_RESIDENT = "P1 P2 S3 S4 R1 G2 G3 G4"
+
 SCENARIOS = {
     "rendezvous": Script(0, ("S1", "R1"), ("send.direct", "recv.direct")),
     "writers": Script(0, ("S1 S2 R1 R2",), ("send.queue", "recv.direct")),
@@ -31,6 +34,14 @@ SCENARIOS = {
     "buffered": Script(1, ("S1 S2 R1 R2",), ("send.buffer", "promote", "recv.buffer")),
     "drain": Script(1, ("S1 S2 close R1 R2 S3",), ("close.writers", "recv.after_close", "send.closed")),
     "discard": Script(1, ("S1 S2 stop R1 P1",), ("stop.discard", "try.retained")),
+    "close_resident": Script(2, (_RESIDENT, "cancel"),
+                             ("nested.close", "close.pending_tail", "cancel.committed",
+                              "cancel.unlinked", "recv.after_close"), target="S3", reenter=("R1", "close")),
+    "stop_resident": Script(2, (_RESIDENT, "cancel"),
+                            ("nested.stop", "stop.pending_tail", "cancel.committed",
+                             "cancel.unlinked", "stop.discard"), target="S3", reenter=("R1", "stop")),
+    "race_resident": Script(2, (_RESIDENT, "close", "stop"),
+                            ("close.pending_tail", "stop.pending_tail", "recv.after_close", "stop.discard")),
     "shutdown": Script(1, ("S1 S2", "close stop", "R1"), ("recv.after_close", "stop.discard")),
     "race_stop": Script(1, ("S1", "S2", "R1", "close", "stop"),
                         ("promote", "stop.after_match", "stop.readers", "stop.writers", "stop.discard")),
@@ -48,4 +59,5 @@ SCENARIOS = {
     "stop_nested": Script(1, ("S1 S2 R1",), ("nested.stop", "promote", "stop.discard"), reenter=("R1", "stop")),
 }
 
-QUICK = ("rendezvous", "cancel_send", "unlink_middle", "unlink_tail", "drain", "stop_nested", "try_pair")
+QUICK = ("rendezvous", "cancel_send", "unlink_middle", "unlink_tail", "drain",
+         "stop_nested", "try_pair", "close_resident")

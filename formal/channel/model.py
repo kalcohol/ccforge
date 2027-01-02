@@ -183,6 +183,8 @@ def insert(w, op, site):
         COV.add(site + ".error")
         return w, ((op, "accepted" if C.mut == "swallow_error" else "error"),)
     COV.add(site)
+    if site == "promote" and C.mut == "prepend_promotion":
+        return replace(w, buffer=(op,) + w.buffer), ((op, "accepted"),)
     return replace(w, buffer=w.buffer + (op,)), ((op, "accepted"),)
 
 
@@ -248,6 +250,10 @@ def detach(w, op):
         COV.add(op + ".after_match")
     if w.writers.head:
         COV.add(op + ".writers")
+        # In the two-slot scripts, the promoted writer is at the back
+        # of the buffer and still owed its callback. Another writer waits.
+        if len(w.buffer) > 1 and any((w.buffer[-1], "accepted") in batch for batch in w.batches):
+            COV.add(op + ".pending_tail")
     if w.readers.head:
         COV.add(op + ".readers")
     names = w.readers.order() + w.writers.order()

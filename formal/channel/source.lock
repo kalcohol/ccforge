@@ -1,18 +1,18 @@
 {
-  "assessment": "Compared __record_queue head, tail and next updates, __state admission and promotion, close and request_stop detachment, and __actions dispatch order with the capacity-zero and capacity-one scripts. Checked flag publication, post-link recheck and callback unlink against both record types under SC. Single-actor replays and all named failures agree. The model checks unique claims before done.exchange and assumes live objects and working callback deregistration. It omits weak memory and allocator internals.",
-  "checker_digest": "46ae6f654328285e99c367d01288e6e780cb678778657d2d81f90ae75e49d6ae",
-  "configuration_count": 44,
-  "date": "2027-01-01",
-  "expected_digest": "3d63f85e9ecb386a909903e2bb124e65a7f0dac87045eb0e88470a2525b4eb9b",
+  "assessment": "The two-slot scripts follow start_recv and try_recv through pop_front then promote_one_send_locked. Promotion appends behind the resident payload, admitting only one queued sender. close keeps both buffered values and request_stop discards both. Each detaches the remaining waiter without revoking the promoted callback owed by __actions. The C++ reentry test observes both outcomes. Compared terminal results against public C++ calls and checked that prepending the promoted value violates CH3 only at capacity two among these scripts. The previous 44 records are unchanged. This model assumes SC, live records and successful registration and does not cover allocator or block layout details.",
+  "checker_digest": "0df506df5536a795d4e1771e9ed656cc0586c91d26589772382ccf2d68a3b4ea",
+  "configuration_count": 48,
+  "date": "2027-01-02",
+  "expected_digest": "26ed9579428f6a33a1f669d9e59ac0b1da53ede50e13e292214d1265cd996428",
   "last_full_qualification": {
-    "assessment": "Compared __record_queue head, tail and next updates, __state admission and promotion, close and request_stop detachment, and __actions dispatch order with the capacity-zero and capacity-one scripts. Checked flag publication, post-link recheck and callback unlink against both record types under SC. Single-actor replays and all named failures agree. The model checks unique claims before done.exchange and assumes live objects and working callback deregistration. It omits weak memory and allocator internals.",
-    "checker_digest": "46ae6f654328285e99c367d01288e6e780cb678778657d2d81f90ae75e49d6ae",
-    "configuration_count": 44,
-    "date": "2027-01-01",
-    "expected_digest": "3d63f85e9ecb386a909903e2bb124e65a7f0dac87045eb0e88470a2525b4eb9b",
+    "assessment": "The two-slot scripts follow start_recv and try_recv through pop_front then promote_one_send_locked. Promotion appends behind the resident payload, admitting only one queued sender. close keeps both buffered values and request_stop discards both. Each detaches the remaining waiter without revoking the promoted callback owed by __actions. The C++ reentry test observes both outcomes. Compared terminal results against public C++ calls and checked that prepending the promoted value violates CH3 only at capacity two among these scripts. The previous 44 records are unchanged. This model assumes SC, live records and successful registration and does not cover allocator or block layout details.",
+    "checker_digest": "0df506df5536a795d4e1771e9ed656cc0586c91d26589772382ccf2d68a3b4ea",
+    "configuration_count": 48,
+    "date": "2027-01-02",
+    "expected_digest": "26ed9579428f6a33a1f669d9e59ac0b1da53ede50e13e292214d1265cd996428",
     "outcome_summary": {
-      "fail": 21,
-      "pass": 23
+      "fail": 22,
+      "pass": 26
     },
     "python": "3.13.13",
     "source_digest": "19b7c6cd5bfdd277cf216237172a52184b8b3734946ecd71fd97d1ee8d96d91a",
@@ -20,8 +20,8 @@
     "tier": "full"
   },
   "outcome_summary": {
-    "fail": 21,
-    "pass": 23
+    "fail": 22,
+    "pass": 26
   },
   "python": "3.13.13",
   "source": "include/forge/channel.hpp",

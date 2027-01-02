@@ -14,6 +14,7 @@ CATALOG = {
         "last_writer": "a receive takes the latest queued writer",
         "last_reader": "a send serves the latest queued reader",
         "omit_promotion": "a free slot does not admit the waiting writer",
+        "prepend_promotion": "a promoted writer overtakes an older buffered message",
         "reverse_pair": "a promoted writer runs before its receiver",
         "discard_on_close": "close drops accepted messages",
         "keep_on_stop": "stop retains buffered messages",
