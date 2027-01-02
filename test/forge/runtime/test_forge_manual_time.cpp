@@ -12,8 +12,10 @@
 #include <cstddef>
 #include <exception>
 #include <execution>
+#include <latch>
 #include <optional>
 #include <stop_token>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -155,6 +157,68 @@ TEST(ForgeManualTimeTest, ScopeDrainsTimedWritersAndReturnsAllCredits) {
         EXPECT_EQ(returned.counts(), completed);
         EXPECT_EQ(returned.received, 3);
         state.budget.close();
+    }
+}
+
+TEST(ForgeManualTimeTest, BlockedWriterCompletesOnceWhenStopRacesWithReceive) {
+    enum class order { stop_first, receive_first, race };
+    for (auto mode : {order::stop_first, order::receive_first, order::race}) {
+        SCOPED_TRACE(static_cast<int>(mode));
+        timed_writes state;
+        completion writer, returned;
+        forge::async_scope scope;
+        EXPECT_TRUE(scope.spawn(timed_write(state, 0, 2)));
+        EXPECT_TRUE(scope.spawn(timed_write(state, 1, 3)
+            | std::execution::then([&]() noexcept { ++writer.values; })
+            | std::execution::upon_stopped([&]() noexcept { ++writer.stops; })));
+        scope.close();
+
+        // Finish both timers on the driver. The second writer now holds
+        // every credit while waiting for the first message to be removed.
+        state.clock.advance(2ms);
+        EXPECT_TRUE(state.clock.empty());
+        EXPECT_EQ(state.awake, (std::vector{0, 1}));
+        EXPECT_EQ(state.accepted, std::vector{0});
+        EXPECT_EQ(writer.counts(), pending);
+        auto verify = std::execution::connect(std::execution::then(state.budget.acquire(3),
+            [](forge::async_semaphore::permit p) { return static_cast<int>(p.weight()); }),
+            recording_receiver{&returned});
+        std::execution::start(verify);
+        EXPECT_EQ(returned.counts(), pending);
+
+        std::optional<int> first;
+        std::latch ready{2};
+        std::thread reader([&] {
+            ready.arrive_and_wait();
+            first = state.output.try_recv();
+        });
+        if (mode == order::stop_first) scope.request_stop();
+        ready.arrive_and_wait();
+        if (mode == order::race) scope.request_stop();
+        reader.join();
+        if (mode == order::receive_first) scope.request_stop();
+
+        EXPECT_EQ(first, 0);
+        EXPECT_EQ(returned.counts(), completed);
+        EXPECT_EQ(returned.received, 3);
+        EXPECT_EQ(state.retired, (std::array{1, 1, 0}));
+        // Closing after both contenders finish must not decide the result.
+        EXPECT_EQ(writer.values + writer.stops, 1);
+        state.output.close();
+        state.budget.close();
+        scope.wait();
+        EXPECT_FALSE(scope.first_error());
+        if (auto second = state.output.try_recv()) {
+            EXPECT_NE(mode, order::stop_first);
+            EXPECT_EQ(*second, 1);
+            EXPECT_EQ(writer.counts(), completed);
+            EXPECT_EQ(state.accepted, (std::vector{0, 1}));
+        } else {
+            EXPECT_NE(mode, order::receive_first);
+            EXPECT_EQ(writer.counts(), stopped);
+            EXPECT_EQ(state.accepted, std::vector{0});
+        }
+        EXPECT_FALSE(state.output.try_recv());
     }
 }
 
