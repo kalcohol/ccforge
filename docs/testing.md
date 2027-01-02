@@ -51,9 +51,9 @@ GitHub self-hosted runner 或其它 CI 时，只需要挂接这些入口。
 scripts/verify-selfhosted-floor.sh
 ```
 
-该脚本按顺序调用现有验证入口，默认 native lanes 为 `gcc16-slim llvm gcc-exec tsan asan`，
-先运行 source-style 与 docs/examples audits，随后运行 install-package smoke。它不会
-并发运行 podman `:Z` bind mount lane。
+脚本先审计源码、文档和示例，运行各协议模型的快速检查，并回放默认并行后端的见证路径。
+随后依次运行 `gcc16-slim llvm gcc-exec tsan asan` 和安装包消费检查。
+使用 podman `:Z` 挂载的通道在同一工作树中串行运行。
 如需增加或替换 native lane，直接传参或设置环境变量：
 
 ```bash
@@ -1487,11 +1487,11 @@ python3 -B formal/when_all/check.py --tier quick
 python3 -B formal/when_all/check.py --tier full --jobs 8
 ```
 
-默认并行后端还可[回放保存的执行路径](../formal/README.md#回放并行后端的执行路径)，
-核对一个完整档次的日志。该步骤不写入源码锁，也不改变再鉴定要求。
+文档审计检查源码锁。`scripts/verify-selfhosted-floor.sh` 默认运行每个模型的快速检查。
+默认并行后端检查成功后，脚本从本次快速检查的日志中[回放保存的执行路径](../formal/README.md#回放并行后端的执行路径)。
+日志不完整或回放失败都会中止验证。设置 `FORGE_VERIFY_FLOOR_SKIP_FORMAL=1` 会一起跳过快速检查和回放。
 
-文档审计检查 source lock；verification floor 默认运行每个模型的 quick tier，
-可用 `FORGE_VERIFY_FLOOR_SKIP_FORMAL=1` 跳过。lock 只检测变更；更新前必须审查
+回放不写入源码锁，也不改变再鉴定要求。锁只检测变更，更新前必须审查
 C++ 与模型的对应关系。C++ 变化不需要修改模型时可用 quick，assessment 必须说明模型为何不变。
 任何 checker 文件（包括 CLI）或 expected 数据变化都要求 full。quick 必须沿用上次 full 的 checker 和 expected-data digests；
 lock 同时保留最近资格运行和上次 full 的日期、配置数与结果摘要。

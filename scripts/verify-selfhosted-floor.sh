@@ -19,7 +19,7 @@
 #   FORGE_VERIFY_FLOOR_NATIVE_LANES
 #       Space-separated native lanes used when no positional lanes are passed.
 #   FORGE_VERIFY_FLOOR_SKIP_FORMAL=1
-#       Skip the quick protocol model tier.
+#       Skip the quick protocol model tier and backend witness replay.
 #   FORGE_VERIFY_FLOOR_SKIP_INSTALL=1
 #       Skip scripts/verify-install-package.sh.
 #   FORGE_VERIFY_FLOOR_SKIP_STYLE_AUDIT=1
@@ -77,6 +77,11 @@ if [[ "${FORGE_VERIFY_FLOOR_SKIP_FORMAL:-0}" != "1" ]]; then
     formal_models="$(python3 -B formal/engine/discover.py)"
     while IFS= read -r checker; do
         python3 -B "${checker}" --tier quick
+        if [[ "${checker}" == formal/parallel_backend/check.py ]]; then
+            log "replay parallel backend witnesses"
+            python3 -B scripts/replay_witness.py --tier quick \
+                build/formal/parallel_backend/quick/results.jsonl
+        fi
     done <<<"${formal_models}"
     log "ok formal quick tiers"
 else
