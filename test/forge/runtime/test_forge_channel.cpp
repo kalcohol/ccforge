@@ -1055,20 +1055,20 @@ TEST(ChannelTest, CancelledSenderCanPromoteOneSuccessorThenCloseOrStop) {
 
 TEST(ChannelTest, ReceiveCanStopTheSelectedSenderAndCloseBeforeItsCompletion) {
     using log = send_trace;
-    for (std::size_t capacity : {0u, 1u}) {
+    for (std::size_t capacity : {0u, 1u, 2u}) {
         for (bool discard : {false, true}) {
             SCOPED_TRACE(capacity);
             SCOPED_TRACE(discard);
             forge::bounded_channel<int> channel{capacity};
-            if (capacity != 0) {
-                ASSERT_TRUE(channel.try_send(1));
+            for (std::size_t i = 0; i < capacity; ++i) {
+                ASSERT_TRUE(channel.try_send(static_cast<int>(i + 1)));
             }
 
             std::inplace_stop_source stop;
             log trace;
-            auto first = std::execution::connect(channel.async_send(2),
+            auto first = std::execution::connect(channel.async_send(3),
                 log::receiver{&trace, log::promoted, log::unexpected, stop.get_token()});
-            auto next = std::execution::connect(channel.async_send(3),
+            auto next = std::execution::connect(channel.async_send(4),
                 log::receiver{&trace, log::unexpected, log::rejected});
             std::execution::start(first);
             std::execution::start(next);
@@ -1077,9 +1077,8 @@ TEST(ChannelTest, ReceiveCanStopTheSelectedSenderAndCloseBeforeItsCompletion) {
             int received = 0;
             auto read = channel.async_recv() | std::execution::then([&](int value) noexcept {
                 received = value;
-                // The read has committed either the direct handoff of 2 or
-                // its promotion into the slot just vacated by 1. Only 3 is
-                // still waiting when the callback reenters the channel.
+                // The read has committed 3 by handoff or promotion. At
+                // capacity two, 2 still precedes 3. Only 4 is waiting.
                 trace.record(log::closing);
                 stop.request_stop();
                 if (discard) channel.request_stop();
@@ -1088,9 +1087,12 @@ TEST(ChannelTest, ReceiveCanStopTheSelectedSenderAndCloseBeforeItsCompletion) {
             auto op = std::execution::connect(std::move(read),
                 log::receiver{&trace, log::finished, log::unexpected});
             std::execution::start(op);
-            EXPECT_EQ(received, capacity == 0 ? 2 : 1);
+            EXPECT_EQ(received, capacity == 0 ? 3 : 1);
             if (capacity != 0 && !discard) {
-                EXPECT_EQ(channel.try_recv(), 2);
+                if (capacity == 2) {
+                    EXPECT_EQ(channel.try_recv(), 2);
+                }
+                EXPECT_EQ(channel.try_recv(), 3);
             }
             EXPECT_FALSE(channel.try_recv());
             channel.shutdown();
