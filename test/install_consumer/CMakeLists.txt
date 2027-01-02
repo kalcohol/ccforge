@@ -142,6 +142,9 @@ if(NOT CCFORGE_EXPECT_STANDARD_ONLY)
     target_link_libraries(ccforge_install_exported_consumer INTERFACE forge::forge)
     install(TARGETS ccforge_install_exported_consumer EXPORT CCForgeInstallConsumerTargets)
 endif()
+if(CCFORGE_TEST_REEXPORT)
+    add_subdirectory(relay)
+endif()
 install(EXPORT CCForgeInstallConsumerTargets
     NAMESPACE ccforge_install_consumer::
     DESTINATION lib/cmake/CCForgeInstallConsumer)

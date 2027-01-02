@@ -182,6 +182,34 @@ verify_standard_consumer() {
     fi
 }
 
+verify_installed_relay() {
+    local package="${BUILD_ROOT}/relay-prefix"
+    local dependency="${BUILD_ROOT}/relay-dependency"
+    local producer="${BUILD_ROOT}/standard-consumer-build"
+    local client="${BUILD_ROOT}/relay-client"
+    case "$(<"${producer}/relay.txt")" in
+        ENABLED) ;;
+        UNAVAILABLE) log "skipping relay without the common function_ref interface"; return ;;
+        *) log "ERROR: unexpected relay decision"; exit 1 ;;
+    esac
+
+    log "consuming the relocated intermediate package and its relocated dependency"
+    mv "${producer}-prefix" "${package}"
+    mv "$1" "${dependency}"
+    configure_project "${REPO_ROOT}/test/install_consumer/relay/client" "${client}" \
+        -DCMAKE_CXX_STANDARD="${STD}" "-DCMAKE_PREFIX_PATH=${package};${dependency}" \
+        -DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF -DCMAKE_FIND_USE_SYSTEM_PACKAGE_REGISTRY=OFF
+    if ! grep -Fxq "CCForgeInstallConsumer_DIR:PATH=${package}/lib/cmake/CCForgeInstallConsumer" "${client}/CMakeCache.txt" ||
+            ! grep -Fxq "CCForge_DIR:PATH=${dependency}/lib/cmake/CCForge" "${client}/CMakeCache.txt"; then
+        log "ERROR: the relay client did not use both relocated packages"
+        exit 1
+    fi
+    assert_no_os_probes "${client}"
+    build_project "${client}"
+    run_built_executable "${client}" client_STATIC
+    PATH="${package}/bin:${PATH}" run_built_executable "${client}" client_SHARED
+}
+
 verify_standard_only_package() {
     local source_dir="${BUILD_ROOT}/standard-source"
     local build_dir="${BUILD_ROOT}/standard-build"
@@ -211,7 +239,8 @@ verify_standard_only_package() {
     mv "${prefix}" "${relocated_prefix}"
     check_provider_collisions after-move install_consumer -DCMAKE_PREFIX_PATH="${relocated_prefix}"
     log "consuming the relocated standard-only prefix with the default mode"
-    verify_standard_consumer "${relocated_prefix}" "${BUILD_ROOT}/standard-consumer-build"
+    verify_standard_consumer "${relocated_prefix}" "${BUILD_ROOT}/standard-consumer-build" \
+        -DCCFORGE_TEST_REEXPORT=ON
     if [[ "$(uname -s)" == Linux ]] &&
             grep -Fxq TRUE "${BUILD_ROOT}/standard-consumer-build/parallel-default.txt"; then
         (source "${REPO_ROOT}/test/execution/parallel_scheduler_package/check.sh" "${relocated_prefix}")
@@ -225,6 +254,7 @@ verify_standard_only_package() {
         log "ERROR: expected a missing extension headers diagnostic; see ${rejection_log}"
         exit 1
     fi
+    verify_installed_relay "${relocated_prefix}"
 }
 
 if [[ "${STANDARD_ONLY}" == "1" ]]; then

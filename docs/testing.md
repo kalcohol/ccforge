@@ -1059,6 +1059,11 @@ scripts/verify-install-package.sh --standard-only build/install-package-standard
 `forge::std` 构建外部消费者。它还检查导出、语言 guard、无平台 IO probe、
 无扩展头文件，以及消费者显式要求开启扩展时的诊断。
 
+当 `std::function_ref` 的公共子集可用时，消费者还会导出静态库和共享库。
+安装测试把中间库和 CC Forge 分别移到新前缀。两个独立的应用目标只通过中间库包取得
+依赖，各自把绑定到本地对象的成员函数交给库调用，再核对调用次数和顺序。
+库与应用使用相同工具链、标准库和编译方言。
+
 这个检查故意不放进 default CTest，因为它会执行第二轮 configure / install / build cycle。
 修改 CMake packaging 或 install layout、以及 release-oriented change 前应运行它。
 
