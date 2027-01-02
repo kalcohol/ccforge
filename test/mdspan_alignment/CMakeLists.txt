@@ -17,7 +17,12 @@ if(FORGE_BASE_MDSPAN_AVAILABLE)
 endif()
 
 # These checks exercise the backport's own diagnostics, not vendor wording.
+if(FORGE_TEST_PROBE_JOBS GREATER 1)
+    include("${CMAKE_CURRENT_SOURCE_DIR}/../probe_batch/Queue.cmake")
+endif()
+
 function(check_alignment_contract name alignment accepted)
+    get_property(_forge_independent_probe DIRECTORY PROPERTY FORGE_BATCH_SIZE SET)
     list(APPEND CMAKE_REQUIRED_DEFINITIONS -DFORGE_TEST_ALIGNMENT=${alignment} ${ARGN})
     forge_expect_cxx_source_compiles(
         FORGE_ALIGNMENT_${name}

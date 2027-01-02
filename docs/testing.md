@@ -343,7 +343,8 @@ C++23 和 C++26 的 configure/build/test，启用 tests 与 examples。每种语
 设为 1 可串行复核。两组都会执行，任一组失败都会使该语言模式失败。
 
 配置、构建和两组测试会分别报告耗时与退出码。使用原生单架构 AppleClang
-和 Ninja 时，可并行执行 `execution`、`simd` 和 `submdspan` 的独立编译检查，
+和 Ninja 时，可并行执行 `execution`、`simd`、`submdspan`、`function_ref`、
+`mdspan_alignment`、`linalg` 和 `forge` 目录中的独立编译检查，
 也可在主构建中预编译正向探针。
 
 ```bash
@@ -359,7 +360,9 @@ FORGE_PROBE_JOBS=5 FORGE_PREBUILD_PROBES=1 bash scripts/verify-macos-ssh.sh "$FO
 任一模式失败都会使整轮失败。启用 `FORGE_VERIFY_PARALLEL_LINK=1` 时，脚本保持原来的串行顺序。
 
 `FORGE_PROBE_JOBS` 默认为 1，使用 Make 时请保持该值。决定后续配置的探测
-始终串行。`FORGE_PREBUILD_PROBES` 默认为 0，设为 1 仍保留逐项 CTest
+始终串行。有额外链接库或链接目录的检查留在主配置中。每个目录在结束前核对
+自己的并行结果。工作进程沿用检查所属的标准层或 Forge 扩展层及其头文件搜索顺序。
+`FORGE_PREBUILD_PROBES` 默认为 0，设为 1 仍保留逐项 CTest
 检查、依赖关系和构建锁。两项可独立设置。
 
 主机需要 arm64 macOS、

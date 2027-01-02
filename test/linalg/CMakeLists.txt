@@ -22,7 +22,12 @@ function(forge_add_linalg_compile_probe target_name source_name test_name)
     endif()
 endfunction()
 
+if(FORGE_TEST_PROBE_JOBS GREATER 1)
+    include("${CMAKE_CURRENT_SOURCE_DIR}/../probe_batch/Queue.cmake")
+endif()
+
 function(forge_expect_linalg_cxx_source_compiles result_var source_name should_compile failure_message)
+    get_property(_forge_independent_probe DIRECTORY PROPERTY FORGE_BATCH_SIZE SET)
     set(CMAKE_REQUIRED_INCLUDES "")
     forge_expect_cxx_source_compiles(
         ${result_var}

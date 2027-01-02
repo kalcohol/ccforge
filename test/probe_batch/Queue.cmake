@@ -20,8 +20,8 @@ if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
     endforeach()
 endif()
 
-# Execution selects individual files. SIMD and submdspan opt in through
-# dedicated assertion helpers. Each directory owns and drains its own queue.
+# Execution selects individual files. Other suites opt in through their
+# terminal assertion helpers. Each directory owns and drains its own queue.
 set(_forge_independent_sources
     test_execution_accept_boundary_probes.cpp
     test_execution_accept_continues_on_multi_value.cpp
@@ -108,6 +108,7 @@ function(_forge_queue_probe name source_file expected failure_message)
     file(MAKE_DIRECTORY "${_input}")
     file(APPEND "${_dir}/jobs" "${name}\n")
     # Keep flags as data, including spaces, semicolons and generator quotes.
+    _forge_write_probe_owner("${_input}" ${ARGN})
     foreach(_key IN ITEMS source_file CMAKE_TRY_COMPILE_TARGET_TYPE CMAKE_TRY_COMPILE_CONFIGURATION
             CMAKE_CXX_STANDARD CMAKE_CXX_STANDARD_REQUIRED CMAKE_CXX_EXTENSIONS
             CMAKE_CXX_FLAGS CMAKE_CXX_FLAGS_DEBUG CMAKE_POSITION_INDEPENDENT_CODE

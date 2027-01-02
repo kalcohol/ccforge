@@ -79,6 +79,30 @@ function(_forge_check_std_cxx_source_compiles source result_var)
     _forge_check_prepared_cxx_source_compiles("${source}" ${result_var})
 endfunction()
 
+# Keep the owner and the roots used to filter includes with the queued flags.
+function(_forge_write_probe_owner directory)
+    file(WRITE "${directory}/_owner_args" "${ARGN}")
+    foreach(_key IN ITEMS FORGE_INCLUDE_DIR _FORGE_RECIPE_INCLUDE_DIR)
+        if(DEFINED ${_key})
+            file(WRITE "${directory}/${_key}" "${${_key}}")
+        endif()
+    endforeach()
+endfunction()
+
+# The parent has already prepared the include order and target definitions.
+# Workers have no Forge targets. Recheck ownership without applying them twice.
+function(_forge_check_queued_cxx_source_compiles source result_var)
+    _forge_test_owner(_target ${ARGN})
+    if(_target STREQUAL "forge::forge")
+        if(NOT FORGE_INCLUDE_DIR OR NOT FORGE_INCLUDE_DIR IN_LIST CMAKE_REQUIRED_INCLUDES)
+            message(FATAL_ERROR "Missing Forge include root for queued probe ${result_var}")
+        endif()
+    else()
+        _forge_filter_extension_include_root()
+    endif()
+    _forge_check_prepared_cxx_source_compiles("${source}" ${result_var})
+endfunction()
+
 function(_forge_prepare_test_probe)
     _forge_test_owner(_target ${ARGN})
     # try_compile cannot import the local implementation targets. Mirror the

@@ -5,7 +5,12 @@ if(FORGE_HAS_FUNCTION_REF_BACKPORT OR FORGE_FUNCTION_REF_FULL)
 endif()
 
 if(FORGE_HAS_FUNCTION_REF_BACKPORT)
+    if(FORGE_TEST_PROBE_JOBS GREATER 1)
+        include("${CMAKE_CURRENT_SOURCE_DIR}/../probe_batch/Queue.cmake")
+    endif()
+
     function(check_function_ref_mandate name accepted)
+        get_property(_forge_independent_probe DIRECTORY PROPERTY FORGE_BATCH_SIZE SET)
         list(APPEND CMAKE_REQUIRED_DEFINITIONS -DFORGE_TEST_${name}=1)
         forge_expect_cxx_source_compiles(
             FORGE_FUNCTION_REF_${name}

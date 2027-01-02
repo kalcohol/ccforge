@@ -34,6 +34,7 @@ PROBE_CALLERS = {
     PREPARED_COMPILE: {
         (OWNER_HELPER, "_forge_check_native_cxx_source_compiles"),
         (OWNER_HELPER, "_forge_check_std_cxx_source_compiles"),
+        (OWNER_HELPER, "_forge_check_queued_cxx_source_compiles"),
         ("test/CMakeLists.txt", FILE_COMPILE),
         ("test/CMakeLists.txt", "forge_check_rejection_warning_control"),
     },

@@ -249,7 +249,7 @@ function(forge_expect_cxx_source_compiles result_var source_file should_compile 
         endif()
     endif()
     if(_forge_independent_probe AND NOT CMAKE_REQUIRED_LIBRARIES AND NOT CMAKE_REQUIRED_LINK_DIRECTORIES)
-        _forge_queue_probe("${result_var}" "${source_file}" "${should_compile}" "${failure_message}")
+        _forge_queue_probe("${result_var}" "${source_file}" "${should_compile}" "${failure_message}" ${ARGN})
         return()
     endif()
     _forge_detect_cxx_source_compiles(${result_var} "${source_file}")

@@ -10,7 +10,7 @@ function(_forge_run_probe name)
         file(READ "${_input}/${_key}" ${_key})
     endforeach()
     file(READ "${source_file}" _source)
-    _forge_check_std_cxx_source_compiles("${_source}" ${name})
+    _forge_check_queued_cxx_source_compiles("${_source}" ${name} ${_owner_args})
     file(WRITE "${CMAKE_BINARY_DIR}/results/${name}" "${${name}}")
 endfunction()
 
