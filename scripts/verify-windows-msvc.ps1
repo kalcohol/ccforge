@@ -338,6 +338,17 @@ function Invoke-GateAndMainConfigure {
         -Label "gate check: FORGE_ENABLE_FORGE_IO=AUTO run selected IO example" `
         -FilePath "ctest" -Arguments $autoExample
 
+    # The example project selects the numeric programs supported by this STL.
+    if ($autoOutput.StdOut -match 'CC Forge probe: SENDERS=PARTIAL') {
+        Write-Host "[msvc] practice examples skipped for partial native sender support"
+    } else {
+        Invoke-ForgeNative "build practice examples" "cmake" `
+            (Get-BuildArguments $autoBuild $Config "forge_practice_programs")
+        $practice = @(Get-CtestArguments $autoBuild $Config)
+        $practice += @("-L", "^forge_practice$", "--no-tests=error", "--output-on-failure")
+        Invoke-ForgeNative "test practice examples" "ctest" $practice
+    }
+
     Assert-OutputContains $onOutput.Output `
         "CC Forge: forge::io windows IOCP backend enabled" `
         "FORGE_ENABLE_FORGE_IO=ON gate check"

@@ -35,6 +35,19 @@ ctest --test-dir build/smoke -R '^example_execution_example_smoke$' --output-on-
 指定了 `SKIP77` 的程序返回 77 时，CTest 标为跳过。例如 Linux 能编译 io_uring 示例，
 运行环境却可能不支持创建上下文。更多选项见[测试说明](testing.md)。
 
+## 运行实践程序
+
+同时启用扩展、运行时、示例和测试，并且 sender 可用时，可单独运行 `example/practice/` 下的程序。
+
+```bash
+cmake --build build/smoke --target forge_practice_programs
+ctest --test-dir build/smoke -L '^forge_practice$' --no-tests=error --output-on-failure
+```
+
+这组检查包括二进制文件统计和订阅者停机。多重网格与 Cholesky 分解还需要
+`mdspan`、`submdspan` 和 `linalg`，分块底片扫描还需要 SIMD。
+具体构建条件见下表。只有工具链支持的程序才会构建和登记。
+
 ## 如何看构建条件
 
 第一列是传给 `--target` 的名字，点击可读源码。最后一列可直接用于 CTest 的 `-R`。

@@ -516,8 +516,9 @@ byte vocabulary 等 backend-free IO tests/examples 不属于这个 OS backend ga
 因此 `forge_io` / `example_forge_io` 测试名前缀保留给 backend gate 控制的注册；
 backend-free 的 IO/coroutine 设施测试必须取其它前缀（如 `forge_coro_*`），否则
 该审计会在 OFF gate 下误报。
-gate 检查还会实际 build/run 少量稳定 examples，例如 IOCP example。这保证 Windows
-smoke 覆盖 cookbook 的关键路径，而不把所有 examples 都塞进默认主测试。脚本避免使用单个硬编码全局 CTest 数量作为验收标准，
+`AUTO` 配置还会构建并运行 IOCP 示例和[可用的实践程序](examples.md#运行实践程序)。
+部分原生 sender 会跳过实践程序。其余情况下 `forge_practice` 组须至少运行一项。
+主配置的 `CTestRegex` 不影响这组独立检查。脚本避免使用单个硬编码全局 CTest 数量作为验收标准，
 因为测试总数会随覆盖增长而变化；但 targeted regex lane 会先断言至少选中 1 个测试，
 gate-off 检查则显式断言注册数为 0。可设置 `FORGE_WINDOWS_SKIP_GATE_CHECKS=1` 临时跳过
 这些 gate 检查。默认 smoke 也会执行 install package consumer check；可设置
